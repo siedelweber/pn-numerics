@@ -1,6 +1,6 @@
 # Peer Network numerics · `guide:practice:overview`
 
-**Goal (An answer with its reasons)** · `goal:practice:answer-with-reasons` pn-numerics explains what the Peer Network needs from certified numerics and how its author's contributions to nrz serve that need. Its readers are the consumer's maintainers, reviewers of contributions and those choosing the next contribution. They need a route from a proposed capability to its mathematical purpose, evidence and limits (`dec:practice:responsibilities`), not merely a list of issues.
+**Goal (An answer with its reasons)** · `goal:practice:answer-with-reasons` pn-numerics explains what the Peer Network needs from certified numerics and how public contributions to nrz serve that need. Its readers are the consumer's maintainers, reviewers of contributions and those choosing the next contribution. They need a route from a proposed capability to its mathematical purpose, evidence and limits (`dec:practice:responsibilities`), not merely a list of issues.
 
 **Decision (A name for the subject)** · `dec:practice:repository-name` The repository is named pn-numerics for the Peer Network's numerics as contributed through nrz, beside pn-transport for transport. The name identifies what it holds rather than who happens to conduct the work (`goal:practice:answer-with-reasons`).
 
