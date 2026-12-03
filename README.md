@@ -4,7 +4,7 @@
 
 **Decision (A name for the subject)** · `dec:practice:repository-name` The repository is named pn-numerics for the Peer Network's numerics as contributed through nrz, beside pn-transport for transport. The name identifies what it holds rather than who happens to conduct the work (`goal:practice:answer-with-reasons`).
 
-**Fact (Present state)** · `fact:practice:present-state` This repository contains its documentary foundation, licences and label-checking declarations. No numerical implementation or release is supplied here. The concept set's home is (`dec:practice:concept-homes`); its examination must be recorded before design under (`rule:practice:completion-record`).
+**Fact (Present state)** · `fact:practice:present-state` This repository contains its documentary foundation and the examined [numerics concept set](docs/concepts/numerics/README.md), with licences and label-checking declarations. Begin with (`guide:pnnum:concept`); its completion and owned open decisions are recorded in (`rec:pnnum:completion`). No numerical implementation or release is supplied here.
 
 ## The shared numerical work · `sec:practice:subject`
 
