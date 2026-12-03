@@ -1,0 +1,41 @@
+namespace = "class.linter.lists"
+version = [1, 0, 0]
+
+[PNNUMERICS."labels.citations-import-form"]
+allowances = []
+
+[PNNUMERICS."labels.citations-imported-resolve"]
+allowances = []
+
+[PNNUMERICS."labels.citations-layer-conform"]
+allowances = []
+
+[PNNUMERICS."labels.citations-local-resolve"]
+allowances = []
+
+[PNNUMERICS."labels.generated-regions-conform"]
+allowances = []
+
+[PNNUMERICS."labels.heads-conform"]
+allowances = []
+
+[PNNUMERICS."labels.mints-kind-conform"]
+allowances = []
+
+[PNNUMERICS."labels.mints-unique"]
+allowances = []
+
+[PNNUMERICS."labels.mints-well-formed"]
+allowances = []
+
+[PNNUMERICS."labels.outlines-conform"]
+allowances = []
+
+[PNNUMERICS."owners.reach-conform"]
+allowances = []
+
+[PNNUMERICS."owners.crate-names-conform"]
+allowances = []
+
+[PNNUMERICS."profile.tests-conform"]
+allowances = []

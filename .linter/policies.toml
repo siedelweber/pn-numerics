@@ -1,0 +1,18 @@
+namespace = "org.peer-network.pn-numerics.linter.policies"
+version = [1, 0, 0]
+
+policies = [
+  { owner = "PNNUMERICS", policy = "labels.citations-import-form" },
+  { owner = "PNNUMERICS", policy = "labels.citations-imported-resolve" },
+  { owner = "PNNUMERICS", policy = "labels.citations-layer-conform" },
+  { owner = "PNNUMERICS", policy = "labels.citations-local-resolve" },
+  { owner = "PNNUMERICS", policy = "labels.generated-regions-conform" },
+  { owner = "PNNUMERICS", policy = "labels.heads-conform" },
+  { owner = "PNNUMERICS", policy = "labels.mints-kind-conform" },
+  { owner = "PNNUMERICS", policy = "labels.mints-unique" },
+  { owner = "PNNUMERICS", policy = "labels.mints-well-formed" },
+  { owner = "PNNUMERICS", policy = "labels.outlines-conform" },
+  { owner = "PNNUMERICS", policy = "owners.reach-conform" },
+  { owner = "PNNUMERICS", policy = "owners.crate-names-conform" },
+  { owner = "PNNUMERICS", policy = "profile.tests-conform" },
+]
