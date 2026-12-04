@@ -36,6 +36,6 @@
 |Source|Revision|Principal locations|
 |------|--------|-------------------|
 |[elements-oracle](https://github.com/siedelweber/elements-oracle/tree/7ef7ff6bdb114a16f0329732725b8465776f4fcf)|7ef7ff6bdb114a16f0329732725b8465776f4fcf|AGENTS.md, README.md, CONTRIBUTING.md, .linter/, docs/concepts/|
-|peer-network-rs|4e613e117a48fb6283a9db30d579b3511655b7e3|CONTRIBUTING.md, docs/design/, Cargo.toml, packages/graph/src/numeric.rs, numeric/scope.rs|
-|nrz at the consumer's pin|2628abd36f8b700c60a35e5a9134b7f7c8ed2367|crates/cas/src/enclosure/service.rs, producer.rs, checker.rs|
+|peer-network-rs|4e613e117a48fb6283a9db30d579b3511655b7e3|CONTRIBUTING.md, docs/design/, Cargo.toml, packages/graph/src/numeric.rs, numeric/scope.rs, numeric/activation.rs, numeric/activation/|
+|nrz at the consumer's pin|2628abd36f8b700c60a35e5a9134b7f7c8ed2367|crates/cas/src/enclosure/service.rs, producer.rs, checker.rs, derivative/, clamp.rs|
 |nrz|91e00c1831cc0c3e53a39e82295bc3cae464c4c0|CONTRIBUTING.md, .linter/, docs/design/, docs/plan/backlog.md, docs/engineering/measurements.md, crates/cas/src/enclosure/service.rs, crates/cas/src/graph/lemmas/enclosure.rs|
