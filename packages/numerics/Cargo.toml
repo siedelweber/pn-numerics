@@ -1,0 +1,17 @@
+[package]
+name = "pn-numerics"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nrz-scalar.workspace = true
+nrz-accuracy.workspace = true
+nrz-cas.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

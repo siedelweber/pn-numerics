@@ -5,9 +5,11 @@ root_owner = "PNNUMERICS"
 owners = ["PNNUMERICS", "PEERNETWORK"]
 imports = [{ owner = "PEERNETWORK", registry = ".linter/imports/peer-network.toml" }]
 partitions = [
-  { name = "root", owner = "PNNUMERICS", pattern = '( %s".gitignore" / %s"LICENSE-CODE" / %s"LICENSE-DOCS" / %s"AGENTS.md" / %s"CONTRIBUTING.md" / %s"README.md" )' },
+  { name = "root", owner = "PNNUMERICS", pattern = '( %s".gitignore" / %s"LICENSE-CODE" / %s"LICENSE-DOCS" / %s"AGENTS.md" / %s"CONTRIBUTING.md" / %s"README.md" / %s"Cargo.toml" / %s"Cargo.lock" / %s"rust-toolchain.toml" / %s"rustfmt.toml" / %s"clippy.toml" / %s"deny.toml" )' },
   { name = "declarations", owner = "PNNUMERICS", pattern = '%s".linter/" *VCHAR' },
   { name = "records", owner = "PNNUMERICS", pattern = '%s"adr/" *VCHAR' },
   { name = "documents", owner = "PNNUMERICS", pattern = '%s"docs/" *VCHAR' },
+  { name = "numerics-package", owner = "PNNUMERICS", pattern = '%s"packages/numerics/" *VCHAR' },
+  { name = "verification", owner = "PNNUMERICS", pattern = '%s"ci/" *VCHAR' },
 ]
 may_cite = [{ owner = "PNNUMERICS", target = "PEERNETWORK" }]

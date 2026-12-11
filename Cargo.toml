@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = ["packages/numerics"]
+
+[workspace.package]
+authors = ["Peer Network contributors"]
+edition = "2024"
+publish = false
+version = "0.1.0"
+# Code is AGPL-3.0-only; documents carry CC0-1.0 (see LICENSE-DOCS).
+license = "AGPL-3.0-only"
+
+[workspace.dependencies]
+nrz-scalar = { git = "https://github.com/naturrhythmuszentrum/naturrhythmuszentrum", rev = "2628abd36f8b700c60a35e5a9134b7f7c8ed2367" }
+nrz-accuracy = { git = "https://github.com/naturrhythmuszentrum/naturrhythmuszentrum", rev = "2628abd36f8b700c60a35e5a9134b7f7c8ed2367" }
+nrz-cas = { git = "https://github.com/naturrhythmuszentrum/naturrhythmuszentrum", rev = "2628abd36f8b700c60a35e5a9134b7f7c8ed2367" }
+thiserror = "2"
+tracing = "0.1"
+
+[workspace.lints.rust]
+deprecated_safe = { level = "deny", priority = -1 }
+future_incompatible = { level = "deny", priority = -1 }
+let_underscore = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+rust_2018_compatibility = { level = "deny", priority = -1 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+rust_2021_compatibility = { level = "deny", priority = -1 }
+rust_2024_compatibility = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+unused = { level = "deny", priority = -2 }
+warnings = { level = "deny", priority = -1 }
+
+[workspace.lints.clippy]
+disallowed_methods = "deny"
+all = { level = "deny", priority = -1 }
+complexity = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+exit = { level = "deny", priority = 0 }
+nursery = { level = "allow", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+perf = { level = "deny", priority = -1 }
+print_stderr = { level = "deny", priority = 0 }
+print_stdout = { level = "deny", priority = 0 }
+style = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+todo = { level = "deny", priority = 0 }
+unimplemented = { level = "deny", priority = 0 }
+
+# Thin LTO provides most full-LTO cross-crate inlining at a fraction of link time.
+# One codegen unit lets the optimiser see each crate whole. Dev and test retain
+# Cargo defaults for interactive debugging; measured gate builds use gate below.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+# Optimized shipped debug recipe.
+[profile.release-debug]
+inherits = "release"
+debug = 2
+strip = "none"
+
+# Measured separately from ordinary debugging; assertions and checks remain on.
+[profile.gate]
+inherits = "dev"
+opt-level = 1
+debug = 0
+debug-assertions = true
+overflow-checks = true
