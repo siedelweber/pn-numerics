@@ -270,8 +270,6 @@ pub fn tanh(value: &Interval, precision: u32, grid: u32, terms: u32, b: &mut Bud
     ),
     ret
 )]
-// Justified: This retained private item awaits its admitted caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn power(value: &Interval, exponent: &Rational, grid: u32, b: &mut Budget) -> Result<Interval, Error> {
     if exponent.is_zero() || exponent.is_negative() || exponent.compare(&Rational::parse("1", b)?, b)?.is_gt() {
         return Err(refused(Refusal::OutsideDomain));
@@ -347,8 +345,6 @@ pub fn legacy_power(value: &Interval, exponent: &Rational, grid: u32, b: &mut Bu
     ),
     ret
 )]
-// Justified: This retained private item awaits its admitted caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn activation(
     input: &super::Request,
     constants: &[Interval; 2],

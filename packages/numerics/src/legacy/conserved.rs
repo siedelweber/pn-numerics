@@ -4,8 +4,13 @@
 //! (´[PEERNETWORK-alg:design:residual]´)
 
 mod arithmetic;
+pub(crate) mod bounded;
+pub(crate) mod compact;
 pub(crate) mod driver;
 mod map;
+pub(crate) mod memoized;
+pub(crate) mod prepared;
+mod prepared_map;
 mod residual;
 pub(crate) mod verification;
 

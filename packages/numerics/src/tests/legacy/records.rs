@@ -18,7 +18,7 @@ fn edition_text((namespace, name, edition): &(String, String, u64)) -> String {
     format!("DeclarationId {{ namespace: {namespace:?}, name: {name:?}, edition: {edition} }}")
 }
 
-fn field(state: &FrozenState, key: &str) -> String {
+pub(crate) fn field(state: &FrozenState, key: &str) -> String {
     let input = state.last_inputs.as_ref().unwrap();
     let view = state.view();
     if key == "input.present" || key == "wall.present" {

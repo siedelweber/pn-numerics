@@ -56,8 +56,6 @@ fn div(a: &Interval, d: &Interval, bits: u32, b: &mut Budget) -> Result<Interval
     ),
     ret
 )]
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn evaluate(
     input: &Input<'_>,
     bits: u32,

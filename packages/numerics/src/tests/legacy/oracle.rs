@@ -6,7 +6,7 @@ use crate::{evidence::transport, preparation::transport::exact_transport};
 // A restricted dense rational oracle: fixed small i128 inputs, no production
 // normalization, transport, support or arbitrary-precision arithmetic calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Fraction(pub(super) i128, pub(super) i128);
+pub(crate) struct Fraction(pub(crate) i128, pub(crate) i128);
 impl Fraction {
     fn new(n: i128, d: i128) -> Self {
         assert_ne!(d, 0);
@@ -17,26 +17,26 @@ impl Fraction {
         let sign = if d < 0 { -1 } else { 1 };
         Self(sign * n / a, d.abs() / a)
     }
-    pub(super) fn parse(s: &str) -> Self {
+    pub(crate) fn parse(s: &str) -> Self {
         let parts: Vec<_> = s.split('/').collect();
         Self::new(
             parts[0].parse().unwrap(),
             if parts.len() == 2 { parts[1].parse().unwrap() } else { 1 },
         )
     }
-    pub(super) fn plus(self, b: Self) -> Self {
+    pub(crate) fn plus(self, b: Self) -> Self {
         Self::new(self.0 * b.1 + b.0 * self.1, self.1 * b.1)
     }
     pub(super) fn minus(self, b: Self) -> Self {
         Self::new(self.0 * b.1 - b.0 * self.1, self.1 * b.1)
     }
-    pub(super) fn times(self, b: Self) -> Self {
+    pub(crate) fn times(self, b: Self) -> Self {
         Self::new(self.0 * b.0, self.1 * b.1)
     }
-    pub(super) fn over(self, b: Self) -> Self {
+    pub(crate) fn over(self, b: Self) -> Self {
         Self::new(self.0 * b.1, self.1 * b.0)
     }
-    pub(super) fn order(self, b: Self) -> std::cmp::Ordering {
+    pub(crate) fn order(self, b: Self) -> std::cmp::Ordering {
         (self.0 * b.1).cmp(&(b.0 * self.1))
     }
 }
@@ -67,7 +67,7 @@ impl transport::ExactArithmetic for FixtureArithmetic {
     }
 }
 
-pub(super) trait DenseNumber: Copy {
+pub(crate) trait DenseNumber: Copy {
     fn zero() -> Self;
     fn one() -> Self;
     fn plus(self, other: Self) -> Self;
@@ -95,7 +95,7 @@ impl DenseNumber for Fraction {
         self.over(b)
     }
 }
-pub(super) fn dense_operator<T: DenseNumber>(hops: &[Vec<Vec<T>>], mass: &[T], emission: &[T]) -> Vec<Vec<T>> {
+pub(crate) fn dense_operator<T: DenseNumber>(hops: &[Vec<Vec<T>>], mass: &[T], emission: &[T]) -> Vec<Vec<T>> {
     let n = emission.len();
     let z = T::zero();
     let one = T::one();

@@ -18,7 +18,7 @@ use nrz_cas::limits::Limits;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Q(pub(super) i128, pub(super) i128);
+pub(crate) struct Q(pub(crate) i128, pub(crate) i128);
 impl Q {
     fn new(n: i128, d: i128) -> Self {
         assert_ne!(d, 0);
@@ -28,7 +28,7 @@ impl Q {
         }
         Self(n / a * d.signum(), d.abs() / a)
     }
-    fn parse(s: &str) -> Self {
+    pub(crate) fn parse(s: &str) -> Self {
         let (n, d) = s.split_once('/').unwrap_or((s, "1"));
         Self::new(n.parse().unwrap(), d.parse().unwrap())
     }
@@ -44,7 +44,7 @@ impl Q {
     fn div(self, b: Self) -> Self {
         Self::new(self.0 * b.1, self.1 * b.0)
     }
-    pub(super) fn le(self, b: Self) -> bool {
+    pub(crate) fn le(self, b: Self) -> bool {
         self.0 * b.1 <= b.0 * self.1
     }
     fn round(self, bits: u32, upper: bool) -> Self {
@@ -101,21 +101,21 @@ fn tight_log(x: Q) -> (Q, Q) {
 // Independent directed fixed-grid computation, using integral/binomial brackets
 // and integer root comparisons rather than the backend's analytic series.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct I(pub(super) Q, pub(super) Q);
+pub(crate) struct I(pub(crate) Q, pub(crate) Q);
 impl I {
-    fn point(value: Q) -> Self {
+    pub(crate) fn point(value: Q) -> Self {
         Self(value, value)
     }
     fn rounded(a: Q, b: Q) -> Self {
         Self(a.round(24, false), b.round(24, true))
     }
-    fn add(self, b: Self) -> Self {
+    pub(crate) fn add(self, b: Self) -> Self {
         Self::rounded(self.0.add(b.0), self.1.add(b.1))
     }
     fn sub(self, b: Self) -> Self {
         Self::rounded(self.0.add(b.1.neg()), self.1.add(b.0.neg()))
     }
-    fn mul(self, b: Self) -> Self {
+    pub(crate) fn mul(self, b: Self) -> Self {
         let values = [self.0.mul(b.0), self.0.mul(b.1), self.1.mul(b.0), self.1.mul(b.1)];
         let (mut low, mut high) = (values[0], values[0]);
         for value in values {
@@ -128,11 +128,11 @@ impl I {
         }
         Self::rounded(low, high)
     }
-    fn div(self, b: Self) -> Self {
+    pub(crate) fn div(self, b: Self) -> Self {
         assert!(b.0.0 > 0);
         self.mul(Self::rounded(Q(1, 1).div(b.1), Q(1, 1).div(b.0)))
     }
-    fn root(self, degree: u32) -> Self {
+    pub(crate) fn root(self, degree: u32) -> Self {
         fn endpoint(x: Q, degree: u32, upper: bool) -> Q {
             assert!(x.0 >= 0 && x.0 < 8_i128.pow(degree) * x.1);
             let scale = 1_i128 << 24;
@@ -164,7 +164,7 @@ impl I {
     }
 }
 
-pub(super) fn independent_activation(x: Q, clean: bool, gain: bool) -> I {
+pub(crate) fn independent_activation(x: Q, clean: bool, gain: bool) -> I {
     let one = I::point(Q(1, 1));
     let (log_lower, log_upper) = tight_log(Q(2, 1));
     let beta = I::rounded(log_lower.mul(Q(2, 1)), log_upper.mul(Q(2, 1)));

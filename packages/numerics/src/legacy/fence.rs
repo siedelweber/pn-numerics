@@ -4,6 +4,7 @@
 //! (source definition ``def:compiler:fence-search``)
 
 mod attempts;
+pub(crate) mod compact;
 
 use crate::evidence::{
     primitive::{Outcome, PrimitiveEvidence, PrimitiveRecord, Query},

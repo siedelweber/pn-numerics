@@ -3,6 +3,8 @@
 //! Source `1f79788f82acef7754cd392f3a639f4555567ea5`, `packages/epoch/src/solve.rs`, blob `4c2541db96a2a3ec37115053903bb76b4daf1b89`: numerical middle of `bind_procedure`, `wall_range`, view accessors and rebinding.
 //! Source `1f79788f82acef7754cd392f3a639f4555567ea5`, `packages/epoch/src/lib.rs`, blob `a982f5add4e184f07875aa7bbf48c82771cab789`: first matching literal lookup and its reachable errors.
 
+pub(crate) mod compact;
+
 use crate::{
     evidence::{
         legacy_input::{FrozenState, LiteralDefinition},

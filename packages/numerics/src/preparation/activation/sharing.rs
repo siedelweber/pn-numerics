@@ -204,8 +204,6 @@ impl Session {
     /// Justified: Removing cached results cannot admit evidence or widen an operational cap.
     /// # Errors
     /// Refuses a legacy receiver whose evaluation schedule cannot be changed.
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn begin_pass(&mut self) -> Result<(), Error> {
         if self.prepared.is_none() {
             return Err(Error::Declaration);
@@ -220,8 +218,6 @@ impl Session {
     /// Justified: This only narrows an operational cap; it admits no evidence or mathematical premise.
     /// # Errors
     /// Refuses legacy receivers and arithmetic overflow; a cap is never increased.
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn cap_remaining(&mut self, remaining: u64) -> Result<(), Error> {
         if self.prepared.is_none() {
             return Err(Error::Declaration);
@@ -252,8 +248,6 @@ impl Session {
         ),
         ret
     )]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn prepared(procedure: &Procedure, bleed: &str, records: Option<&[PrimitiveRecord]>) -> Result<Self, Error> {
         start(procedure, bleed, records, true)
     }
@@ -262,8 +256,6 @@ impl Session {
     /// (´[PEERNETWORK-rule:design:evaluation-schedule]´)
     /// Justified: Immutable accounting access cannot supply evidence.
     #[must_use]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn setup_work(&self) -> u64 {
         self.prepared.as_ref().map_or(0, super::super::Prepared::setup_work)
     }
