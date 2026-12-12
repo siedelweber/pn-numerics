@@ -18,6 +18,8 @@
 
 **Argument (Local laws need a common subject)** · `arg:evidence:subject` Outward component bounds compose only if their domain and conversion premises still refer to the caller's question. That need joins this principle to (`prin:meaning:authority`): association can be checked for consistency without authenticating the caller's epoch. It also limits optimization under (`dec:dependency:accountability`); a faster route earns its domain and error argument before replacing one.
 
+**Argument (Composition owns what lies between laws)** · `arg:evidence:composition` Each primitive law covers a declared domain. Constants, conversion, normalization, correlation and outward rounding must bridge those domains without losing an admitted value. Thus a successful primitive call is only a premise of the composed answer. Independent checking needs the original question and a justified route, not merely the producer's success flag (`proposal:pnhome:result`), (`prin:evidence:independence`).
+
 ## Standing measures the current record without changing its ledger · `sec:standing:measurement`
 
 **Principle (Measure what the current record determines)** · `prin:standing:measurement` Applying the three standing postulates in (`recall:standing:specification`) means calculating from the supplied current sources, leaving ledger balance and count unchanged and conserving transported balance and count totals across recipients and self. Earlier standing, a previous pass or warm-start state supplies no semantic input to that calculation. The subject and its premises remain those of (`prin:evidence:subject`).
@@ -51,6 +53,8 @@
 **Caveat (Neither an identity service nor an arithmetic facade)** · `cav:meaning:authority` Association keys do not authenticate an Actor or a package. A domain check can establish a mathematical premise without selecting a network policy. Conversely, keeping meaning with the consumer does not require splitting interleaved functions at exact arithmetic calls or exposing a step-by-step numerical context.
 
 **Argument (A complete question supports a narrow boundary)** · `arg:meaning:boundary` Keeping the subject demands carrying and checking association, while keeping authority with the consumer forbids concluding identity from that check. Resolve the tension by stating the exact relation tested: equal keys and consistent operands establish numerical association, not the authenticity of the epoch behind them. That limit lets (`prin:evidence:subject`) support a complete numerical question without crossing the consumer's authority boundary; retained editions keep the same distinction under (`prin:replay:interpretation`).
+
+**Argument (Association is necessary but not authority)** · `arg:meaning:association` Equal values may belong to different Actors, domains or procedure editions. Carrying and checking the original association prevents substitution, but cannot prove that the caller selected the right epoch. Numerical domain checks establish their stated premises; they do not choose which domain the network ought to admit. This is why a high-level calculation may carry a complete cause without acquiring the power to authenticate it (`dec:pnhome:meaning`).
 
 ## A retained edition keeps its interpretation · `sec:replay:interpretation`
 
