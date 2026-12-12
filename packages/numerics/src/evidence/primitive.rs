@@ -8,8 +8,6 @@ use nrz_cas::{
 
 /// A public procedure supplies every effective limit; the adapter selects no defaults.
 /// (´def:pnextract:carriers´)
-// Justified: The private policy carrier awaits the later facade conversion.
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct EnclosurePolicy {
     pub(crate) store: Limits,
@@ -19,8 +17,6 @@ pub(crate) struct EnclosurePolicy {
 
 /// Original ordered expression nodes; references must point strictly backwards.
 /// (´def:pnextract:carriers´)
-// Justified: The retained private node inventory includes forms not constructed by the first controls.
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Node {
     Rational(String),
@@ -89,8 +85,6 @@ pub(crate) struct Attachment {
 
 /// Checked stopping reasons are kept apart from mathematical verdicts.
 /// (´def:pnextract:carriers´)
-// Justified: The retained outcome variants await the later facade conversion.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
     Pass,

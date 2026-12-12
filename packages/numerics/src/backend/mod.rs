@@ -5,8 +5,6 @@
 mod scope;
 /// Private name for the source's prepared original-scope receiver.
 /// (´def:pnextract:adapter´)
-// Justified: The private prepared type awaits the later facade caller.
-#[allow(dead_code)]
 pub(crate) type Prepared = scope::Prepared;
 
 use crate::evidence::{
@@ -20,8 +18,6 @@ use nrz_cas::{
 
 /// Closed names are checked independently of the backend's display name.
 /// (´def:pnextract:adapter´)
-// Justified: The closed schema inventory is exercised by controls before a facade caller exists.
-#[allow(dead_code)]
 pub(crate) const SCHEMAS: [&str; 9] = [
     "enclosure.rational-inclusion",
     "enclosure.root-grid",
@@ -36,8 +32,6 @@ pub(crate) const SCHEMAS: [&str; 9] = [
 
 /// The way a cap premise was established without changing the original profile.
 /// (´def:pnextract:adapter´)
-// Justified: The retained cap error shape awaits the later cap calculation and facade caller.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CapMethod {
     RationalImplication,
@@ -57,8 +51,6 @@ pub(crate) struct CapReport {
 
 /// Refusals provide no mathematical verdict, including invalid certificate evidence.
 /// (´def:pnextract:adapter´)
-// Justified: The retained adapter error shape includes variants whose callers enter with later numerical portions.
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum Error {
     #[error("unsupported primitive or precision under open:design:numeric-backend")]
@@ -103,8 +95,6 @@ pub(crate) enum Error {
     ),
     ret
 )]
-// Justified: Preflight is exercised by local controls before a facade caller exists.
-#[allow(dead_code)]
 pub(crate) fn preflight(procedure: &Procedure) -> Result<(), Error> {
     if procedure.backend != "nrz-cas" {
         return Err(Error::Unsupported);
@@ -151,7 +141,7 @@ pub(crate) fn preflight(procedure: &Procedure) -> Result<(), Error> {
 
 /// Check the declared closed inventory before either producer or checker runs.
 /// (´def:pnextract:adapter´)
-fn schemas(input: &[Schema]) -> Result<(), Error> {
+pub(crate) fn schemas(input: &[Schema]) -> Result<(), Error> {
     for (index, schema) in input.iter().enumerate() {
         if schema.version != 1
             || !SCHEMAS.contains(&schema.name.as_str())
@@ -243,7 +233,7 @@ fn run(
 
 /// Charge original-scope construction and keep checker refusal distinct from construction failure.
 /// (´def:pnextract:adapter´)
-fn run_budget(
+pub(crate) fn run_budget(
     procedure: &Procedure,
     query: &Query,
     evidence: Option<&Attachment>,
@@ -313,8 +303,6 @@ fn run_budget(
     ),
     ret
 )]
-// Justified: Fresh evaluation is exercised by local controls before a facade caller exists.
-#[allow(dead_code)]
 pub(crate) fn evaluate(procedure: &Procedure, query: &Query, interrupt_at: Option<u64>) -> Result<PrimitiveEvidence, Error> {
     run(procedure, query, None, interrupt_at)
 }
@@ -333,8 +321,6 @@ pub(crate) fn evaluate(procedure: &Procedure, query: &Query, interrupt_at: Optio
     ),
     ret
 )]
-// Justified: Fresh replay is exercised by local controls before a facade caller exists.
-#[allow(dead_code)]
 pub(crate) fn replay(
     procedure: &Procedure,
     expected: &Query,

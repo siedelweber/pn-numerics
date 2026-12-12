@@ -37,8 +37,6 @@ pub(crate) enum Precision {
 
 /// The selected numerical operands and ceilings, without consumer binding fields.
 /// (´def:pnextract:procedure´)
-// Justified: The private projected procedure awaits its later facade caller.
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Procedure {
     pub(crate) backend: String,

@@ -52,7 +52,7 @@ fn query(nodes: Vec<Node>) -> Query {
         goal: Goal::Width,
     }
 }
-fn range(a: &str, b: &str) -> Range {
+pub(super) fn range(a: &str, b: &str) -> Range {
     Range {
         lower: a.into(),
         upper: b.into(),
@@ -61,9 +61,9 @@ fn range(a: &str, b: &str) -> Range {
 
 // Independent small-integer oracle. No nrz numbers, producer, interval or checker calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Q(i128, i128);
+pub(super) struct Q(pub(super) i128, pub(super) i128);
 impl Q {
-    fn new(n: i128, d: i128) -> Self {
+    pub(super) fn new(n: i128, d: i128) -> Self {
         assert_ne!(d, 0);
         let (mut a, mut b) = (n.abs(), d.abs());
         while b != 0 {
@@ -71,38 +71,38 @@ impl Q {
         }
         Self(n / a * d.signum(), d.abs() / a)
     }
-    fn parse(s: &str) -> Self {
+    pub(super) fn parse(s: &str) -> Self {
         let (n, d) = s.split_once('/').unwrap_or((s, "1"));
         Self::new(n.parse().unwrap(), d.parse().unwrap())
     }
-    fn add(self, b: Self) -> Self {
+    pub(super) fn add(self, b: Self) -> Self {
         Self::new(self.0 * b.1 + b.0 * self.1, self.1 * b.1)
     }
-    fn neg(self) -> Self {
+    pub(super) fn neg(self) -> Self {
         Self(-self.0, self.1)
     }
-    fn mul(self, b: Self) -> Self {
+    pub(super) fn mul(self, b: Self) -> Self {
         Self::new(self.0 * b.0, self.1 * b.1)
     }
-    fn div(self, b: Self) -> Self {
+    pub(super) fn div(self, b: Self) -> Self {
         Self::new(self.0 * b.1, self.1 * b.0)
     }
     fn pow(self, n: u32) -> Self {
         Self::new(self.0.pow(n), self.1.pow(n))
     }
-    fn le(self, b: Self) -> bool {
+    pub(super) fn le(self, b: Self) -> bool {
         self.0 * b.1 <= b.0 * self.1
     }
     fn grid(self, upper: bool) -> Self {
         self.round(6, upper)
     }
-    fn round(self, bits: u32, upper: bool) -> Self {
+    pub(super) fn round(self, bits: u32, upper: bool) -> Self {
         let scale = 1_i128 << bits;
         let n = self.0 * scale;
         Self::new(n.div_euclid(self.1) + i128::from(upper && n.rem_euclid(self.1) != 0), scale)
     }
 }
-fn endpoints(result: &crate::evidence::primitive::PrimitiveEvidence) -> (Q, Q) {
+pub(super) fn endpoints(result: &crate::evidence::primitive::PrimitiveEvidence) -> (Q, Q) {
     let bounds = text_bounds(result);
     (Q::parse(&bounds.lower), Q::parse(&bounds.upper))
 }
@@ -156,7 +156,7 @@ fn rounded_power(mut base: Q, mut exponent: u32, upper: bool) -> Q {
     result
 }
 
-fn tight_exp(x: Q) -> (Q, Q) {
+pub(super) fn tight_exp(x: Q) -> (Q, Q) {
     let one = Q(1, 1);
     if x.0 < 0 {
         let (a, b) = tight_exp(x.neg());
@@ -169,7 +169,7 @@ fn tight_exp(x: Q) -> (Q, Q) {
     )
 }
 
-fn tight_log(x: Q) -> (Q, Q) {
+pub(super) fn tight_log(x: Q) -> (Q, Q) {
     if x.le(Q(1, 1)) {
         if x == Q(1, 1) {
             return (Q(0, 1), Q(0, 1));

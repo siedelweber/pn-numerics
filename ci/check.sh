@@ -126,7 +126,7 @@ run_start=$(date -u +%s%N)
 run_load_start=$(load_sample)
 sample_resources run_before
 printf 'CLOCK_ORIGIN=1970-01-01T00:00:00Z CLOCK_UNIT=nanoseconds\n'
-printf 'SOURCE_REVISION=0060e1ef015e4d32885749eb88468dbe044bee98 LOCAL_COMMIT=%s LOCAL_TREE=%s LOCK_BLOB=%s\n' \
+printf 'SOURCE_REVISION=0060e1ef015e4d32885749eb88468dbe044bee98 PREPARATION_SOURCE_REVISION=62a359477b7022d5a01692ed3781ee6b229091c6 LOCAL_COMMIT=%s LOCAL_TREE=%s LOCK_BLOB=%s\n' \
     "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})" "$(git hash-object Cargo.lock)"
 total_own_user=0
 total_own_sys=0

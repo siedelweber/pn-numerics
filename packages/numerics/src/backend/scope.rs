@@ -21,8 +21,6 @@ type Form = (Vec<Node>, usize, Goal, usize);
 
 /// Prepared rational adapter revision one retains original descriptors, not changed-value proofs.
 /// (´[PEERNETWORK-rule:design:evaluation-schedule]´)
-// Justified: Prepared state is exercised by local controls before a facade caller exists.
-#[allow(dead_code)]
 #[derive(Debug)]
 pub(crate) struct Prepared {
     procedure: Procedure,
@@ -35,8 +33,6 @@ impl Prepared {
     /// (´[PEERNETWORK-rule:design:evaluation-schedule]´)
     /// Justified: Construction retains a declaration and no evidence or checked authority.
     #[must_use]
-    // Justified: Prepared construction is exercised by local controls before a facade caller exists.
-    #[allow(dead_code)]
     pub fn new(procedure: &Procedure) -> Self {
         Self {
             procedure: procedure.clone(),
@@ -49,8 +45,6 @@ impl Prepared {
     /// (´[PEERNETWORK-rule:design:evaluation-schedule]´)
     /// Justified: Immutable access cannot change retained forms or their original domains.
     #[must_use]
-    // Justified: Setup accounting is exercised by local controls before a facade caller exists.
-    #[allow(dead_code)]
     pub fn setup_work(&self) -> u64 {
         self.setup_work
     }
@@ -69,8 +63,6 @@ impl Prepared {
         ),
         ret
     )]
-    // Justified: Prepared checking is exercised by local controls before a facade caller exists.
-    #[allow(dead_code)]
     pub fn run(&mut self, query: &Query, supplied: Option<&Attachment>, remaining: u64) -> Result<PrimitiveEvidence, Error> {
         super::preflight(&self.procedure)?;
         if let Some(attachment) = supplied {
