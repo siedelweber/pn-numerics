@@ -132,6 +132,8 @@ Displayed spelling only: ``goal:practice:answer-with-reasons``
 
 **Observation (Adopted invariants and their homes)** · `obs:practice:current-invariants` No local invariant is adopted here. A property proposed for future preservation remains a proposal until the repository owner adopts it under (`rule:practice:invariant-adoption`); no invariant route is therefore listed yet. Adoption supplies its route under (`rule:practice:invariant-routes`). Imported names alone adopt nothing (`cav:practice:citation-and-adoption`).
 
+**Fact (Proposal home)** · `fact:practice:invariant-proposals` [The numerical invariant record](docs/concepts/numerics/invariants.md) holds proposed properties, their arguments, counterexamples and verification limits under (`cav:evidence:invariant-status`). Its adoption table (`tab:evidence:adoption`) lets the owner choose each property and its obligations separately. This is a route to proposals, not an adopted-invariant route or permission for assertion citations; those wait for (`open:evidence:adoption`).
+
 **Rule (Invariant routes)** · `rule:practice:invariant-routes` When adoption under (`rule:practice:invariant-adoption`) introduces an invariant in an unrouted place, add its route here in the same change; remove a route when its place retains no invariant. The current routes and adoption status are (`obs:practice:current-invariants`).
 
 **Rule (Labelled assertions)** · `rule:practice:assertion-labels` Every debug assertion cites the property adopted under (`rule:practice:invariant-adoption`), following (`[PEERNETWORK-rule:foundation:assertion-labels]`). Review examines whether the expression tests that property; the failure example is (`ex:practice:controlled-failure`). Cite the property's label, not this rule in its place.
