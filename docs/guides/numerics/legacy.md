@@ -136,7 +136,7 @@
 |legacy_cap_before_shortcut; ``claim:pnlegacy:cap-before-shortcut``; ``test:crate:legacy-cap-before-shortcut``|Zero width/rung used to bypass declaration or positive-wall checks; reference bleed mismatch, zero/nonpositive wall and invalid shape refuse before a passing attempt; valid zero cases retain source zero Work in the attempt, without claiming preparation was free|
 |legacy_held_provenance; ``claim:pnlegacy:held-provenance``; ``test:crate:legacy-held-provenance``|Dropping or conflating cause identifiers on exact-anchor Held output; mutate author, family, sequence, role, reference variant and ordered incidence independently, and compare the complete returned held score with the supplied score|
 
-**Table (Adopted-duty account for this slice)** · `tab:pnlegacy:adopted-duties` The paired movement and fixture controls serve (`inv:extraction:faithful-transfer`) until this item's admission; they do not by themselves discharge the later-code duties in (`tab:evidence:adoption`). The following controls retain their finite claims, and each gap is scoped to evidence still owed rather than a verdict on this extraction.
+**Table (Adopted-duty account for this slice)** · `tab:pnlegacy:adopted-duties` The paired movement and fixture controls serve (`inv:extraction:reasonable-transfer`) until this item's admission; they do not by themselves discharge the later-code duties in (`tab:evidence:adoption`). The following controls retain their finite claims, and each gap is scoped to evidence still owed rather than a verdict on this extraction.
 
 |Duty|Existing control in this slice|Remaining evidence at the duty's scope|
 |----|------------------------------|--------------------------------------|
