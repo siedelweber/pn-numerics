@@ -11,8 +11,6 @@ use nrz_cas::{
 /// (´def:pnprep:epoch-helpers´)
 /// # Errors
 /// Returns `WallRange` for an unsupported reduction or lower wall, and `Arithmetic` for a bounded exact-operation refusal.
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub(crate) fn check_wall_range(wall: &str, policy: Option<&EnclosurePolicy>, limits: Limits) -> Result<(), Error> {
     let Some(policy) = policy else { return Ok(()) };
     let k = policy.refinement.reduction_ceiling;

@@ -329,8 +329,6 @@ pub fn evaluate(procedure: &Procedure, input: &Inputs) -> Result<Record, Error> 
     ),
     ret
 )]
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn replay(procedure: &Procedure, input: &Inputs, record: &Record) -> Result<Record, Error> {
     run(procedure, input, Some(record))
 }

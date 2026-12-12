@@ -208,8 +208,6 @@ fn pairs(
     ),
     ret
 )]
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn evaluate(
     input: &TransportInput<Interval>,
     budget: &mut Budget,

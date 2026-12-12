@@ -91,8 +91,6 @@ fn validate<A: ExactArithmetic>(input: &TransportInput<A::Number>, a: &mut A, ma
     ),
     ret
 )]
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn exact_transport<A: ExactArithmetic>(
     input: &TransportInput<A::Number>,
     a: &mut A,

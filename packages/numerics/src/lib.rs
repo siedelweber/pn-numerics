@@ -4,6 +4,7 @@
 mod backend;
 mod evidence;
 mod exact;
+mod legacy;
 mod preparation;
 
 #[cfg(test)]

@@ -282,8 +282,6 @@ impl Session {
         ),
         ret
     )]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn new(procedure: &Procedure, bleed: &str) -> Result<Self, Error> {
         start(procedure, bleed, None, false)
     }
@@ -302,8 +300,6 @@ impl Session {
         ),
         ret
     )]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn from_evidence(procedure: &Procedure, bleed: &str, records: &[PrimitiveRecord]) -> Result<Self, Error> {
         start(procedure, bleed, Some(records), false)
     }
@@ -312,8 +308,6 @@ impl Session {
     /// (´[PEERNETWORK-rule:design:evaluation-schedule]´)
     /// Justified: Immutable access preserves the sealed checked constant premises.
     #[must_use]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn premises(&self) -> &[PrimitiveRecord] {
         &self.premises
     }
@@ -323,8 +317,6 @@ impl Session {
     /// (´[PEERNETWORK-rule:design:evaluation-schedule]´)
     /// Justified: Immutable access reports the evaluation ledger without altering evidence.
     #[must_use]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn work(&self) -> u64 {
         self.budget.usage().work
     }
@@ -333,8 +325,6 @@ impl Session {
     /// (´[PEERNETWORK-rule:design:evaluation-schedule]´)
     /// Justified: Immutable borrowing neither copies evidence nor changes the evaluation ledger.
     #[must_use]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn evidence(&self, index: usize) -> Option<&Evaluation> {
         self.retained.get(index)
     }
@@ -353,8 +343,6 @@ impl Session {
         ),
         ret
     )]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn evaluate(&mut self, input: &Request) -> Result<usize, Error> {
         if !self.active {
             return Err(Error::Declaration);
@@ -425,8 +413,6 @@ impl Session {
         ),
         ret
     )]
-    // Justified: This private session method awaits its admitted procedure caller; remove when that caller reaches this item.
-    #[allow(dead_code)]
     pub fn replay(&mut self, input: &Evaluation) -> Result<PrimitiveRecord, Error> {
         if !self.active {
             return Err(Error::Declaration);

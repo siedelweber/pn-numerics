@@ -18,8 +18,6 @@ use nrz_cas::{Rational, limits::Budget};
 /// Distinct formula requests; a generalized slope is never a smooth derivative.
 /// (´def:pnprep:accounting´)
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-// Justified: This retained private item awaits its admitted caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub enum Quantity {
     Responsive,
     Clamped,
