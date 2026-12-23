@@ -2,9 +2,9 @@ namespace = "org.peer-network.pn-numerics.linter.owners"
 version = [1, 0, 0]
 root_owner = "PNNUMERICS"
 
-owners = ["PNNUMERICS", "PEERNETWORK", "DOCS"]
-# Identity renames preserve the exporting owners in existing citations.
-imports = [{ registry = ".linter/imports/peer-network.toml", renames = { PEERNETWORK = "PEERNETWORK" } }, { registry = ".linter/imports/nrz-docs.toml", renames = { DOCS = "DOCS" } }]
+owners = ["PNNUMERICS", "PEERNETWORK", "NRZDOCS"]
+# Imported owner renames make citation subjects explicit.
+imports = [{ registry = ".linter/imports/peer-network.toml", renames = { PEERNETWORK = "PEERNETWORK" } }, { registry = ".linter/imports/nrz-docs.toml", renames = { DOCS = "NRZDOCS" } }]
 partitions = [
   { name = "root", owner = "PNNUMERICS", pattern = '( %s".gitignore" / %s"LICENSE-CODE" / %s"LICENSE-DOCS" / %s"AGENTS.md" / %s"CONTRIBUTING.md" / %s"README.md" / %s"Cargo.toml" / %s"Cargo.lock" / %s"rust-toolchain.toml" / %s"rustfmt.toml" / %s"clippy.toml" / %s"deny.toml" )' },
   { name = "declarations", owner = "PNNUMERICS", pattern = '%s".linter/" *VCHAR' },
@@ -13,4 +13,4 @@ partitions = [
   { name = "numerics-package", owner = "PNNUMERICS", pattern = '%s"packages/numerics/" *VCHAR' },
   { name = "verification", owner = "PNNUMERICS", pattern = '%s"ci/" *VCHAR' },
 ]
-may_cite = [{ owner = "PNNUMERICS", target = "PEERNETWORK" }, { owner = "PNNUMERICS", target = "DOCS" }]
+may_cite = [{ owner = "PNNUMERICS", target = "PEERNETWORK" }, { owner = "PNNUMERICS", target = "NRZDOCS" }]
