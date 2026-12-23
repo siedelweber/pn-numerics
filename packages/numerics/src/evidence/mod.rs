@@ -3,6 +3,7 @@
 
 pub(crate) mod binary64;
 pub(crate) mod compact_input;
+pub(crate) mod comparison;
 pub(crate) mod conserved;
 pub(crate) mod controller;
 pub(crate) mod floor;

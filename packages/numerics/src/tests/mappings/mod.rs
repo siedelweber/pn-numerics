@@ -4,6 +4,7 @@
 
 mod binary64;
 mod binary64_corpus;
+mod comparison;
 mod corpus;
 
 use crate::evidence::ridge::{ChargeEvidence, ChargeVerifier};
@@ -311,8 +312,10 @@ impl ChargeVerifier for Rejecting {
     }
 }
 
+/// One certificate, computed and replayed once per test process; each caller changes only its own copy.
 fn ridge_evidence() -> ChargeEvidence {
-    super::preparation::mapping_ridge_evidence()
+    static EVIDENCE: std::sync::OnceLock<ChargeEvidence> = std::sync::OnceLock::new();
+    EVIDENCE.get_or_init(super::preparation::mapping_ridge_evidence).clone()
 }
 
 /// Claim: Ridge price formation refuses changed premises, record input, definition, bracket, cover and image before it grants a checked charge.

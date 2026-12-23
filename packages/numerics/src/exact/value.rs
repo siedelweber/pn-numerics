@@ -1,5 +1,6 @@
 //! Private exact values and cumulative comparison context from the selected consumer source.
 //! (´def:pnprep:exact´) (´tab:pnprep:records-source´)
+pub(crate) mod comparison;
 pub(crate) mod price_input;
 mod ridge_charge;
 pub(crate) mod units;

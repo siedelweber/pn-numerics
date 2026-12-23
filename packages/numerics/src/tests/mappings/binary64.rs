@@ -81,6 +81,7 @@ fn checked_fields() -> Fields {
 /// ´test:crate:mapping-support-relations´
 #[test]
 fn mapping_support_relations() {
+    super::comparison::support();
     assert_eq!(Endpoint::new(1_u64 << 63), Err(Error::NegativeZero));
     assert_eq!(Endpoint::new(0x7ff0_0000_0000_0000), Err(Error::NonFinite));
     assert_eq!(Endpoint::new(0).expect("positive zero").bits(), 0);
@@ -121,6 +122,7 @@ fn mapping_support_relations() {
 #[expect(clippy::too_many_lines)]
 #[test]
 fn mapping_carrier_binding() {
+    super::comparison::binding();
     validate_refusal_neighbours();
     validate_rung_neighbours();
     let fields = checked_fields();
