@@ -7,6 +7,8 @@ mod binary64_corpus;
 mod comparison;
 mod controller;
 mod corpus;
+mod faults;
+mod profile;
 
 use crate::evidence::ridge::{ChargeEvidence, ChargeVerifier};
 use crate::exact::value::{Floor, NumericContext, NumericError, price_input::PriceInput, units::ActionCount};

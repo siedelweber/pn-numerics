@@ -269,10 +269,7 @@ pub(crate) fn run_budget(
     let mut interrupt = |usage: nrz_cas::limits::BudgetUsage| interrupt_at.is_some_and(|limit| usage.work >= limit);
     let report = if let Some(evidence) = evidence {
         cas.check_enclosure(&request, policy.refinement, &evidence.certificate, budget, &mut interrupt)
-            .map_err(|fault| match fault.kind {
-                nrz_cas::FaultKind::Invalid(_) => Error::InvalidCertificate(fault),
-                nrz_cas::FaultKind::Exhausted { .. } => Error::Backend(fault),
-            })?
+            .map_err(checker_fault)?
     } else {
         cas.enclose(&request, policy.refinement, budget, &mut interrupt)?
     };
@@ -287,6 +284,91 @@ pub(crate) fn run_budget(
         return Err(Error::Schema);
     }
     Ok(result)
+}
+
+/// Interpret an unprepared checker refusal without changing its complete fault.
+/// (´dec:pnmap:mappings´)
+pub(crate) fn checker_fault(fault: nrz_cas::Fault) -> Error {
+    use nrz_cas::{Exhaustion, FaultKind, InvalidCode};
+    match fault.kind {
+        FaultKind::Invalid(code) => match code {
+            InvalidCode::UnsupportedCertificate
+            | InvalidCode::DecisionOptionMismatch
+            | InvalidCode::DecisionBox
+            | InvalidCode::DecisionBoundaryIntersection
+            | InvalidCode::DecisionOutsideRegion
+            | InvalidCode::DecisionIntegerRange
+            | InvalidCode::DecisionMaterializationCapacity
+            | InvalidCode::DecisionPartitionOverlap
+            | InvalidCode::DecisionPartitionOutsideDomain
+            | InvalidCode::StrictSignUnavailable
+            | InvalidCode::JacobianReadingCycle
+            | InvalidCode::JacobianFixedSource
+            | InvalidCode::JacobianDuplicateSource
+            | InvalidCode::JacobianDomain
+            | InvalidCode::ReuseKeyMismatch
+            | InvalidCode::ReadingSingular
+            | InvalidCode::ReadingNonsingularity
+            | InvalidCode::DependencyWitness
+            | InvalidCode::SelectionExpected
+            | InvalidCode::SelectionBase
+            | InvalidCode::SelectionDeclaration
+            | InvalidCode::SelectionDefinition
+            | InvalidCode::SelectionShape
+            | InvalidCode::SelectionOutOfRange
+            | InvalidCode::SelectionDuplicate
+            | InvalidCode::SelectionOrder
+            | InvalidCode::ReadingShape
+            | InvalidCode::ReadingDefinition
+            | InvalidCode::ReadingUnrelated
+            | InvalidCode::ReadingMismatch
+            | InvalidCode::SpaceRegistrationUnavailable
+            | InvalidCode::SpacePlacementUnavailable
+            | InvalidCode::AmbientSpaceAmbiguous
+            | InvalidCode::SymbolSortMismatch
+            | InvalidCode::AmbientSpaceMismatch
+            | InvalidCode::PullbackMultipleZero
+            | InvalidCode::PullbackIncompleteZeros
+            | InvalidCode::PullbackMapMismatch
+            | InvalidCode::AnalyticDisagreement
+            | InvalidCode::DistributionPointValue
+            | InvalidCode::DistributionProductUndefined
+            | InvalidCode::TestSpaceMismatch
+            | InvalidCode::UnknownTotality
+            | InvalidCode::PendingPremise
+            | InvalidCode::OverlapConflict
+            | InvalidCode::CoverageHole
+            | InvalidCode::Literal
+            | InvalidCode::ZeroDenominator
+            | InvalidCode::UndefinedPower
+            | InvalidCode::Span
+            | InvalidCode::ForeignHandle
+            | InvalidCode::Reference
+            | InvalidCode::Scope
+            | InvalidCode::Sort
+            | InvalidCode::Context
+            | InvalidCode::Policy
+            | InvalidCode::SourceConflict
+            | InvalidCode::OccurrenceParent
+            | InvalidCode::Receipt
+            | InvalidCode::Encoding
+            | InvalidCode::Rule
+            | InvalidCode::EndpointMismatch
+            | InvalidCode::ConditionMismatch
+            | InvalidCode::UnsupportedVersion
+            | InvalidCode::UnsupportedFragment
+            | InvalidCode::PolynomialFragment
+            | InvalidCode::CoefficientField
+            | InvalidCode::ZeroPolynomial
+            | InvalidCode::RefutedDomain
+            | InvalidCode::EmptyDomain => Error::InvalidCertificate(fault),
+        },
+        FaultKind::Exhausted { reason, .. } => match reason {
+            Exhaustion::Limit | Exhaustion::ArithmeticRange | Exhaustion::Allocation | Exhaustion::Capacity => {
+                Error::Backend(fault)
+            }
+        },
+    }
 }
 
 /// Evaluate one original request in a new explicitly bounded store; retain nothing across calls.

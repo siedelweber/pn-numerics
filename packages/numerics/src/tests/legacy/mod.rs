@@ -5,6 +5,7 @@ mod fixtures;
 pub(crate) mod map;
 pub(crate) mod oracle;
 mod proof_anchor;
+mod real_base;
 pub(crate) mod records;
 mod replay_work;
 mod residual;

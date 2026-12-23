@@ -25,8 +25,6 @@ pub enum NumericError {
     #[error("exact backend: {0}")]
     Backend(#[from] nrz_cas::Fault),
     /// An operational refusal projected from retained numerical evidence.
-    // Justified: This fault projection awaits the explicit ridge mapping caller; remove when that caller reaches it.
-    #[allow(dead_code)]
     #[error("retained exact backend: {0:?}")]
     RetainedFault(crate::evidence::primitive::FaultAssertion),
     /// Scalar spelling or display refusal; never an approximate binding answer.

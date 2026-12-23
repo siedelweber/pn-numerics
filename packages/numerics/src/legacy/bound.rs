@@ -41,6 +41,9 @@ pub(crate) enum ProcedureError {
     Unsupported,
     #[error("numerical preflight: {0}")]
     Numeric(#[from] preparation::Error),
+    /// Also returned when replay is asked for an exact entry, which has no evidence to replay.
+    #[error("base entry is absent from the frozen compiler output")]
+    BaseEntry,
 }
 
 /// Reachable literal lookup refusals retain the source's distinct causes.

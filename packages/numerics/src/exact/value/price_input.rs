@@ -54,8 +54,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This private A1 entry waits for B; remove this allowance when B first calls NumericContext::restore_charged_price.
-    #[allow(dead_code)]
     pub fn restore_charged_price(
         &mut self,
         input: &PriceInput,

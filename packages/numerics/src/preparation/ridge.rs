@@ -350,8 +350,6 @@ pub fn evaluate(p: &Procedure, input: &Inputs) -> Result<Record, Error> {
     ),
     ret
 )]
-// Justified: The retained ridge replay waits for B; remove this allowance when B first calls it.
-#[allow(dead_code)]
 pub fn replay(p: &Procedure, input: &Inputs, record: &Record) -> Result<CheckedRidge, Error> {
     let checked = run(p, input, Some(record))?;
     Ok(CheckedRidge {
@@ -510,11 +508,35 @@ impl crate::evidence::ridge::ChargeVerifier for ChargeReplay {
         }
         replay(&evidence.procedure, &evidence.input, &evidence.record)
             .map(|_| ())
-            .map_err(|error| match error {
-                Error::Definition => NumericError::RidgeDefinition,
-                Error::Numeric(super::Error::Backend(fault)) | Error::Arithmetic(fault) => NumericError::Backend(fault),
-                Error::Operational { fault: Some(fault), .. } => NumericError::RetainedFault(fault),
-                _ => NumericError::RidgeEvidence,
-            })
+            .map_err(ridge_replay_error)
+    }
+}
+
+/// Preserve the complete ridge error projection, including the numeric remainder.
+/// (´dec:pnmap:mappings´)
+pub(crate) fn ridge_replay_error(error: Error) -> crate::evidence::numerics::NumericError {
+    use crate::evidence::numerics::NumericError;
+    match error {
+        Error::Definition => NumericError::RidgeDefinition,
+        Error::Declaration
+        | Error::Bracket
+        | Error::Query
+        | Error::Attachment
+        | Error::Record
+        | Error::Operational { fault: None, .. }
+        | Error::Numeric(
+            super::Error::Unsupported
+            | super::Error::InverseGain
+            | super::Error::Composition
+            | super::Error::Declaration
+            | super::Error::OutsideGainCap { .. }
+            | super::Error::GainCapUnestablished { .. }
+            | super::Error::GainCapOperational { .. }
+            | super::Error::Schema
+            | super::Error::Resource(_)
+            | super::Error::InvalidCertificate(_),
+        ) => NumericError::RidgeEvidence,
+        Error::Arithmetic(fault) | Error::Numeric(super::Error::Backend(fault)) => NumericError::Backend(fault),
+        Error::Operational { fault: Some(fault), .. } => NumericError::RetainedFault(fault),
     }
 }

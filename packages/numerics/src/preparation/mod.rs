@@ -4,6 +4,8 @@
 pub(crate) mod activation;
 pub(crate) mod controller;
 pub(crate) mod epoch;
+pub(crate) mod profiled_charge;
+pub(crate) mod real_base;
 pub(crate) mod ridge;
 pub(crate) mod transport;
 pub(crate) mod verification;
