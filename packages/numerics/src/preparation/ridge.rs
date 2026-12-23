@@ -350,6 +350,8 @@ pub fn evaluate(p: &Procedure, input: &Inputs) -> Result<Record, Error> {
     ),
     ret
 )]
+// Justified: The retained ridge replay waits for B; remove this allowance when B first calls it.
+#[allow(dead_code)]
 pub fn replay(p: &Procedure, input: &Inputs, record: &Record) -> Result<CheckedRidge, Error> {
     let checked = run(p, input, Some(record))?;
     Ok(CheckedRidge {
@@ -486,6 +488,8 @@ pub(super) fn compare_limited(
 /// Independent records-layer charge verifier for the admitted clean ridge transcript.
 /// (´[PEERNETWORK-rule:design:ridge-charge-contract]´)
 #[derive(Debug)]
+// Justified: The retained ridge charge verifier waits for D; remove this allowance when D first calls it.
+#[allow(dead_code)]
 pub struct ChargeReplay;
 
 impl crate::evidence::ridge::ChargeVerifier for ChargeReplay {

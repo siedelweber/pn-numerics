@@ -25,6 +25,16 @@ use crate::preparation::{Error, evaluate, replay};
 use nrz_cas::{enclosure::RefinementPolicy, limits::Limits};
 use std::collections::BTreeSet;
 
+pub(super) fn mapping_ridge_evidence() -> crate::evidence::ridge::ChargeEvidence {
+    let (procedure, input, record, _) = ridge::certified(NumberId::RidgeCertificatePrecision);
+    crate::evidence::ridge::ChargeEvidence {
+        analytic_premises: "clean-ridge-analytic-v1".into(),
+        procedure,
+        input,
+        record,
+    }
+}
+
 fn wall_floor_rational() -> String {
     fixtures::epoch_wall_floor_rational().to_owned()
 }

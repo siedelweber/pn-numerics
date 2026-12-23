@@ -78,8 +78,6 @@ pub struct ChargeEvidence {
 /// Only the graph kernel replay implementation is admitted by the current design.
 /// Implementing this trait does not mechanically establish that obligation.
 /// (´[PEERNETWORK-rule:design:ridge-charge-contract]´)
-// Justified: This retained private item awaits its admitted caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub trait ChargeVerifier: std::fmt::Debug {
     /// Replay untrusted defining evidence in a fresh bounded context.
     /// (´[PEERNETWORK-rule:design:ridge-charge-contract]´)

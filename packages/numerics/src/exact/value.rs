@@ -1,5 +1,8 @@
 //! Private exact values and cumulative comparison context from the selected consumer source.
 //! (´def:pnprep:exact´) (´tab:pnprep:records-source´)
+pub(crate) mod price_input;
+mod ridge_charge;
+pub(crate) mod units;
 pub(crate) use crate::evidence::floor::{Floor, FloorComparison};
 use nrz_cas::{
     Rational,
@@ -10,8 +13,6 @@ use std::cmp::Ordering;
 /// A typed refusal; the unpublished surface is exhaustive.
 /// (´def:pnprep:exact´)
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-// Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
-#[allow(dead_code)]
 pub enum NumericError {
     /// The ridge defining object or analytic-premise edition is not admitted.
     #[error("unsupported ridge charge definition")]
@@ -23,6 +24,8 @@ pub enum NumericError {
     #[error("exact backend: {0}")]
     Backend(#[from] nrz_cas::Fault),
     /// An operational refusal projected from retained numerical evidence.
+    // Justified: This fault projection awaits the explicit ridge mapping caller; remove when that caller reaches it.
+    #[allow(dead_code)]
     #[error("retained exact backend: {0:?}")]
     RetainedFault(crate::evidence::primitive::FaultAssertion),
     /// Scalar spelling or display refusal; never an approximate binding answer.
@@ -177,8 +180,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
-    #[allow(dead_code)]
     pub fn literal(&mut self, source: &str) -> Result<Literal, NumericError> {
         let result = (|| {
             let value = Rational::parse(source, &mut self.budget)?;
@@ -209,8 +210,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
-    #[allow(dead_code)]
     pub fn computed(&mut self, literal: &Literal) -> Result<Computed, NumericError> {
         let result = (|| {
             literal
@@ -243,8 +242,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
-    #[allow(dead_code)]
     pub fn compare_floor(&mut self, wall: &Computed, floor: Floor) -> Result<FloorComparison, NumericError> {
         let result = (|| {
             if self.comparisons.reserve_attempt(1).is_err() {
@@ -312,7 +309,7 @@ impl Literal {
     /// (´def:pnprep:exact´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
+    // Justified: This selected exact-value item awaits the fragment join; remove when its admitted caller reaches this item.
     #[allow(dead_code)]
     pub fn exact(&self) -> &str {
         &self.exact.canonical
@@ -324,8 +321,6 @@ impl Computed {
     /// (´def:pnprep:exact´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
-    #[allow(dead_code)]
     pub fn exact(&self) -> &str {
         &self.exact.canonical
     }
