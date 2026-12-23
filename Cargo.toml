@@ -16,6 +16,7 @@ nrz-accuracy = { git = "https://github.com/naturrhythmuszentrum/naturrhythmuszen
 nrz-cas = { git = "https://github.com/naturrhythmuszentrum/naturrhythmuszentrum", rev = "2628abd36f8b700c60a35e5a9134b7f7c8ed2367" }
 thiserror = "2"
 tracing = "0.1"
+serde_json = "1"
 
 [workspace.lints.rust]
 deprecated_safe = { level = "deny", priority = -1 }

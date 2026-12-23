@@ -1,6 +1,7 @@
 //! Private original request and evidence carriers.
 //! (´def:pnextract:carriers´)
 
+pub(crate) mod binary64;
 pub(crate) mod compact_input;
 pub(crate) mod conserved;
 pub(crate) mod controller;

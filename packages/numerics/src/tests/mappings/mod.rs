@@ -2,6 +2,10 @@
 //! Ridge projection from `packages/epoch/tests/solve/admission/ridge_charge/envelope.rs` at 69badaa8 (blob be0e85bd2c6fab0837b77aab97d28a9100061e4d); AGPL-3.0-only.
 //! (´tab:pnmap:tests´)
 
+mod binary64;
+mod binary64_corpus;
+mod corpus;
+
 use crate::evidence::ridge::{ChargeEvidence, ChargeVerifier};
 use crate::exact::value::{Floor, NumericContext, NumericError, price_input::PriceInput, units::ActionCount};
 use nrz_accuracy::Limits as ComparisonLimits;
@@ -74,8 +78,6 @@ fn unit_costs() {
 /// A failure disproves the selected refusal or its precedence over another invalid field.
 /// (´dec:pnmap:values´) (´rule:practice:focused-floor´)
 /// ´test:crate:wrong-sign-name-or-unit-refuses-in-source-order´
-// Justified: The source-order matrix keeps adjacent and precedence cases in one named control.
-#[expect(clippy::too_many_lines)]
 #[test]
 fn wrong_sign_name_or_unit_refuses_in_source_order() {
     let mut c = context();
@@ -116,6 +118,7 @@ fn wrong_sign_name_or_unit_refuses_in_source_order() {
     assert_eq!(c.unit_cost(&zero, "USD", "burn", "terms"), Err(NumericError::Sign));
     assert_eq!(c.unit_cost(&tiny, "USD", "burn", "terms").unwrap().exact(), "1/1000000000000");
     assert_eq!(c.recording_cost(&negative, "USD", "receipt"), Err(NumericError::Sign));
+    assert_eq!(c.recording_cost(&negative, "", "receipt"), Err(NumericError::Sign));
     assert_eq!(c.recording_cost(&one, "", "receipt"), Err(NumericError::Empty));
     assert_eq!(c.recording_cost(&one, "USD", ""), Err(NumericError::Empty));
     assert_eq!(c.recording_cost(&zero, "USD", "receipt").unwrap().exact(), "0");
@@ -169,6 +172,16 @@ fn wrong_sign_name_or_unit_refuses_in_source_order() {
         c.door_amount(ActionCount(1), &foreign_action, &negative_rho, &nu),
         Err(NumericError::Sign)
     );
+}
+
+/// Unit disclosures retain their fields, and one-below arithmetic work refuses.
+/// Failure disproves a disclosed field, or the refusal one arithmetic step below the need.
+/// (´dec:pnmap:values´)
+/// ´test:crate:unit-disclosures-and-work-limit-keep-their-outcomes´
+#[test]
+fn unit_disclosures_and_work_limit_keep_their_outcomes() {
+    let mut c = context();
+    let one = c.literal("1").unwrap();
     let cost = c.unit_cost(&one, "USD", "burn", "terms").unwrap();
     assert_eq!(cost.disclosure(), ("1", "USD", "burn", "terms"));
     let recording = c.recording_cost(&one, "USD", "receipt").unwrap();
@@ -387,17 +400,14 @@ fn mapping_ridge_envelope() {
     );
 }
 
-/// A checked ridge image prices only walls at or above its upper end; malformed evidence
-/// and spent attempts never manufacture a price. Each changed boundary must fail its own check.
+/// Changed ridge definition, bracket, cover and image refuse a price.
+/// Failure disproves the named evidence boundary, not the chosen wall side.
 /// (´[PEERNETWORK-rule:design:ridge-charge-contract]´) (´rule:practice:focused-floor´)
-/// ´test:crate:ridge-wall-gets-price-only-at-or-above-image´
-// Justified: One named control keeps the independent ridge boundary matrix together.
-#[expect(clippy::too_many_lines)]
+/// ´test:crate:changed-ridge-evidence-refuses-price´
 #[test]
-fn ridge_wall_gets_price_only_at_or_above_image() {
+fn changed_ridge_evidence_refuses_price() {
     let mut c = context();
     let one = c.literal("1").unwrap();
-    let two = c.literal("2").unwrap();
     let unit = c.burn_per_action(&one, "burn").unwrap();
     let nu = c.numeraire("nu", &unit).unwrap();
     let evidence = ridge_evidence();
@@ -455,6 +465,22 @@ fn ridge_wall_gets_price_only_at_or_above_image() {
             "case {case}"
         );
     }
+}
+
+/// A checked ridge image prices only walls at or above its upper end; an absent image,
+/// spent attempt and altered replay cannot manufacture a price.
+/// (´[PEERNETWORK-rule:design:ridge-charge-contract]´) (´rule:practice:focused-floor´)
+/// ´test:crate:ridge-wall-gets-price-only-at-or-above-image´
+#[test]
+fn ridge_wall_gets_price_only_at_or_above_image() {
+    let mut c = context();
+    let one = c.literal("1").unwrap();
+    let two = c.literal("2").unwrap();
+    let unit = c.burn_per_action(&one, "burn").unwrap();
+    let nu = c.numeraire("nu", &unit).unwrap();
+    let evidence = ridge_evidence();
+    let wall_literal = c.literal("1/2").unwrap();
+    let wall = c.computed(&wall_literal).unwrap();
     let mut absent = evidence.clone();
     absent.record.image = None;
     assert_eq!(
