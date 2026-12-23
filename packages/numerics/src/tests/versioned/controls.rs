@@ -1395,3 +1395,97 @@ fn assert_fallback_equivalence(
         }
     }
 }
+
+fn rational_le(a: &str, b: &str, budget: &mut nrz_cas::limits::Budget) -> bool {
+    let a = nrz_cas::Rational::parse(a, budget).unwrap();
+    let b = nrz_cas::Rational::parse(b, budget).unwrap();
+    !a.compare(&b, budget).unwrap().is_gt()
+}
+
+/// Claim: At rung one, the support of every admitted solve contains an exact rational box around the standing.
+/// The question is worked in (´sec:pnnum:worked-standing´); the boxes and the least contraction were calculated in fractions outside this code.
+/// A standing without the activation misses the box. A contraction below the exact fence bound of at least 0.0533103 fails its own assertion,
+/// because the certified image alone already contains the box.
+/// (´cor:pnnum:soundness´) (´inv:evidence:outward-support´)
+/// ´claim:pnnum:standing-positive-contraction´
+/// ´test:crate:positive-contraction-support-contains-exact-standing´
+#[test]
+fn positive_contraction_support_contains_exact_standing() {
+    let mut legacy = fixtures::legacy(2, "ring");
+    let mut compact_state = fixtures::compact(2, "ring");
+    let actors: Vec<_> = compact_state.view().base.rows.keys().cloned().collect();
+    legacy.view.ledger.counts.insert(actors[0].clone(), 2);
+    legacy.view.ledger.counts.insert(actors[1].clone(), 3);
+    compact_state.view.ledger = legacy.view.ledger.clone();
+    let mut procedure = fixtures::procedure();
+    procedure.grid = vec!["1".into(), "0".into()];
+    let old_bound = bound::BoundProcedure::new(&legacy, procedure.clone(), Limits::default()).unwrap();
+    let new_bound = bound::compact::BoundProcedure::new(&compact_state, procedure, Limits::default()).unwrap();
+    let old_fence = fence::search(&old_bound, None).unwrap();
+    let new_fence = fence::compact::search(&new_bound, None).unwrap();
+    assert_eq!(old_fence.selected.as_deref(), Some("1"));
+    assert_eq!(new_fence.selected.as_deref(), Some("1"));
+    let legacy_result = conserved::solve(&old_bound, &old_fence).unwrap();
+    let prepared_result = prepared::solve(&old_bound, &old_fence).unwrap();
+    let compact_result = compact::solve(&new_bound, &new_fence).unwrap();
+    let plan = bounded::Plan { working_precision: 32 };
+    let bounded_result = bounded::solve(plan, &new_bound, &new_fence).unwrap();
+    let memo_plan = memoized::Plan { working_precision: 32 };
+    let memo_result = memoized::solve(memo_plan, &new_bound, &new_fence).unwrap();
+    let domain_result = memoized::domain_solve(memo_plan, &new_bound, &new_fence).unwrap();
+    let rounds = [
+        (
+            "legacy",
+            &legacy_result.rounds[0].standing,
+            legacy_result.rounds[0].contraction.as_str(),
+        ),
+        (
+            "prepared",
+            &prepared_result.solve.rounds[0].standing,
+            prepared_result.solve.rounds[0].contraction.as_str(),
+        ),
+        (
+            "compact",
+            &compact_result.solve.rounds[0].standing,
+            compact_result.solve.rounds[0].contraction.as_str(),
+        ),
+        (
+            "bounded",
+            &bounded_result.solve.rounds[0].standing,
+            bounded_result.solve.rounds[0].contraction.as_str(),
+        ),
+        (
+            "memoized",
+            &memo_result.solve.rounds[0].standing,
+            memo_result.solve.rounds[0].contraction.as_str(),
+        ),
+        (
+            "domain",
+            &domain_result.solve.rounds[0].standing,
+            domain_result.solve.rounds[0].contraction.as_str(),
+        ),
+    ];
+    let fixed = [("10.4254279", "10.4254285"), ("10.7523760", "10.7523773")];
+    let broad = [("10.4216", "10.4293"), ("10.7485", "10.7562")];
+    let mut budget = nrz_cas::limits::Budget::new(Limits::default()).unwrap();
+    for (name, standing, contraction) in rounds {
+        assert!(
+            rational_le("533103/10000000", contraction, &mut budget),
+            "{name} contraction {contraction}"
+        );
+        assert!(rational_le(contraction, "9/125", &mut budget), "{name} fence {contraction}");
+        for (actor, (sharp, outer)) in actors.iter().zip(fixed.iter().zip(broad)) {
+            let support = &standing[actor];
+            assert!(
+                rational_le(&support.lower, outer.1, &mut budget) && rational_le(outer.0, &support.upper, &mut budget),
+                "{name} broad overlap {actor}"
+            );
+            assert!(
+                rational_le(&support.lower, sharp.0, &mut budget) && rational_le(sharp.1, &support.upper, &mut budget),
+                "{name} sharp containment {actor}: {}..{}",
+                support.lower,
+                support.upper
+            );
+        }
+    }
+}
