@@ -5,6 +5,7 @@
 mod binary64;
 mod binary64_corpus;
 mod comparison;
+mod controller;
 mod corpus;
 
 use crate::evidence::ridge::{ChargeEvidence, ChargeVerifier};

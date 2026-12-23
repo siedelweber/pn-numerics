@@ -43,8 +43,6 @@ pub struct Record {
 /// The defining alternative is not a rational charge representation.
 /// (´[PEERNETWORK-alg:design:binding-ridge]´)
 #[derive(Clone, Debug, PartialEq, Eq)]
-// Justified: This retained private item awaits its admitted caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub enum Wall {
     Rational(String),
     DefiningRidge(Definition),

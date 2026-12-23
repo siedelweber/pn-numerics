@@ -3,12 +3,14 @@
 //! (´tab:pnprep:carriers´) (´def:pnprep:procedure´)
 //! (´[PEERNETWORK-alg:design:production-wall-controller]´)
 
+pub(crate) mod v2;
+
 use crate::evidence::{floor::Floor, primitive::Range, ridge::ComparisonRecord, wall::Record as InverseRecord};
 
 /// Public representation rule, in reduced-wall units.
 /// (´[PEERNETWORK-alg:design:production-wall-controller]´)
 #[derive(Clone, Debug, PartialEq, Eq)]
-// Justified: This retained private item awaits its admitted caller; remove when that caller reaches this item.
+// Justified: This A2 receiver reads both delivery forms but a production constructor waits for the consumer join.
 #[allow(dead_code)]
 pub enum Delivery {
     ExactRational,
