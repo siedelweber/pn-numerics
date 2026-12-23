@@ -1,7 +1,7 @@
 //! Numerical controls for the five retained procedure revisions.
 //! (´tab:pnversion:tests´) (´tab:pnversion:projected-tests´)
 
-use super::{fixtures, source_records};
+use super::{fixtures, legacy_source_records, source_records};
 use crate::evidence::{compact_input::CompactState, solve::Equality};
 use crate::legacy::{bound, conserved, fence};
 use crate::tests::legacy::map::{I, Q, independent_activation};
@@ -1487,5 +1487,47 @@ fn positive_contraction_support_contains_exact_standing() {
                 support.upper
             );
         }
+    }
+}
+
+/// Claim: Source-produced unwrapped records retain their mandatory replay Work and refuse a changed radius.
+/// The second record holds a fence attempt stopped by its Work limit, inside a solve that finished at rung zero.
+/// A receiver that does not compare the radius fails the last assertion. (´inv:replay:retained-contract´)
+/// ´claim:pnlegacy:source-record-replay´
+/// ´test:crate:legacy-source-records-replay-and-refuse-a-changed-radius´
+#[test]
+fn legacy_source_records_replay_and_refuse_a_changed_radius() {
+    for (record, limited, source_work, source_replay_work) in [
+        (legacy_source_records::pass(), false, 149_845_848, 76_669_526),
+        (legacy_source_records::limit(), true, 273_432, 273_432),
+    ] {
+        let state = fixtures::legacy(2, "ring");
+        let procedure = if limited {
+            source_worklimit_procedure()
+        } else {
+            fixtures::procedure()
+        };
+        let bound = bound::BoundProcedure::new(&state, procedure, Limits::default()).unwrap();
+        assert_eq!(record.work, source_work);
+        assert_eq!(record.replay_work, source_replay_work);
+        if limited {
+            assert_eq!(record.fence.attempts[0].stop, crate::evidence::solve::AttemptStop::WorkLimit);
+        }
+        let checked = crate::legacy::conserved::replay(&bound, &record).unwrap();
+        assert_eq!(checked.work, source_replay_work);
+        assert_eq!(checked.rounds.len(), record.rounds.len());
+        for (supplied, replayed) in record.rounds.iter().zip(&checked.rounds) {
+            assert_eq!(replayed.residual, supplied.residual);
+            assert_eq!(replayed.contraction, supplied.contraction);
+            assert_eq!(replayed.radius, supplied.radius);
+            assert_eq!(replayed.standing, supplied.standing);
+            assert_eq!(replayed.certified.point, supplied.certified.point);
+        }
+        let mut changed = record;
+        changed.rounds[0].radius = "0".into();
+        assert!(matches!(
+            crate::legacy::conserved::replay(&bound, &changed),
+            Err(crate::legacy::conserved::Error::Radius)
+        ));
     }
 }

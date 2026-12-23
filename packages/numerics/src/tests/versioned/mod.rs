@@ -3,4 +3,5 @@
 
 mod controls;
 mod fixtures;
+mod legacy_source_records;
 mod source_records;
