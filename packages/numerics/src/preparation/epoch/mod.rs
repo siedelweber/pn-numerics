@@ -1,8 +1,11 @@
-//! Independent exact helpers awaiting their consumer operand joins.
-//! (´def:pnprep:epoch-helpers´) (´tab:pnprep:epoch-source´)
+//! Exact epoch helpers and two checked input constructors, awaiting their stages.
+//! (´def:pnprep:epoch-helpers´) (´tab:pnprep:epoch-source´) (´def:pnepoch:checked-inputs´)
 
 pub(crate) mod cells;
 pub(crate) mod coefficients;
+pub(crate) mod inputs;
+pub(crate) mod schedules;
+pub(crate) mod values;
 pub(crate) mod wall;
 
 /// Numerical helper refusal, preserving the source's arithmetic and wall-range distinction.
