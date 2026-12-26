@@ -176,6 +176,36 @@ step() {
     printf ' OWN_USER_S=%s OWN_SYS_S=%s\n' "${own_user:-unavailable}" "${own_sys:-unavailable}"
 }
 
+# Refuse a second nrz revision anywhere in the locked resolution; otherwise print Cargo's metadata unchanged.
+guard_resolution() (
+    set -o pipefail
+    cargo metadata --format-version 1 --offline --locked | python3 -I -c '
+import json, sys
+
+raw = sys.stdin.buffer.read()
+data = json.loads(raw)
+repository = "git+https://github.com/naturrhythmuszentrum/naturrhythmuszentrum"
+
+def origin(source):
+    return source.partition("#")[0].partition("?")[0]
+
+
+sources = {}
+for package in data["packages"]:
+    source = package["source"] or ""
+    if package["name"].startswith("nrz-") or origin(source) == repository:
+        sources[package["id"]] = source
+
+revisions = {source.partition("#")[2] for source in sources.values()}
+if len(revisions) != 1 or any(
+    origin(source) != repository or not source.partition("#")[2]
+    for source in sources.values()
+):
+    sys.exit("DEPENDENCY-REVISION refusal: " + repr(sources))
+sys.stdout.buffer.write(raw)
+'
+)
+
 guard_members() {
     local metadata
     metadata=$(cargo metadata --no-deps --format-version 1 --offline --locked) || return 1
@@ -220,7 +250,7 @@ if [[ $selection == full ]]; then
     step rustfmt-identity rustfmt -V
     step compiler-age bash ci/check.sh --compiler-age
     step metadata-members guard_members
-    step metadata-full cargo metadata --format-version 1 --offline --locked
+    step metadata-full guard_resolution
     step format cargo fmt --all -- --check
     step static cargo clippy --workspace --all-targets --no-deps --offline --locked --profile gate -- -D warnings
     step build-gate cargo build --workspace --all-targets --offline --locked --profile gate
