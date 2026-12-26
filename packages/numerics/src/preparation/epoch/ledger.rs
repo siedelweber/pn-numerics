@@ -108,8 +108,6 @@ pub(crate) enum LedgerError {
 /// Replay the source ledger loop after consumer prefix and formation checks.
 /// # Errors
 /// Refuses the first inconsistent boundary, unit, price, arithmetic or solvency condition.
-// Justified: This private root awaits the preparation call of D4, which lends it the context; remove when that caller arrives.
-#[allow(dead_code)]
 #[tracing::instrument(
     name = "alg:design:ledger",
     fields(

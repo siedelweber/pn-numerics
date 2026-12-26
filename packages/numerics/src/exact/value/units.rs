@@ -787,8 +787,6 @@ impl ChargedVintage {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls ChargedVintage::price.
-    #[allow(dead_code)]
     pub fn price(&self) -> &ChargedPrice {
         &self.price
     }
@@ -799,8 +797,6 @@ impl ChargedVintage {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls ChargedVintage::boundary.
-    #[allow(dead_code)]
     pub fn boundary(&self) -> u64 {
         self.boundary
     }

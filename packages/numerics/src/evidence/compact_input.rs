@@ -31,8 +31,6 @@ pub(crate) struct CompactState {
 }
 
 impl CompactState {
-    // Justified: This constructor awaits the consumer-owned projection; remove when that caller arrives.
-    #[allow(dead_code)]
     pub(crate) fn new(last_inputs: Option<FrozenInputs>, last_wall: Option<String>, view: CompactView) -> Self {
         Self {
             last_inputs,

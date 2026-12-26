@@ -41,7 +41,7 @@ fn row(
     }
 }
 
-fn fixture() -> (
+pub(super) fn fixture() -> (
     inputs::CheckedParameters,
     Vec<ActRow>,
     BTreeMap<CellIdentity, String>,

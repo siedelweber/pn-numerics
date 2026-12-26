@@ -61,8 +61,6 @@ fn constant(parameters: &CheckedParameters, name: &str, budget: &mut Budget) -> 
 /// Derive base entries from whole cells without a member multiplier or row normalization.
 /// # Errors
 /// Refuses a missing profile, unclosed Actor index or exact arithmetic exhaustion; an irrational coefficient holds its entry.
-// Justified: This private root awaits the preparation call of D4; remove when that caller arrives.
-#[allow(dead_code)]
 #[tracing::instrument(
     name = "alg:design:base",
     fields(
