@@ -78,11 +78,7 @@ pub(crate) struct HeldCoefficient {
 /// Exact magnitude or an explicitly incomplete magnitude with its ordered causes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum BaseScore {
-    // Justified: Frozen score variants await the consumer projection; remove when construction arrives.
-    #[allow(dead_code)]
     Exact(String),
-    // Justified: Frozen score variants await the consumer projection; remove when construction arrives.
-    #[allow(dead_code)]
     Held {
         exact_part: String,
         terms: Vec<HeldCoefficient>,

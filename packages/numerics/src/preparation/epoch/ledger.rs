@@ -12,7 +12,7 @@ use nrz_cas::{
 
 use crate::{
     evidence::{
-        legacy_input::ActId,
+        legacy_input::{ActId, CellIdentity},
         numerics::{
             NumericContext, NumericError,
             units::{ActionCount, BurnAmount, ChargedPrice, ChargedVintage},
@@ -41,10 +41,15 @@ pub(crate) struct MarkerRow {
 }
 
 /// One complete act in its supplied history position.
+/// The consumer supplies its ID, cell identity and pairs from that same act; copying them does not attest formation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ActRow {
     pub(crate) id: ActId,
     pub(crate) boundary: u64,
+    /// Consumer-selected complete cell identity, including incidence and singleton.
+    pub(crate) cell: CellIdentity,
+    /// Mandatory integer pairs, named from the consumer's own list; a missing, extra or renamed one refuses when cells are compiled.
+    pub(crate) coordinates: BTreeMap<String, (i64, i64)>,
 }
 
 /// A bound boundary and its original charged price.
@@ -55,7 +60,7 @@ pub(crate) struct BoundaryRow {
 }
 
 /// Ledger portion of the later preparation carrier, after consumer prefix and formation checks.
-/// D3 adds cell identity and coordinates to `ActRow`, so ledger and cells walk one supplied order.
+/// Ledger and cells walk the same complete acts in supplied order.
 /// Stable verifier answers, one key per destruction and every act appearing once are consumer premises.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LedgerCauses {

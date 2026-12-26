@@ -10,6 +10,8 @@ use nrz_accuracy::Limits as ComparisonLimits;
 use nrz_cas::limits::Limits;
 use std::collections::BTreeMap;
 
+mod base;
+mod cells;
 mod ledger;
 
 fn numeraire(identity: &str) -> crate::exact::value::units::Numeraire {
@@ -181,8 +183,8 @@ fn inputs_with_several_defects_report_the_first() {
     );
 }
 
-/// Claim: A changed edition or numeraire refuses despite equal-looking numerical values.
-/// Without the numeraire comparison its question passes; without the edition comparison the refusal is only a later `MixedEdition`.
+/// Claim: A changed edition, numeraire or unanchored cell author refuses despite equal-looking numerical values.
+/// Without the numeraire comparison its question passes; without the edition comparison the refusal is only a later `MixedEdition`; a base that passes over an unanchored cell accepts the changed author.
 /// (´inv:meaning:caller-authority´) (´def:pnepoch:checked-inputs´)
 /// ´claim:pnepoch:exchanged-question-with-equal-result-refuses´
 /// ´test:crate:exchanged-question-with-equal-result-refuses´
@@ -196,12 +198,13 @@ fn exchanged_question_with_equal_result_refuses() {
     unit.input.numeraire = numeraire("other");
     assert_eq!(inputs::bind(unit, Limits::default()), Err(inputs::InputError::Units));
     ledger::exchanged_price_with_equal_result_refuses();
+    base::exchanged_cell_author_refuses();
 }
 
-/// Claim: The numerical declaration and the ledger keep captured fields, first refusals and exhausted operations in source order.
+/// Claim: The numerical declaration, the ledger, the cells and the base keep captured fields, first refusals and exhausted operations in source order.
 /// Reordering wall, parameter and delivery checks changes the first refusal below.
-/// Sorting the ledger's acts changes the operation at which the second of two supplied orders stops.
-/// (´def:pnepoch:checked-inputs´) (´fact:pnepoch:measured-d2´)
+/// Sorting the ledger's acts changes the operation at which the second of two supplied orders stops; clipping a cell while it is summed changes the operation one step below.
+/// (´def:pnepoch:checked-inputs´) (´fact:pnepoch:measured-d2´) (´fact:pnepoch:measured-d3´)
 /// ´claim:pnepoch:captured-source-case-keeps-fields-and-refusal´
 /// ´test:crate:captured-source-case-keeps-fields-and-refusal´
 #[test]
@@ -237,6 +240,8 @@ fn captured_source_case_keeps_fields_and_refusal() {
         Err(schedules::DeclarationError::Delivery)
     );
     ledger::captured_source_ledger_order_keeps_fault();
+    cells::source_cells_keep_fields_and_refusal();
+    base::base_rows_keep_source_fractions_and_cells();
 }
 
 /// Claim: Each numerical parameter refusal retains its distinct source path and nearest valid case.

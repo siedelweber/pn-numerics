@@ -10,8 +10,6 @@ use nrz_cas::{Rational, limits::Budget};
 /// (´def:pnprep:epoch-helpers´)
 /// # Errors
 /// Returns the source arithmetic fault on budget or exact-operation refusal.
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub(crate) fn integer_root(spelling: &str, budget: &mut Budget) -> Result<Option<Rational>, Error> {
     let padded = if spelling.len() % 2 == 0 {
         spelling.to_owned()

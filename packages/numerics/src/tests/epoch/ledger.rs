@@ -3,7 +3,10 @@
 
 use super::{numeraire, parameter_causes};
 use crate::{
-    evidence::{floor::Floor, legacy_input::ActId},
+    evidence::{
+        floor::Floor,
+        legacy_input::{ActId, CellIdentity},
+    },
     exact::value::{
         NumericContext,
         price_input::PriceInput,
@@ -89,13 +92,23 @@ fn causes(numeric: &mut NumericContext) -> LedgerCauses {
         ],
         acts: [1, 2]
             .into_iter()
-            .map(|boundary| ActRow {
-                id: ActId {
+            .map(|boundary| {
+                let id = ActId {
                     author: "address-2".into(),
                     sequence: boundary,
                     family: "Registration".into(),
-                },
-                boundary,
+                };
+                ActRow {
+                    id: id.clone(),
+                    boundary,
+                    cell: CellIdentity {
+                        author: "address-2".into(),
+                        family: "Registration".into(),
+                        incidence: vec![],
+                        singleton: Some(id),
+                    },
+                    coordinates: BTreeMap::new(),
+                }
             })
             .collect(),
     }
