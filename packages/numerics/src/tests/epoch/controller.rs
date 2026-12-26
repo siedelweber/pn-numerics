@@ -820,3 +820,36 @@ fn kernel_repeats_the_source_inversion() {
     let other_work = refusal(|inverse| inverse.bisection_work[0] += 1);
     assert!(matches!(other_work, kernel::Error::Inverse(wall::Error::Record)));
 }
+
+/// Claim: a wide completed subject selects rung 1/2, and replay names the last
+/// undecided attempt rather than the earlier inverse stop.
+/// (´tab:pnepoch:controls´) (´verif:pnepoch:fields´)
+/// ´claim:pnepoch:later-controller-attempt-keeps-its-stage´
+/// ´test:crate:later-controller-attempt-keeps-its-stage´
+#[test]
+fn later_controller_attempt_keeps_its_stage() {
+    let mut fixture = stage_fixture_with_last_burn("17");
+    fixture.search.bracket = Range {
+        lower: "2".into(),
+        upper: "4".into(),
+    };
+    fixture.search.stopping_width = "4".into();
+    fixture.procedure.precision = Precision::AbsoluteWidthBits(vec![2, 6]);
+    fixture.procedure.enclosure.as_mut().unwrap().refinement.precision = 2;
+    fixture.declaration = redeclared(&fixture.declaration, |input| {
+        input.refinement.precision_bits = vec![2, 6];
+    });
+    let bound = bind(&fixture, &fixture.procedure);
+    let question = ask(&fixture, &bound, &fixture.declaration);
+    let evidence = controller::evaluate(&question).unwrap();
+    assert_eq!(evidence.controller.inputs.width, "14");
+    assert_eq!(evidence.controller.inputs.accepted_rung, "1/2");
+    assert_eq!(evidence.controller.inputs.cumulative_tilt, "5/3");
+    assert_eq!(evidence.controller.attempts.len(), 2);
+    assert_eq!(evidence.controller.attempts[0].stopped_at, Some(Stage::InverseGain));
+    assert_eq!(evidence.controller.attempts[1].stopped_at, Some(Stage::Deadband));
+    assert!(matches!(
+        controller::replay(&question, &evidence),
+        Err(controller::ControllerError::Undecided(Stage::Deadband))
+    ));
+}

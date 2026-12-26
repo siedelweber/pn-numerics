@@ -520,6 +520,45 @@ fn joined_arithmetic_limits_reach_their_stages() {
     }
 }
 
+/// Claim: one exact sum of this history is written with 268 bytes, so the joined call refuses under the default limit of 256 and completes with 512.
+/// If the calls that base repeats took the default, they would refuse the same valid history.
+/// (´def:pnepoch:allowances´) (´tab:pnepoch:joined-limits´)
+/// ´claim:pnepoch:joined-limit-above-default-reaches-inner-calls´
+/// ´test:crate:joined-limit-above-default-reaches-inner-calls´
+#[test]
+fn joined_limit_above_default_reaches_inner_calls() {
+    let full = fixture();
+    let mut causes = full.clone();
+    causes.ledger.acts.truncate(3);
+    let mut setup = context(Limits::default());
+    let credit = setup.literal("100").unwrap();
+    causes.ledger.markers[1].destructions.get_mut("r0").unwrap().amount = setup.burn(&credit, "burn").unwrap();
+    // Eight small fractions share one cell; their exact sum has a long denominator even though every supplied coordinate fits in i64.
+    for index in 0..8 {
+        let mut member = full.ledger.acts[4].clone();
+        member.id.sequence = u64::try_from(index + 4).unwrap();
+        let denominator = 899_999_999_999_999_999_i64 - 2 * index;
+        for (name, pair) in &mut member.coordinates {
+            *pair = if name == "polarity" { (1, denominator) } else { (0, 1) };
+        }
+        causes.ledger.acts.push(member);
+    }
+    let raised = Limits {
+        literal_bytes: 512,
+        ..Limits::default()
+    };
+    for compact in [false, true] {
+        let fault = nrz_cas::Fault::exhausted(
+            nrz_cas::limits::BudgetKind::LiteralBytes,
+            256,
+            268,
+            nrz_cas::Location::new("rational parsing"),
+        );
+        let refusal = CompileError::Recipients(RecipientError::Arithmetic(fault));
+        assert_joined_boundary(&causes, false, compact, Limits::default(), raised.clone(), refusal);
+    }
+}
+
 fn step_fault(complete: u64, operation: &'static str) -> nrz_cas::Fault {
     nrz_cas::Fault::exhausted(
         nrz_cas::limits::BudgetKind::ArithmeticSteps,
