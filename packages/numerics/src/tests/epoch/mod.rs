@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 mod base;
 mod cells;
+mod gates;
 mod ledger;
 mod support;
 
@@ -203,10 +204,10 @@ fn exchanged_question_with_equal_result_refuses() {
     support::exchanged_join_price_refuses();
 }
 
-/// Claim: The numerical declaration, the ledger, the cells, the base and the support keep captured fields, first refusals and exhausted operations in source order.
+/// Claim: The numerical declaration, the ledger, the cells, the base, the support and the gates keep captured fields, first refusals and exhausted operations in source order.
 /// Reordering wall, parameter and delivery checks changes the first refusal below.
-/// Sorting the ledger's acts changes the operation at which the second of two supplied orders stops; clipping a cell while it is summed changes the operation one step below; a context renewed between ledger and support removes the refusal at 357 steps.
-/// (´def:pnepoch:checked-inputs´) (´fact:pnepoch:measured-d2´) (´fact:pnepoch:measured-d3´) (´fact:pnepoch:measured-d4´)
+/// Sorting the ledger's acts changes the operation at which the second of two supplied orders stops; clipping a cell while it is summed changes the operation one step below; a context renewed between ledger and support removes the refusal at 357 steps, and an allowance renewed after the debits or between rounds the one at 1127.
+/// (´def:pnepoch:checked-inputs´) (´fact:pnepoch:measured-d2´) (´fact:pnepoch:measured-d3´) (´fact:pnepoch:measured-d4´) (´fact:pnepoch:measured-d5-gates´)
 /// ´claim:pnepoch:captured-source-case-keeps-fields-and-refusal´
 /// ´test:crate:captured-source-case-keeps-fields-and-refusal´
 #[test]

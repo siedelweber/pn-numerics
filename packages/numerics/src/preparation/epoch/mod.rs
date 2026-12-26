@@ -6,6 +6,7 @@ pub(crate) mod cells;
 pub(crate) mod coefficients;
 pub(crate) mod compiler;
 pub(crate) mod folding;
+pub(crate) mod gates;
 pub(crate) mod inputs;
 pub(crate) mod ledger;
 pub(crate) mod pricing;

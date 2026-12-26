@@ -25,7 +25,7 @@ fn context(limits: Limits) -> NumericContext {
     NumericContext::new(limits, ComparisonLimits::new(1000, 1000)).unwrap()
 }
 
-fn fixture() -> PreparationCauses {
+pub(super) fn fixture() -> PreparationCauses {
     let (checked, mut acts, mut destinations, anchors) = base::fixture();
     let mut relay = acts[4].clone();
     relay.id = ActId {
@@ -409,8 +409,8 @@ fn compiled_result_gives_an_equal_frozen_input() {
     assert_earlier_sections(&causes, &ordinary);
 }
 
-/// Claim: Ledger and support spend one exact allowance, with the source's first completion at 358 steps.
-/// Renewing the context after the ledger makes the 357-step refusal disappear.
+/// Claim: Ledger and support spend one exact allowance, with the source's first completion at 358 steps, and solvency and every round of the gates another, at 1128.
+/// Renewing the context after the ledger makes the 357-step refusal disappear, and renewing the gates' allowance after the debits or between rounds the one at 1127.
 /// (´def:pnepoch:allowances´) (´tab:pnepoch:allowances´)
 /// ´claim:pnepoch:shared-allowance-exhausts-across-steps´
 /// ´test:crate:shared-allowance-exhausts-across-steps´
@@ -464,6 +464,7 @@ pub(super) fn shared_allowance_exhausts_across_steps() {
             }
         }
     }
+    super::gates::shared_allowance_exhausts_across_steps();
 }
 
 /// Claim: An unrelated current preparation or a refusal cannot supply the next standing's values.
