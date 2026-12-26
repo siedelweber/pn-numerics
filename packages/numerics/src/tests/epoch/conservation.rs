@@ -5,6 +5,7 @@
 use super::{base, parameter_causes};
 use crate::{
     evidence::legacy_input::{BaseScore, FrozenState, LiteralDefinition, Role},
+    evidence::transport::TransportInput,
     exact::value::NumericContext,
     legacy::{bound::BoundProcedure, conserved, fence},
     preparation::epoch::{
@@ -12,7 +13,10 @@ use crate::{
         inputs,
         ledger::{BoundaryRow, Destruction, LedgerCauses, MarkerRow},
     },
-    tests::legacy::{fixtures, oracle::Fraction},
+    tests::legacy::{
+        fixtures,
+        oracle::{Fraction, dense_operator},
+    },
 };
 use nrz_accuracy::Limits as ComparisonLimits;
 use nrz_cas::{
@@ -173,7 +177,6 @@ fn assert_width(value: &Interval, expected: &str, budget: &mut Budget) {
 fn zero_products(state: &FrozenState) -> Vec<Vec<Fraction>> {
     let names = ["a", "b", "c"];
     let zero = Fraction(0, 1);
-    let one = Fraction(1, 1);
     let base: Vec<Vec<_>> = names
         .iter()
         .map(|source| {
@@ -189,45 +192,9 @@ fn zero_products(state: &FrozenState) -> Vec<Vec<Fraction>> {
                 .collect()
         })
         .collect();
-    let normalized: Vec<Vec<_>> = base
-        .iter()
-        .map(|row| {
-            let total = row.iter().copied().fold(zero, Fraction::plus);
-            row.iter().map(|value| value.over(total)).collect()
-        })
-        .collect();
-    let mut path: Vec<Vec<_>> = (0..3)
-        .map(|source| (0..3).map(|target| if source == target { one } else { zero }).collect())
-        .collect();
-    let mut products = vec![vec![zero; 3]; 3];
-    for mass in [Fraction(1, 2), Fraction(1, 4), Fraction(1, 8), Fraction(1, 8)] {
-        path = path
-            .iter()
-            .map(|row| {
-                (0..3)
-                    .map(|target| {
-                        row.iter()
-                            .zip(&normalized)
-                            .map(|(left, right)| left.times(right[target]))
-                            .fold(zero, Fraction::plus)
-                    })
-                    .collect()
-            })
-            .collect();
-        for (result, row) in products.iter_mut().zip(&path) {
-            for (value, path) in result.iter_mut().zip(row) {
-                *value = value.plus(mass.times(*path));
-            }
-        }
-    }
-    for (source, row) in products.iter_mut().enumerate() {
-        let emission = Fraction::parse(&state.view.support.sources[names[source]].emission);
-        for value in row.iter_mut() {
-            *value = emission.times(*value);
-        }
-        row[source] = row[source].plus(one.plus(Fraction(-emission.0, emission.1)));
-    }
-    products
+    let mass = [Fraction(1, 2), Fraction(1, 4), Fraction(1, 8), Fraction(1, 8)];
+    let emission = names.map(|name| Fraction::parse(&state.view.support.sources[name].emission));
+    dense_operator(&vec![base; mass.len()], &mass, &emission)
 }
 
 fn assert_zero_products(row: &BTreeMap<usize, Interval>, expected: &[Fraction], budget: &mut Budget) {
@@ -240,9 +207,36 @@ fn assert_zero_products(row: &BTreeMap<usize, Interval>, expected: &[Fraction], 
     }
 }
 
+fn assert_source_self_scores(state: &FrozenState) {
+    for name in ["a", "b", "c"] {
+        let Some(BaseScore::Exact(score)) = state.view.base.rows[name].get(name).map(|entry| &entry.score) else {
+            panic!("the declared source cycle has a self base score for {name}");
+        };
+        assert_eq!(score, "2");
+    }
+}
+
+fn assert_source_inputs(input: &TransportInput<Interval>, budget: &mut Budget) {
+    let two = Rational::parse("2", budget).unwrap();
+    for (index, (rate, emission)) in [("2", "1"), ("3/74", "1/2"), ("0", "0")].into_iter().enumerate() {
+        contains(&input.counts[index], &two, budget);
+        contains(&input.rates[index], &Rational::parse(rate, budget).unwrap(), budget);
+        let expected = Rational::parse(emission, budget).unwrap();
+        assert_eq!(input.emission[index].lower(), &expected);
+        assert_eq!(input.emission[index].upper(), &expected);
+    }
+}
+
+fn assert_zero_standing(value: &Interval, expected: &str, budget: &mut Budget) {
+    let exact = Rational::parse(expected, budget).unwrap();
+    assert_eq!(value.lower(), &exact);
+    assert_eq!(value.upper(), &exact);
+}
+
 /// Claim: The source's six-act closed cycle keeps each emitted row, all six acts and their
 /// exact total balance at a positive rung and zero; zero agrees with a dense exact-fraction
-/// operator over the frozen base and four declared depth masses, independent of the map.
+/// operator over the frozen base, its emissions and four declared depth masses,
+/// independent of the map; the individual zero-rung standings are exact.
 /// (´inv:standing:conservation´) (´verif:pnepoch:standing´)
 /// ´claim:pnlegacy:compiled-conservation´
 /// ´test:crate:compiled-conservation´
@@ -254,6 +248,7 @@ fn compiled_conservation() {
         assert_eq!(prepared.view.ledger.balances[name].exact(), expected_balance);
     }
     let state = prepared.frozen;
+    assert_source_self_scores(&state);
     let before = state.view.clone();
     let mut policy = fixtures::fence_procedure(&state);
     policy.grid = vec!["1/64".into(), "0".into()];
@@ -293,12 +288,7 @@ fn compiled_conservation() {
         let record = conserved::solve(&bound, &selected).unwrap();
         conserved::replay(&bound, &record).unwrap();
         let map = &record.rounds.last().unwrap().certified;
-        for (index, rate) in ["2", "3/74", "0"].into_iter().enumerate() {
-            let two = Rational::parse("2", &mut budget).unwrap();
-            contains(&map.transport_input.counts[index], &two, &mut budget);
-            let exact = Rational::parse(rate, &mut budget).unwrap();
-            contains(&map.transport_input.rates[index], &exact, &mut budget);
-        }
+        assert_source_inputs(&map.transport_input, &mut budget);
         for (index, row) in map.transport.emitted.iter().enumerate() {
             let total = sum(row.values(), &mut budget);
             contains(&total, &one, &mut budget);
@@ -314,6 +304,11 @@ fn compiled_conservation() {
             assert_width(&total, source_width, &mut budget);
             if rung == "0" {
                 assert_zero_products(row, &zero_products[index], &mut budget);
+                assert_zero_standing(
+                    &map.transport.standing[index],
+                    ["8377/4551", "5111/7326", "6169/41070"][index],
+                    &mut budget,
+                );
             }
         }
         let count_total = sum(map.transport.denominator.iter(), &mut budget);

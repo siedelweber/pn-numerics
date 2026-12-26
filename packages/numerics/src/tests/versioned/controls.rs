@@ -1532,15 +1532,44 @@ fn legacy_source_records_replay_and_refuse_a_changed_radius() {
     }
 }
 
-/// Claim: A Work limit reached inside a solve primitive retains the full typed cause on each listed route.
+fn assert_solve_work_fault(
+    route: &str,
+    result: Option<conserved::Error>,
+    inside_map: bool,
+    limit: u64,
+    needed: u64,
+    operation: &str,
+) {
+    use crate::evidence::primitive::FaultAssertion;
+    use nrz_cas::{Exhaustion, FaultKind, limits::BudgetKind};
+
+    let actual = match result {
+        Some(conserved::Error::Primitive(crate::preparation::Error::Resource(fault))) if !inside_map => fault,
+        Some(conserved::Error::Arithmetic(fault)) if inside_map => fault.into(),
+        other => panic!("{route}: expected Work exhaustion in the named scope, got {other:?}"),
+    };
+    assert_eq!(
+        actual,
+        FaultAssertion {
+            kind: FaultKind::Exhausted {
+                reason: Exhaustion::Limit,
+                budget: BudgetKind::Work,
+                limit,
+                needed,
+            },
+            operation: operation.into(),
+            logical_id: None,
+        },
+        "{route}"
+    );
+}
+
+/// Claim: Work stops in shared preparation and in each reached map retain their full typed causes.
 /// ´claim:pnversion:solve-resource-cause´
 /// Source provenance: `packages/epoch/tests/workload_correctness.rs:147` at 69badaa8881ecde17785311f64be5332af2611aa, `solve_resource_cause`.
 /// ´test:crate:solve-resource-cause´
 #[test]
 fn solve_resource_cause() {
-    use crate::evidence::primitive::FaultAssertion;
-    use nrz_cas::{Exhaustion, FaultKind, limits::BudgetKind};
-
     let legacy = fixtures::legacy(4, "ring");
     let compact_state = fixtures::compact(4, "ring");
     let mut p = fixtures::procedure();
@@ -1555,12 +1584,17 @@ fn solve_resource_cause() {
     let search = fence::search(&bound, None).unwrap();
     assert_eq!(search.selected.as_deref(), Some("1"));
     let refusal = conserved::solve(&bound, &search).err();
+    let full_compact = bound::compact::BoundProcedure::new(&compact_state, p.clone(), Limits::default()).unwrap();
+    let full_compact_search = fence::compact::search(&full_compact, None).unwrap();
+    assert_eq!(full_compact_search.selected.as_deref(), Some("1"));
+    let prepared_full = prepared::solve(&bound, &search).err();
+    let compact_full = compact::solve(&full_compact, &full_compact_search).err();
 
     // The last three routes finish at the original ceiling. A smaller solve
     // allowance reaches a primitive on all six without changing the fence.
     p.maximum_solve_work = 1_000_000;
     let old = bound::BoundProcedure::new(&legacy, p.clone(), Limits::default()).unwrap();
-    let new = bound::compact::BoundProcedure::new(&compact_state, p, Limits::default()).unwrap();
+    let new = bound::compact::BoundProcedure::new(&compact_state, p.clone(), Limits::default()).unwrap();
     let a = fence::search(&old, None).unwrap();
     let b = fence::compact::search(&new, None).unwrap();
     assert_eq!(a.selected.as_deref(), Some("1"));
@@ -1571,6 +1605,16 @@ fn solve_resource_cause() {
     let product = (122_103, 122_124, "rational multiplication");
     for (route, result, (limit, needed, operation)) in [
         ("original", refusal, (28_715_013, 28_715_058, "rational multiplication")),
+        (
+            "prepared at 200 million",
+            prepared_full,
+            (9_221_705, 9_221_749, "rational comparison"),
+        ),
+        (
+            "compact at 200 million",
+            compact_full,
+            (14_997_862, 14_997_911, "rational comparison"),
+        ),
         ("legacy", conserved::solve(&old, &a).err(), comparison),
         ("prepared", prepared::solve(&old, &a).err(), product),
         ("compact", compact::solve(&new, &b).err(), product),
@@ -1578,19 +1622,34 @@ fn solve_resource_cause() {
         ("memoized", memoized::solve(plan, &new, &b).err(), product),
         ("domain", memoized::domain_solve(plan, &new, &b).err(), product),
     ] {
-        let expected = FaultAssertion {
-            kind: FaultKind::Exhausted {
-                reason: Exhaustion::Limit,
-                budget: BudgetKind::Work,
-                limit,
-                needed,
-            },
-            operation: operation.into(),
-            logical_id: None,
-        };
-        let Some(conserved::Error::Primitive(crate::preparation::Error::Resource(fault))) = result else {
-            panic!("{route}: expected primitive Work exhaustion, got {result:?}");
-        };
-        assert_eq!(fault, expected, "{route}");
+        assert_solve_work_fault(route, result, false, limit, needed, operation);
+    }
+    // At ten million the shared setup completes and each remaining route
+    // spends its allowance inside its own map.
+    p.maximum_solve_work = 10_000_000;
+    let own_map = bound::compact::BoundProcedure::new(&compact_state, p, Limits::default()).unwrap();
+    let own_search = fence::compact::search(&own_map, None).unwrap();
+    assert_eq!(own_search.selected.as_deref(), Some("1"));
+    for (route, result, needed, operation) in [
+        (
+            "bounded",
+            bounded::solve(bounded_plan, &own_map, &own_search).err(),
+            9_960_295,
+            "rational comparison",
+        ),
+        (
+            "memoized",
+            memoized::solve(plan, &own_map, &own_search).err(),
+            9_960_293,
+            "rational division",
+        ),
+        (
+            "domain",
+            memoized::domain_solve(plan, &own_map, &own_search).err(),
+            9_960_291,
+            "rational division",
+        ),
+    ] {
+        assert_solve_work_fault(route, result, true, 9_960_266, needed, operation);
     }
 }
