@@ -1,9 +1,11 @@
-//! Exact epoch helpers and two checked input constructors, awaiting their stages.
+//! Exact epoch helpers, checked inputs, the ledger and disclosed-frame restoration, awaiting their joins.
 //! (´def:pnprep:epoch-helpers´) (´tab:pnprep:epoch-source´) (´def:pnepoch:checked-inputs´)
 
 pub(crate) mod cells;
 pub(crate) mod coefficients;
 pub(crate) mod inputs;
+pub(crate) mod ledger;
+pub(crate) mod restoration;
 pub(crate) mod schedules;
 pub(crate) mod values;
 pub(crate) mod wall;

@@ -23,7 +23,7 @@ impl ChargedPrice {
     /// (´dec:pnmap:values´)
     /// Justified: Immutable disclosure carries no new charge authority.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls ChargedPrice::disclosure.
+    // Justified: Only local controls use this projection until the consumer adapter arrives.
     #[allow(dead_code)]
     pub fn disclosure(&self) -> PriceInput {
         PriceInput {

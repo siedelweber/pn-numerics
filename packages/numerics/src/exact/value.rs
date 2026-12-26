@@ -111,8 +111,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
-    #[allow(dead_code)]
     pub fn new(limits: Limits, comparisons: nrz_accuracy::Limits) -> Result<Self, NumericError> {
         let result = (|| {
             Ok(Self {

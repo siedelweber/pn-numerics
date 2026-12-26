@@ -9,8 +9,6 @@ use nrz_cas::Rational;
 /// Count in actions, not in burn units; no multiplication by a unit cost exists.
 /// (´dec:pnmap:values´)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-// Justified: This private A1 carrier waits for D; remove this allowance when D first constructs an action count.
-#[allow(dead_code)]
 pub struct ActionCount(pub u64);
 
 /// A positive burn-per-action numeraire; action and action-credit are the same unit.
@@ -169,8 +167,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls NumericContext::burn.
-    #[allow(dead_code)]
     pub fn burn(&mut self, literal: &Literal, unit: &str) -> Result<BurnAmount, NumericError> {
         let result = (|| {
             nonempty(unit)?;
@@ -576,8 +572,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls NumericContext::consummate.
-    #[allow(dead_code)]
     pub fn consummate(
         &mut self,
         price: &ChargedPrice,
@@ -607,8 +601,6 @@ impl BurnAmount {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls BurnAmount::exact.
-    #[allow(dead_code)]
     pub fn exact(&self) -> &str {
         &self.exact.canonical
     }
@@ -689,8 +681,6 @@ impl BurnAmount {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls BurnAmount::unit.
-    #[allow(dead_code)]
     pub fn unit(&self) -> &str {
         &self.unit
     }
@@ -701,8 +691,6 @@ impl BurnPerAction {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls BurnPerAction::unit.
-    #[allow(dead_code)]
     pub fn unit(&self) -> &str {
         &self.unit
     }
@@ -737,8 +725,6 @@ impl Numeraire {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls Numeraire::amount.
-    #[allow(dead_code)]
     pub fn amount(&self) -> &BurnPerAction {
         &self.amount
     }
@@ -791,8 +777,6 @@ impl ChargedVintage {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for D; remove this allowance when D first calls ChargedVintage::charged.
-    #[allow(dead_code)]
     pub fn charged(&self) -> &BurnAmount {
         &self.charged
     }

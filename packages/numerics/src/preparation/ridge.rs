@@ -486,8 +486,6 @@ pub(super) fn compare_limited(
 /// Independent records-layer charge verifier for the admitted clean ridge transcript.
 /// (´[PEERNETWORK-rule:design:ridge-charge-contract]´)
 #[derive(Debug)]
-// Justified: The retained ridge charge verifier waits for D; remove this allowance when D first calls it.
-#[allow(dead_code)]
 pub struct ChargeReplay;
 
 impl crate::evidence::ridge::ChargeVerifier for ChargeReplay {

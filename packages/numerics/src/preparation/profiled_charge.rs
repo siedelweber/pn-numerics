@@ -89,8 +89,6 @@ impl ChargeVerifier for ProfiledChargeReplay {
 /// (´dec:pnmap:profile´)
 /// # Errors
 /// Refuses a profile mismatch or any numerical restoration failure.
-// Justified: This private B entry waits for the consumer-owned profile selection; remove when that caller arrives.
-#[allow(dead_code)]
 pub(crate) fn restore_price(
     numeric: &mut NumericContext,
     price: &PriceInput,

@@ -10,6 +10,8 @@ use nrz_accuracy::Limits as ComparisonLimits;
 use nrz_cas::limits::Limits;
 use std::collections::BTreeMap;
 
+mod ledger;
+
 fn numeraire(identity: &str) -> crate::exact::value::units::Numeraire {
     let mut numeric = NumericContext::new(Limits::default(), ComparisonLimits::new(100, 100)).unwrap();
     let one = numeric.literal("1").unwrap();
@@ -193,11 +195,13 @@ fn exchanged_question_with_equal_result_refuses() {
     let mut unit = good;
     unit.input.numeraire = numeraire("other");
     assert_eq!(inputs::bind(unit, Limits::default()), Err(inputs::InputError::Units));
+    ledger::exchanged_price_with_equal_result_refuses();
 }
 
-/// Claim: The numerical declaration keeps captured fields and first refusals in source order.
+/// Claim: The numerical declaration and the ledger keep captured fields, first refusals and exhausted operations in source order.
 /// Reordering wall, parameter and delivery checks changes the first refusal below.
-/// (´def:pnepoch:checked-inputs´)
+/// Sorting the ledger's acts changes the operation at which the second of two supplied orders stops.
+/// (´def:pnepoch:checked-inputs´) (´fact:pnepoch:measured-d2´)
 /// ´claim:pnepoch:captured-source-case-keeps-fields-and-refusal´
 /// ´test:crate:captured-source-case-keeps-fields-and-refusal´
 #[test]
@@ -232,6 +236,7 @@ fn captured_source_case_keeps_fields_and_refusal() {
         schedules::declare(wrong, Limits::default()),
         Err(schedules::DeclarationError::Delivery)
     );
+    ledger::captured_source_ledger_order_keeps_fault();
 }
 
 /// Claim: Each numerical parameter refusal retains its distinct source path and nearest valid case.

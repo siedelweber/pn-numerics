@@ -190,13 +190,9 @@ pub(crate) fn bind(causes: ParameterCauses, limits: Limits) -> Result<CheckedPar
 }
 
 impl CheckedParameters {
-    // Justified: This private reader awaits D2's ledger; remove when that caller arrives.
-    #[allow(dead_code)]
     pub(crate) fn input(&self) -> &ParameterInput {
         &self.input
     }
-    // Justified: This private reader awaits D2's ledger, which reads the floor of each price; remove when that caller arrives.
-    #[allow(dead_code)]
     pub(crate) fn edition(&self) -> &ResolvedEdition {
         &self.edition
     }
