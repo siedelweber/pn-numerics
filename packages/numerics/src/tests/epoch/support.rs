@@ -409,6 +409,151 @@ fn compiled_result_gives_an_equal_frozen_input() {
     assert_earlier_sections(&causes, &ordinary);
 }
 
+/// Claim: The limits given to a joined preparation reach the budget of every stage. In both forms and both supplied orders, each stage in turn is the first to refuse one below its need, with its whole fault, and at that need the call completes.
+/// A stage that took the default limits would let the call complete below that need, or leave the refusal to a later stage.
+/// Each history makes its stage need more than the stages before it and no less than those after it. The calls that base repeats stay unseen: the same calls have just succeeded under the same limits.
+/// (´def:pnepoch:allowances´) (´tab:pnepoch:allowances´) (´tab:pnepoch:joined-limits´)
+/// ´claim:pnepoch:joined-arithmetic-limits-reach-their-stages´
+/// ´test:crate:joined-arithmetic-limits-reach-their-stages´
+#[test]
+fn joined_arithmetic_limits_reach_their_stages() {
+    // Coefficient: the last opinion of the fixture has both coordinates 1, and the root of 1 takes nine trials.
+    let full = fixture();
+    // Support: a registration has no coordinates, so cells and coefficients cost next to nothing.
+    let mut registrations = full.clone();
+    registrations.ledger.acts.truncate(3);
+
+    // Ledger: the burns of 40, 4 and 6 stand there five times, each time under new identities.
+    let mut burns = registrations.clone();
+    let records = &mut burns.ledger.markers[1].destructions;
+    let mut setup = context(Limits::default());
+    let forty = setup.literal("40").unwrap();
+    let amount = setup.burn(&forty, "burn").unwrap();
+    records.get_mut("r0").unwrap().amount = amount;
+    let original = records.clone();
+    for index in 3..15 {
+        records.insert(format!("r{index}"), original[&format!("r{}", index % 3)].clone());
+    }
+
+    // Opinions of one author on one target share a cell; both coordinates are one over the denominator.
+    let opinions = |denominators: &[i64]| {
+        let mut causes = registrations.clone();
+        for (sequence, denominator) in (4..).zip(denominators) {
+            let mut member = full.ledger.acts[4].clone();
+            member.id.sequence = sequence;
+            for pair in member.coordinates.values_mut() {
+                *pair = (1, *denominator);
+            }
+            causes.ledger.acts.push(member);
+        }
+        causes
+    };
+    // Cells: exact sums over long odd denominators cost the most, and their cost depends on the order. The sum is clipped to 1.
+    let mut folded = opinions(&[
+        1,
+        8_999_999_999_999_999_999,
+        8_999_999_999_999_999_997,
+        8_999_999_999_999_999_995,
+        8_999_999_999_999_999_993,
+        8_999_999_999_999_999_991,
+        8_999_999_999_999_999_989,
+    ]);
+    folded.ledger.markers[1].destructions.get_mut("r0").unwrap().amount =
+        burns.ledger.markers[1].destructions["r0"].amount.clone();
+    // Recipients: they read back what the cells wrote, in fewer steps than the cells spent, so steps cannot single them out.
+    // Bytes can: 1/7 and 1/8 fit in three, and their sum 15/56 needs five.
+    let spelling = opinions(&[7, 8]);
+
+    // Base: the one coordinate of a publication needs no root, and one Actor leaves little to support.
+    let mut article = registrations.clone();
+    let mut publication = full.ledger.acts[6].clone();
+    article.ledger.acts.truncate(1);
+    article.anchors.retain(|name| name == &publication.id.author);
+    article.ledger.markers[1].destructions.retain(|name, _| name == "r0");
+    publication.id.sequence = 2;
+    publication.cell.singleton = Some(publication.id.clone());
+    article.ledger.acts.push(publication);
+
+    for reversed in [false, true] {
+        for compact in [false, true] {
+            let needs_steps = |causes: &PreparationCauses, complete: u64, expected| {
+                let steps = |arithmetic_steps| Limits {
+                    arithmetic_steps,
+                    ..Limits::default()
+                };
+                assert_joined_boundary(causes, reversed, compact, steps(complete - 1), steps(complete), expected);
+            };
+            needs_steps(
+                &burns,
+                1302,
+                CompileError::Ledger(LedgerError::Arithmetic(step_fault(1302, "rational formatting"))),
+            );
+            let complete = if reversed { 1224 } else { 1142 };
+            let cells = CellError::Arithmetic(step_fault(complete, "rational addition"));
+            needs_steps(&folded, complete, CompileError::Recipients(RecipientError::Cells(cells)));
+            let bytes = |literal_bytes| Limits {
+                literal_bytes,
+                ..Limits::default()
+            };
+            let fault = nrz_cas::Fault::exhausted(
+                nrz_cas::limits::BudgetKind::LiteralBytes,
+                4,
+                5,
+                nrz_cas::Location::new("rational parsing"),
+            );
+            let parse = CompileError::Recipients(RecipientError::Arithmetic(fault));
+            assert_joined_boundary(&spelling, reversed, compact, bytes(4), bytes(5), parse);
+            needs_steps(
+                &full,
+                946,
+                CompileError::Coefficient(CoefficientError::Arithmetic(step_fault(946, "rational formatting"))),
+            );
+            needs_steps(
+                &article,
+                189,
+                CompileError::Base(BaseError::Arithmetic(step_fault(189, "rational formatting"))),
+            );
+            let complete = if compact { 458 } else { 452 };
+            let source = SupportError::Arithmetic(step_fault(complete, "rational formatting"));
+            needs_steps(&registrations, complete, CompileError::Support(source));
+        }
+    }
+}
+
+fn step_fault(complete: u64, operation: &'static str) -> nrz_cas::Fault {
+    nrz_cas::Fault::exhausted(
+        nrz_cas::limits::BudgetKind::ArithmeticSteps,
+        complete - 1,
+        complete,
+        nrz_cas::Location::new(operation),
+    )
+}
+
+/// The call refuses below with the given stage and fault, and completes with the exact limits. Its numeric context has the default limits throughout.
+fn assert_joined_boundary(
+    causes: &PreparationCauses,
+    reversed: bool,
+    compact: bool,
+    below: Limits,
+    exact: Limits,
+    refusal: CompileError,
+) {
+    let mut ordered = causes.clone();
+    if reversed {
+        ordered.ledger.acts.reverse();
+    }
+    let prepare = |limits| {
+        let mut numeric = context(Limits::default());
+        if compact {
+            compiler::compile_compact(&ordered, &mut numeric, limits, 1000).map(|_| ())
+        } else {
+            compiler::compile_ordinary(&ordered, &mut numeric, limits, 1000).map(|_| ())
+        }
+    };
+    assert_eq!(prepare(below), Err(refusal));
+    assert_eq!(prepare(exact), Ok(()));
+}
+
 /// Claim: Ledger and support spend one exact allowance, with the source's first completion at 358 steps, and solvency and every round of the gates another, at 1128.
 /// Renewing the context after the ledger makes the 357-step refusal disappear, and renewing the gates' allowance after the debits or between rounds the one at 1127.
 /// (´def:pnepoch:allowances´) (´tab:pnepoch:allowances´)
