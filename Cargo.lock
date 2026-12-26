@@ -164,12 +164,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
+name = "pn-cbor-serde"
+version = "0.1.0"
+source = "git+https://github.com/siedelweber/pn-transport?rev=86a35256ca25d022b33c3ec342f3a6e669928908#86a35256ca25d022b33c3ec342f3a6e669928908"
+dependencies = [
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "pn-numerics"
 version = "0.1.0"
 dependencies = [
  "nrz-accuracy",
  "nrz-cas",
  "nrz-scalar",
+ "pn-cbor-serde",
  "serde_json",
  "thiserror",
  "tracing",

@@ -11,7 +11,7 @@ use crate::{
 };
 use nrz_cas::{Exhaustion, Fault, FaultKind, InvalidCode, Location, limits::BudgetKind};
 
-fn invalid_codes() -> [InvalidCode; 70] {
+pub(super) fn invalid_codes() -> [InvalidCode; 70] {
     use InvalidCode::*;
     [
         UnsupportedCertificate,
@@ -87,7 +87,7 @@ fn invalid_codes() -> [InvalidCode; 70] {
     ]
 }
 
-fn budget_kinds() -> [BudgetKind; 71] {
+pub(super) fn budget_kinds() -> [BudgetKind; 71] {
     use BudgetKind::*;
     [
         SourceBytes,

@@ -306,8 +306,6 @@ impl Literal {
     /// (´def:pnprep:exact´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This selected exact-value item awaits the fragment join; remove when its admitted caller reaches this item.
-    #[allow(dead_code)]
     pub fn exact(&self) -> &str {
         &self.exact.canonical
     }
@@ -328,8 +326,6 @@ impl Literal {
     /// (´def:pnprep:exact´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This selected exact-value item awaits the record join; remove when its admitted caller reaches this item.
-    #[allow(dead_code)]
     pub fn source(&self) -> &str {
         &self.source
     }

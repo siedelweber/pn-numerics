@@ -60,8 +60,6 @@ impl UnitCost {
     /// (´dec:pnmap:values´)
     /// Justified: Immutable field access inherits the enclosing encoding operation.
     #[must_use]
-    // Justified: This private A1 entry waits for C; remove this allowance when C first calls UnitCost::disclosure.
-    #[allow(dead_code)]
     pub fn disclosure(&self) -> (&str, &str, &str, &str) {
         (&self.exact.canonical, &self.denomination, &self.burn_unit, &self.terms)
     }
@@ -72,8 +70,6 @@ impl RecordingEventCost {
     /// (´dec:pnmap:values´)
     /// Justified: Immutable field access inherits the enclosing encoding operation.
     #[must_use]
-    // Justified: This private A1 entry waits for C; remove this allowance when C first calls RecordingEventCost::disclosure.
-    #[allow(dead_code)]
     pub fn disclosure(&self) -> (&str, &str, &str) {
         (&self.exact.canonical, &self.denomination, &self.terms)
     }
@@ -198,8 +194,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This private A1 entry waits for C; remove this allowance when C first calls NumericContext::burn_per_action.
-    #[allow(dead_code)]
     pub fn burn_per_action(&mut self, literal: &Literal, unit: &str) -> Result<BurnPerAction, NumericError> {
         let result = (|| {
             nonempty(unit)?;
@@ -265,8 +259,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This private A1 entry waits for C; remove this allowance when C first calls NumericContext::numeraire.
-    #[allow(dead_code)]
     pub fn numeraire(&mut self, identity: &str, amount: &BurnPerAction) -> Result<Numeraire, NumericError> {
         let result = (|| {
             nonempty(identity)?;
@@ -331,8 +323,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This private A1 entry waits for C; remove this allowance when C first calls NumericContext::unit_cost.
-    #[allow(dead_code)]
     pub fn unit_cost(
         &mut self,
         literal: &Literal,
@@ -409,8 +399,6 @@ impl NumericContext {
         ),
         ret
     )]
-    // Justified: This private A1 entry waits for C; remove this allowance when C first calls NumericContext::recording_cost.
-    #[allow(dead_code)]
     pub fn recording_cost(
         &mut self,
         literal: &Literal,
@@ -713,8 +701,6 @@ impl Numeraire {
     /// (´dec:pnmap:values´)
     /// Justified: Pure immutable field access inherits the labelled numeric operation that produced this carrier; it performs no numeric computation.
     #[must_use]
-    // Justified: This private A1 entry waits for C; remove this allowance when C first calls Numeraire::identity.
-    #[allow(dead_code)]
     pub fn identity(&self) -> &str {
         &self.identity
     }

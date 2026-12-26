@@ -8,6 +8,7 @@ mod comparison;
 mod controller;
 mod corpus;
 mod faults;
+mod fragments;
 mod profile;
 
 use crate::evidence::ridge::{ChargeEvidence, ChargeVerifier};

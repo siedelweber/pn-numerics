@@ -4,6 +4,7 @@
 mod backend;
 mod evidence;
 mod exact;
+mod fragments;
 mod legacy;
 mod preparation;
 
