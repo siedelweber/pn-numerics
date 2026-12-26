@@ -9,14 +9,14 @@ use crate::{
 use nrz_cas::limits::Limits;
 use std::collections::{BTreeMap, BTreeSet};
 
-fn named(namespace: &str, name: &str) -> PublicReference {
+pub(super) fn named(namespace: &str, name: &str) -> PublicReference {
     PublicReference::Named {
         namespace: namespace.into(),
         name: name.into(),
     }
 }
 
-fn row(
+pub(super) fn row(
     sequence: u64,
     author: &str,
     family: &str,

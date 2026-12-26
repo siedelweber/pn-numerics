@@ -573,3 +573,250 @@ pub(super) fn controller_record_belongs_to_its_subject_and_fence() {
         Err(controller::ControllerError::Evidence)
     ));
 }
+
+/// The subject of the source's own record, compiled again through the joined call: four Actors with one Registration each, who all burn 7/3 at price 2.
+/// Source 69badaa8881ecde17785311f64be5332af2611aa, packages/epoch/tests/solve.rs, `singleton_hull_state`.
+/// (´verif:pnepoch:captures´)
+fn captured_subject() -> compiler::OrdinaryPrepared {
+    use super::base::{named, row};
+    use crate::{
+        evidence::legacy_input::Role,
+        preparation::epoch::{inputs, ledger::Destruction},
+    };
+    let mut numeric = NumericContext::new(Limits::default(), ComparisonLimits::new(1000, 1000)).unwrap();
+    let burn = numeric.literal("7/3").unwrap();
+    let mut parameters = super::parameter_causes();
+    parameters.input.depth_mass = vec!["third".into(), "third".into(), "third".into(), "zero".into()];
+    let mut causes = support::fixture();
+    causes.ledger.boundaries[0].parameters = inputs::bind(parameters, Limits::default()).unwrap();
+    causes.ledger.markers[1].destructions.clear();
+    causes.ledger.acts.clear();
+    causes.destinations.clear();
+    causes.anchors.clear();
+    for (sequence, actor) in (1..).zip(["third", "fourth", "seller", "buyer"]) {
+        let act = row(
+            sequence,
+            actor,
+            "Registration",
+            vec![(Role::Binary, named("addr", actor), named("prof", actor))],
+            &[],
+        );
+        let destruction = Destruction {
+            address: actor.into(),
+            amount: numeric.burn(&burn, "burn").unwrap(),
+        };
+        causes.ledger.markers[1].destructions.insert(actor.into(), destruction);
+        causes.destinations.insert(act.cell.clone(), actor.into());
+        causes.anchors.insert(actor.into());
+        causes.ledger.acts.push(act);
+    }
+    compiler::compile_ordinary(&causes, &mut numeric, Limits::default(), 10_000).unwrap()
+}
+
+/// That subject with the operands of the source's question. Its declaration is the one of `stage_fixture`; its limits and the lower end of its bracket differ.
+/// (´verif:pnepoch:captures´)
+fn captured_fixture() -> StageFixture {
+    let mut fixture = stage_fixture();
+    fixture.prepared = captured_subject();
+    fixture.search.bracket.lower = "1/2".into();
+    let limits = Limits {
+        work: 200_000_000,
+        arithmetic_steps: 5_000_000,
+        output_bytes: 32 * 1024 * 1024,
+        ..Limits::default()
+    };
+    let procedure = &mut fixture.procedure;
+    procedure.maximum_work = limits.work;
+    procedure.maximum_solve_work = limits.work;
+    procedure.maximum_replay_work = limits.work;
+    let enclosure = procedure.enclosure.as_mut().unwrap();
+    enclosure.store = limits.clone();
+    enclosure.operation = limits;
+    fixture
+}
+
+/// Claim: From the rows of the source's completed epoch of zero width, the controller gives the source's whole evidence, and a changed verdict refuses.
+/// Any other hull, tilt, fence attempt, branch, wall or burn image fails the comparison. Declaration, search and procedure are captured operands and stay inputs; everything else is the source's output as literals, which the calculations beside them give as well.
+/// (´fact:pnepoch:measured-controller-records´) (´verif:pnepoch:captures´) (´verif:pnepoch:fields´)
+/// ´claim:pnepoch:completed-epoch-gives-the-source-evidence´
+/// ´test:crate:completed-epoch-gives-the-source-evidence´
+#[test]
+fn completed_epoch_gives_the_source_evidence() {
+    use crate::{
+        evidence::{controller as record, solve},
+        legacy::fence,
+    };
+    use std::collections::BTreeMap;
+    let fixture = captured_fixture();
+    let bound = bind(&fixture, &fixture.procedure);
+    let question = ask(&fixture, &bound, &fixture.declaration);
+    let evidence = controller::evaluate(&question).unwrap();
+    // Every rate is (7/3−2)/1, so each hull is one point and the fence is zero.
+    let rate = solve::Bounds {
+        lower: "1/3".into(),
+        upper: "1/3".into(),
+    };
+    let actors = ["buyer", "fourth", "seller", "third"];
+    let fence = fence::Search {
+        evidence: solve::Evidence {
+            hull: BTreeMap::from(actors.map(|actor| (String::from(actor), rate.clone()))),
+            attempts: vec![solve::Attempt {
+                rung: "1".into(),
+                margined_fence: solve::Bounds {
+                    lower: "0".into(),
+                    upper: "0".into(),
+                },
+                work: 0,
+                completion: solve::Completion::Pass,
+                stop: solve::AttemptStop::ComparisonSeparated,
+                primitives: vec![],
+            }],
+            residual: None,
+            primitives: vec![],
+        },
+        selected: Some("1".into()),
+        operational_stop: None,
+    };
+    let inputs = Inputs {
+        width: "0".into(),
+        empty_live_domain: false,
+        accepted_rung: "1".into(),
+        // Three depths carry mass: 1 + 2/3 + 1/3.
+        cumulative_tilt: "2".into(),
+        bleed_squared: "1/400".into(),
+        previous: "2".into(),
+        floor: Floor::RationalThreeThirtySevenths,
+        absolute_cap: "1/8".into(),
+        relative_cap: "1/4".into(),
+        deadband: "1/16".into(),
+        bracket: fixture.search.bracket.clone(),
+        stopping_width: "1/1024".into(),
+        maximum_steps: 64,
+        maximum_work: 2_000_000_000,
+        maximum_replay_work: 2_000_000_000,
+        delivery: Delivery::ExactRational,
+    };
+    let point = |value: &str| Range {
+        lower: value.into(),
+        upper: value.into(),
+    };
+    // The floor lies 71/37 below the wall 2, beyond the deadband 1/8 and the caps 1/8 and 1/2. The smaller cap leaves 2 − 1/8.
+    let attempt = record::Attempt {
+        precision: 2,
+        stopped_at: None,
+        inverse: None,
+        floor_checks: vec![],
+        branches: Some(record::Branches {
+            zero_width: true,
+            floor: Relation::Equal,
+            deadband: Relation::Above,
+            absolute_cap: Relation::Above,
+            relative_cap: Relation::Above,
+            direction: Relation::Below,
+            proposal: point("3/37"),
+            ideal: point("15/8"),
+        }),
+        delivered: Some("15/8".into()),
+        delivery_error: Some(point("0")),
+    };
+    let expected = controller::Evidence {
+        declaration: fixture.declaration.input().clone(),
+        search: fixture.search.clone(),
+        fence,
+        controller: record::Record {
+            procedure: fixture.procedure.clone(),
+            inputs,
+            attempts: vec![attempt],
+            verdict: record::Verdict::Delivered,
+        },
+        burn_image: Some("15/8".into()),
+    };
+    assert_eq!(evidence, expected);
+    assert_eq!(controller::replay(&question, &evidence).unwrap().evidence(), &expected);
+    let mut changed = evidence;
+    changed.controller.verdict = record::Verdict::Indecisive;
+    assert!(matches!(
+        controller::replay(&question, &changed),
+        Err(controller::ControllerError::Kernel(
+            crate::preparation::controller::Error::Evidence
+        ))
+    ));
+}
+
+/// Claim: With the same operands, a width of 1/2 and a bracket from 1/8, the kernel repeats the source's inversion: four coordinates, each with the exact bounds of the gain less its target, its sign, its Work and the arithmetic steps so far. The fourth stays undecided.
+/// Another target, order, rounding or stage changes a figure below. A changed bound, certificate or Work refuses, each by the comparison that owns it.
+/// Work and steps belong to the pinned nrz revision and change with it. Its certificates are not repeated here.
+/// (´fact:pnepoch:measured-controller-records´) (´verif:pnepoch:captures´) (´verif:pnepoch:fields´)
+/// ´claim:pnepoch:kernel-repeats-the-source-inversion´
+/// ´test:crate:kernel-repeats-the-source-inversion´
+#[test]
+fn kernel_repeats_the_source_inversion() {
+    use crate::{
+        evidence::{
+            controller::{Attempt, Verdict},
+            primitive::Node,
+            wall::{Record, Sign},
+        },
+        preparation::{controller as kernel, wall},
+    };
+    use nrz_cas::limits::Budget;
+    let fixture = captured_fixture();
+    let bound = bind(&fixture, &fixture.procedure);
+    let question = ask(&fixture, &bound, &fixture.declaration);
+    let mut input = controller::evaluate(&question).unwrap().controller.inputs;
+    input.width = "1/2".into();
+    input.bracket.lower = "1/8".into();
+    let record = kernel::evaluate(&fixture.procedure, &input, None).unwrap().record;
+    let undecided = Attempt {
+        precision: 2,
+        stopped_at: Some(Stage::InverseGain),
+        inverse: record.attempts[0].inverse.clone(),
+        floor_checks: vec![],
+        branches: None,
+        delivered: None,
+        delivery_error: None,
+    };
+    assert_eq!(record.attempts, [undecided]);
+    assert_eq!(record.verdict, Verdict::Indecisive);
+
+    let inverse = record.attempts[0].inverse.as_ref().unwrap();
+    let expected = [
+        ("1/8", ["9/16", "5/8"], Sign::Positive, 21_228_608, 580_402),
+        ("1", ["-3/8", "-5/16"], Sign::Negative, 18_632_641, 1_089_043),
+        ("9/16", ["-1/4", "-3/16"], Sign::Negative, 24_362_695, 1_744_481),
+        ("11/32", ["-1/16", "0"], Sign::Indecisive, 23_103_647, 2_371_362),
+    ];
+    assert_eq!(inverse.steps.len(), expected.len());
+    let mut b = Budget::new(Limits::default()).unwrap();
+    for (step, (coordinate, exact, sign, work, arithmetic_steps)) in inverse.steps.iter().zip(expected) {
+        let (query, evidence) = (&step.primitive.query, &step.primitive.evidence);
+        assert_eq!(query.coordinates[0].lower, coordinate);
+        // The target is 1/(2·5/4·2·1/2).
+        assert_eq!(query.nodes[24], Node::Rational("2/5".into()));
+        let bounds = evidence.bounds.as_ref().unwrap();
+        let bounds = [bounds.lower(), bounds.upper()].map(|x| x.exact_string(&mut b).unwrap());
+        assert_eq!(bounds, exact);
+        assert_eq!((step.sign, step.work), (sign, work));
+        assert_eq!(evidence.usage.arithmetic_steps, arithmetic_steps);
+    }
+    assert!(inverse.target.is_none() && inverse.indecisive);
+    assert_eq!(inverse.bisections, 1);
+    assert_eq!(inverse.bisection_work, [24_364_647]);
+    assert_eq!(inverse.work, 87_342_017);
+
+    assert!(kernel::replay(&fixture.procedure, &input, None, &record).is_ok());
+    let refusal = |change: fn(&mut Record)| {
+        let mut changed = record.clone();
+        change(changed.attempts[0].inverse.as_mut().unwrap());
+        kernel::replay(&fixture.procedure, &input, None, &changed).unwrap_err()
+    };
+    let without_bounds = refusal(|inverse| inverse.steps[0].primitive.evidence.bounds = None);
+    assert!(matches!(without_bounds, kernel::Error::Inverse(wall::Error::Record)));
+    let other_certificate = refusal(|inverse| {
+        let evidence = &mut inverse.steps[0].primitive.evidence;
+        evidence.attachment.as_mut().unwrap().certificate.grid += 1;
+    });
+    assert!(matches!(other_certificate, kernel::Error::Inverse(wall::Error::Attachment)));
+    let other_work = refusal(|inverse| inverse.bisection_work[0] += 1);
+    assert!(matches!(other_work, kernel::Error::Inverse(wall::Error::Record)));
+}
