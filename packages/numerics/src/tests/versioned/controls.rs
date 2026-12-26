@@ -1492,7 +1492,7 @@ fn positive_contraction_support_contains_exact_standing() {
 
 /// Claim: Source-produced unwrapped records retain their mandatory replay Work and refuse a changed radius.
 /// The second record holds a fence attempt stopped by its Work limit, inside a solve that finished at rung zero.
-/// A receiver that does not compare the radius fails the last assertion. (´inv:replay:retained-contract´)
+/// A receiver that does not compare the radius fails the last assertion. (´inv:extraction:reasonable-transfer´)
 /// ´claim:pnlegacy:source-record-replay´
 /// ´test:crate:legacy-source-records-replay-and-refuse-a-changed-radius´
 #[test]

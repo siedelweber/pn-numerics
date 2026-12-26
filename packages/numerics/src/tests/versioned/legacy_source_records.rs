@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Source-produced unwrapped legacy receiving records captured at 69badaa8881ecde17785311f64be5332af2611aa.
 //! Exact rational endpoints and canonical certificate bytes come from the source capture.
-//! (´inv:replay:retained-contract´)
+//! (´inv:extraction:reasonable-transfer´)
 
 fn source_interval(lower: &str, upper: &str) -> nrz_cas::enclosure::Interval {
     let mut budget = nrz_cas::limits::Budget::new(nrz_cas::limits::Limits::default()).unwrap();
