@@ -477,3 +477,51 @@ fn controller_ridge() {
         Verdict::DeliveryRefused
     );
 }
+
+/// Claim: The rational controller refuses each shorter inverse cap and independently replays delivery at the first sufficient cap.
+/// ´claim:pnprep:scaling-scalar-procedure´
+/// Source provenance: `packages/epoch/tests/workload_correctness.rs:194` at 69badaa8881ecde17785311f64be5332af2611aa, `scaling_scalar_procedure`.
+/// ´test:crate:scaling-scalar-procedure´
+#[test]
+fn scaling_scalar_procedure() {
+    let mut p = policy(bits(NumberId::RidgeCertificatePrecision));
+    p.maximum_work = NumberId::ControllerTestWork.integer();
+    let e = p.enclosure.as_mut().unwrap();
+    e.refinement.rounds = 1;
+    e.refinement.reduction_ceiling = 4;
+    e.operation.arithmetic_steps = 1_000_000_000;
+    e.operation.literal_bytes = 4096;
+    e.operation.output_bytes = 32 * 1024 * 1024;
+    e.store = e.operation.clone();
+
+    let mut inputs = Inputs {
+        width: "1".into(),
+        previous: "2".into(),
+        bleed_squared: "1/400".into(),
+        absolute_cap: "1/4".into(),
+        relative_cap: "1/4".into(),
+        deadband: "0".into(),
+        stopping_width: "1/64".into(),
+        ..input()
+    };
+    // Five halvings take the bracket from 1/2 to exactly 1/64.
+    for cap in 1..5 {
+        inputs.maximum_steps = cap;
+        assert!(
+            matches!(
+                kernel::evaluate(&p, &inputs, None),
+                Err(kernel::Error::Inverse(crate::preparation::wall::Error::Iterations))
+            ),
+            "cap {cap}"
+        );
+    }
+    inputs.maximum_steps = 5;
+    let record = kernel::evaluate(&p, &inputs, None).unwrap().record;
+    assert_eq!(record.verdict, Verdict::Delivered);
+    assert_eq!(record.attempts.last().unwrap().inverse.as_ref().unwrap().bisections, 5);
+    let (checked, work) = kernel::replay_with_work(&p, &inputs, None, &record).unwrap();
+    assert_eq!(checked.record, record);
+    assert_eq!(work, 410_630_295);
+    assert!(work <= inputs.maximum_replay_work);
+    assert_eq!(kernel::replay(&p, &inputs, None, &record).unwrap(), checked);
+}

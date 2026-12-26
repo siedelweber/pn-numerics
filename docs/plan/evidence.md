@@ -40,6 +40,8 @@
 |versioned_current_question|versioned/controls.rs:253–324|
 |versioned_retained_fields|versioned/controls.rs:330–399|
 |versioned_limits|versioned/controls.rs:405–480,619–675|
+|scaling_scalar_procedure|preparation/controller.rs:486–527 in this tree|
+|solve_resource_cause|versioned/controls.rs:1540–1596 in this tree|
 |versioned_source_replay|versioned/controls.rs:501–604|
 |legacy_source_records_replay_and_refuse_a_changed_radius|versioned/controls.rs:1499–1533; versioned/legacy_source_records.rs|
 |versioned_exact_composition|versioned/controls.rs:692–888|
