@@ -1490,31 +1490,3 @@ pub(crate) fn arithmetic_fault(fault: nrz_cas::Fault) -> Error {
         InvalidPair | Invalid | Exhausted => Error::Resource,
     }
 }
-
-/// The pair 0/1 has the canonical form, so only the caller's limits can refuse it and only Resource arises.
-/// The other names complete this file's own errors; none of them is a code of nrz.
-/// (´tab:pnextract:lost-causes´)
-pub(crate) fn constant_error<T>(error: &Error, resource: T) -> T {
-    match error {
-        Error::NegativeZero
-        | Error::NonFinite
-        | Error::Rational
-        | Error::Name
-        | Error::Enclosure
-        | Error::Domain
-        | Error::Reference
-        | Error::CanonicalNodes
-        | Error::Adjustment
-        | Error::Predicate
-        | Error::Polarity
-        | Error::Tests
-        | Error::RungPrefix
-        | Error::TerminalPass
-        | Error::RefusalPrefix
-        | Error::OriginalInputs
-        | Error::ActualEnclosure
-        | Error::Question
-        | Error::Consumer
-        | Error::Resource => resource,
-    }
-}

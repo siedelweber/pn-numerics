@@ -305,8 +305,8 @@ fn pair(range: &Range, budget: &mut Budget) -> Result<(Rational, Rational), Erro
 }
 
 fn zero(budget: &mut Budget) -> Result<crate::evidence::binary64::Fraction, Error> {
-    crate::evidence::binary64::Fraction::new("0".into(), "1".into(), budget.limits().clone())
-        .map_err(|error| crate::evidence::binary64::constant_error(&error, Error::Resource))
+    // 0/1 is canonical; only the limits can refuse it.
+    crate::evidence::binary64::Fraction::new("0".into(), "1".into(), budget.limits().clone()).map_err(|_| Error::Resource)
 }
 
 fn verdict(comparison: &FloorComparisonV2) -> Option<u64> {

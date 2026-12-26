@@ -300,10 +300,7 @@ fn receiver_answers(fault: Fault, invalid: bool) {
 }
 
 fn local_answers() {
-    use crate::evidence::{
-        binary64::{self, Error as Binary},
-        comparison,
-    };
+    use crate::evidence::comparison;
     use crate::exact::value::comparison_refused;
     use nrz_accuracy::ResourceLimit;
 
@@ -338,33 +335,6 @@ fn local_answers() {
         let error = NumericError::Scalar(failure);
         assert_eq!(crate::fragments::Error::Numeric(error.clone()).cause(), "numeric");
         assert_eq!(comparison::proof_error(error), comparison::Error::Proof);
-    }
-    for error in [
-        Binary::NegativeZero,
-        Binary::NonFinite,
-        Binary::Rational,
-        Binary::Name,
-        Binary::Enclosure,
-        Binary::Domain,
-        Binary::Reference,
-        Binary::CanonicalNodes,
-        Binary::Adjustment,
-        Binary::Predicate,
-        Binary::Polarity,
-        Binary::Tests,
-        Binary::RungPrefix,
-        Binary::TerminalPass,
-        Binary::RefusalPrefix,
-        Binary::OriginalInputs,
-        Binary::ActualEnclosure,
-        Binary::Question,
-        Binary::Consumer,
-        Binary::Resource,
-    ] {
-        assert_eq!(
-            binary64::constant_error(&error, comparison::Error::Resource),
-            comparison::Error::Resource
-        );
     }
 }
 

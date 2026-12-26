@@ -336,8 +336,9 @@ impl FloorComparisonV2 {
                     question: question.clone(),
                     reduction: 0,
                     predicate: expected_predicate,
+                    // 0/1 is canonical; only the limits can refuse it.
                     threshold: Fraction::new("0".into(), "1".into(), numeric.budget.limits().clone())
-                        .map_err(|error| crate::evidence::binary64::constant_error(&error, Error::Resource))?,
+                        .map_err(|_| Error::Resource)?,
                 };
                 return numeric.comparison_inner(self, &question, &expected, None);
             }
@@ -360,8 +361,9 @@ impl FloorComparisonV2 {
                     if let Some((definition, proof)) = ridge {
                         numeric.comparison_proof(definition, proof)?;
                     }
-                    let zero = Fraction::new("0".into(), "1".into(), numeric.budget.limits().clone())
-                        .map_err(|error| crate::evidence::binary64::constant_error(&error, Error::Resource))?;
+                    // 0/1 is canonical; only the limits can refuse it.
+                    let zero =
+                        Fraction::new("0".into(), "1".into(), numeric.budget.limits().clone()).map_err(|_| Error::Resource)?;
                     let (lower, upper) = numeric.comparison_evaluated(enclosure, threshold, &zero)?;
                     endpoint_verdict(*code, enclosure, lower, upper, *relation, *verdict)?;
                 }

@@ -947,7 +947,10 @@ fn cap_admission_replay() {
 /// ´test:crate:cap-admission-limits´
 #[test]
 fn cap_admission_limits() {
-    use crate::preparation::activation::fence;
+    use crate::evidence::primitive::FaultAssertion;
+    use crate::preparation::{CapMethod, CapReport, activation::fence};
+    use nrz_cas::{Exhaustion, Fault, FaultKind, Location, limits::BudgetKind};
+
     let mut input = cap_fence_input();
     let mut limited = activation_policy();
     limited.maximum_work = 100;
@@ -955,17 +958,50 @@ fn cap_admission_limits() {
     policy.operation.work = 100;
     policy.store.work = 100;
     input.bleed_squared = "5/8".into();
-    let exhausted = fence::query(&limited, &input);
-    assert!(
-        matches!(&exhausted, Err(Error::Backend(fault)) if matches!(&fault.kind, nrz_cas::FaultKind::Exhausted { .. }))
-            || matches!(
-                &exhausted,
-                Err(Error::GainCapOperational {
-                    outcome: Outcome::Exhausted,
-                    ..
-                })
-            ),
-        "{exhausted:?}"
+    // Work runs out while reading the declaration, before the comparison starts.
+    assert_eq!(
+        fence::query(&limited, &input).unwrap_err(),
+        Error::Backend(Fault {
+            kind: FaultKind::Exhausted {
+                reason: Exhaustion::Limit,
+                budget: BudgetKind::Work,
+                limit: 100,
+                needed: 129,
+            },
+            location: Location {
+                operation: "rational constructor",
+                logical_id: None,
+            },
+        })
+    );
+
+    // The second vertex stops construction of the comparison before its first record.
+    let mut small = activation_policy();
+    let policy = small.enclosure.as_mut().unwrap();
+    policy.operation.vertices = 1;
+    policy.store.vertices = 1;
+    assert_eq!(
+        fence::query(&small, &input).unwrap_err(),
+        Error::GainCapOperational {
+            outcome: Outcome::Exhausted,
+            resource_fault: Some(FaultAssertion {
+                kind: FaultKind::Exhausted {
+                    reason: Exhaustion::Limit,
+                    budget: BudgetKind::Vertices,
+                    limit: 1,
+                    needed: 2,
+                },
+                operation: "vertex admission".into(),
+                logical_id: None,
+            }),
+            report: Box::new(CapReport {
+                bleed_squared: "5/8".into(),
+                wall: "1/2".into(),
+                method: CapMethod::CheckedComparison,
+                records: Vec::new(),
+                work: 3659,
+            }),
+        }
     );
     let mut unresolved = activation_policy();
     unresolved.precision = Precision::AbsoluteWidthBits(vec![8]);
