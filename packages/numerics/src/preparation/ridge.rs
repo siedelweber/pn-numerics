@@ -440,8 +440,6 @@ fn comparison(
     ),
     ret
 )]
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn compare(checked: &CheckedRidge, wall: &Wall, floor: Floor) -> Result<ComparisonRecord, Error> {
     comparison(checked, wall, floor, None)
 }

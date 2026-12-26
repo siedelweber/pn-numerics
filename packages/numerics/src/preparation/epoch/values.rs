@@ -1,12 +1,43 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Exact value helpers for the private epoch stages.
-//! Source 69badaa8881ecde17785311f64be5332af2611aa: admission.rs blob b86a615172b8b62b0bc58fad52405a6ff375bc16, lines 261–267; ledger.rs blob f2dd878b0d98057161908a532e5cfa2117a3d0c0, lines 166–191.
+//! Source 69badaa8881ecde17785311f64be5332af2611aa: admission.rs blob b86a615172b8b62b0bc58fad52405a6ff375bc16, lines 261–267; ledger.rs blob f2dd878b0d98057161908a532e5cfa2117a3d0c0, lines 166–191; schedules.rs blob 6fd5bbc1004f6a3c6c1e5873e762eb3eb676ea1d, lines 90–104.
 //! (´tab:pnepoch:functions´) (´def:pnepoch:checked-inputs´)
 
-use super::{ledger::LedgerError, schedules::DeclarationError};
-use crate::evidence::numerics::{NumericContext, units::BurnAmount};
+use super::{
+    ledger::LedgerError,
+    schedules::{DeclarationError, Effective, ScheduleError},
+};
+use crate::{
+    evidence::numerics::{NumericContext, units::BurnAmount},
+    exact::value::units::Numeraire,
+};
 use nrz_cas::{Rational, limits::Budget};
 use std::collections::BTreeMap;
+
+/// Source schedules.rs:90–104, blob 6fd5bbc1004f6a3c6c1e5873e762eb3eb676ea1d.
+/// The wall and policy are one exact pair; a lower policy refuses before the charge is built.
+/// (´tab:pnepoch:functions´) (´proposal:pnepoch:schedules´)
+pub(crate) fn effective(
+    boundary: u64,
+    wall: &str,
+    policy: &str,
+    numeraire: &Numeraire,
+    budget: &mut Budget,
+) -> Result<Effective, ScheduleError> {
+    let wall = Rational::parse(wall, budget)?;
+    let policy = Rational::parse(policy, budget)?;
+    if wall.is_negative() || wall.is_zero() || policy.compare(&wall, budget)?.is_lt() {
+        return Err(ScheduleError::ScheduleValidity);
+    }
+    let charge = wall.mul(&Rational::parse(numeraire.amount().exact(), budget)?, budget)?;
+    Ok(Effective {
+        boundary,
+        wall: wall.exact_string(budget)?,
+        charge: charge.exact_string(budget)?,
+        numeraire: numeraire.clone(),
+        policy_floor: policy.exact_string(budget)?,
+    })
+}
 
 pub(super) fn positive(source: &str, budget: &mut Budget, error: DeclarationError) -> Result<Rational, DeclarationError> {
     let value = Rational::parse(source, budget)?;

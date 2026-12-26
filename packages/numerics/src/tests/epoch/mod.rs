@@ -12,8 +12,10 @@ use std::collections::BTreeMap;
 
 mod base;
 mod cells;
+mod controller;
 mod gates;
 mod ledger;
+mod schedule;
 mod support;
 
 fn numeraire(identity: &str) -> crate::exact::value::units::Numeraire {
@@ -185,8 +187,8 @@ fn inputs_with_several_defects_report_the_first() {
     );
 }
 
-/// Claim: A changed edition, numeraire or unanchored cell author refuses despite equal-looking numerical values, and so does a foreign price in the joined call.
-/// Without the numeraire comparison its question passes; without the edition comparison the refusal is only a later `MixedEdition`; a base that passes over an unanchored cell accepts the changed author.
+/// Claim: A changed edition, numeraire or unanchored cell author refuses despite equal-looking numerical values, and so does a foreign price in the joined call, or a foreign subject, numeraire, margin or floor in a controller question.
+/// Without the numeraire comparison its question passes; without the edition comparison the refusal is only a later `MixedEdition`; a base that passes over an unanchored cell accepts the changed author, and a controller without one of its comparisons the changed question.
 /// (´inv:meaning:caller-authority´) (´def:pnepoch:checked-inputs´)
 /// ´claim:pnepoch:exchanged-question-with-equal-result-refuses´
 /// ´test:crate:exchanged-question-with-equal-result-refuses´
@@ -202,12 +204,14 @@ fn exchanged_question_with_equal_result_refuses() {
     ledger::exchanged_price_with_equal_result_refuses();
     base::exchanged_cell_author_refuses();
     support::exchanged_join_price_refuses();
+    controller::controller_question_retains_fence_and_original_declaration();
+    controller::controller_record_belongs_to_its_subject_and_fence();
 }
 
-/// Claim: The numerical declaration, the ledger, the cells, the base, the support and the gates keep captured fields, first refusals and exhausted operations in source order.
+/// Claim: The numerical declaration, the ledger, the cells, the base, the support, the schedule and the gates keep captured fields, first refusals and exhausted operations in source order.
 /// Reordering wall, parameter and delivery checks changes the first refusal below.
-/// Sorting the ledger's acts changes the operation at which the second of two supplied orders stops; clipping a cell while it is summed changes the operation one step below; a context renewed between ledger and support removes the refusal at 357 steps, and an allowance renewed after the debits or between rounds the one at 1127.
-/// (´def:pnepoch:checked-inputs´) (´fact:pnepoch:measured-d2´) (´fact:pnepoch:measured-d3´) (´fact:pnepoch:measured-d4´) (´fact:pnepoch:measured-d5-gates´)
+/// Sorting the ledger's acts changes the operation at which the second of two supplied orders stops; clipping a cell while it is summed changes the operation one step below; a context renewed between ledger and support removes the refusal at 357 steps, an allowance renewed after the debits or between rounds the one at 1127, and one renewed between the steps of a schedule the one at 178.
+/// (´def:pnepoch:checked-inputs´) (´fact:pnepoch:measured-d2´) (´fact:pnepoch:measured-d3´) (´fact:pnepoch:measured-d4´) (´fact:pnepoch:measured-d5-gates´) (´fact:pnepoch:measured-d5-controller´)
 /// ´claim:pnepoch:captured-source-case-keeps-fields-and-refusal´
 /// ´test:crate:captured-source-case-keeps-fields-and-refusal´
 #[test]

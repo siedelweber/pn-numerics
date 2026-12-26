@@ -559,8 +559,6 @@ fn run(
     ),
     ret
 )]
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn evaluate(p: &Procedure, input: &Inputs, ridge: Option<&CheckedRidge>) -> Result<PreparedController, Error> {
     run(p, input, ridge, None).map(|(result, _)| result)
 }
@@ -579,8 +577,6 @@ pub fn evaluate(p: &Procedure, input: &Inputs, ridge: Option<&CheckedRidge>) -> 
     ),
     ret
 )]
-// Justified: This private numerical entry awaits an admitted procedure caller; remove when that caller reaches this item.
-#[allow(dead_code)]
 pub fn replay(p: &Procedure, input: &Inputs, ridge: Option<&CheckedRidge>, record: &Record) -> Result<PreparedController, Error> {
     run(p, input, ridge, Some(record)).map(|(result, _)| result)
 }

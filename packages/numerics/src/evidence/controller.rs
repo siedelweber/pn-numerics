@@ -10,8 +10,6 @@ use crate::evidence::{floor::Floor, primitive::Range, ridge::ComparisonRecord, w
 /// Public representation rule, in reduced-wall units.
 /// (´[PEERNETWORK-alg:design:production-wall-controller]´)
 #[derive(Clone, Debug, PartialEq, Eq)]
-// Justified: This A2 receiver reads both delivery forms but a production constructor waits for the consumer join.
-#[allow(dead_code)]
 pub enum Delivery {
     ExactRational,
     Grid { quantum: String, maximum_error: String },

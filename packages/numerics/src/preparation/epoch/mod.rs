@@ -1,10 +1,11 @@
-//! Exact epoch helpers, checked inputs, the ledger, disclosed-frame restoration, cells, recipient signs, coefficients, base, support in two forms and the preparation call that joins them.
+//! Exact epoch helpers, checked inputs, the ledger, disclosed-frame restoration, cells, recipient signs, coefficients, base, support in two forms and the preparation call that joins them, then the controller, the steps of a schedule and the final gates.
 //! (´def:pnprep:epoch-helpers´) (´tab:pnprep:epoch-source´) (´def:pnepoch:checked-inputs´)
 
 pub(crate) mod base;
 pub(crate) mod cells;
 pub(crate) mod coefficients;
 pub(crate) mod compiler;
+pub(crate) mod controller;
 pub(crate) mod folding;
 pub(crate) mod gates;
 pub(crate) mod inputs;

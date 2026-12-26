@@ -554,8 +554,8 @@ fn assert_joined_boundary(
     assert_eq!(prepare(exact), Ok(()));
 }
 
-/// Claim: Ledger and support spend one exact allowance, with the source's first completion at 358 steps, and solvency and every round of the gates another, at 1128.
-/// Renewing the context after the ledger makes the 357-step refusal disappear, and renewing the gates' allowance after the debits or between rounds the one at 1127.
+/// Claim: Ledger and support spend one exact allowance, with the source's first completion at 358 steps, solvency and every round of the gates another, at 1128, and the initial value of a schedule and its steps a third, at 179.
+/// Renewing the context after the ledger makes the 357-step refusal disappear, renewing the gates' allowance after the debits or between rounds the one at 1127, and renewing that of a schedule between its steps the one at 178.
 /// (´def:pnepoch:allowances´) (´tab:pnepoch:allowances´)
 /// ´claim:pnepoch:shared-allowance-exhausts-across-steps´
 /// ´test:crate:shared-allowance-exhausts-across-steps´
@@ -610,6 +610,7 @@ pub(super) fn shared_allowance_exhausts_across_steps() {
         }
     }
     super::gates::shared_allowance_exhausts_across_steps();
+    super::schedule::shared_allowance_exhausts_across_steps();
 }
 
 /// Claim: An unrelated current preparation or a refusal cannot supply the next standing's values.
