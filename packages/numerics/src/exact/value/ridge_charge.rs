@@ -79,7 +79,7 @@ impl NumericContext {
         verifier: &impl ChargeVerifier,
     ) -> Result<ChargedPrice, NumericError> {
         let result = (|| {
-            if self.comparisons.reserve_attempt(1).is_err() {
+            if super::comparison_refused(self.comparisons.reserve_attempt(1)) {
                 return Err(NumericError::Indecisive);
             }
             let envelope = self.ridge_envelope(evidence)?;

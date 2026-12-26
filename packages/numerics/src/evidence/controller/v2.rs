@@ -284,16 +284,15 @@ impl From<nrz_cas::Fault> for Error {
         ret
     )]
     fn from(fault: nrz_cas::Fault) -> Self {
-        let _ = fault;
-        Self::Resource
+        use crate::backend::FaultClass::{Exhausted, Invalid, InvalidPair};
+        match crate::backend::fault_class(fault.kind) {
+            InvalidPair | Invalid | Exhausted => Self::Resource,
+        }
     }
 }
 
 fn rat(text: &str, budget: &mut Budget) -> Result<Rational, Error> {
-    Rational::parse(text, budget).map_err(|fault| match fault.kind {
-        nrz_cas::FaultKind::Exhausted { .. } => Error::Resource,
-        nrz_cas::FaultKind::Invalid(_) => Error::Number,
-    })
+    Rational::parse(text, budget).map_err(number_fault)
 }
 
 fn pair(range: &Range, budget: &mut Budget) -> Result<(Rational, Rational), Error> {
@@ -306,7 +305,8 @@ fn pair(range: &Range, budget: &mut Budget) -> Result<(Rational, Rational), Erro
 }
 
 fn zero(budget: &mut Budget) -> Result<crate::evidence::binary64::Fraction, Error> {
-    crate::evidence::binary64::Fraction::new("0".into(), "1".into(), budget.limits().clone()).map_err(|_| Error::Resource)
+    crate::evidence::binary64::Fraction::new("0".into(), "1".into(), budget.limits().clone())
+        .map_err(|error| crate::evidence::binary64::constant_error(&error, Error::Resource))
 }
 
 fn verdict(comparison: &FloorComparisonV2) -> Option<u64> {
@@ -1035,5 +1035,15 @@ impl Record {
             }
         }
         Ok(())
+    }
+}
+
+/// Retain the distinction between an invalid operand and exhausted arithmetic.
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn number_fault(fault: nrz_cas::Fault) -> Error {
+    use crate::backend::FaultClass::{Exhausted, Invalid, InvalidPair};
+    match crate::backend::fault_class(fault.kind) {
+        InvalidPair | Invalid => Error::Number,
+        Exhausted => Error::Resource,
     }
 }

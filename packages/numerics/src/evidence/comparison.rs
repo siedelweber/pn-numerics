@@ -220,10 +220,37 @@ pub(crate) fn clean(definition: &Definition) -> bool {
 }
 
 pub(crate) fn proof_error(error: NumericError) -> Error {
+    use crate::backend::{FaultClass, fault_class};
+    use nrz_scalar::ArithmeticFailure as Scalar;
     match error {
-        NumericError::Backend(fault) if matches!(fault.kind, nrz_cas::FaultKind::Exhausted { .. }) => Error::Resource,
-        NumericError::RetainedFault(fault) if matches!(fault.kind, nrz_cas::FaultKind::Exhausted { .. }) => Error::Resource,
-        _ => Error::Proof,
+        NumericError::Backend(fault) => match fault_class(fault.kind) {
+            FaultClass::Exhausted => Error::Resource,
+            FaultClass::InvalidPair | FaultClass::Invalid => Error::Proof,
+        },
+        NumericError::RetainedFault(fault) => match fault_class(fault.kind) {
+            FaultClass::Exhausted => Error::Resource,
+            FaultClass::InvalidPair | FaultClass::Invalid => Error::Proof,
+        },
+        NumericError::Scalar(
+            Scalar::NonFinite
+            | Scalar::InvertedEndpoints
+            | Scalar::ZeroInDivisor
+            | Scalar::NegativeRoot
+            | Scalar::Overflow
+            | Scalar::InvalidLiteral
+            | Scalar::LiteralRange
+            | Scalar::ResourceLimit
+            | Scalar::LengthMismatch
+            | Scalar::UnsupportedEnvironment,
+        )
+        | NumericError::RidgeDefinition
+        | NumericError::RidgeEvidence
+        | NumericError::Sign
+        | NumericError::Empty
+        | NumericError::Units
+        | NumericError::BelowFloor
+        | NumericError::Indecisive
+        | NumericError::DisplayBound => Error::Proof,
     }
 }
 
@@ -310,7 +337,7 @@ impl FloorComparisonV2 {
                     reduction: 0,
                     predicate: expected_predicate,
                     threshold: Fraction::new("0".into(), "1".into(), numeric.budget.limits().clone())
-                        .map_err(|_| Error::Resource)?,
+                        .map_err(|error| crate::evidence::binary64::constant_error(&error, Error::Resource))?,
                 };
                 return numeric.comparison_inner(self, &question, &expected, None);
             }
@@ -333,8 +360,8 @@ impl FloorComparisonV2 {
                     if let Some((definition, proof)) = ridge {
                         numeric.comparison_proof(definition, proof)?;
                     }
-                    let zero =
-                        Fraction::new("0".into(), "1".into(), numeric.budget.limits().clone()).map_err(|_| Error::Resource)?;
+                    let zero = Fraction::new("0".into(), "1".into(), numeric.budget.limits().clone())
+                        .map_err(|error| crate::evidence::binary64::constant_error(&error, Error::Resource))?;
                     let (lower, upper) = numeric.comparison_evaluated(enclosure, threshold, &zero)?;
                     endpoint_verdict(*code, enclosure, lower, upper, *relation, *verdict)?;
                 }

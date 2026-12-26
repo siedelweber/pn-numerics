@@ -241,7 +241,7 @@ impl NumericContext {
     )]
     pub fn compare_floor(&mut self, wall: &Computed, floor: Floor) -> Result<FloorComparison, NumericError> {
         let result = (|| {
-            if self.comparisons.reserve_attempt(1).is_err() {
+            if comparison_refused(self.comparisons.reserve_attempt(1)) {
                 return Ok(FloorComparison::Indecisive);
             }
             if floor == Floor::RidgeImage {
@@ -255,7 +255,7 @@ impl NumericContext {
                 Ok(Ordering::Less) => FloorComparison::Below,
                 Ok(Ordering::Equal) => FloorComparison::Equal,
                 Ok(Ordering::Greater) => FloorComparison::Above,
-                Err(_) => FloorComparison::Indecisive,
+                Err(fault) => floor_fault(fault),
             })
         })();
         // Justified: The consumer retains its RECORDS refusal counter; the returned error is unchanged.
@@ -340,5 +340,23 @@ impl RoundedDisplay {
     #[allow(dead_code)]
     pub fn text(&self) -> &str {
         &self.text
+    }
+}
+
+/// Both comparison callers stop before deciding a floor when the count refuses.
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn comparison_refused(attempt: Result<u32, nrz_accuracy::ResourceLimit>) -> bool {
+    match attempt {
+        Ok(_) => false,
+        Err(nrz_accuracy::ResourceLimit::Attempts | nrz_accuracy::ResourceLimit::Work) => true,
+    }
+}
+
+/// A failed exact comparison supplies no order.
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn floor_fault(fault: nrz_cas::Fault) -> FloorComparison {
+    use crate::backend::FaultClass::{Exhausted, Invalid, InvalidPair};
+    match crate::backend::fault_class(fault.kind) {
+        InvalidPair | Invalid | Exhausted => FloorComparison::Indecisive,
     }
 }

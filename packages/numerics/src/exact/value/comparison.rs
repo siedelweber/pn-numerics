@@ -18,17 +18,14 @@ impl NumericContext {
         } else {
             format!("{numerator}/{denominator}")
         };
-        Rational::parse(&text, &mut self.budget).map_err(|_| Error::Resource)
+        Rational::parse(&text, &mut self.budget).map_err(arithmetic_fault)
     }
 
     fn comparison_rational(&mut self, operand: &Wall) -> Result<Rational, Error> {
         let Wall::Rational(text) = operand else {
             return Err(Error::ExactContext);
         };
-        Rational::parse(text, &mut self.budget).map_err(|fault| match fault.kind {
-            nrz_cas::FaultKind::Exhausted { .. } => Error::Resource,
-            nrz_cas::FaultKind::Invalid(_) => Error::Number,
-        })
+        Rational::parse(text, &mut self.budget).map_err(number_fault)
     }
 
     pub(crate) fn comparison_proof(&mut self, definition: &Definition, proof: Option<&DefiningProof<'_>>) -> Result<(), Error> {
@@ -66,8 +63,8 @@ impl NumericContext {
             if wall.is_negative() || wall.is_zero() {
                 return Err(Error::WallLower);
             }
-            let one = Rational::parse("1", &mut self.budget).map_err(|_| Error::Resource)?;
-            if !wall.compare(&one, &mut self.budget).map_err(|_| Error::Resource)?.is_lt() {
+            let one = Rational::parse("1", &mut self.budget).map_err(arithmetic_fault)?;
+            if !wall.compare(&one, &mut self.budget).map_err(arithmetic_fault)?.is_lt() {
                 return Err(Error::WallUpper);
             }
             self.comparison_proof(definition, proof)?;
@@ -83,7 +80,7 @@ impl NumericContext {
     ) -> Result<(Ordering, Ordering), Error> {
         let lower = self.comparison_q(&enclosure.lower)?;
         let upper = self.comparison_q(&enclosure.upper)?;
-        let order = lower.compare(&upper, &mut self.budget).map_err(|_| Error::Resource)?;
+        let order = lower.compare(&upper, &mut self.budget).map_err(arithmetic_fault)?;
         if order.is_gt() {
             return Err(Error::EnclosureOrder);
         }
@@ -101,12 +98,8 @@ impl NumericContext {
             return Err(Error::ExpectedThreshold);
         }
         Ok((
-            lower
-                .compare(&threshold_value, &mut self.budget)
-                .map_err(|_| Error::Resource)?,
-            upper
-                .compare(&threshold_value, &mut self.budget)
-                .map_err(|_| Error::Resource)?,
+            lower.compare(&threshold_value, &mut self.budget).map_err(arithmetic_fault)?,
+            upper.compare(&threshold_value, &mut self.budget).map_err(arithmetic_fault)?,
         ))
     }
 
@@ -175,7 +168,7 @@ impl NumericContext {
                 if *relation == 3 {
                     return Err(Error::ExactUnresolved);
                 }
-                let order = left.compare(&right, &mut self.budget).map_err(|_| Error::Resource)?;
+                let order = left.compare(&right, &mut self.budget).map_err(arithmetic_fault)?;
                 let actual_relation = match order {
                     Ordering::Less => 0,
                     Ordering::Equal => 1,
@@ -211,7 +204,7 @@ pub(crate) fn with_numeric<T>(
     budget: &mut nrz_cas::limits::Budget,
     check: impl FnOnce(&mut NumericContext) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let placeholder = nrz_cas::limits::Budget::new(budget.limits().clone()).map_err(|_| Error::Resource)?;
+    let placeholder = nrz_cas::limits::Budget::new(budget.limits().clone()).map_err(arithmetic_fault)?;
     let mut numeric = NumericContext {
         budget: std::mem::replace(budget, placeholder),
         comparisons: nrz_accuracy::Limits::new(1, 1).start(),
@@ -219,4 +212,23 @@ pub(crate) fn with_numeric<T>(
     let result = check(&mut numeric);
     *budget = numeric.budget;
     result
+}
+
+/// Retain the distinction between an invalid operand and exhausted arithmetic.
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn number_fault(fault: nrz_cas::Fault) -> Error {
+    use crate::backend::FaultClass::{Exhausted, Invalid, InvalidPair};
+    match crate::backend::fault_class(fault.kind) {
+        InvalidPair | Invalid => Error::Number,
+        Exhausted => Error::Resource,
+    }
+}
+
+/// Retain Resource even for invalid declarations in record arithmetic.
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn arithmetic_fault(fault: nrz_cas::Fault) -> Error {
+    use crate::backend::FaultClass::{Exhausted, Invalid, InvalidPair};
+    match crate::backend::fault_class(fault.kind) {
+        InvalidPair | Invalid | Exhausted => Error::Resource,
+    }
 }

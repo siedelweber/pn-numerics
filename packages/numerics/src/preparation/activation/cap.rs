@@ -121,7 +121,7 @@ fn compare(
         attempt.enclosure.as_mut().ok_or(Error::Unsupported)?.refinement.precision = *precision;
         let evidence = match super::super::run_budget(&attempt, &original, None, None, &mut budget) {
             Ok(evidence) => evidence,
-            Err(Error::Backend(fault)) if matches!(&fault.kind, nrz_cas::FaultKind::Exhausted { .. }) => {
+            Err(Error::Backend(fault)) if crate::backend::fault_class(fault.kind) == crate::backend::FaultClass::Exhausted => {
                 report.work = budget.usage().work;
                 return Err(Error::GainCapOperational {
                     outcome: Outcome::Exhausted,

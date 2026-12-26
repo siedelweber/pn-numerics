@@ -60,6 +60,38 @@ impl tracing::Subscriber for Silent {
 
 static SILENT: std::sync::LazyLock<tracing::Dispatch> = std::sync::LazyLock::new(|| tracing::Dispatch::new(Silent));
 
+impl Error {
+    /// Retain the observation categories without exposing the fault text.
+    /// (´verif:pnmap:fragment-observation´)
+    pub(crate) fn cause(&self) -> &'static str {
+        use crate::backend::{FaultClass, fault_class};
+        use crate::exact::value::NumericError;
+        match self {
+            Self::Shape => "shape",
+            Self::Range => "range",
+            Self::CanonicalNumber => "canonical-number",
+            Self::Order => "order",
+            Self::Arithmetic(fault) => match fault_class(fault.kind) {
+                FaultClass::InvalidPair | FaultClass::Invalid => "arithmetic-invalid",
+                FaultClass::Exhausted => "arithmetic-exhausted",
+            },
+            Self::Numeric(error) => match error {
+                NumericError::Backend(_) => "numeric-backend",
+                NumericError::RetainedFault(_)
+                | NumericError::RidgeDefinition
+                | NumericError::RidgeEvidence
+                | NumericError::Scalar(_)
+                | NumericError::Sign
+                | NumericError::Empty
+                | NumericError::Units
+                | NumericError::BelowFloor
+                | NumericError::Indecisive
+                | NumericError::DisplayBound => "numeric",
+            },
+        }
+    }
+}
+
 impl Context<'_> {
     /// Suppress nested disclosures, then report categories and cumulative usage.
     /// (´verif:pnmap:fragment-observation´) (´cond:pnmap:ledgers´)
@@ -67,16 +99,7 @@ impl Context<'_> {
         let result = tracing::dispatcher::with_default(&SILENT, || convert(self));
         let cause = match &result {
             Ok(_) => "none",
-            Err(Error::Shape) => "shape",
-            Err(Error::Range) => "range",
-            Err(Error::CanonicalNumber) => "canonical-number",
-            Err(Error::Order) => "order",
-            Err(Error::Arithmetic(fault)) => match fault.kind {
-                nrz_cas::FaultKind::Invalid(_) => "arithmetic-invalid",
-                nrz_cas::FaultKind::Exhausted { .. } => "arithmetic-exhausted",
-            },
-            Err(Error::Numeric(crate::exact::value::NumericError::Backend(_))) => "numeric-backend",
-            Err(Error::Numeric(_)) => "numeric",
+            Err(error) => error.cause(),
         };
         tracing::info!(
             operation,

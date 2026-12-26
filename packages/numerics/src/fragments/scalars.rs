@@ -19,9 +19,10 @@ fn rational_value(text: &str, c: &mut Context<'_>) -> Result<Value, Error> {
 /// Classify only the parsed pair, leaving other arithmetic failures intact.
 /// (´dec:pnmap:mappings´)
 pub(crate) fn scalar_fault(fault: d::Fault) -> Error {
-    match fault.kind {
-        d::FaultKind::Invalid(d::InvalidCode::Literal | d::InvalidCode::ZeroDenominator) => Error::CanonicalNumber,
-        _ => Error::Arithmetic(fault),
+    use crate::backend::{FaultClass, fault_class};
+    match fault_class(fault.kind) {
+        FaultClass::InvalidPair => Error::CanonicalNumber,
+        FaultClass::Invalid | FaultClass::Exhausted => Error::Arithmetic(fault),
     }
 }
 fn rational_text(v: &Value, c: &mut Context<'_>) -> Result<String, Error> {

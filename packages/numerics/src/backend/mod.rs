@@ -286,12 +286,26 @@ pub(crate) fn run_budget(
     Ok(result)
 }
 
-/// Interpret an unprepared checker refusal without changing its complete fault.
-/// (´dec:pnmap:mappings´)
-pub(crate) fn checker_fault(fault: nrz_cas::Fault) -> Error {
+/// Distinguish the two canonical pair errors before any receiver merges causes.
+/// (´tab:pnextract:lost-causes´)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FaultClass {
+    /// Literal syntax or a zero denominator.
+    InvalidPair,
+    /// Another pinned invalid code.
+    Invalid,
+    /// An admitted exhaustion reason, independent of the budget charged.
+    Exhausted,
+}
+
+/// Sort every pinned code by name; no arm stands for the rest. Sorting a new code fixes its answer
+/// at every receiver, so read each of them before choosing its class (´arg:pnextract:remainder´).
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn fault_class(kind: nrz_cas::FaultKind) -> FaultClass {
     use nrz_cas::{Exhaustion, FaultKind, InvalidCode};
-    match fault.kind {
+    match kind {
         FaultKind::Invalid(code) => match code {
+            InvalidCode::Literal | InvalidCode::ZeroDenominator => FaultClass::InvalidPair,
             InvalidCode::UnsupportedCertificate
             | InvalidCode::DecisionOptionMismatch
             | InvalidCode::DecisionBox
@@ -338,8 +352,6 @@ pub(crate) fn checker_fault(fault: nrz_cas::Fault) -> Error {
             | InvalidCode::PendingPremise
             | InvalidCode::OverlapConflict
             | InvalidCode::CoverageHole
-            | InvalidCode::Literal
-            | InvalidCode::ZeroDenominator
             | InvalidCode::UndefinedPower
             | InvalidCode::Span
             | InvalidCode::ForeignHandle
@@ -361,13 +373,22 @@ pub(crate) fn checker_fault(fault: nrz_cas::Fault) -> Error {
             | InvalidCode::CoefficientField
             | InvalidCode::ZeroPolynomial
             | InvalidCode::RefutedDomain
-            | InvalidCode::EmptyDomain => Error::InvalidCertificate(fault),
+            | InvalidCode::EmptyDomain => FaultClass::Invalid,
         },
         FaultKind::Exhausted { reason, .. } => match reason {
             Exhaustion::Limit | Exhaustion::ArithmeticRange | Exhaustion::Allocation | Exhaustion::Capacity => {
-                Error::Backend(fault)
+                FaultClass::Exhausted
             }
         },
+    }
+}
+
+/// Interpret an unprepared checker refusal without changing its complete fault.
+/// (´dec:pnmap:mappings´)
+pub(crate) fn checker_fault(fault: nrz_cas::Fault) -> Error {
+    match fault_class(fault.kind) {
+        FaultClass::InvalidPair | FaultClass::Invalid => Error::InvalidCertificate(fault),
+        FaultClass::Exhausted => Error::Backend(fault),
     }
 }
 

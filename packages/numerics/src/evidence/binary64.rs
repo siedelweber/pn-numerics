@@ -149,22 +149,22 @@ impl Endpoint {
         };
         let numerator = i64::try_from(mantissa).map_err(|_| Error::Resource)?;
         let signed = if self.0 >> 63 == 0 { numerator } else { -numerator };
-        let mut numerator = Rational::from_ratio(signed, 1, budget).map_err(|_| Error::Resource)?;
+        let mut numerator = Rational::from_ratio(signed, 1, budget).map_err(arithmetic_fault)?;
         let scale = Rational::from_ratio(2, 1, budget)
-            .map_err(|_| Error::Resource)?
+            .map_err(arithmetic_fault)?
             .pow(power.abs(), budget)
-            .map_err(|_| Error::Resource)?;
+            .map_err(arithmetic_fault)?;
         let denominator = if power < 0 {
             scale
         } else {
-            numerator = numerator.mul(&scale, budget).map_err(|_| Error::Resource)?;
+            numerator = numerator.mul(&scale, budget).map_err(arithmetic_fault)?;
             Rational::one()
         };
-        let other_numerator = Rational::parse(&fraction.numerator, budget).map_err(|_| Error::Resource)?;
-        let other_denominator = Rational::parse(&fraction.denominator, budget).map_err(|_| Error::Resource)?;
-        let left = numerator.mul(&other_denominator, budget).map_err(|_| Error::Resource)?;
-        let right = other_numerator.mul(&denominator, budget).map_err(|_| Error::Resource)?;
-        left.compare(&right, budget).map_err(|_| Error::Resource)
+        let other_numerator = Rational::parse(&fraction.numerator, budget).map_err(arithmetic_fault)?;
+        let other_denominator = Rational::parse(&fraction.denominator, budget).map_err(arithmetic_fault)?;
+        let left = numerator.mul(&other_denominator, budget).map_err(arithmetic_fault)?;
+        let right = other_numerator.mul(&denominator, budget).map_err(arithmetic_fault)?;
+        left.compare(&right, budget).map_err(arithmetic_fault)
     }
 }
 
@@ -213,7 +213,7 @@ impl Fraction {
     )]
     pub fn new(numerator: String, denominator: String, limits: Limits) -> Result<Self, Error> {
         let value = Self { numerator, denominator };
-        let mut budget = Budget::new(limits).map_err(|_| Error::Resource)?;
+        let mut budget = Budget::new(limits).map_err(arithmetic_fault)?;
         value.read(&mut budget)?;
         Ok(value)
     }
@@ -249,8 +249,8 @@ impl Fraction {
         } else {
             format!("{}/{}", self.numerator, self.denominator)
         };
-        let rational = Rational::parse(&text, budget).map_err(|_| Error::Resource)?;
-        if rational.exact_string(budget).map_err(|_| Error::Resource)? != text {
+        let rational = Rational::parse(&text, budget).map_err(arithmetic_fault)?;
+        if rational.exact_string(budget).map_err(arithmetic_fault)? != text {
             return Err(Error::Rational);
         }
         Ok(rational)
@@ -618,7 +618,7 @@ impl Carrier {
     // Justified: The consumer conversion remains held; remove when a selected local production caller reaches this entry.
     #[allow(dead_code)]
     pub fn new(fields: Fields, limits: Limits) -> Result<Self, Error> {
-        let mut budget = Budget::new(limits).map_err(|_| Error::Resource)?;
+        let mut budget = Budget::new(limits).map_err(arithmetic_fault)?;
         validate_question(&fields.question, &mut budget)?;
         validate_tests(&fields, &mut budget)?;
         Ok(Self(fields))
@@ -715,7 +715,7 @@ fn validate_question(question: &Question, budget: &mut Budget) -> Result<(), Err
     for coordinate in &question.coordinates {
         let lower = coordinate.lower.read(budget)?;
         let upper = coordinate.upper.read(budget)?;
-        let order = lower.compare(&upper, budget).map_err(|_| Error::Resource)?;
+        let order = lower.compare(&upper, budget).map_err(arithmetic_fault)?;
         if order == Ordering::Greater || (order == Ordering::Equal && !(coordinate.lower_included && coordinate.upper_included)) {
             return Err(Error::Domain);
         }
@@ -913,8 +913,8 @@ fn validate_rungs(fields: &Fields, budget: &mut Budget) -> Result<(), Error> {
     let mut previous: Option<Rational> = None;
     for q in &rungs.grid {
         let value = q.read(budget)?;
-        let lo = value.compare(&lower, budget).map_err(|_| Error::Resource)?;
-        let hi = value.compare(&upper, budget).map_err(|_| Error::Resource)?;
+        let lo = value.compare(&lower, budget).map_err(arithmetic_fault)?;
+        let hi = value.compare(&upper, budget).map_err(arithmetic_fault)?;
         if value.is_negative()
             || lo == Ordering::Less
             || hi == Ordering::Greater
@@ -924,7 +924,7 @@ fn validate_rungs(fields: &Fields, budget: &mut Budget) -> Result<(), Error> {
             return Err(Error::Domain);
         }
         if let Some(p) = previous
-            && p.compare(&value, budget).map_err(|_| Error::Resource)? != Ordering::Greater
+            && p.compare(&value, budget).map_err(arithmetic_fault)? != Ordering::Greater
         {
             return Err(Error::RungPrefix);
         }
@@ -1152,7 +1152,7 @@ impl CarrierV2 {
     // Justified: The consumer conversion remains held; remove when a selected local production caller reaches this entry.
     #[allow(dead_code)]
     pub fn new(fields: FieldsV2, limits: Limits) -> Result<Self, ErrorV2> {
-        let mut budget = Budget::new(limits).map_err(|_| ErrorV2::Shared(Error::Resource))?;
+        let mut budget = Budget::new(limits).map_err(arithmetic_fault).map_err(ErrorV2::Shared)?;
         validate_question(&fields.question, &mut budget).map_err(ErrorV2::Shared)?;
         validate_v2(&fields, &mut budget)?;
         Ok(Self(fields))
@@ -1264,7 +1264,11 @@ fn validate_v2_grid(f: &FieldsV2, r: &Rungs, budget: &mut Budget) -> Result<(), 
     for value in &r.grid {
         let value = value.read(budget).map_err(ErrorV2::Shared)?;
         if let Some(before) = &previous
-            && before.compare(&value, budget).map_err(|_| ErrorV2::Shared(Error::Resource))? != Ordering::Greater
+            && before
+                .compare(&value, budget)
+                .map_err(arithmetic_fault)
+                .map_err(ErrorV2::Shared)?
+                != Ordering::Greater
         {
             return Err(ErrorV2::GridDescent);
         }
@@ -1275,8 +1279,14 @@ fn validate_v2_grid(f: &FieldsV2, r: &Rungs, budget: &mut Budget) -> Result<(), 
     }
     for value in &r.grid {
         let value = value.read(budget).map_err(ErrorV2::Shared)?;
-        let lo = value.compare(&lower, budget).map_err(|_| ErrorV2::Shared(Error::Resource))?;
-        let hi = value.compare(&upper, budget).map_err(|_| ErrorV2::Shared(Error::Resource))?;
+        let lo = value
+            .compare(&lower, budget)
+            .map_err(arithmetic_fault)
+            .map_err(ErrorV2::Shared)?;
+        let hi = value
+            .compare(&upper, budget)
+            .map_err(arithmetic_fault)
+            .map_err(ErrorV2::Shared)?;
         if lo == Ordering::Less {
             return Err(ErrorV2::GridLower);
         }
@@ -1469,5 +1479,42 @@ impl CarrierV2 {
             return Err(ErrorV2::Shared(Error::RungPrefix));
         }
         Ok(())
+    }
+}
+
+/// Retain Resource even for invalid declarations in record arithmetic.
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn arithmetic_fault(fault: nrz_cas::Fault) -> Error {
+    use crate::backend::FaultClass::{Exhausted, Invalid, InvalidPair};
+    match crate::backend::fault_class(fault.kind) {
+        InvalidPair | Invalid | Exhausted => Error::Resource,
+    }
+}
+
+/// The pair 0/1 has the canonical form, so only the caller's limits can refuse it and only Resource arises.
+/// The other names complete this file's own errors; none of them is a code of nrz.
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn constant_error<T>(error: &Error, resource: T) -> T {
+    match error {
+        Error::NegativeZero
+        | Error::NonFinite
+        | Error::Rational
+        | Error::Name
+        | Error::Enclosure
+        | Error::Domain
+        | Error::Reference
+        | Error::CanonicalNodes
+        | Error::Adjustment
+        | Error::Predicate
+        | Error::Polarity
+        | Error::Tests
+        | Error::RungPrefix
+        | Error::TerminalPass
+        | Error::RefusalPrefix
+        | Error::OriginalInputs
+        | Error::ActualEnclosure
+        | Error::Question
+        | Error::Consumer
+        | Error::Resource => resource,
     }
 }

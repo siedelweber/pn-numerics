@@ -11,9 +11,19 @@ use crate::{
 };
 use nrz_cas::{Exhaustion, Fault, FaultKind, InvalidCode, Location, limits::BudgetKind};
 
+/// List variants of nrz by name. A variant that nrz adds does not compile until it is listed,
+/// and every listed one is put through the receivers (´arg:pnextract:remainder´).
+macro_rules! every {
+    ($kind:ident => $($name:ident),+ $(,)?) => {{
+        let _ = |one: $kind| match one {
+            $($kind::$name)|+ => (),
+        };
+        [$($kind::$name),+]
+    }};
+}
+
 pub(super) fn invalid_codes() -> [InvalidCode; 70] {
-    use InvalidCode::*;
-    [
+    every![InvalidCode =>
         UnsupportedCertificate,
         DecisionOptionMismatch,
         DecisionBox,
@@ -164,7 +174,7 @@ pub(super) fn budget_kinds() -> [BudgetKind; 71] {
     ]
 }
 
-/// Claim: Every pinned invalid code and exhaustion kind keeps its complete payload and its distinct unprepared checker classification.
+/// Claim: Each pinned fault keeps its checker payload and the documented answers at the record, floor, ridge and fragment receivers.
 /// Removing a code from the exhaustive projection fails compilation; changing its result or payload fails the named case.
 /// (´req:pnmap:mapping-control´)
 /// ´claim:pnmap:mapping-faults´
@@ -183,6 +193,7 @@ fn mapping_faults() {
                     logical_id,
                 },
             );
+            receiver_answers(fault, true);
             assert_eq!(
                 backend::checker_fault(fault),
                 backend::Error::InvalidCertificate(fault),
@@ -196,12 +207,7 @@ fn mapping_faults() {
         }
     }
     for budget in budget_kinds() {
-        for reason in [
-            Exhaustion::Limit,
-            Exhaustion::ArithmeticRange,
-            Exhaustion::Allocation,
-            Exhaustion::Capacity,
-        ] {
+        for reason in every![Exhaustion => Limit, ArithmeticRange, Allocation, Capacity] {
             for logical_id in [None, Some(93)] {
                 let fault = Fault {
                     kind: FaultKind::Exhausted {
@@ -215,6 +221,7 @@ fn mapping_faults() {
                         logical_id,
                     },
                 };
+                receiver_answers(fault, false);
                 assert_eq!(
                     backend::checker_fault(fault),
                     backend::Error::Backend(fault),
@@ -228,7 +235,137 @@ fn mapping_faults() {
             }
         }
     }
+    local_answers();
     ridge_rows();
+}
+
+/// The answers here are those of the source projection before the code lists were shared.
+/// (´tab:pnextract:lost-causes´)
+fn receiver_answers(fault: Fault, invalid: bool) {
+    use crate::evidence::{binary64, comparison, controller::v2};
+    use crate::exact::value::{self, FloorComparison};
+    use crate::fragments::{Error as FragmentError, scalars};
+
+    assert_eq!(value::floor_fault(fault), FloorComparison::Indecisive);
+    assert_eq!(binary64::arithmetic_fault(fault), binary64::Error::Resource);
+    assert_eq!(value::comparison::arithmetic_fault(fault), comparison::Error::Resource);
+    assert_eq!(v2::Error::from(fault), v2::Error::Resource);
+    let number = if invalid {
+        comparison::Error::Number
+    } else {
+        comparison::Error::Resource
+    };
+    assert_eq!(value::comparison::number_fault(fault), number);
+    let controller = if invalid { v2::Error::Number } else { v2::Error::Resource };
+    assert_eq!(v2::number_fault(fault), controller);
+    let proof = if invalid {
+        comparison::Error::Proof
+    } else {
+        comparison::Error::Resource
+    };
+    assert_eq!(comparison::proof_error(NumericError::Backend(fault)), proof);
+    assert_eq!(comparison::proof_error(NumericError::RetainedFault(assertion(fault))), proof);
+    let price = if invalid {
+        NumericError::RidgeEvidence
+    } else {
+        NumericError::Backend(fault)
+    };
+    let checked = ridge::Error::Numeric(backend::checker_fault(fault));
+    assert_eq!(ridge::ridge_replay_error(checked), price);
+
+    let tag = if invalid {
+        "arithmetic-invalid"
+    } else {
+        "arithmetic-exhausted"
+    };
+    assert_eq!(FragmentError::Arithmetic(fault).cause(), tag);
+    assert_eq!(
+        FragmentError::Numeric(NumericError::Backend(fault)).cause(),
+        "numeric-backend"
+    );
+    assert_eq!(
+        FragmentError::Numeric(NumericError::RetainedFault(assertion(fault))).cause(),
+        "numeric"
+    );
+
+    let result = scalars::scalar_fault(fault);
+    if matches!(
+        fault.kind,
+        FaultKind::Invalid(InvalidCode::Literal | InvalidCode::ZeroDenominator)
+    ) {
+        assert!(matches!(result, FragmentError::CanonicalNumber));
+    } else {
+        assert!(matches!(result, FragmentError::Arithmetic(original) if original == fault));
+    }
+}
+
+fn local_answers() {
+    use crate::evidence::{
+        binary64::{self, Error as Binary},
+        comparison,
+    };
+    use crate::exact::value::comparison_refused;
+    use nrz_accuracy::ResourceLimit;
+
+    assert!(!comparison_refused(Ok(1)));
+    assert!(comparison_refused(Err(ResourceLimit::Attempts)));
+    assert!(comparison_refused(Err(ResourceLimit::Work)));
+    for error in [
+        NumericError::RidgeDefinition,
+        NumericError::RidgeEvidence,
+        NumericError::Sign,
+        NumericError::Empty,
+        NumericError::Units,
+        NumericError::BelowFloor,
+        NumericError::Indecisive,
+        NumericError::DisplayBound,
+    ] {
+        assert_eq!(crate::fragments::Error::Numeric(error.clone()).cause(), "numeric");
+        assert_eq!(comparison::proof_error(error), comparison::Error::Proof);
+    }
+    for failure in [
+        nrz_scalar::ArithmeticFailure::NonFinite,
+        nrz_scalar::ArithmeticFailure::InvertedEndpoints,
+        nrz_scalar::ArithmeticFailure::ZeroInDivisor,
+        nrz_scalar::ArithmeticFailure::NegativeRoot,
+        nrz_scalar::ArithmeticFailure::Overflow,
+        nrz_scalar::ArithmeticFailure::InvalidLiteral,
+        nrz_scalar::ArithmeticFailure::LiteralRange,
+        nrz_scalar::ArithmeticFailure::ResourceLimit,
+        nrz_scalar::ArithmeticFailure::LengthMismatch,
+        nrz_scalar::ArithmeticFailure::UnsupportedEnvironment,
+    ] {
+        let error = NumericError::Scalar(failure);
+        assert_eq!(crate::fragments::Error::Numeric(error.clone()).cause(), "numeric");
+        assert_eq!(comparison::proof_error(error), comparison::Error::Proof);
+    }
+    for error in [
+        Binary::NegativeZero,
+        Binary::NonFinite,
+        Binary::Rational,
+        Binary::Name,
+        Binary::Enclosure,
+        Binary::Domain,
+        Binary::Reference,
+        Binary::CanonicalNodes,
+        Binary::Adjustment,
+        Binary::Predicate,
+        Binary::Polarity,
+        Binary::Tests,
+        Binary::RungPrefix,
+        Binary::TerminalPass,
+        Binary::RefusalPrefix,
+        Binary::OriginalInputs,
+        Binary::ActualEnclosure,
+        Binary::Question,
+        Binary::Consumer,
+        Binary::Resource,
+    ] {
+        assert_eq!(
+            binary64::constant_error(&error, comparison::Error::Resource),
+            comparison::Error::Resource
+        );
+    }
 }
 
 fn assertion(fault: Fault) -> FaultAssertion {
