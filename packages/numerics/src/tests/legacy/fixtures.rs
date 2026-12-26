@@ -164,7 +164,7 @@ pub(super) fn proof_procedure(state: &FrozenState) -> Procedure {
     p
 }
 
-pub(super) fn fence_procedure(state: &FrozenState) -> Procedure {
+pub(crate) fn fence_procedure(state: &FrozenState) -> Procedure {
     let mut p = procedure(state);
     let limits = Limits {
         work: 200_000_000,

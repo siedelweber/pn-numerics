@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 mod base;
 mod cells;
+mod conservation;
 mod controller;
 mod gates;
 mod ledger;

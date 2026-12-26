@@ -1,7 +1,7 @@
 mod anchor;
 mod endpoint;
 mod fence;
-mod fixtures;
+pub(crate) mod fixtures;
 pub(crate) mod map;
 pub(crate) mod oracle;
 mod proof_anchor;
