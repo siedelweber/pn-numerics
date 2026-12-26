@@ -233,6 +233,20 @@
 |host publication.rs and the ten bounded submodules|C moves only numerical structural conversion; outer envelopes, canonical whole-document readers and all document admission/rendering remain consumer-owned.|
 |Numerical tests, examples and workloads|A1/A2/B/C select (`tab:pnmap:tests`) and (`tab:pnmap:controls`), and D (`tab:pnepoch:controls`); consumer formation/publication and byte-codec tests remain there. No paper/observation registry import.|
 
+The paths below are relative to packages in the consumer at 69badaa8881ecde17785311f64be5332af2611aa. Each row identifies the question that owns the arithmetic.
+
+|Source outside the calculation|Why the consumer retains it|
+|------------------------------|---------------------------|
+|documents/src/numbers.rs|The document builder divides and rounds exact decimal values for display. The display string serves the reader. The calculation takes the declared value.|
+|act-profile/src/lib.rs, quantities_projection, and the licence degrees in projection.rs|The profile checks the denominator, magnitude and permitted sign of declared coordinates and reads degree pairs for act representation. The act owner decides what it can encode before commitment.|
+|host/src/storage/oracle_mock/fold.rs and oracle-consumer/src/value.rs|The mock read service adds opaque totals and meters its fold. Its consumer checks minimal big-endian amounts. Neither operation determines the rate, ledger or standing of an epoch.|
+|epoch/src/live_publication.rs|The receiver verifies the live markers and counts frames to require one successor of the unchanged prefix. This decides which publication can follow.|
+|host/src/admitted_result.rs, host/src/storage_payload.rs and host/src/storage/**|AdmittedEpoch::from_package passes the numeric context and limits to project, which encodes the disclosure and checks correspondence. The host owns the canonical package and the exact strings in storage. The numerical fragment conversions are in C.|
+
+Six controls in packages/epoch/tests/compiler.rs combine arithmetic with package construction. compiler_tables and compiler_properties compare literal rows and reordered families. compiler_generated varies membership, coordinates and order. In packages/numerics/src/tests/epoch/, ledger.rs checks debits, cells.rs checks aggregation and clipping, and base.rs checks weights. compiler_contract and ledger_contract check the joined view and historical prices. compiled_result_gives_an_equal_frozen_input and alias_credits_once_and_each_act_debits_its_own_price cover the numerical join and per-act prices. compiler_splits compares a changed author population. That history comparison, the generator over nineteen families, package authentication and full compilation order remain with the consumer. These local cases cover individual calculations only.
+
+In packages/epoch/tests/solve/admission/ridge_charge.rs, ridge_charge_controls exercises the image, its precision and price. mapping_ridge_envelope, changed_ridge_evidence_refuses_price and ridge_wall_gets_price_only_at_or_above_image cover those decisions. ridge_charge_admission joins them to a schedule and a package. replayed_ridge_decides_the_first_value_and_reaches_the_controller covers the initial price and controller. In packages/epoch/src/test_support.rs, ridge_fixture_restores checks a disclosed record and changes its precision. mapping_profile_replay and the frame debit controls exercise the numerical restoration. The complete admission and disclosure round trip stay with the consumer.
+
 **Table (Source identities for mixed work not silently excluded)** · `tab:pnmap:held-source`
 
 |Source path|Blob|Items and destination|
