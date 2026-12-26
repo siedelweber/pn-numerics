@@ -644,11 +644,51 @@ fn arithmetic_seam() {
     assert!(arithmetic.range(&range("not-a-rational", "2")).is_err());
 }
 
-/// Claim: Construction, fresh checking, prepared checking and schema comparison retain their distinct failure classes and operational exhaustion records.
+/// Claim: The nine checked scalar queries retain their named laws and version-one schemas. Construction, fresh checking, prepared checking and schema comparison retain their distinct failure classes and operational exhaustion records.
 /// ´claim:pnextract:operation-failures´
 /// ´test:crate:operation-failures´
 #[test]
 fn operation_failures() {
+    use nrz_cas::enclosure::EnclosureLaw;
+
+    // Exercise each family through the local expression builder and independent replay.
+    let mut smooth = query(vec![Node::Coordinate(0), Node::Multiply(0, 0), Node::Derivative(1, 0)]);
+    smooth.coordinates = vec![range("-2", "3")];
+    let mut clamp = query(vec![
+        Node::Coordinate(0),
+        Node::Rational("0".into()),
+        Node::Clamp(0, 1),
+        Node::GeneralizedDerivative(2, 0),
+    ]);
+    clamp.coordinates = vec![range("-1", "1")];
+    let argument = Node::Rational("2".into());
+    let unary = |node| query(vec![argument.clone(), node]);
+    let cases: [_; crate::backend::SCHEMAS.len()] = [
+        (EnclosureLaw::RationalInclusion, query(vec![argument.clone()])),
+        (EnclosureLaw::RootGrid, unary(Node::SquareRoot(0))),
+        (EnclosureLaw::LogAtanh, unary(Node::Logarithm(0))),
+        (EnclosureLaw::ExpTaylor, unary(Node::Exponential(0))),
+        (EnclosureLaw::SigmoidCompose, unary(Node::Sigmoid(0))),
+        (EnclosureLaw::TanhCompose, unary(Node::Tanh(0))),
+        (EnclosureLaw::PositivePower, unary(Node::PositivePower(0, "1/3".into()))),
+        (EnclosureLaw::SmoothDerivative, smooth),
+        (EnclosureLaw::ClampGeneralized, clamp),
+    ];
+    for ((law, input), name) in cases.into_iter().zip(crate::backend::SCHEMAS) {
+        let schema = law.formal_schema();
+        assert_eq!((schema.name, schema.version), (name, 1));
+        let attachment = checked(&input).attachment.unwrap();
+        assert_eq!(attachment.certificate.law, law);
+        assert_eq!(attachment.certificate.version, 1);
+        assert_eq!(
+            attachment.schemas.last(),
+            Some(&Schema {
+                name: name.into(),
+                version: 1
+            })
+        );
+    }
+
     let p = procedure();
     let malformed = query(vec![Node::Rational("not-a-rational".into())]);
     assert!(matches!(evaluate(&p, &malformed, None), Err(Error::Backend(_))));
@@ -667,6 +707,31 @@ fn operation_failures() {
         Err(Error::Backend(_))
     ));
 
+    // Change only the inner presentation. The same complete checker fault has two retained owners.
+    let mut broken = attachment.clone();
+    broken.certificate.presentation = 0;
+    let fault = nrz_cas::Fault::invalid(
+        nrz_cas::InvalidCode::Policy,
+        nrz_cas::Location::new("rational enclosure evaluator"),
+    );
+    assert_eq!(replay(&p, &original, &broken, None), Err(Error::InvalidCertificate(fault)));
+    assert_eq!(
+        prepared.run(&original, Some(&broken), p.maximum_work),
+        Err(Error::Backend(fault))
+    );
+
+    broken = attachment.clone();
+    broken.certificate.version += 1;
+    let fault = nrz_cas::Fault::invalid(
+        nrz_cas::InvalidCode::UnsupportedVersion,
+        nrz_cas::Location::new("rational enclosure evaluator"),
+    );
+    assert_eq!(replay(&p, &original, &broken, None), Err(Error::InvalidCertificate(fault)));
+    assert_eq!(
+        prepared.run(&original, Some(&broken), p.maximum_work),
+        Err(Error::Backend(fault))
+    );
+
     let mut unknown = attachment.clone();
     unknown.schemas[0].version += 1;
     assert_eq!(replay(&p, &original, &unknown, None), Err(Error::Schema));
@@ -680,6 +745,10 @@ fn operation_failures() {
         version: 1,
     });
     assert_eq!(replay(&p, &original, &extra_schema, None), Err(Error::Schema));
+
+    let mut policy = p.clone();
+    policy.enclosure.as_mut().unwrap().refinement.version += 1;
+    assert_eq!(preflight(&policy), Err(Error::Declaration));
 
     let mut limited = p;
     limited.enclosure.as_mut().unwrap().operation.work = 1;
