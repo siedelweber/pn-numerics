@@ -1,7 +1,8 @@
-//! Evaluate for the empty epoch and the ground on which it stands.
+//! Evaluate and Check for the empty epoch. They share the values and the account, and each has its own exact arithmetic.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
+pub(crate) mod check;
 pub(crate) mod evaluate;
 pub(crate) mod values;
 

@@ -2,7 +2,7 @@
 //! (´dec:pnextract:selection´)
 
 mod backend;
-#[expect(dead_code, reason = "Evaluate has no caller yet and Check is not built")]
+#[expect(dead_code, reason = "Evaluate and Check are internal until the public facade exposes them")]
 mod epoch;
 mod evidence;
 mod exact;
