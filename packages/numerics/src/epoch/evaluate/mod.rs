@@ -784,6 +784,7 @@ fn prepared<'a>(account: &mut Account, subject: Subject<'a>) -> Result<Subject<'
     if producer::order(place("Present.w"), floor, w, account)? == Ordering::Greater {
         return Err(refuse(account, FaultKind::InvalidRequest, "Present.w", "below floor"));
     }
+    representation(account, causes)?;
     let expected = producer::product(place("Present.price"), u, w, account)?;
     if let PriceForm::Supplied(_) = &present.price {
         let price = subject
@@ -794,7 +795,6 @@ fn prepared<'a>(account: &mut Account, subject: Subject<'a>) -> Result<Subject<'
             return Err(refuse(account, FaultKind::InvalidRequest, "Present.price", "price"));
         }
     }
-    representation(account, causes)?;
     Ok(subject)
 }
 

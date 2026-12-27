@@ -123,3 +123,31 @@ fn evaluate_size_places() {
     assert_eq!((stopped.predicate, stopped.place.field), ("size", "Controller.next-u"));
     assert_eq!(stopped.phase, Phase::Production);
 }
+
+/// Claim: A proved representation defect precedes a present-price product that cannot fit.
+/// Evidence: Each representation's nonzero limit refuses before the oversized product.
+/// ´claim:pnfirst:evaluate-representation-priority´
+/// ´test:unit:evaluate-representation-priority´
+#[test]
+fn evaluate_representation_priority() {
+    let mut budget = limits();
+    budget.work = 2_000_000_000;
+    let mut causes = empty_causes();
+    causes.present.numeraire.number.0 = format!("1/1{}1", "0".repeat(1232));
+    causes.present.representation.limit.number.0 = "1".into();
+    let stopped = fault_with_limits(&causes, budget);
+    assert_eq!(stopped.kind, FaultKind::InvalidRequest);
+    assert_eq!(
+        (stopped.predicate, stopped.place.field),
+        ("zero limit", "Present.representation.limit")
+    );
+
+    causes.present.representation.limit.number.0 = "0".into();
+    causes.controller.next_representation.limit.number.0 = "1".into();
+    let stopped = fault_with_limits(&causes, budget);
+    assert_eq!(stopped.kind, FaultKind::InvalidRequest);
+    assert_eq!(
+        (stopped.predicate, stopped.place.field),
+        ("zero limit", "Controller.next-representation.limit")
+    );
+}
