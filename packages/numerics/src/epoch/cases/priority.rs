@@ -1,0 +1,144 @@
+//! First decisive part under competing changes (´alg:pnfirst:priority´).
+use super::*;
+
+const ENDPOINT: Expect = expect("Present.representation", None, Why::Relation);
+const NO_WEIGHT: Expect = verdict::alternatives(&[
+    ("Profile.masses", Some(0), Why::Uncovered),
+    ("Profile.masses", Some(1), Why::Uncovered),
+]);
+const EDITION: Expect = expect("Frame.math", None, Why::Edition);
+const KIND: Expect = expect("Frame.current", None, Why::KnownKind);
+const FORM: Expect = expect("Record.form", None, Why::Edition);
+pub(super) const NAME: Expect = expect("Profile.activation", None, Why::Name);
+pub(super) const MISSING: Expect = expect("Profile.thresholds[door]", None, Why::Missing);
+const MARGIN: Expect = expect("Profile.margin", None, Why::Setting);
+const PRICE: Expect = expect("Present.price", None, Why::Price);
+
+pub(super) fn combined(level: u8) -> Causes {
+    let (mut c, _) = sound::variant("V6");
+    if level <= 1 {
+        c.frame.math = key(7, "Other");
+    }
+    if level <= 2 {
+        c.frame.current.tag = 1;
+    }
+    if level <= 3 {
+        c.standing.activation = key(7, "Other");
+    }
+    if level <= 4 {
+        c.present.wall.number = fraction("2/2");
+    }
+    c
+}
+pub(super) fn missing() -> Causes {
+    let mut c = base();
+    c.standing.thresholds.remove(2);
+    c
+}
+fn margin(c: &mut Causes) {
+    c.standing.margin.number = fraction("3/2");
+}
+
+const UNUSED: Expect = expect("Profile.weights", Some(1), Why::Surplus);
+const WORD: Expect = expect("Present.w", None, Why::Spelling);
+const LONG: Expect = expect("Present.w", None, Why::Size);
+const TWICE: Expect = alternatives(&[
+    ("Profile.clips", Some(0), Why::Duplicate),
+    ("Profile.clips", Some(2), Why::Duplicate),
+]);
+type Priority = (&'static str, fn(&mut Causes), fn(&mut Record), Expect, Expect);
+#[rustfmt::skip]
+const PRIORITY:&[Priority]=&[
+("Q6",|c|{*c=combined(2);c.frame.current.tag=9;},|_|{},expect("Frame.current",None,Why::UnknownKind),expect("Frame.current",None,Why::UnknownKind)),
+("Q7",|c|c.frame.math=key(7,"Other"),|r|r.form=key(7,"Other"),EDITION,EDITION),
+("Q8",|c|c.frame.current.tag=1,|r|r.form=key(7,"Other"),KIND,FORM),
+("Q9",|c|*c=missing(),|r|r.causes.controller.rules.push(r.causes.controller.rules[4].clone()),MISSING,MISSING),
+("Q10",margin,|r|r.form=key(7,"Other"),MARGIN,FORM),
+("Q11",|c|drop(c.standing.coordinates.remove(1)),|r|sound::range(r,"1","2"),expect("Profile.clips[Opinion].coordinates[reaction]",None,Why::Missing),expect("Profile.clips[Opinion].coordinates[reaction]",None,Why::Missing)),
+("Q12",|c|supplied(c).number=fraction("4/37"),evidence::repeat,PRICE,PRICE),
+("Q14",|c|supplied(c).number=fraction("4/37"),|r|r.causes.controller.law=key(7,"Other"),PRICE,expect("Record.causes.Controller.law",None,Why::Copy)),
+("Q15",|c|{margin(c);c.present.policy.number=fraction("1/20");},|_|{},MARGIN,MARGIN),
+("Q16",|c|{margin(c);c.standing.hop_shape[0].number=fraction("2/2");},|_|{},expect("Profile.shape",Some(0),Why::Spelling),expect("Profile.shape",Some(0),Why::Spelling)),
+("Q17",|c|{margin(c);c.controller.deadband.vintage=key(0,"1");},|_|{},expect("Controller.deadband",None,Why::Vintage),expect("Controller.deadband",None,Why::Vintage)),
+("Q22",|c|{*c=sound::variant("V15").0;drop(c.standing.masses.pop());},|_|{},UNUSED,UNUSED),
+("Q23",|c|{drop(c.standing.families.remove(0));c.present.wall.number=fraction("2/2");},|_|{},WORD,WORD),
+("Q24",|c|{drop(c.standing.families.remove(0));c.present.wall.number=fraction(&"7".repeat(2471));},|_|{},LONG,LONG),
+("Q25",|c|{supplied(c).number=fraction("4/37");c.standing.weights.clear();},|_|{},NO_WEIGHT,NO_WEIGHT),
+("Q26",|c|{margin(c);supplied(c).number=fraction("4/37");},|_|{},PRICE,PRICE),
+("Q28",|c|{drop(c.standing.masses.remove(0));c.standing.weights.clear();},|_|{},expect("Profile.masses",Some(0),Why::Uncovered),expect("Profile.masses",Some(0),Why::Uncovered)),
+("Q27",|c|{c.standing.families.push(c.standing.families[0].clone());c.standing.activation=key(7,"Other");},|_|{},TWICE,TWICE),
+("Q21",|c|{c.controller.deadband.number=fraction("1/10");c.standing.weights.clear();},|_|{},NO_WEIGHT,NO_WEIGHT),
+("Q20",|c|{c.frame.math=key(7,"Other");c.frame.form.tag=1;},|_|{},EDITION,EDITION),
+("Q19",|c|{c.present.representation.endpoint=Relation::Less;c.present.wall.number=fraction("2/2");},|_|{},ENDPOINT,ENDPOINT),
+("Q18",|c|{*c=missing();c.standing.activation=key(7,"Other");},|_|{},NAME,NAME),
+];
+
+/// Claim: The first decisive error wins.
+/// Evidence: Restoring one prerequisite at a time separates the opening, headers, shape and settings. (´tab:pnfirst:controls´).
+/// ´claim:pnfirst:cases-priority´
+/// ´test:unit:cases-priority´
+#[test]
+fn cases_priority() {
+    let mut runs = Runs::default();
+    for (id, level, want) in [
+        ("Q1", 1, EDITION),
+        ("Q2", 2, KIND),
+        ("Q3", 3, NAME),
+        ("Q4", 4, expect("Present.w", None, Why::Spelling)),
+        ("Q5", 5, delivered()),
+    ] {
+        matched(&mut runs, id, &combined(level), want);
+    }
+    for &(id, change, copy, first, second) in PRIORITY {
+        let mut c = base();
+        change(&mut c);
+        let mut r = record(&c);
+        copy(&mut r);
+        pair(&mut runs, id, &c, &r, first, second);
+    }
+    runs.finish();
+}
+
+pub(super) const BARRIER: Expect = expect("", None, Why::NextPolicy);
+const HOLD: Expect = expect("Present.w", None, Why::Hold);
+const REJECT: Expect = expect("Present.d", None, Why::Gate);
+const EXTRA: Expect = expect("Record.attempts", Some(1), Why::Repeated);
+
+pub(super) fn announcement() -> Causes {
+    let mut c = base();
+    declarations::announce(&mut c, "1/20", Quantity::Ratio);
+    c
+}
+
+/// Claim: A failed current gate takes priority over delivery.
+/// Evidence: Independent policy and hold edges interact with duplicate evidence. (´tab:pnfirst:controls´).
+/// ´claim:pnfirst:cases-gates´
+/// ´test:unit:cases-gates´
+#[test]
+fn cases_gates() {
+    let mut runs = Runs::default();
+    for (id, wall, policy, announce, duplicate, first, second) in [
+        ("G1", "3/37", "1/2", true, false, BARRIER, BARRIER),
+        ("G2", "1/10", "1/2", false, false, HOLD, HOLD),
+        ("G3", "3/37", "1/20", false, false, REJECT, REJECT),
+        ("G4", "1/10", "3/37", false, false, REJECT, REJECT),
+        ("G5", "1/10", "1/2", false, true, HOLD, EXTRA),
+        ("G6", "1/10", "3/37", false, true, REJECT, EXTRA),
+        ("G7", "3/37", "1/20", true, false, REJECT, REJECT),
+        ("G8", "61/703", "1/2", false, false, HOLD, HOLD),
+    ] {
+        let mut c = if announce { announcement() } else { base() };
+        sound::set_price(&mut c, wall);
+        c.present.policy.number = fraction(policy);
+        let mut r = record(&c);
+        if duplicate {
+            evidence::repeat(&mut r);
+        }
+        pair(&mut runs, id, &c, &r, first, second);
+    }
+    let (mut c, mut r) = sound::variant("V21");
+    c.present.policy.number = fraction("1/20");
+    r.causes.present.policy.number = fraction("1/20");
+    pair(&mut runs, "V26", &c, &r, REJECT, REJECT);
+    runs.finish();
+}

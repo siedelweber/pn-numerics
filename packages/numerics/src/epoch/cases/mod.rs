@@ -1,0 +1,53 @@
+//! Portion one: independent caller and replay projections (´tab:pnfirst:controls´).
+#![cfg(test)]
+
+use super::account::{Limits, Reply, Usage};
+use super::values::*;
+use super::{check, evaluate};
+
+mod declarations;
+mod evidence;
+mod fields;
+mod limits;
+mod priority;
+mod sound;
+mod verdict;
+
+use super::fixtures as base;
+use super::tests::{AMPLE, Runs};
+use base::{empty_causes as base, empty_record as record, fraction, key, ratio};
+use verdict::{Expect, Why, alternatives, delivered, expect, verify_check, verify_eval};
+
+fn exact(v: Value) -> Support {
+    Support::Exact(Box::new(v))
+}
+fn supplied(c: &mut Causes) -> &mut Value {
+    let PriceForm::Supplied(p) = &mut c.present.price else {
+        panic!("expected supplied price")
+    };
+    p
+}
+fn policy(c: &mut Causes) -> &mut Value {
+    let NextPolicy::Announced(v) = &mut c.controller.next_policy else {
+        panic!("expected announced policy")
+    };
+    v
+}
+
+// 10^1232+1 has 4093 bits (´req:pnfirst:reserve´).
+fn wide_denominator() -> Fraction {
+    fraction(&format!("1/1{}1", "0".repeat(1231)))
+}
+
+fn pair(runs: &mut Runs, id: &str, c: &Causes, r: &Record, eval: Expect, check: Expect) {
+    runs.row(&format!("{id} Evaluate"), || {
+        verify_eval(c, eval, &evaluate::run(c, AMPLE));
+    });
+    runs.row(&format!("{id} Check"), || {
+        verify_check(c, r, check, &check::run(c, r, AMPLE));
+    });
+}
+
+fn matched(runs: &mut Runs, id: &str, c: &Causes, answer: Expect) {
+    pair(runs, id, c, &record(c), answer, answer);
+}

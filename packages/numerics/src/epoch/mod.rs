@@ -2,6 +2,7 @@
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
+mod cases;
 pub(crate) mod check;
 pub(crate) mod evaluate;
 pub(crate) mod values;
