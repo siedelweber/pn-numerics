@@ -11,7 +11,7 @@
 |Path or part (lines)|Judgment|Call|Interface duty or boundary|Reason|
 |--------------------|--------|----|--------------------------|------|
 |backend/mod:289–384 (96)|anew|Both|(`def:pniface:failure`)|Keep exhaustive code enumeration, separate Policy from the other invalid codes before interpretation|
-|backend/mod:rest (338) • backend/scope (304)|anew|Both|(`def:pniface:limits`)|Keep per-request schema and law checks, replace separate procedure accounts|
+|backend/mod:rest (338) • backend/scope (304)|anew|Both|(`def:pniface:limits`)|Keep per-request schema and law checks, write the translation separately for each route, replace separate procedure accounts|
 |evidence/binary64 (1492) • evidence/controller/v2:rest (879)|goes|—|(`dec:pniface:versions`)|Binary64 and second-edition controller record layouts|
 |evidence/controller/v2:630–799 (170)|anew|C|(`alg:pniface:check-answer`)|Keep ceiling, distance and tie calculations for independent eligibility checks|
 |evidence/legacy_input (193)|anew|E|(`alg:pniface:allocation`)|Retain cell and ledger associations without copied frozen records|
