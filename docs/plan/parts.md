@@ -19,7 +19,7 @@
 |evidence/preparation_procedure (68) • evidence/procedure (48)|goes|—|(`def:pniface:subject`)|Procedure selectors and separate work settings replaced by complete causes and one account|
 |evidence/comparison (450) • evidence/floor (20)|anew|Both|(`req:pniface:component-envelopes`)|Keep endpoint order and exact floor comparisons, remove edition tags|
 |evidence/conserved (56) • evidence/solve (302) • evidence/transport (78) • evidence/verification (107)|anew|Both|(`def:pniface:record`)|Keep trial, component image and residual associations, replace transcript layout|
-|evidence/controller (105) • evidence/ridge (85) • evidence/wall (105)|anew|Both|(`alg:pniface:next`)|Keep pair, branch and ridge witnesses together with the effective boundary|
+|evidence/controller (105) • evidence/ridge (85) • evidence/wall (105)|anew|Both|(`alg:pniface:next`)|Keep pair and branch together with the effective boundary, and ridge witnesses with the floor they prove|
 |evidence/mod (20) • evidence/primitive (144)|anew|Both|(`def:pniface:values`)|Replace module exports and primitive wrappers by owned terms|
 |exact/mod (107) • exact/value (362) • exact/value/comparison (234)|anew|Both|(`def:pniface:values`)|Keep rational parsing and four-product extrema on the originating route, separate display rounding|
 |exact/value/price_input (75) • exact/value/ridge_charge (140)|anew|Both|(`def:pniface:declarations`)|Keep multiplication by the numeraire and the independent ridge proof as distinct checks|
