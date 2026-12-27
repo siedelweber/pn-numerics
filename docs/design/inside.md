@@ -40,7 +40,7 @@
 
 **Requirement (Two readings of the causes)** · `req:pninside:subject` Evaluate owns the producer’s input decisions and Check repeats them independently. No validated producer object crosses to Check. Each route also owns its numerical form tests. Ask Arithmetic for exact checks against the original fields before accepting a value. Inability to verify a premise never establishes it (`def:pniface:values`).
 
-**Table (What each route establishes)** · `tab:pninside:subject`
+**Table (What each route establishes)** · `tab:pninside:subject` Every accepted input meets these conditions. While a guide supports only one value of a setting, equality with it proves the bounds below. Any other value gives Unsupported and is not judged (`dec:pnfirst:settings`). A guide that admits a second value has to test the bounds themselves.
 
 |Subject|Required evidence and tests|
 |-------|---------------------------|
@@ -175,8 +175,8 @@
 
 |Finding|Evidence needed from the record or reader|Check’s own operation|
 |-------|-----------------------------------------|---------------------|
-|Association|Reader causes and full public bindings (`def:pniface:record`)|Repeat (`req:pninside:subject`), compare every resolved identity, unit, vintage and coordinate even on numerical equality|
-|Declarations and price|Effective constants, pair and floor evidence (`def:pniface:declarations`)|Establish domains, ridge if applicable, floor ≤ w, price identity and representation on the stated boundary|
+|Association|Reader causes and full public bindings (`def:pniface:record`)|Compare the complete copy with the caller’s causes, every row as often as it occurs and every identity, unit, vintage and coordinate even where numbers are equal. Any difference beyond incidental order defeats association.|
+|Declarations and price|Effective constants, pair and floor evidence (`def:pniface:declarations`)|Apply (`req:pninside:subject`) to the caller’s causes alone. Establish domains, ridge if applicable, floor ≤ w, price identity and representation on the stated boundary|
 |Ledger and solvency|Prior gross and debit, both catalogues and current gross (`alg:pniface:independent`)|Count identity sets, reconcile prior residual plus increment less current charges with direct closing balance, recover every ledger field|
 |Allocation|Complete acts, signed coordinates, events, anchors, profiles and ledger|Regroup sorted keys independently, check membership, multiplicities and signs after clipping sums, recover structural counterparties from events, reconstruct each incoming column and self term, derive emissions and propagate extrema (`arg:pniface:extrema`)|
 |Each attempt|Width, gain proof, grid and published supports|Rebuild the fence, prove containment before judging the supplied interval, enforce exact prefix through first pass or last positive rung (`dec:pniface:width`)|
