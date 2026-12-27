@@ -2,6 +2,8 @@
 //! (´dec:pnextract:selection´)
 
 mod backend;
+#[expect(dead_code, reason = "Evaluate and Check will be built on this ground")]
+mod epoch;
 mod evidence;
 mod exact;
 mod fragments;

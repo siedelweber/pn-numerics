@@ -1,0 +1,153 @@
+//! Hand operands for (´ex:pncase:empty´), independent of both routes.
+
+use super::values::*;
+use Relation::{GreaterEqual as Ge, LessEqual as Le};
+
+pub(crate) fn key(tag: u8, name: &str) -> Key {
+    Key {
+        tag,
+        bytes: name.as_bytes().to_vec(),
+    }
+}
+pub(crate) fn fraction(n: &str) -> Fraction {
+    Fraction(n.into())
+}
+pub(crate) fn value(quantity: Quantity, n: &str, b: &Key, v: &Key) -> Value {
+    Value {
+        quantity,
+        number: fraction(n),
+        boundary: b.clone(),
+        vintage: v.clone(),
+    }
+}
+pub(crate) fn ratio(n: &str, b: &Key) -> Value {
+    value(Quantity::Ratio, n, b, b)
+}
+fn rule(name: &str, relation: Relation) -> Rule {
+    Rule {
+        name: key(7, name),
+        relation,
+    }
+}
+
+pub(crate) fn empty_causes() -> Causes {
+    let t = key(0, "0");
+    let s = key(0, "1");
+    let unit = key(7, "U");
+    let q = |x: &str| ratio(x, &t);
+    let price = |x: &str, b: &Key| value(Quantity::AmountPerAct(unit.clone()), x, b, b);
+    let representation = |b: &Key| Representation {
+        boundary: b.clone(),
+        unit: unit.clone(),
+        metric: Metric::Price,
+        limit: price("0", b),
+        endpoint: Le,
+    };
+    Causes {
+        entering: Entering,
+        frame: Frame {
+            math: key(7, "FirstMath"),
+            form: key(7, "FirstRecord"),
+            current: t.clone(),
+            successor: s.clone(),
+            interpretation: key(7, "I"),
+            unit: unit.clone(),
+            granularity: Granularity::Rational,
+        },
+        present: Present {
+            boundary: t.clone(),
+            numeraire: price("1", &t),
+            wall: q("3/37"),
+            policy: q("1/2"),
+            capacity: value(Quantity::Count, "4", &t, &t),
+            price: PriceForm::Supplied(price("3/37", &t)),
+            representation: representation(&t),
+        },
+        controller: Controller {
+            law: key(7, "InterimWall"),
+            floor: q("3/37"),
+            full_strength: q("1"),
+            deadband: q("1/20"),
+            absolute_cap: q("1/100"),
+            relative_cap: q("1/10"),
+            rules: vec![
+                rule("deadband", Le),
+                rule("absolute-cap", Le),
+                rule("relative-cap", Le),
+                rule("floor", Ge),
+                rule("policy", Le),
+            ],
+            next_boundary: s.clone(),
+            next_numeraire: price("1", &s),
+            next_representation: representation(&s),
+            next_policy: NextPolicy::Carry,
+        },
+        standing: profile(&t),
+    }
+}
+
+fn profile(t: &Key) -> Profile {
+    let one = ratio("1", t);
+    let families = vec![key(7, "Registration"), key(7, "Opinion")];
+    let coordinates = ["polarity", "reaction"]
+        .map(|name| Coordinate {
+            family: key(7, "Opinion"),
+            name: key(7, name),
+            lower: ratio("-1", t),
+            upper: one.clone(),
+        })
+        .to_vec();
+    let masses = families
+        .iter()
+        .map(|family| Mass {
+            family: family.clone(),
+            domain: key(5, "X"),
+            value: one.clone(),
+        })
+        .collect();
+    Profile {
+        identity: key(7, "P"),
+        families,
+        coordinates,
+        masses,
+        weights: vec![Named {
+            name: key(5, "X"),
+            value: one.clone(),
+        }],
+        self_base: one.clone(),
+        activation: key(7, "ClampedModel"),
+        parameters: vec![Named {
+            name: key(7, "e"),
+            value: ratio("1/400", t),
+        }],
+        gain: key(7, "WallGain"),
+        cap_lemma: key(7, "ReferenceCap"),
+        depth: value(Quantity::Count, "1", t, t),
+        depth_masses: vec![one.clone()],
+        hop_shape: vec![one.clone()],
+        rungs: vec![one, ratio("0", t)],
+        margin: ratio("5/4", t),
+        thresholds: vec![rule("fence", Le), rule("safety", Ge), rule("door", Ge)],
+    }
+}
+
+pub(crate) fn empty_record(c: &Causes) -> Record {
+    let t = &c.frame.current;
+    Record {
+        form: key(7, "FirstRecord"),
+        math: key(7, "FirstMath"),
+        causes: c.clone(),
+        attempts: vec![Attempt {
+            rung: ratio("1", t),
+            mc: Support::Range(Box::new(RangeSupport {
+                quantity: Quantity::Ratio,
+                boundary: t.clone(),
+                vintage: t.clone(),
+                lower: fraction("0"),
+                upper: fraction("0"),
+            })),
+        }],
+        image: Image::Unique,
+        aids: Aids(None),
+    }
+}

@@ -110,6 +110,20 @@
 
 **Requirement (One exact operation at a time)** · `req:pnfirst:reserve` Each exact call opens one fresh nrz budget and lends it all remaining work. Both halves share this step (`dec:pninside:arithmetic`). Set component bits 4096, intermediate bits 8192, literal bytes 2470, other ceilings default. The shared loan runs the supplied operation without dispatch. Return nrz’s answer or fault unchanged. Reconcile once even on failure, reporting caller limit and spend alongside child usage. Prepay copied results and keep no nrz object for a later call. Opening splits equally between fixed overhead and sequential exact scratch. Before reliance measure peak requested bytes externally for parsing, printing and all six operations including near-limit successes and refusals. Record operands, peaks, pin, locked dependencies, compiler and reproduction here. Repeat on pin change (`verif:dependency:pin`).
 
+**Fact (Opening exact scratch)** · `fact:pnfirst:opening-scratch` At nrz 2628abd36f8b700c60a35e5a9134b7f7c8ed2367, an external counting allocator measured live requested bytes around parsing two operands, one operation and exact printing. The standalone source has SHA-256 cd885d8b8c6ede9db528c503b02b33b68f98af38882cc40441a8a2822235e206 and its Cargo.lock blob is 91dbeecd33a4bbb5c56bdac1e90f7be0a134269c. The lock selects nrz-cas 0.1.0 at that pin, num-bigint 0.4.8, num-complex 0.4.6, num-integer 0.1.47, num-rational 0.4.2, num-traits 0.2.19, petgraph 0.8.3, fixedbitset 0.5.9, hashbrown 0.15.5 and 0.17.2, indexmap 2.14.2, equivalent 1.0.3, foldhash 0.1.5, autocfg 1.5.1, serde and serde_core and serde_derive 1.0.229, proc-macro2 1.0.107, quote 1.0.47, syn 3.0.10 and unicode-ident 1.0.27. The compiler was rustc 1.103.0-nightly, commit 087137af9877bea8fb2762d1d50d3930e220acb5 dated 2026-12-26, x86_64-unknown-linux-gnu. For a decimal length n, the operands were (9 repeated n−1 followed by 7)/(8 repeated n−1 followed by 9) and the negative of (8 repeated n−1 followed by 3)/(9 repeated n−1 followed by 1). Recreate the standalone source from this method with a counting GlobalAlloc outside the repository, build it with `cargo +nightly build --release --locked --offline`, and invoke its binary separately for parse-print, add, sub, mul, div, neg and compare with n=616 and 1233. Set work and arithmetic_steps to u64::MAX/4, component_bits=4096, intermediate_bits=8192 and literal_bytes=2470. Reset the peak to live bytes immediately before the budget and two parses. This measures requested bytes, not allocator overhead or a universal maximum.
+
+**Table (Observed exact scratch)** · `tab:pnfirst:opening-scratch` The completed pair and the near-limit pair bound the observed live requested bytes for these operations; they do not prove a maximum for all admitted operands (`fact:pnfirst:opening-scratch`).
+
+|Operation|Peak bytes at n=616|Result at n=616|Peak bytes at n=1233|Result at n=1233|
+|---------|------------------:|---------------|-------------------:|----------------|
+|parse and print|6,220|complete|12,444|complete|
+|add|12,434|complete|6,168|IntermediateBits refusal|
+|subtract|11,271|complete|7,192|IntermediateBits refusal|
+|multiply|11,268|complete|9,752|ComponentBits refusal|
+|divide|11,271|complete|10,264|IntermediateBits refusal|
+|negate|6,649|complete|12,298|complete|
+|compare|2,320|complete|4,624|complete|
+
 **Procedure (Arithmetic entries)** · `alg:pnfirst:arithmetic` Each half checks ASCII grammar before nrz, then parses and requires byte-identical printing (crates/cas/src/number.rs:721,528). Reject zero denominator, noncanonical spelling and wrong Natural form. Excess size is Unsupported. Each half selects and reads its own direct calls (`dec:pninside:exact`), excluding zero divisors. No shared action translation.
 
 ## Reconstruct the answer · `sec:pnfirst:calculation`

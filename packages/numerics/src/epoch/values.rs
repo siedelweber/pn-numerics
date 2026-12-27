@@ -1,0 +1,345 @@
+//! Passive values shared by Evaluate and Check (´sec:pnfirst:types´).
+//! Rows keep supplied duplicates and spellings; neither route trusts them here.
+//!
+
+use super::account::{Measure, Phase, Usage, Walk};
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Key {
+    pub tag: u8,
+    pub bytes: Vec<u8>,
+}
+
+impl Key {
+    pub const BOUNDARY: u8 = 0;
+    pub const ACTOR: u8 = 1;
+    pub const PROFILE: u8 = 2;
+    pub const ACT: u8 = 3;
+    pub const ITEM: u8 = 4;
+    pub const DOMAIN: u8 = 5;
+    pub const ROLE: u8 = 6;
+    pub const DECLARATION: u8 = 7;
+    pub const EVIDENCE: u8 = 8;
+}
+
+/// Supplied text of a reduced fraction or, for a count, of a natural number.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Fraction(pub String);
+
+/// Optional opaque aids are never a premise of Check and are not walked.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Aids(pub Option<Vec<Vec<u8>>>);
+
+impl Measure for Key {
+    fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+        walk.field()?;
+        walk.text(self.bytes.len())
+    }
+
+    fn equal_paid(&self, other: &Self, account: &mut super::account::Account) -> Result<bool, Fault> {
+        account
+            .equal(&self.bytes, &other.bytes)
+            .map(|same| same && self.tag == other.tag)
+    }
+}
+
+impl Measure for Fraction {
+    fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+        walk.field()?;
+        walk.text(self.0.len())
+    }
+
+    fn equal_paid(&self, other: &Self, account: &mut super::account::Account) -> Result<bool, Fault> {
+        account.equal(self.0.as_bytes(), other.0.as_bytes())
+    }
+}
+
+impl Measure for Aids {
+    fn walk(&self, _: &mut Walk<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn equal_paid(&self, _: &Self, _: &mut super::account::Account) -> Result<bool, Fault> {
+        Ok(true)
+    }
+}
+
+// Alternatives and their tariff walk come from the same list. A tag is one field.
+macro_rules! choices {
+    ($($(#[$note:meta])* $name:ident { $($variant:ident $(($value:ident, $other:ident: $kind:ty))?),+ $(,)? })+) => {$(
+        $(#[$note])*
+        #[derive(Clone, Debug, Eq, PartialEq)]
+        pub(crate) enum $name { $($variant $(($kind))?),+ }
+
+        impl Measure for $name {
+            fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+                walk.field()?;
+                match self { $(Self::$variant $(($value))? => { $($value.walk(walk)?;)? })+ }
+                Ok(())
+            }
+
+            fn equal_paid(&self, other: &Self, account: &mut super::account::Account) -> Result<bool, Fault> {
+                account.debit(0, 0, 1)?;
+                #[allow(unreachable_patterns, reason = "single-valued alternatives use the shared declaration")]
+                match (self, other) {
+                    $((Self::$variant $(($value))?, Self::$variant $(($other))?) => {
+                        Ok(true $(&& account.same($value, $other)?)?)
+                    })+
+                    _ => Ok(false),
+                }
+            }
+        }
+    )+};
+}
+
+// A row and its tariff walk come from the same field list.
+macro_rules! rows {
+    ($($(#[$note:meta])* $name:ident { $($field:ident: $kind:ty),+ $(,)? })+) => {$(
+        $(#[$note])*
+        #[derive(Clone, Debug, Eq, PartialEq)]
+        pub(crate) struct $name { $(pub $field: $kind),+ }
+
+        impl Measure for $name {
+            fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+                $(self.$field.walk(walk)?;)+
+                Ok(())
+            }
+
+            fn equal_paid(&self, other: &Self, account: &mut super::account::Account) -> Result<bool, Fault> {
+                let mut equal = true;
+                $(equal &= account.same(&self.$field, &other.$field)?;)+
+                Ok(equal)
+            }
+        }
+    )+};
+}
+#[cfg(test)]
+pub(crate) use rows;
+
+// Alternatives that no route of this portion reads or produces join with the portion that does.
+choices! {
+    /// Counts have no unit (´def:pnfirst:subjects´).
+    Quantity { Count, Ratio, Amount(unit, other_unit: Key), AmountPerAct(unit, other_unit: Key) }
+    Relation { Less, LessEqual, GreaterEqual, Greater }
+    Metric { Price, Wall }
+    Granularity { Rational }
+    PriceForm { Supplied(price, other_price: Value), RecoverFromProduct }
+    NextPolicy { Carry, Announced(policy, other_policy: Value) }
+    Image { Unique }
+    Support { Exact(value, other_value: Box<Value>), Range(range, other_range: Box<RangeSupport>) }
+    Verdict { Pass, Fail, Indecisive }
+    /// A pass over an empty set names its reason in place of operands.
+    Comparison { Tested(test, other_test: Tested), Empty(reason, other_reason: &'static str) }
+}
+
+rows! {
+    /// A number and its subject (´def:pnfirst:subjects´).
+    Value { quantity: Quantity, boundary: Key, vintage: Key, number: Fraction }
+    RangeSupport {
+        quantity: Quantity, boundary: Key, vintage: Key,
+        lower: Fraction, upper: Fraction
+    }
+    Frame {
+        math: Key, form: Key, current: Key, successor: Key,
+        interpretation: Key, unit: Key, granularity: Granularity
+    }
+    /// Exact with rational values.
+    Representation { boundary: Key, unit: Key, metric: Metric, limit: Value, endpoint: Relation }
+    Present {
+        boundary: Key, numeraire: Value, wall: Value, policy: Value,
+        capacity: Value, price: PriceForm, representation: Representation
+    }
+    Rule { name: Key, relation: Relation }
+    Controller {
+        law: Key, floor: Value, full_strength: Value, deadband: Value,
+        absolute_cap: Value, relative_cap: Value, rules: Vec<Rule>,
+        next_boundary: Key, next_numeraire: Value,
+        next_representation: Representation, next_policy: NextPolicy
+    }
+    Coordinate { family: Key, name: Key, lower: Value, upper: Value }
+    Named { name: Key, value: Value }
+    Mass { family: Key, domain: Key, value: Value }
+    Profile {
+        identity: Key, families: Vec<Key>, coordinates: Vec<Coordinate>,
+        weights: Vec<Named>, masses: Vec<Mass>, self_base: Value,
+        activation: Key, parameters: Vec<Named>, gain: Key, cap_lemma: Key,
+        depth: Value, depth_masses: Vec<Value>, hop_shape: Vec<Value>,
+        rungs: Vec<Value>, margin: Value, thresholds: Vec<Rule>
+    }
+    Causes {
+        frame: Frame, entering: Entering, present: Present,
+        controller: Controller, standing: Profile
+    }
+    Attempt { rung: Value, mc: Support }
+    Record {
+        form: Key, math: Key, causes: Causes,
+        attempts: Vec<Attempt>, image: Image, aids: Aids
+    }
+    Ledger { gross: Value, debit: Value, balance: Value, count: Value }
+    Solution {
+        width: Support, attempts: Vec<Attempt>, rung: Value, image: Image
+    }
+    Schedule {
+        boundary: Key, numeraire: Value, wall: Value, price: Value,
+        floor: Value, policy: Value, branch: Key, ideal: Value
+    }
+    Tested { subject: Option<Key>, left: Support, relation: Relation, right: Support, verdict: Verdict }
+    Assessment {
+        ledger: Ledger, solution: Solution,
+        capacity: Comparison, slack: Value, policy: Comparison, certificate: Comparison,
+        stamp_sum: Value, mean: Option<Value>, headroom: Value, door: Comparison
+    }
+    Subject { interpretation: Key, profile: Key, current: Key }
+}
+
+/// No act-bearing row exists in this portion. Its absence is writable as this unit value.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Entering;
+
+impl Measure for Entering {
+    fn walk(&self, _: &mut Walk<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+    fn equal_paid(&self, _: &Self, _: &mut super::account::Account) -> Result<bool, Fault> {
+        Ok(true)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Evaluation {
+    Stopped(Fault, Vec<Finding>),
+    Rejected(Box<Assessment>),
+    Undelivered(Box<Assessment>, Barrier),
+    Delivered(Box<Assessment>, Box<Schedule>, Box<Record>),
+}
+
+/// The opening and then the parts of (´tab:pninside:check´) in their order.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Part {
+    Opening,
+    Association,
+    Declarations,
+    Ledger,
+    Allocation,
+    Attempts,
+    Equilibrium,
+    Capacity,
+    Policy,
+    Certificate,
+    Safety,
+    Door,
+    Delivery,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FindingState {
+    Established,
+    Contradicted,
+    Defective,
+    Unresolved,
+    Inapplicable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Finding {
+    pub part: Part,
+    pub place: Place,
+    pub subject: Option<Key>,
+    pub state: FindingState,
+    pub reason: Option<&'static str>,
+    pub evidence: Vec<Comparison>,
+}
+
+/// Every part after `reached` is unvisited. When invalid, the last finding decided it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Judgment {
+    pub reached: Part,
+    pub findings: Vec<Finding>,
+    pub conclusion: Conclusion,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Conclusion {
+    Valid(Box<Ledger>, Box<Schedule>),
+    Invalid,
+    Undelivered(Barrier),
+    NotEstablished(Fault),
+}
+
+/// Impossible delivery with the comparison that proves it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Barrier {
+    pub predicate: &'static str,
+    pub evidence: Comparison,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Projection {
+    Causes,
+    Record,
+    Epoch,
+}
+
+/// The field follows the shared place names without brackets; a present row has its supplied
+/// position separately. A copied cause begins `Record.causes.`. A missing named row has no
+/// position. Its text keeps every key, as in `Controller.rules[deadband]`,
+/// `Profile.clips[Opinion].coordinates[reaction]` or, without a domain, `Profile.masses[Opinion]`.
+/// A row that the copy lacks stands at its position in the caller's list.
+/// A missing weight stands at the mass row that requires it; a missing attempt is row zero at
+/// `Record.attempts`. Support ends are `Record.attempts.support.low` and `.high`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Place {
+    pub projection: Projection,
+    pub field: &'static str,
+    pub row: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Category {
+    Read,
+    Storage,
+    Work,
+}
+
+/// What was already spent stands once, in the fault.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Exhausted {
+    pub category: Category,
+    pub limit: u64,
+    pub requested: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FaultKind {
+    InvalidRequest,
+    Unsupported,
+    PremiseNotEstablished,
+    ResourceExhausted(Exhausted),
+    BackendFailure,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Operation {
+    Evaluate,
+    Check,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Cause {
+    Input,
+    Limit,
+    Nrz,
+}
+
+/// A refusal names the call, the place, the failed predicate and the known spend. Only the account makes one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Fault {
+    pub kind: FaultKind,
+    pub operation: Operation,
+    pub place: Place,
+    pub predicate: &'static str,
+    pub phase: Phase,
+    pub cause: Cause,
+    pub spent: Usage,
+    pub child_work: u64,
+}

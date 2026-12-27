@@ -174,7 +174,7 @@ pub(super) fn budget_kinds() -> [BudgetKind; 71] {
     ]
 }
 
-/// Claim: Each pinned fault keeps its checker payload and the documented answers at the record, floor, ridge and fragment receivers.
+/// Claim: Each pinned fault keeps its checker payload and the documented answers at the record, floor, ridge, fragment and epoch receivers.
 /// Removing a code from the exhaustive projection fails compilation; changing its result or payload fails the named case.
 /// (´req:pnmap:mapping-control´)
 /// ´claim:pnmap:mapping-faults´
@@ -246,6 +246,7 @@ fn receiver_answers(fault: Fault, invalid: bool) {
     use crate::exact::value::{self, FloorComparison};
     use crate::fragments::{Error as FragmentError, scalars};
 
+    epoch_answers(fault);
     assert_eq!(value::floor_fault(fault), FloorComparison::Indecisive);
     assert_eq!(binary64::arithmetic_fault(fault), binary64::Error::Resource);
     assert_eq!(value::comparison::arithmetic_fault(fault), comparison::Error::Resource);
@@ -296,6 +297,55 @@ fn receiver_answers(fault: Fault, invalid: bool) {
         assert!(matches!(result, FragmentError::CanonicalNumber));
     } else {
         assert!(matches!(result, FragmentError::Arithmetic(original) if original == fault));
+    }
+}
+
+/// Both halves of the epoch read a fault for themselves. Spent Work and the three size limits keep
+/// a meaning for the caller, and every other fault is a failure of the backend.
+/// (´dec:pninside:arithmetic´)
+fn epoch_answers(fault: Fault) {
+    use crate::epoch::{
+        account::{Account, Limits},
+        arithmetic::{producer, verifier},
+        values::{Category, Cause, Exhausted, FaultKind as Answer, Operation, Place, Projection},
+    };
+
+    let budget = match fault.kind {
+        FaultKind::Invalid(_) => None,
+        FaultKind::Exhausted { budget, .. } => Some(budget),
+    };
+    let (kind, reason) = match budget {
+        Some(BudgetKind::Work) => {
+            let spent = Exhausted {
+                category: Category::Work,
+                limit: 23,
+                requested: 14,
+            };
+            (Answer::ResourceExhausted(spent), "limit")
+        }
+        Some(BudgetKind::ComponentBits | BudgetKind::IntermediateBits | BudgetKind::LiteralBytes) => {
+            (Answer::Unsupported, "size")
+        }
+        _ => (Answer::BackendFailure, "nrz refusal"),
+    };
+    let place = Place {
+        projection: Projection::Causes,
+        field: "Present.w",
+        row: None,
+    };
+    let limits = Limits {
+        read: 0,
+        storage: 0,
+        work: 23,
+    };
+    for answer in [
+        producer::nrz_fault(place, &Account::new(Operation::Evaluate, limits), fault, 5),
+        verifier::failure(place, &Account::new(Operation::Check, limits), fault, 5),
+    ] {
+        assert_eq!(answer.kind, kind, "{fault:?}");
+        assert_eq!(answer.predicate, reason, "{fault:?}");
+        assert_eq!(answer.place, place, "{fault:?}");
+        assert_eq!(answer.cause, Cause::Nrz, "{fault:?}");
     }
 }
 
