@@ -1,7 +1,8 @@
-//! The ground for the empty epoch: values, an account and separate exact arithmetic for each call.
+//! Evaluate for the empty epoch and the ground on which it stands.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
+pub(crate) mod evaluate;
 pub(crate) mod values;
 
 const _: () = {

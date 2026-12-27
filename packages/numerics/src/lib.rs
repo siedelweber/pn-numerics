@@ -2,7 +2,7 @@
 //! (´dec:pnextract:selection´)
 
 mod backend;
-#[expect(dead_code, reason = "Evaluate and Check will be built on this ground")]
+#[expect(dead_code, reason = "Evaluate has no caller yet and Check is not built")]
 mod epoch;
 mod evidence;
 mod exact;
