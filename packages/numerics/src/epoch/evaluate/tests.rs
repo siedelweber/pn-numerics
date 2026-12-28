@@ -1,9 +1,10 @@
 //! Producer controls for refusal priority and exact-operation fault places.
 
+use super::super::values::{Act, Anchor, Completed, Completion, Incidence, PriceForm};
 use super::*;
 use crate::epoch::fixtures::empty_causes;
 
-fn limits() -> Limits {
+pub(super) fn limits() -> Limits {
     Limits {
         read: 1_000_000,
         storage: 1_000_000,
@@ -209,37 +210,4 @@ fn evaluate_registration_joins() {
     assert_eq!(answer.ledger.total.added.number.0, "3");
     assert_eq!(answer.benchmarks.len(), 2);
     assert_eq!(answer.slack.number.0, "1");
-}
-
-/// Claim: Equal weighted rates enter the sum in Actor key order.
-/// Evidence: The three products include two equal fractions on either side of a smaller one.
-/// ´claim:pnfirst:evaluate-stamp-ties´
-/// ´test:unit:evaluate-stamp-ties´
-#[test]
-fn evaluate_stamp_ties() -> Result<(), Fault> {
-    use crate::epoch::fixtures::key;
-    let mut account = Account::new(Operation::Evaluate, limits());
-    account.open()?;
-    let loc = place(Input, CURRENT);
-    let first = key(Key::ACTOR, "A");
-    let second = key(Key::ACTOR, "B");
-    let third = key(Key::ACTOR, "C");
-    let mut terms = [
-        Term {
-            actor: &first,
-            product: literal(&mut account, loc, "2")?,
-        },
-        Term {
-            actor: &third,
-            product: literal(&mut account, loc, "1")?,
-        },
-        Term {
-            actor: &second,
-            product: literal(&mut account, loc, "2")?,
-        },
-    ];
-    let sum = stamp_sum(&mut account, &mut terms, loc)?;
-    assert_eq!(sum.text(), "5");
-    assert_eq!(terms.map(|term| term.actor), [&third, &first, &second]);
-    Ok(())
 }

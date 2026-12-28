@@ -1,0 +1,1013 @@
+//! Establish the subject in the first four steps of (´tab:pnfirst:priority´). The functions stand in the order of the steps.
+
+use std::cmp::Ordering;
+
+use super::super::account::Account;
+use super::super::arithmetic::producer;
+use super::super::leaves::{self, Field, Leaf, at, place};
+use super::super::ordering::{Index, compare_leg, legs, sorted};
+use super::super::values::Projection::Causes as Input;
+use super::super::values::{
+    Act, Anchor, Causes, Completed, Completion, Coordinate, Fault, FaultKind, Fraction, Granularity, Incidence, Key, Mass,
+    Metric, Named, NextPolicy, Operand, Place, PriceForm, Profile, Quantity, Relation, Rule, Shown, Value, Within,
+};
+use super::refusal::{
+    both, compared, context, coordinate, inside, key_stop, leg_stop, position, positions, show, unequal, unit, value_failure,
+};
+use super::{CURRENT, FUNDS, current_zero, literal};
+
+const ANCHORS: &str = "Frame.anchors";
+
+// Siblings read the fields but cannot build a Subject, because only this module checks its premises (´tab:pnfirst:exports´).
+pub(super) struct Subject<'a> {
+    pub(super) maps: Maps<'a>,
+    pub(super) quantities: Quantities,
+    pub(super) causes: &'a Causes,
+    pub(super) u: producer::Number,
+    pub(super) price: producer::Number,
+    pub(super) wall: producer::Number,
+    pub(super) next_u: producer::Number,
+    _sealed: (),
+}
+
+pub(super) struct Maps<'a> {
+    pub(super) acts: Index<'a, Act>,
+    pub(super) writers: Index<'a, Act>,
+    anchors: Index<'a, Anchor>,
+    pub(super) funding: Index<'a, Completed>,
+    families: Index<'a, Key>,
+    weights: Index<'a, Named>,
+    masses: Index<'a, Mass>,
+}
+
+pub(super) struct Quantities {
+    pub(super) amount: Quantity,
+    pub(super) per_act: Quantity,
+}
+
+// The four steps in their order. Each finishes before the next.
+pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
+    account.open()?;
+    account.import(causes)?;
+    account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
+    for (field, key, edition) in [
+        ("Frame.math", &causes.frame.math, b"FirstMath".as_slice()),
+        ("Frame.form", &causes.frame.form, b"FirstRecord".as_slice()),
+    ] {
+        let known = account.equal(&[key.tag], &[Key::DECLARATION])? && account.equal(&key.bytes, edition)?;
+        if !known {
+            let fault = account.fault(FaultKind::Unsupported, place(Input, field), "edition");
+            let operand = Operand::Key(account.keep(key)?);
+            return Err(show(account, fault, None, Shown::One(operand))?);
+        }
+    }
+
+    let quantities = Quantities {
+        amount: Quantity::Amount(account.keep(&causes.frame.unit)?),
+        per_act: Quantity::AmountPerAct(account.keep(&causes.frame.unit)?),
+    };
+    let maps = kinds_and_duplicates(account, causes, &quantities)?;
+    forms(account, causes)?;
+    let families = declarations(account, causes, maps.families.rows())?;
+    act_coordinates(account, causes)?;
+
+    subject_and_spelling(account, causes, &quantities)?;
+    act_coverage(account, &maps)?;
+    profile_coverage(account, &causes.standing, families, &maps)?;
+    let subject = bounds_and_identities(account, causes, maps, quantities)?;
+    settings(account, &subject)?;
+    Ok(subject)
+}
+
+enum Expect<'a> {
+    // Only listed families fix these tags (´tab:pnfirst:priority´), (´tab:pnfirst:names´).
+    Endpoint(&'a Key, u8),
+    Key(&'a Key, u8),
+    // The missing roles of an incomplete act. Their kinds are tested before the form pass refuses the act.
+    Roles(&'a [Key]),
+    Magnitude(&'a Value, &'a Quantity, &'a Key, Option<&'static str>),
+    // Read elsewhere: editions in `prepare`, relations and granularity in `declarations`, metrics in `expect` itself.
+    // The form pass reads unsupported lists. Leg positions are scalars checked in incidence.
+    Elsewhere,
+}
+
+// What each leaf may hold (´def:pnfirst:subjects´), including the sole admitted settings (´dec:pnfirst:settings´).
+fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -> Expect<'a> {
+    use Expect::{Elsewhere, Magnitude};
+    use Field as F;
+    let per_act = &quantities.per_act;
+    let now = &causes.frame.current;
+    let next = &causes.frame.successor;
+    let limit = |metric: &Metric| match metric {
+        Metric::Price => per_act,
+        Metric::Wall => &Quantity::Ratio,
+    };
+    match leaf.field {
+        F::AnchorActor(k) | F::CompletedActor(k) | F::ActAuthor(k) => Expect::Key(k, Key::ACTOR),
+        F::AnchorProfile(k) | F::ProfileReference(k) => Expect::Key(k, Key::PROFILE),
+        F::ActIdentity(k) | F::AnchorRegistration(k) | F::ActReference(k) => Expect::Key(k, Key::ACT),
+        F::LegRole(k) => Expect::Key(k, Key::ROLE),
+        F::ActCompletion(Completion::Incomplete(roles)) => Expect::Roles(roles),
+        F::CompletedAmount(v) => Magnitude(v, &quantities.amount, now, None),
+        F::ActSource(k) => Expect::Endpoint(k, Key::ACTOR),
+        F::ActTarget(k) | F::LegEndpoint(k) => Expect::Endpoint(k, Key::PROFILE),
+        F::ActCompletion(Completion::Complete(k))
+        | F::Current(k)
+        | F::Successor(k)
+        | F::Boundary(k)
+        | F::NextBoundary(k)
+        | F::RepresentationBoundary(k)
+        | F::NextRepresentationBoundary(k) => Expect::Key(k, Key::BOUNDARY),
+        F::MandatoryName(k)
+        | F::ContextualName(k)
+        | F::ActFamily(k)
+        | F::Interpretation(k)
+        | F::Unit(k)
+        | F::Identity(k)
+        | F::Law(k)
+        | F::Activation(k)
+        | F::Gain(k)
+        | F::Lemma(k)
+        | F::RepresentationUnit(k)
+        | F::NextRepresentationUnit(k)
+        | F::RuleName(k)
+        | F::Family(k)
+        | F::CoordinateFamily(k)
+        | F::CoordinateName(k)
+        | F::MassFamily(k)
+        | F::ParameterName(k)
+        | F::ThresholdName(k) => Expect::Key(k, Key::DECLARATION),
+        F::WeightName(k) | F::MassDomain(k) => Expect::Key(k, Key::DOMAIN),
+        F::Override(_)
+        | F::PriorAmount(_)
+        | F::Persistent(_)
+        | F::New(_)
+        | F::Prior(_)
+        | F::LegPosition(_)
+        | F::Price(PriceForm::RecoverFromProduct)
+        | F::NextPolicy(NextPolicy::Carry)
+        | F::Math(_)
+        | F::Form(_)
+        | F::Granularity(_)
+        | F::RepresentationMetric(_)
+        | F::NextMetric(_)
+        | F::RepresentationEndpoint(_)
+        | F::NextEndpoint(_)
+        | F::RuleRelation(_)
+        | F::ThresholdRelation(_) => Elsewhere,
+        F::Numeraire(v) | F::Price(PriceForm::Supplied(v)) => Magnitude(v, per_act, now, None),
+        F::MandatoryValue(v) | F::ContextualValue(v) | F::Floor(v) | F::Wall(v) | F::Policy(v) => {
+            Magnitude(v, &Quantity::Ratio, now, None)
+        }
+        F::Capacity(v) => Magnitude(v, &Quantity::Count, now, None),
+        F::RepresentationLimit(v) => Magnitude(v, limit(&causes.present.representation.metric), now, None),
+        F::NextLimit(v) => Magnitude(v, limit(&causes.controller.next_representation.metric), next, None),
+        F::NextNumeraire(v) => Magnitude(v, per_act, next, None),
+        F::NextPolicy(NextPolicy::Announced(v)) => Magnitude(v, &Quantity::Ratio, next, None),
+        F::Full(v) | F::SelfBase(v) | F::Upper(v) | F::Weight(v) | F::MassValue(v) | F::DepthMass(v) | F::Hop(v) => {
+            Magnitude(v, &Quantity::Ratio, now, Some("1"))
+        }
+        F::Deadband(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/20")),
+        F::AbsoluteCap(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/100")),
+        F::RelativeCap(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/10")),
+        F::Lower(v) => Magnitude(v, &Quantity::Ratio, now, Some("-1")),
+        F::Parameter(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/400")),
+        F::Depth(v) => Magnitude(v, &Quantity::Count, now, Some("1")),
+        // The settings pass checks the grid length before comparing either position.
+        F::Rung(v) => Magnitude(
+            v,
+            &Quantity::Ratio,
+            now,
+            Some(if leaf.place.row == Some(0) { "1" } else { "0" }),
+        ),
+        F::Margin(v) => Magnitude(v, &Quantity::Ratio, now, Some("5/4")),
+    }
+}
+
+// Step 2. Unknown kinds wait until the repeated keys are known.
+fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantities: &Quantities) -> Result<Maps<'a>, Fault> {
+    let mut waiting = None;
+    leaves::walk(account, causes, |account, leaf| {
+        let mut unknown = None;
+        let result = match expect(&leaf, causes, quantities) {
+            Expect::Key(key, tag) => key_kind(account, key, tag, leaf.place, &mut unknown),
+            Expect::Roles(roles) => role_kinds(account, leaf.place, roles, &mut unknown),
+            Expect::Magnitude(value, ..) => shape_value(account, leaf.place, value, &mut unknown),
+            Expect::Endpoint(key, tag) if listed_family(account, causes, leaf.place)? => {
+                key_kind(account, key, tag, leaf.place, &mut unknown)
+            }
+            Expect::Endpoint(..) | Expect::Elsewhere => Ok(()),
+        };
+        if let Err(fault) = result {
+            return Err(context(account, causes, &leaf, fault)?);
+        }
+        if let Some(key) = unknown
+            && waiting.is_none()
+        {
+            waiting = Some((leaf, key));
+        }
+        Ok(())
+    })?;
+    // The compiler does not notice a missing call. Every list that is a map needs one (´dec:pnfirst:order´).
+    let p = &causes.standing;
+    let families = unique(account, "Profile.clips", &p.families, |k| (k, None))?;
+    unique(account, "Controller.rules", &causes.controller.rules, |r| (&r.name, None))?;
+    unique(account, "Profile.thresholds", &p.thresholds, |r| (&r.name, None))?;
+    unique(account, "Profile.parameters", &p.parameters, |r| (&r.name, None))?;
+    let weights = unique(account, "Profile.weights", &p.weights, |r| (&r.name, None))?;
+    let masses = unique(account, "Profile.masses", &p.masses, |r| (&r.family, Some(&r.domain)))?;
+    unique(account, "Profile.clips.coordinates", &p.coordinates, |r| {
+        (&r.family, Some(&r.name))
+    })?;
+    let entering = &causes.entering;
+    let acts = unique(account, CURRENT, &entering.current, |r| (&r.identity, None))?;
+    // Several acts may have the same author. This index serves only membership and whole runs.
+    let writers = sorted(account, &entering.current, |r| (&r.author, None))?;
+    let anchors = unique(account, ANCHORS, &causes.frame.anchors, |r| (&r.actor, None))?;
+    let funding = unique(account, FUNDS, &entering.completed, |r| (&r.actor, None))?;
+    for (i, act) in entering.current.iter().enumerate() {
+        account.visit()?;
+        inner_maps(account, i, act)?;
+    }
+    if let Some((leaf, key)) = waiting {
+        let fault = account.fault(FaultKind::Unsupported, leaf.place, "kind");
+        let operand = Operand::Key(account.keep(key)?);
+        let fault = show(account, fault, None, Shown::One(operand))?;
+        return Err(context(account, causes, &leaf, fault)?);
+    }
+    Ok(Maps {
+        acts,
+        writers,
+        anchors,
+        funding,
+        families,
+        weights,
+        masses,
+    })
+}
+
+// Only unknown kinds and oversized supplied numbers wait (´rule:pnfirst:competing´).
+// Borrow the operand until the end of its pass. A superseded refusal never builds a witness.
+fn key_kind<'a>(
+    account: &mut Account,
+    key: &'a Key,
+    tag: u8,
+    location: Place,
+    unknown: &mut Option<&'a Key>,
+) -> Result<(), Fault> {
+    if account.equal(&[key.tag], &[tag])? {
+        return Ok(());
+    }
+    if key.tag > Key::EVIDENCE {
+        unknown.get_or_insert(key);
+        return Ok(());
+    }
+    let fault = account.fault(FaultKind::InvalidRequest, location, "kind");
+    let actual = Operand::Key(account.keep(key)?);
+    Err(show(account, fault, None, Shown::One(actual))?)
+}
+
+fn role_kinds<'a>(account: &mut Account, location: Place, roles: &'a [Key], unknown: &mut Option<&'a Key>) -> Result<(), Fault> {
+    for role in roles {
+        account.visit()?;
+        key_kind(account, role, Key::ROLE, location, unknown)?;
+    }
+    Ok(())
+}
+
+fn shape_value<'a>(account: &mut Account, location: Place, value: &'a Value, unknown: &mut Option<&'a Key>) -> Result<(), Fault> {
+    key_kind(account, &value.boundary, Key::BOUNDARY, location, unknown)?;
+    key_kind(account, &value.vintage, Key::BOUNDARY, location, unknown)?;
+    if let Some(key) = unit(&value.quantity) {
+        key_kind(account, key, Key::DECLARATION, location, unknown)?;
+    }
+    Ok(())
+}
+
+fn listed_family(a: &mut Account, c: &Causes, loc: Place) -> Result<bool, Fault> {
+    let Some(index) = loc.row else {
+        return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
+    };
+    a.visit()?;
+    let act = &c.entering.current[index as usize];
+    Ok(a.equal(&[act.family.tag], &[Key::DECLARATION])?
+        && (a.equal(&act.family.bytes, b"Registration")? || a.equal(&act.family.bytes, b"Opinion")?))
+}
+
+fn unique<'a, T>(
+    account: &mut Account,
+    field: &'static str,
+    rows: &'a [T],
+    keys: fn(&T) -> (&Key, Option<&Key>),
+) -> Result<Index<'a, T>, Fault> {
+    let index = sorted(account, rows, keys)?;
+    for pair in index.rows().windows(2) {
+        account.visit()?;
+        let (i, left) = pair[0];
+        let (j, right) = pair[1];
+        let (first, second) = keys(left);
+        let (other, tail) = keys(right);
+        if account.same(first, other)?
+            && match (second, tail) {
+                (Some(a), Some(b)) => account.same(a, b)?,
+                (None, None) => true,
+                _ => false,
+            }
+        {
+            let location = at(place(Input, field), j);
+            return Err(positions(account, location, "duplicate", i, j)?);
+        }
+    }
+    Ok(index)
+}
+
+fn inner_maps(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
+    let index = legs(a, &act.incidence, |leg| (&leg.role, &leg.endpoint, leg.position))?;
+    for pair in index.rows().windows(2) {
+        a.visit()?;
+        let (x, left) = pair[0];
+        let (y, right) = pair[1];
+        if compare_leg(a, index.key(left), index.key(right))?.is_eq() {
+            let fault = positions(a, at(place(Input, "Entering.current.incidence"), i), "duplicate", x, y)?;
+            return Err({
+                let leg = a.keep(right)?;
+                inside(a, fault, Within::Leg(leg))
+            });
+        }
+    }
+    for (field, rows) in [
+        ("Entering.current.mandatory", &act.mandatory),
+        ("Entering.current.contextual", &act.contextual),
+    ] {
+        let index = sorted(a, rows, |r| (&r.name, None))?;
+        for pair in index.rows().windows(2) {
+            a.visit()?;
+            let (x, left) = pair[0];
+            let (y, right) = pair[1];
+            if a.same(&left.name, &right.name)? {
+                let fault = positions(a, at(place(Input, field), i), "duplicate", x, y)?;
+                let within = Within::Coordinate {
+                    family: a.keep(&act.family)?,
+                    name: a.keep(&right.name)?,
+                };
+                return Err(inside(a, fault, within));
+            }
+        }
+    }
+    for (field, rows) in [
+        ("Entering.current.act-references", &act.act_references),
+        ("Entering.current.profile-references", &act.profile_references),
+    ] {
+        let index = sorted(a, rows, |r| (r, None))?;
+        for pair in index.rows().windows(2) {
+            a.visit()?;
+            let (x, left) = pair[0];
+            let (y, right) = pair[1];
+            if a.same(left, right)? {
+                let fault = positions(a, at(place(Input, field), i), "duplicate", x, y)?;
+                let within = Within::Reference {
+                    offset: position(y),
+                    key: a.keep(right)?,
+                };
+                return Err(inside(a, fault, within));
+            }
+        }
+    }
+    Ok(())
+}
+
+// Lists that have to be empty, then family, completion and roles of each act (´tab:pnfirst:priority´), step 3.
+fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
+    let e = &c.entering;
+    for (field, key) in [
+        ("Frame.overrides", c.frame.overrides.first().map(|r| &r.name)),
+        ("Entering.prior", e.prior.first().map(|r| &r.identity)),
+        ("Entering.prior-amounts", e.prior_amounts.first().map(|r| &r.actor)),
+        (
+            "Entering.persistent-settlements",
+            e.persistent_settlements.first().map(|r| &r.item),
+        ),
+        ("Entering.new-settlements", e.new_settlements.first().map(|r| &r.item)),
+    ] {
+        if let Some(key) = key {
+            a.visit()?;
+            return Err(key_stop(a, at(place(Input, field), 0), "form", key)?);
+        }
+    }
+    for (i, act) in e.current.iter().enumerate() {
+        a.visit()?;
+        let loc = at(place(Input, "Entering.current.family"), i);
+        if !a.equal(&act.family.bytes, b"Registration")? {
+            let why = if a.equal(&act.family.bytes, b"Opinion")? {
+                "form"
+            } else {
+                "name"
+            };
+            return Err(key_stop(a, loc, why, &act.family)?);
+        }
+        if let Completion::Incomplete(_) = &act.completion {
+            let fault = a.fault(
+                FaultKind::Unsupported,
+                at(place(Input, "Entering.current.completion"), i),
+                "form",
+            );
+            let operand = Operand::Completion(a.keep(&act.completion)?);
+            return Err(show(a, fault, None, Shown::One(operand))?);
+        }
+        for leg in &act.incidence {
+            a.visit()?;
+            if !a.equal(&leg.role.bytes, b"Binary")? {
+                return Err(leg_stop(a, i, leg, "name", None)?);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Resolve every name and relation before reporting the first gap.
+fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, &Key)]) -> Result<[bool; 2], Fault> {
+    const RULES: [(&[u8], Relation, &str); 5] = [
+        (b"deadband", Relation::LessEqual, "Controller.rules[deadband]"),
+        (b"absolute-cap", Relation::LessEqual, "Controller.rules[absolute-cap]"),
+        (b"relative-cap", Relation::LessEqual, "Controller.rules[relative-cap]"),
+        (b"floor", Relation::GreaterEqual, "Controller.rules[floor]"),
+        (b"policy", Relation::LessEqual, "Controller.rules[policy]"),
+    ];
+    const THRESHOLDS: [(&[u8], Relation, &str); 3] = [
+        (b"fence", Relation::LessEqual, "Profile.thresholds[fence]"),
+        (b"safety", Relation::GreaterEqual, "Profile.thresholds[safety]"),
+        (b"door", Relation::GreaterEqual, "Profile.thresholds[door]"),
+    ];
+    let frame = &causes.frame;
+    let controller = &causes.controller;
+    let profile = &causes.standing;
+    name(account, &controller.law, b"InterimWall", place(Input, "Controller.law"))?;
+    name(
+        account,
+        &profile.activation,
+        b"ClampedModel",
+        place(Input, "Profile.activation"),
+    )?;
+    name(account, &profile.gain, b"WallGain", place(Input, "Profile.gain"))?;
+    name(account, &profile.cap_lemma, b"ReferenceCap", place(Input, "Profile.lemma"))?;
+    if !account.same(&frame.granularity, &Granularity::Rational)? {
+        let fault = account.fault(FaultKind::Unsupported, place(Input, "Frame.granularity"), "form");
+        let operand = Operand::Granularity(account.keep(&frame.granularity)?);
+        return Err(show(account, fault, None, Shown::One(operand))?);
+    }
+    let mut families = [false; 2];
+    for &(index, key) in family_order {
+        account.visit()?;
+        if account.equal(&key.bytes, b"Opinion")? {
+            families[0] = true;
+        } else if account.equal(&key.bytes, b"Registration")? {
+            families[1] = true;
+        } else {
+            let location = at(place(Input, "Profile.clips"), index);
+            return Err(key_stop(account, location, "name", key)?);
+        }
+    }
+    let coordinate_gap = profile_names(account, profile, families[0])?;
+    related(
+        account,
+        &causes.present.representation.endpoint,
+        &Relation::LessEqual,
+        place(Input, "Present.representation"),
+    )?;
+    related(
+        account,
+        &controller.next_representation.endpoint,
+        &Relation::LessEqual,
+        place(Input, "Controller.next-representation"),
+    )?;
+    let controller_gap = ruled(account, "Controller.rules", &controller.rules, &RULES)?;
+    let threshold_gap = ruled(account, "Profile.thresholds", &profile.thresholds, &THRESHOLDS)?;
+    if let Some((location, surplus)) = coordinate_gap {
+        let Some(row) = surplus else {
+            return Err(account.fault(FaultKind::InvalidRequest, location, "missing"));
+        };
+        let within = coordinate(account, &row.family, &row.name)?;
+        let fault = account.fault(FaultKind::InvalidRequest, location, "extra");
+        return Err(show(account, fault, Some(within), Shown::Row)?);
+    }
+    if let Some(field) = controller_gap.or(threshold_gap) {
+        return Err(account.fault(FaultKind::InvalidRequest, place(Input, field), "missing"));
+    }
+    Ok(families)
+}
+
+fn name(account: &mut Account, key: &Key, expected: &[u8], location: Place) -> Result<(), Fault> {
+    let known = account.equal(&key.bytes, expected)?;
+    if known {
+        Ok(())
+    } else {
+        Err(key_stop(account, location, "name", key)?)
+    }
+}
+
+fn related(account: &mut Account, actual: &Relation, expected: &Relation, location: Place) -> Result<(), Fault> {
+    let supported = account.same(actual, expected)?;
+    if !supported {
+        let fault = account.fault(FaultKind::Unsupported, location, "relation");
+        return Err(show(account, fault, None, Shown::One(Operand::Relation(actual.clone())))?);
+    }
+    Ok(())
+}
+
+// A declared coordinate too many, or without a row the place of a missing one.
+type Gap<'a> = (Place, Option<&'a Coordinate>);
+
+fn profile_names<'a>(account: &mut Account, profile: &'a Profile, opinion_listed: bool) -> Result<Option<Gap<'a>>, Fault> {
+    for (index, parameter) in profile.parameters.iter().enumerate() {
+        account.visit()?;
+        let location = at(place(Input, "Profile.parameters"), index);
+        name(account, &parameter.name, b"e", location)?;
+    }
+    for (index, mass) in profile.masses.iter().enumerate() {
+        account.visit()?;
+        if !account.equal(&mass.family.bytes, b"Registration")? && !account.equal(&mass.family.bytes, b"Opinion")? {
+            let location = at(place(Input, "Profile.masses"), index);
+            return Err(key_stop(account, location, "name", &mass.family)?);
+        }
+    }
+    let mut polarity = false;
+    let mut reaction = false;
+    let mut extra_coordinate = None;
+    for (index, coordinate) in profile.coordinates.iter().enumerate() {
+        account.visit()?;
+        let location = at(place(Input, "Profile.clips.coordinates"), index);
+        if account.equal(&coordinate.family.bytes, b"Registration")? {
+            extra_coordinate.get_or_insert((location, coordinate));
+            continue;
+        }
+        name(account, &coordinate.family, b"Opinion", location)?;
+        if account.equal(&coordinate.name.bytes, b"polarity")? {
+            polarity = true;
+        } else if account.equal(&coordinate.name.bytes, b"reaction")? {
+            reaction = true;
+        } else {
+            extra_coordinate.get_or_insert((location, coordinate));
+        }
+    }
+    Ok(if let Some((location, row)) = extra_coordinate {
+        Some((location, Some(row)))
+    } else if opinion_listed && !polarity {
+        Some((place(Input, "Profile.clips[Opinion].coordinates[polarity]"), None))
+    } else if opinion_listed && !reaction {
+        Some((place(Input, "Profile.clips[Opinion].coordinates[reaction]"), None))
+    } else {
+        None
+    })
+}
+
+fn ruled<const N: usize>(
+    account: &mut Account,
+    field: &'static str,
+    rows: &[Rule],
+    table: &[(&[u8], Relation, &'static str); N],
+) -> Result<Option<&'static str>, Fault> {
+    let mut found = [false; N];
+    for (row, entry) in rows.iter().enumerate() {
+        account.visit()?;
+        let location = at(place(Input, field), row);
+        let mut known = false;
+        for (index, (bytes, relation, _)) in table.iter().enumerate() {
+            if account.equal(&entry.name.bytes, bytes)? {
+                related(account, &entry.relation, relation, location)?;
+                found[index] = true;
+                known = true;
+                break;
+            }
+        }
+        if !known {
+            return Err(key_stop(account, location, "name", &entry.name)?);
+        }
+    }
+    Ok(table
+        .iter()
+        .zip(found)
+        .find_map(|((_, _, field), present)| (!present).then_some(*field)))
+}
+
+// A Registration has no mandatory coordinate (´tab:pnfirst:names´), and the forms have refused every other family.
+fn act_coordinates(account: &mut Account, causes: &Causes) -> Result<(), Fault> {
+    for (i, act) in causes.entering.current.iter().enumerate() {
+        account.visit()?;
+        if let Some(first) = act.mandatory.first() {
+            let fault = account.fault(
+                FaultKind::InvalidRequest,
+                at(place(Input, "Entering.current.mandatory"), i),
+                "extra",
+            );
+            let within = coordinate(account, &act.family, &first.name)?;
+            return Err(show(account, fault, Some(within), Shown::Row)?);
+        }
+    }
+    Ok(())
+}
+
+// Step 4, values.
+fn subject_and_spelling(account: &mut Account, causes: &Causes, quantities: &Quantities) -> Result<(), Fault> {
+    let mut oversized = None;
+    leaves::walk(account, causes, |account, leaf| {
+        if let Expect::Magnitude(value, quantity, date, _) = expect(&leaf, causes, quantities)
+            && let Err(fault) = check_value(account, leaf.place, value, quantity, date)
+        {
+            if fault.kind == FaultKind::Unsupported && fault.predicate == "size" {
+                oversized.get_or_insert((fault, leaf, value));
+            } else {
+                let fault = value_failure(account, fault, value, quantity, date)?;
+                return Err(context(account, causes, &leaf, fault)?);
+            }
+        }
+        Ok(())
+    })?;
+    if let Some((fault, leaf, value)) = oversized {
+        let operand = Operand::Number(account.keep(&value.number)?);
+        let fault = show(account, fault, None, Shown::One(operand))?;
+        return Err(context(account, causes, &leaf, fault)?);
+    }
+    Ok(())
+}
+
+// The number comes last. When it is too large and waits, all other tests of its value are done.
+fn check_value(account: &mut Account, location: Place, value: &Value, quantity: &Quantity, date: &Key) -> Result<(), Fault> {
+    if !account.same(&value.quantity, quantity)? {
+        let reason = match (&value.quantity, quantity) {
+            (Quantity::Amount(_), Quantity::Amount(_)) | (Quantity::AmountPerAct(_), Quantity::AmountPerAct(_)) => "unit",
+            _ => "quantity",
+        };
+        return Err(account.fault(FaultKind::InvalidRequest, location, reason));
+    }
+    for (field, reason) in [(&value.boundary, "use"), (&value.vintage, "vintage")] {
+        if !account.same(field, date)? {
+            return Err(account.fault(FaultKind::InvalidRequest, location, reason));
+        }
+    }
+    if matches!(quantity, Quantity::Count) {
+        producer::natural(location, value, account)?;
+    }
+    producer::read(location, &value.number, account).map(drop)
+}
+
+// Step 4, coverage.
+// Anchored acts first, then the persons with an anchor, then those with F, then the references (´alg:pnfirst:coverage´).
+fn act_coverage(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
+    for &(i, row) in m.anchors.rows() {
+        a.visit()?;
+        if m.acts.find(a, (&row.registration, None))?.is_none() {
+            return Err(key_stop(a, at(place(Input, ANCHORS), i), "missing", &row.registration)?);
+        }
+    }
+    exactly_authors(a, m, &m.anchors, ANCHORS)?;
+    exactly_authors(a, m, &m.funding, FUNDS)?;
+    for &(i, act) in m.acts.rows() {
+        a.visit()?;
+        for (j, key) in act.act_references.iter().enumerate() {
+            a.visit()?;
+            if m.acts.find(a, (key, None))?.is_none() {
+                let fault = a.fault(
+                    FaultKind::InvalidRequest,
+                    at(place(Input, "Entering.current.act-references"), i),
+                    "missing",
+                );
+                let within = Within::Reference {
+                    offset: position(j),
+                    key: a.keep(key)?,
+                };
+                return Err(show(a, fault, Some(within), Shown::Row)?);
+            }
+        }
+    }
+    Ok(())
+}
+
+// The authors of the current acts are exactly the persons of this list, first none missing, then none too many.
+fn exactly_authors<T>(a: &mut Account, m: &Maps<'_>, persons: &Index<'_, T>, field: &'static str) -> Result<(), Fault> {
+    for (_, act) in m.acts.rows() {
+        a.visit()?;
+        if persons.find(a, (&act.author, None))?.is_none() {
+            return Err(key_stop(a, place(Input, field), "missing", &act.author)?);
+        }
+    }
+    for &(i, row) in persons.rows() {
+        a.visit()?;
+        let (actor, _) = persons.key(row);
+        if m.writers.find(a, (actor, None))?.is_none() {
+            return Err(key_stop(a, at(place(Input, field), i), "extra", actor)?);
+        }
+    }
+    Ok(())
+}
+
+fn profile_coverage(account: &mut Account, profile: &Profile, families: [bool; 2], maps: &Maps<'_>) -> Result<(), Fault> {
+    for (present, field) in [
+        (families[0], "Profile.clips[Opinion]"),
+        (families[1], "Profile.clips[Registration]"),
+        (!profile.parameters.is_empty(), "Profile.parameters[e]"),
+    ] {
+        if !present {
+            return Err(account.fault(FaultKind::InvalidRequest, place(Input, field), "missing"));
+        }
+    }
+    for (index, mass) in profile.masses.iter().enumerate() {
+        account.visit()?;
+        let found = maps.weights.find(account, (&mass.domain, None))?.is_some();
+        if !found {
+            return Err(key_stop(
+                account,
+                at(place(Input, "Profile.masses"), index),
+                "missing",
+                &mass.domain,
+            )?);
+        }
+    }
+    for (index, weight) in profile.weights.iter().enumerate() {
+        account.visit()?;
+        let mut found = false;
+        for (_, family) in maps.families.rows() {
+            account.visit()?;
+            if maps.masses.find(account, (family, Some(&weight.name)))?.is_some() {
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return Err(key_stop(
+                account,
+                at(place(Input, "Profile.weights"), index),
+                "extra",
+                &weight.name,
+            )?);
+        }
+    }
+    Ok(())
+}
+
+// Step 4, identities.
+fn bounds_and_identities<'a>(
+    account: &mut Account,
+    causes: &'a Causes,
+    maps: Maps<'a>,
+    quantities: Quantities,
+) -> Result<Subject<'a>, Fault> {
+    let frame = &causes.frame;
+    let present = &causes.present;
+    let controller = &causes.controller;
+    let here = &present.representation;
+    let next = &controller.next_representation;
+    for (field, actual, expected, reason) in [
+        ("Present.boundary", &present.boundary, &frame.current, "boundary"),
+        (
+            "Controller.next-boundary",
+            &controller.next_boundary,
+            &frame.successor,
+            "boundary",
+        ),
+        ("Present.representation.boundary", &here.boundary, &frame.current, "boundary"),
+        (
+            "Controller.next-representation.boundary",
+            &next.boundary,
+            &frame.successor,
+            "boundary",
+        ),
+        ("Present.representation.unit", &here.unit, &frame.unit, "unit"),
+        ("Controller.next-representation.unit", &next.unit, &frame.unit, "unit"),
+    ] {
+        binding(account, place(Input, field), expected, actual, reason)?;
+    }
+    for (field, limit) in [
+        ("Present.representation.limit", &here.limit),
+        ("Controller.next-representation.limit", &next.limit),
+    ] {
+        let nil = current_zero(account, limit)?;
+        unequal(account, place(Input, field), "zero limit", limit, &nil)?;
+    }
+    let repeated = account.same(&frame.current, &frame.successor)?;
+    if repeated {
+        let fault = account.fault(FaultKind::InvalidRequest, place(Input, "Frame.successor"), "successor");
+        let left = Operand::Key(account.keep(&frame.current)?);
+        let right = Operand::Key(account.keep(&frame.successor)?);
+        return Err(both(account, fault, left, right)?);
+    }
+
+    let u = producer::read(place(Input, "Present.u"), &present.numeraire.number, account)?;
+    let w = producer::read(place(Input, "Present.w"), &present.wall.number, account)?;
+    let next_u = producer::read(place(Input, "Controller.next-u"), &controller.next_numeraire.number, account)?;
+    for (field, number, value) in [
+        ("Present.u", &u, &present.numeraire),
+        ("Controller.next-u", &next_u, &controller.next_numeraire),
+    ] {
+        let loc = place(Input, field);
+        let nil = literal(account, loc, "0")?;
+        if producer::order(loc, number, &nil, account)? != Ordering::Greater {
+            let expected = current_zero(account, value)?;
+            let fault = account.fault(FaultKind::InvalidRequest, loc, "positive");
+            return Err(compared(account, fault, None, value, Relation::Greater, &expected)?);
+        }
+    }
+    let loc = place(Input, "Controller.floor");
+    let fixed = literal(account, loc, "3/37")?;
+    let floor = account.value(&Quantity::Ratio, &frame.current, &frame.current, fixed.into_fraction())?;
+    unequal(account, loc, "floor", &controller.floor, &floor)?;
+    let floor = producer::read(loc, &controller.floor.number, account)?;
+    let loc = place(Input, "Present.w");
+    if producer::order(loc, &floor, &w, account)? == Ordering::Greater {
+        let fault = account.fault(FaultKind::InvalidRequest, loc, "below floor");
+        return Err(compared(
+            account,
+            fault,
+            None,
+            &controller.floor,
+            Relation::LessEqual,
+            &present.wall,
+        )?);
+    }
+    funds_not_negative(account, &maps)?;
+    bindings(account, causes, &maps)?;
+    // The product comes last, so that a size that cannot be calculated hides no proved defect (´tab:pnfirst:priority´).
+    let expected = producer::product(place(Input, "Present.price"), &u, &w, account)?;
+
+    if let PriceForm::Supplied(value) = &present.price {
+        let loc = place(Input, "Present.price");
+        account.text(expected.text().len())?;
+        let amount = account.value(
+            &quantities.per_act,
+            &frame.current,
+            &frame.current,
+            Fraction(expected.text().to_owned()),
+        )?;
+        unequal(account, loc, "price", value, &amount)?;
+    }
+    Ok(Subject {
+        causes,
+        maps,
+        quantities,
+        wall: w,
+        next_u,
+        u,
+        price: expected,
+        _sealed: (),
+    })
+}
+
+fn binding(a: &mut Account, loc: Place, left: &Key, right: &Key, reason: &'static str) -> Result<(), Fault> {
+    if !a.same(left, right)? {
+        let fault = a.fault(FaultKind::InvalidRequest, loc, reason);
+        let expected = Operand::Key(a.keep(left)?);
+        let actual = Operand::Key(a.keep(right)?);
+        return Err(both(a, fault, expected, actual)?);
+    }
+    Ok(())
+}
+
+// F is not negative for any actor (´alg:pnfirst:subject´).
+fn funds_not_negative(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
+    let zero = literal(a, place(Input, FUNDS), "0")?;
+    for &(i, row) in m.funding.rows() {
+        a.visit()?;
+        let loc = at(place(Input, FUNDS), i);
+        let gross = producer::read(loc, &row.amount.number, a)?;
+        if producer::order(loc, &gross, &zero, a)? == Ordering::Less {
+            let expected = current_zero(a, &row.amount)?;
+            return Err(compared(
+                a,
+                a.fault(FaultKind::InvalidRequest, loc, "nonnegative"),
+                Some(&row.actor),
+                &row.amount,
+                Relation::GreaterEqual,
+                &expected,
+            )?);
+        }
+    }
+    Ok(())
+}
+
+// Every anchor against its act, then no Profile twice, then the acts (´alg:pnfirst:legs´).
+// The forms admit no other family yet, so the family of an anchored act and that of a target need no test here.
+fn bindings(a: &mut Account, c: &Causes, m: &Maps<'_>) -> Result<(), Fault> {
+    for &(i, row) in m.anchors.rows() {
+        a.visit()?;
+        let loc = at(place(Input, ANCHORS), i);
+        let (_, act) = m
+            .acts
+            .find(a, (&row.registration, None))?
+            .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
+        if !a.same(&row.actor, &act.author)? || !a.same(&row.profile, &act.target)? {
+            return Err(key_stop(a, loc, "anchor", &row.registration)?);
+        }
+    }
+    let by_profile = sorted(a, &c.frame.anchors, |r| (&r.profile, None))?;
+    for pair in by_profile.rows().windows(2) {
+        a.visit()?;
+        if a.same(&pair[0].1.profile, &pair[1].1.profile)? {
+            return Err(positions(
+                a,
+                at(place(Input, ANCHORS), pair[1].0),
+                "anchor",
+                pair[0].0,
+                pair[1].0,
+            )?);
+        }
+    }
+    for (i, act) in c.entering.current.iter().enumerate() {
+        a.visit()?;
+        let here = |field| at(place(Input, field), i);
+        if let Completion::Complete(date) = &act.completion {
+            binding(a, here("Entering.current.completion"), &c.frame.current, date, "boundary")?;
+        }
+        binding(a, here("Entering.current.source"), &act.author, &act.source, "source")?;
+        let loc = here("Entering.current.target");
+        let (_, anchor) = m
+            .anchors
+            .find(a, (&act.author, None))?
+            .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
+        binding(a, loc, &anchor.profile, &act.target, "target")?;
+        incidence(a, i, act)?;
+    }
+    Ok(())
+}
+
+// The single leg of (´tab:pnfirst:names´). Its role is already known from the forms.
+fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
+    if act.incidence.is_empty() {
+        a.text(6)?;
+        let leg = Incidence {
+            role: Key {
+                tag: Key::ROLE,
+                bytes: b"Binary".to_vec(),
+            },
+            endpoint: a.keep(&act.target)?,
+            position: 0,
+        };
+        return Err(leg_stop(a, i, &leg, "missing", None)?);
+    }
+    for leg in &act.incidence {
+        a.visit()?;
+        let matches = a.same(&leg.endpoint, &act.target)?;
+        let first = a.same(&leg.position, &0)?;
+        if act.incidence.len() > 1 {
+            if !matches || !first {
+                return Err(leg_stop(a, i, leg, "extra", None)?);
+            }
+        } else if !matches {
+            return Err(leg_stop(a, i, leg, "endpoint", Some(&act.target))?);
+        } else if !first {
+            return Err(leg_stop(a, i, leg, "position", None)?);
+        }
+    }
+    Ok(())
+}
+
+// Step 4, settings.
+fn settings(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
+    let causes = subject.causes;
+    let quantities = &subject.quantities;
+    supporting_domains(account, &subject.maps.masses)?;
+    list_lengths(account, &causes.standing)?;
+    // The subject and spelling pass has already established canonical fractions.
+    leaves::walk(account, causes, |account, leaf| {
+        if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
+            let supported = account.equal(value.number.0.as_bytes(), text.as_bytes())?;
+            if !supported {
+                let fault = account.fault(FaultKind::Unsupported, leaf.place, "setting");
+                let number = Operand::Number(account.keep(&value.number)?);
+                return Err(show(account, fault, None, Shown::One(number))?);
+            }
+        }
+        Ok(())
+    })
+}
+
+fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result<(), Fault> {
+    for (family, field) in [
+        (b"Registration".as_slice(), "Profile.masses[Registration]"),
+        (b"Opinion".as_slice(), "Profile.masses[Opinion]"),
+    ] {
+        let mut count = 0_usize;
+        for (_, mass) in masses.rows() {
+            account.visit()?;
+            if account.equal(&mass.family.bytes, family)? {
+                count += 1;
+            }
+        }
+        if count != 1 {
+            return Err(account.fault(FaultKind::Unsupported, place(Input, field), "setting"));
+        }
+    }
+    Ok(())
+}
+
+fn list_lengths(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
+    for (field, actual, expected) in [
+        ("Profile.depth-masses", profile.depth_masses.len(), 1),
+        ("Profile.shape", profile.hop_shape.len(), 1),
+        ("Profile.rungs", profile.rungs.len(), 2),
+    ] {
+        if actual != expected {
+            let fault = account.fault(FaultKind::Unsupported, place(Input, field), "setting");
+            return Err(show(account, fault, None, Shown::One(Operand::Length(actual)))?);
+        }
+    }
+    Ok(())
+}
