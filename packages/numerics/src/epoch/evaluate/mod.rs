@@ -34,14 +34,17 @@ fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>,
         admit(account, known, place(Input, field), "edition")?;
     }
 
-    let per_act = Quantity::AmountPerAct(account.keep(&causes.frame.unit)?);
-    let maps = kinds_and_duplicates(account, causes, &per_act)?;
+    let quantities = Quantities {
+        amount: Quantity::Amount(account.keep(&causes.frame.unit)?),
+        per_act: Quantity::AmountPerAct(account.keep(&causes.frame.unit)?),
+    };
+    let maps = kinds_and_duplicates(account, causes, &quantities)?;
     let families = declarations(account, causes, maps.families.rows())?;
 
-    subject_and_spelling(account, causes, &per_act)?;
+    subject_and_spelling(account, causes, &quantities)?;
     coverage(account, &causes.standing, families, &maps)?;
-    let subject = bounds_and_identities(account, causes)?;
-    settings(account, causes, &per_act)?;
+    let subject = bounds_and_identities(account, causes, maps, quantities)?;
+    settings(account, &subject)?;
     Ok(subject)
 }
 
@@ -60,6 +63,29 @@ fn key_kind(account: &mut Account, key: &Key, tag: u8, location: Place) -> Resul
         FaultKind::InvalidRequest
     };
     Err(account.fault(kind, location, "kind"))
+}
+
+// An unknown kind and a supplied number that is too large wait until their pass ends, so that they hide no proved
+// defect (´rule:pnfirst:competing´). Their reasons tell them (´tab:pnfirst:reasons´). Every other refusal stops at once.
+fn wait(waiting: &mut Option<Fault>, result: Result<(), Fault>) -> Result<(), Fault> {
+    match result {
+        Err(fault) if fault.kind == FaultKind::Unsupported && matches!(fault.predicate, "kind" | "size") => {
+            waiting.get_or_insert(fault);
+            Ok(())
+        }
+        other => other,
+    }
+}
+
+// The first refusal that waited, with its own cause and all that is spent by now.
+fn release(account: &Account, waiting: Option<Fault>) -> Result<(), Fault> {
+    match waiting {
+        Some(first) => Err(Fault {
+            cause: first.cause,
+            ..account.fault(first.kind, first.place, first.predicate)
+        }),
+        None => Ok(()),
+    }
 }
 
 fn name(account: &mut Account, key: &Key, expected: &[u8], location: Place) -> Result<(), Fault> {
@@ -97,9 +123,10 @@ enum Expect<'a> {
 }
 
 // What each leaf may hold (´def:pnfirst:subjects´), including the sole admitted settings (´dec:pnfirst:settings´).
-fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, per_act: &'a Quantity) -> Expect<'a> {
+fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -> Expect<'a> {
     use Expect::{Elsewhere, Magnitude};
     use Field as F;
+    let per_act = &quantities.per_act;
     let now = &causes.frame.current;
     let next = &causes.frame.successor;
     let limit = |metric: &Metric| match metric {
@@ -273,10 +300,11 @@ fn ruled<const N: usize>(
         .find_map(|((_, _, field), present)| (!present).then_some(*field)))
 }
 
-fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, per_act: &Quantity) -> Result<Maps<'a>, Fault> {
-    leaves::walk(account, causes, |account, leaf| match expect(&leaf, causes, per_act) {
-        Expect::Key(key, tag) => key_kind(account, key, tag, leaf.place),
-        Expect::Magnitude(value, ..) => shape_value(account, leaf.place, value),
+fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantities: &Quantities) -> Result<Maps<'a>, Fault> {
+    let mut unknown = None;
+    leaves::walk(account, causes, |account, leaf| match expect(&leaf, causes, quantities) {
+        Expect::Key(key, tag) => wait(&mut unknown, key_kind(account, key, tag, leaf.place)),
+        Expect::Magnitude(value, ..) => shape_value(account, leaf.place, value, &mut unknown),
         Expect::Elsewhere => Ok(()),
     })?;
     // The compiler does not notice a missing call. Every list that is a map needs one (´dec:pnfirst:order´).
@@ -290,6 +318,7 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, per_act: 
     unique(account, "Profile.clips.coordinates", &p.coordinates, |r| {
         (&r.family, Some(&r.name))
     })?;
+    release(account, unknown)?;
     Ok(Maps {
         families,
         weights,
@@ -362,6 +391,7 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
     Ok(families)
 }
 
+// The number comes last. When it is too large and waits, all other tests of its value are done.
 fn check_value(account: &mut Account, location: Place, value: &Value, quantity: &Quantity, date: &Key) -> Result<(), Fault> {
     if !account.same(&value.quantity, quantity)? {
         let reason = match (&value.quantity, quantity) {
@@ -380,30 +410,34 @@ fn check_value(account: &mut Account, location: Place, value: &Value, quantity: 
     producer::read(location, &value.number, account).map(drop)
 }
 
-fn shape_value(account: &mut Account, location: Place, value: &Value) -> Result<(), Fault> {
-    key_kind(account, &value.boundary, Key::BOUNDARY, location)?;
-    key_kind(account, &value.vintage, Key::BOUNDARY, location)?;
+fn shape_value(account: &mut Account, location: Place, value: &Value, unknown: &mut Option<Fault>) -> Result<(), Fault> {
+    wait(unknown, key_kind(account, &value.boundary, Key::BOUNDARY, location))?;
+    wait(unknown, key_kind(account, &value.vintage, Key::BOUNDARY, location))?;
     if let Quantity::Amount(unit) | Quantity::AmountPerAct(unit) = &value.quantity {
-        key_kind(account, unit, Key::DECLARATION, location)?;
+        wait(unknown, key_kind(account, unit, Key::DECLARATION, location))?;
     }
     Ok(())
 }
 
-fn subject_and_spelling(account: &mut Account, causes: &Causes, per_act: &Quantity) -> Result<(), Fault> {
+fn subject_and_spelling(account: &mut Account, causes: &Causes, quantities: &Quantities) -> Result<(), Fault> {
+    let mut oversized = None;
     leaves::walk(account, causes, |account, leaf| {
-        if let Expect::Magnitude(value, quantity, date, _) = expect(&leaf, causes, per_act) {
-            check_value(account, leaf.place, value, quantity, date)?;
+        if let Expect::Magnitude(value, quantity, date, _) = expect(&leaf, causes, quantities) {
+            wait(&mut oversized, check_value(account, leaf.place, value, quantity, date))?;
         }
         Ok(())
-    })
+    })?;
+    release(account, oversized)
 }
 
-fn settings(account: &mut Account, causes: &Causes, per_act: &Quantity) -> Result<(), Fault> {
-    supporting_domains(account, &causes.standing)?;
+fn settings(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
+    let causes = subject.causes;
+    let quantities = &subject.quantities;
+    supporting_domains(account, &subject.maps.masses)?;
     list_lengths(account, &causes.standing)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
-        if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, per_act) {
+        if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
             let supported = account.equal(value.number.0.as_bytes(), text.as_bytes())?;
             admit(account, supported, leaf.place, "setting")?;
         }
@@ -411,7 +445,14 @@ fn settings(account: &mut Account, causes: &Causes, per_act: &Quantity) -> Resul
     })
 }
 
+struct Quantities {
+    amount: Quantity,
+    per_act: Quantity,
+}
+
 struct Subject<'a> {
+    maps: Maps<'a>,
+    quantities: Quantities,
     causes: &'a Causes,
     wall: producer::Number,
     next_u: producer::Number,
@@ -445,13 +486,13 @@ fn coverage(account: &mut Account, profile: &Profile, families: [bool; 2], maps:
     Ok(())
 }
 
-fn supporting_domains(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
+fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result<(), Fault> {
     for (family, field) in [
         (b"Registration".as_slice(), "Profile.masses[Registration]"),
         (b"Opinion".as_slice(), "Profile.masses[Opinion]"),
     ] {
         let mut count = 0_u64;
-        for mass in &profile.masses {
+        for (_, mass) in masses.rows() {
             account.visit()?;
             if account.equal(&mass.family.bytes, family)? {
                 count += 1;
@@ -473,7 +514,12 @@ fn list_lengths(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
     Ok(())
 }
 
-fn bounds_and_identities<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
+fn bounds_and_identities<'a>(
+    account: &mut Account,
+    causes: &'a Causes,
+    maps: Maps<'a>,
+    quantities: Quantities,
+) -> Result<Subject<'a>, Fault> {
     let frame = &causes.frame;
     let present = &causes.present;
     let controller = &causes.controller;
@@ -536,7 +582,13 @@ fn bounds_and_identities<'a>(account: &mut Account, causes: &'a Causes) -> Resul
         let order = producer::order(place(Input, "Present.price"), &price, &expected, account)?;
         require(account, order == Ordering::Equal, place(Input, "Present.price"), "price")?;
     }
-    Ok(Subject { causes, wall: w, next_u })
+    Ok(Subject {
+        causes,
+        maps,
+        quantities,
+        wall: w,
+        next_u,
+    })
 }
 
 fn zero(account: &mut Account, quantity: &Quantity, boundary: &Key, vintage: &Key) -> Result<Value, Fault> {
@@ -608,12 +660,11 @@ fn certify_hold(account: &mut Account, causes: &Causes, schedule: &Schedule) -> 
     Ok(producer::order(place(Epoch, "Epoch.schedule.policy"), &wall, &policy, account)? != Ordering::Greater)
 }
 
-fn ledger(account: &mut Account, frame: &Frame) -> Result<Ledger, Fault> {
-    let amount = Quantity::Amount(account.keep(&frame.unit)?);
+fn ledger(account: &mut Account, frame: &Frame, amount: &Quantity) -> Result<Ledger, Fault> {
     Ok(Ledger {
-        gross: zero(account, &amount, &frame.current, &frame.current)?,
-        debit: zero(account, &amount, &frame.current, &frame.current)?,
-        balance: zero(account, &amount, &frame.current, &frame.current)?,
+        gross: zero(account, amount, &frame.current, &frame.current)?,
+        debit: zero(account, amount, &frame.current, &frame.current)?,
+        balance: zero(account, amount, &frame.current, &frame.current)?,
         count: zero(account, &Quantity::Count, &frame.current, &frame.current)?,
     })
 }
@@ -649,7 +700,7 @@ fn empty_assessment(account: &mut Account, subject: &Subject<'_>) -> Result<(Ass
     let present = &subject.causes.present;
     let ratio = Quantity::Ratio;
     account.row::<Assessment>()?;
-    let ledger = ledger(account, frame)?;
+    let ledger = ledger(account, frame, &subject.quantities.amount)?;
     let (solution, attempt) = solve(account, frame)?;
     let zero_count = zero(account, &Quantity::Count, &frame.current, &frame.current)?;
     let zero_number = producer::read(place(Input, "Present.K"), &zero_count.number, account)?;
@@ -691,7 +742,15 @@ fn produced(account: &mut Account, subject: Subject<'_>) -> Result<Evaluation, F
     if !gates_pass {
         return Ok(Evaluation::Rejected(Box::new(assessment)));
     }
-    let Subject { causes, wall: w, next_u } = subject;
+    let causes = subject.causes;
+    let schedule = schedule(account, subject)?;
+    deliver(account, causes, assessment, schedule, &attempt)
+}
+
+fn schedule(account: &mut Account, subject: Subject<'_>) -> Result<Schedule, Fault> {
+    let causes = subject.causes;
+    let w = subject.wall;
+    let next_u = subject.next_u;
     let frame = &causes.frame;
     let present = &causes.present;
     let controller = &causes.controller;
@@ -716,15 +775,14 @@ fn produced(account: &mut Account, subject: Subject<'_>) -> Result<Evaluation, F
     let next_price = producer::product(place(Input, "Controller.next-u"), &next_u, &w, account)?;
     let next_wall = account.value(&ratio, &frame.successor, &frame.current, w.into_fraction())?;
     let next_floor = literal(account, place(Input, "Controller.floor"), "3/37")?;
-    let price_quantity = Quantity::AmountPerAct(account.keep(&frame.unit)?);
     account.row::<Schedule>()?;
     account.text(4)?;
-    let schedule = Schedule {
+    Ok(Schedule {
         boundary: account.keep(&frame.successor)?,
         numeraire: account.keep(&controller.next_numeraire)?,
         wall: account.keep(&next_wall)?,
         price: account.value(
-            &price_quantity,
+            &subject.quantities.per_act,
             &frame.successor,
             &frame.successor,
             next_price.into_fraction(),
@@ -736,7 +794,17 @@ fn produced(account: &mut Account, subject: Subject<'_>) -> Result<Evaluation, F
             bytes: b"hold".to_vec(),
         },
         ideal: account.keep(&next_wall)?,
-    };
+    })
+}
+
+fn deliver(
+    account: &mut Account,
+    causes: &Causes,
+    assessment: Assessment,
+    schedule: Schedule,
+    attempt: &Attempt,
+) -> Result<Evaluation, Fault> {
+    let frame = &causes.frame;
     account.phase(Phase::Verification);
     let deliverable = certify_hold(account, causes, &schedule)?;
     if !deliverable {
@@ -755,7 +823,7 @@ fn produced(account: &mut Account, subject: Subject<'_>) -> Result<Evaluation, F
         form: account.keep(&frame.form)?,
         math: account.keep(&frame.math)?,
         causes: account.keep(causes)?,
-        attempts: vec![account.copy(&attempt)?],
+        attempts: vec![account.copy(attempt)?],
         image: Image::Unique,
         aids: Aids(None),
     };
