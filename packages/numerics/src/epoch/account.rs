@@ -70,7 +70,13 @@ impl Walk<'_> {
     /// Each kept element is a built row and costs one work, as a root does.
     pub fn list(&mut self, rows: usize, bytes: usize) -> Result<(), Fault> {
         match self.price {
-            Price::Import => self.account.debit(0, as_u64(bytes), 0),
+            Price::Import => {
+                // A place holds its row, counted from zero, in u32. After this test every later place can.
+                if u32::try_from(rows.saturating_sub(1)).is_err() {
+                    return Err(self.account.fault(FaultKind::Unsupported, ACCOUNT, "row position"));
+                }
+                self.account.debit(0, as_u64(bytes), 0)
+            }
             Price::Keep => self.account.debit(0, as_u64(bytes), as_u64(rows)),
         }
     }
@@ -373,4 +379,38 @@ impl Account {
 /// A length that exceeds u64 reaches the overflow check of the next debit.
 fn as_u64(value: usize) -> u64 {
     u64::try_from(value).unwrap_or(u64::MAX)
+}
+
+/// Claim: Import refuses an unrepresentable position before paying for the list (´alg:pnfirst:account´).
+/// Evidence: Give the paid header the last legal count with zero-sized rows, then one more
+/// with a one-byte storage request. Charging first would hit the storage limit.
+/// ´claim:pnfirst:import-bounds-row-positions´
+/// ´test:unit:import-bounds-row-positions´
+#[test]
+fn import_bounds_row_positions() {
+    let mut account = Account::new(
+        Operation::Check,
+        Limits {
+            read: 16,
+            storage: 0,
+            work: 1,
+        },
+    );
+    let mut walk = Walk {
+        account: &mut account,
+        price: Price::Import,
+        root_storage: 0,
+    };
+    walk.field().unwrap();
+    walk.list(0, 0).unwrap();
+    let Some(last_count) = (u32::MAX as usize).checked_add(1) else {
+        return;
+    };
+    walk.list(last_count, 0).unwrap();
+    let before = walk.account.usage();
+    let fault = walk.list(last_count + 1, 1).unwrap_err();
+    assert_eq!(fault.kind, FaultKind::Unsupported);
+    assert_eq!(fault.place, ACCOUNT);
+    assert_eq!(fault.predicate, "row position");
+    assert_eq!(walk.account.usage(), before);
 }
