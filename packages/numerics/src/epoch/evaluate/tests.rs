@@ -133,3 +133,113 @@ fn evaluate_representation_priority() {
         ("zero limit", "Controller.next-representation.limit")
     );
 }
+
+/// Claim: Ledger rows and stamps follow their own keys through a profile update.
+/// Evidence: The first act belongs to B. Only A writes again, with and without funds.
+/// ´claim:pnfirst:evaluate-registration-joins´
+/// ´test:unit:evaluate-registration-joins´
+#[test]
+fn evaluate_registration_joins() {
+    use crate::epoch::fixtures::{fraction, key, value};
+    let mut c = empty_causes();
+    let now = &c.frame.current;
+    for (writer, id, target, number) in [("B", "a", "PB", "40/37"), ("A", "b", "PA", "80/37")] {
+        let author = key(Key::ACTOR, writer);
+        let profile = key(Key::PROFILE, target);
+        let identity = key(Key::ACT, id);
+        c.frame.anchors.push(Anchor {
+            actor: author.clone(),
+            profile: profile.clone(),
+            registration: identity.clone(),
+        });
+        c.entering.completed.push(Completed {
+            actor: author.clone(),
+            amount: value(Quantity::Amount(c.frame.unit.clone()), number, now, now),
+        });
+        c.entering.current.push(Act {
+            identity,
+            source: author.clone(),
+            author,
+            family: key(Key::DECLARATION, "Registration"),
+            target: profile.clone(),
+            incidence: vec![Incidence {
+                role: key(Key::ROLE, "Binary"),
+                endpoint: profile,
+                position: 0,
+            }],
+            mandatory: vec![],
+            contextual: vec![],
+            act_references: vec![],
+            profile_references: vec![],
+            completion: Completion::Complete(now.clone()),
+        });
+    }
+    c.frame.anchors.reverse();
+    let Evaluation::Delivered(answer, _, _) = run(&c, limits()).result else {
+        panic!("two funded authors")
+    };
+    let AfterSolvency::Judged(admission) = answer.after else {
+        panic!("both are solvent")
+    };
+    assert_eq!(answer.ledger.authors[0].columns.balance.number.0, "77/37");
+    assert_eq!(answer.ledger.authors[1].columns.balance.number.0, "1");
+    assert_eq!(admission.stamp_sum.number.0, "114/37");
+    assert_eq!(admission.mean.unwrap().number.0, "57/37");
+    assert_eq!(admission.headroom.number.0, "77/37");
+    assert_eq!(answer.benchmarks[0].door.number.0, "43/74");
+    let mut update = c.entering.current[1].clone();
+    update.act_references.push(update.identity.clone());
+    update.identity = key(Key::ACT, "c");
+    c.entering.current.push(update);
+    let Evaluation::Delivered(answer, _, _) = run(&c, limits()).result else {
+        panic!("funded update")
+    };
+    let AfterSolvency::Judged(admission) = answer.after else {
+        panic!("both are solvent")
+    };
+    assert_eq!(admission.solution.sources[0].home.number.0, "3");
+    assert_eq!(admission.stamp_sum.number.0, "3");
+    assert_eq!(admission.solution.cells.len(), 3);
+
+    c.entering.completed[1].amount.number = fraction("2/37");
+    let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+        panic!("the update overdraws A")
+    };
+    assert_eq!(answer.after, AfterSolvency::Inapplicable);
+    assert_eq!(answer.ledger.total.added.number.0, "3");
+    assert_eq!(answer.benchmarks.len(), 2);
+    assert_eq!(answer.slack.number.0, "1");
+}
+
+/// Claim: Equal weighted rates enter the sum in Actor key order.
+/// Evidence: The three products include two equal fractions on either side of a smaller one.
+/// ´claim:pnfirst:evaluate-stamp-ties´
+/// ´test:unit:evaluate-stamp-ties´
+#[test]
+fn evaluate_stamp_ties() -> Result<(), Fault> {
+    use crate::epoch::fixtures::key;
+    let mut account = Account::new(Operation::Evaluate, limits());
+    account.open()?;
+    let loc = place(Input, CURRENT);
+    let first = key(Key::ACTOR, "A");
+    let second = key(Key::ACTOR, "B");
+    let third = key(Key::ACTOR, "C");
+    let mut terms = [
+        Term {
+            actor: &first,
+            product: literal(&mut account, loc, "2")?,
+        },
+        Term {
+            actor: &third,
+            product: literal(&mut account, loc, "1")?,
+        },
+        Term {
+            actor: &second,
+            product: literal(&mut account, loc, "2")?,
+        },
+    ];
+    let sum = stamp_sum(&mut account, &mut terms, loc)?;
+    assert_eq!(sum.text(), "5");
+    assert_eq!(terms.map(|term| term.actor), [&third, &first, &second]);
+    Ok(())
+}

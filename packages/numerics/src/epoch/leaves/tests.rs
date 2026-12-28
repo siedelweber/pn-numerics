@@ -314,50 +314,6 @@ fn paired_acts_keep_inner_offsets() {
     }
 }
 
-/// Claim: Either call refuses a nonempty new table before arithmetic (´tab:pnfirst:priority´).
-/// Evidence: Move the same act from the caller to the copy alone. Accepting it as
-/// empty would deliver, while validating the copy would lose the binding reason.
-/// ´claim:pnfirst:unsupported-current-act-stops-both´
-/// ´test:unit:unsupported-current-act-stops-both´
-#[test]
-fn unsupported_current_act_stops_both() {
-    use crate::epoch::{
-        check, evaluate,
-        fixtures::empty_record,
-        values::{Conclusion, Evaluation, FaultKind},
-    };
-    let base = empty_causes();
-    let mut c = base.clone();
-    populated(&mut c);
-    c.frame = base.frame.clone();
-    c.entering.prior.clear();
-    c.entering.prior_amounts.clear();
-    c.entering.completed.clear();
-    c.entering.persistent_settlements.clear();
-    c.entering.new_settlements.clear();
-    let record = empty_record(&c);
-    let Evaluation::Stopped(fault, _) = evaluate::run(&c, AMPLE).result else {
-        panic!("received a result for an unsupported act");
-    };
-    assert_eq!(fault.kind, FaultKind::Unsupported);
-    assert_eq!(fault.place, at(place(Projection::Causes, "Entering.current.identity"), 0));
-    assert_eq!(fault.predicate, "form");
-    let result = check::run(&c, &record, AMPLE).result;
-    let Conclusion::NotEstablished(stop) = result.conclusion else {
-        panic!("checked an unsupported act");
-    };
-    assert_eq!(stop.place, fault.place);
-    assert_eq!(stop.kind, fault.kind);
-    let copy_only = check::run(&base, &record, AMPLE).result;
-    assert_eq!(copy_only.conclusion, Conclusion::Invalid);
-    let finding = copy_only.findings.last().unwrap();
-    assert_eq!(finding.reason, Some("binding"));
-    assert_eq!(
-        finding.place,
-        at(place(Projection::Record, "Record.causes.Entering.current"), 0)
-    );
-}
-
 /// Claim: Each incidence imports two keys and one position (´tab:pnfirst:charges´).
 /// Evidence: A duplicate position debit changes the independent cost. Ignoring
 /// the position in paid equality would identify the two legs.
