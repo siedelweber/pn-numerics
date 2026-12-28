@@ -12,7 +12,7 @@ use super::super::values::{
     Support, Thresholds, Value, Verdict,
 };
 use super::refusal::{calculate, evidence, tell};
-use super::{CURRENT, FUNDS, Subject, current, literal, rows, zero};
+use super::{CURRENT, Epoch, FUNDS, Subject, current, literal, rows};
 
 pub(super) fn minimum(
     a: &mut Account,
@@ -79,11 +79,11 @@ pub(super) fn displays(
     Ok((balances, benchmarks))
 }
 
-fn point(support: &Support) -> &Value {
-    let Support::Exact(value) = support else {
-        unreachable!("Registration has a single home rate")
-    };
-    value
+fn point<'a>(a: &Account, support: &'a Support) -> Result<&'a Value, Fault> {
+    match support {
+        Support::Exact(value) => Ok(value),
+        Support::Range(_) => Err(a.fault(FaultKind::Unsupported, place(Epoch, "Epoch.width"), "width")),
+    }
 }
 
 struct Term<'a> {
@@ -141,6 +141,32 @@ fn stamp_sum(a: &mut Account, terms: &mut [Term<'_>], loc: Place) -> Result<prod
     Ok(sum)
 }
 
+// Production selects the sole attempt at one (´def:pnfirst:record´), (´alg:pnfirst:gates´).
+fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(bool, Comparison), Fault> {
+    if s.maps.acts.rows().is_empty() {
+        return Ok((true, Comparison::Empty("no acts")));
+    }
+    let loc = place(Input, CURRENT);
+    let one = literal(a, loc, "1")?;
+    let unit = current(a, s, &Quantity::Ratio, &one)?;
+    for attempt in &solution.attempts {
+        a.visit()?;
+        if !a.same(&attempt.rung, &solution.rung)? {
+            continue;
+        }
+        let left = match &attempt.mc {
+            Support::Exact(value) => a.keep(value.as_ref())?,
+            Support::Range(range) => {
+                let upper = a.keep(&range.upper)?;
+                a.value(&range.quantity, &range.boundary, &range.vintage, upper)?
+            }
+        };
+        let bound = producer::read(loc, &left.number, a)?;
+        return at_most(a, loc, (&left, &bound), (&unit, &one));
+    }
+    Err(a.fault(FaultKind::BackendFailure, loc, "identity"))
+}
+
 // Everything that needs the standing: certificate, stamps, safety, mean and door (´alg:pnfirst:gates´).
 pub(super) fn gates(
     a: &mut Account,
@@ -151,22 +177,12 @@ pub(super) fn gates(
     ledger: &Ledger,
 ) -> Result<(Admission, bool), Fault> {
     let loc = place(Input, CURRENT);
-    let frame = &s.causes.frame;
-    let now = &frame.current;
     let mut stamps = rows::<Stamp>(a, s.maps.acts.rows().len())?;
     let mut thresholds = rows::<Thresholds>(a, ledger.authors.len())?;
     let mut safety = rows::<Personal>(a, ledger.authors.len())?;
-    let mut passes = true;
+    let (mut passes, certificate) = certify(a, s, &solution)?;
     let ordered = sorted(a, &solution.standing, |r| (&r.actor, None))?;
     let mut terms = rows::<Term<'_>>(a, ledger.authors.len())?;
-    let one = literal(a, loc, "1")?;
-    let unit = current(a, s, &Quantity::Ratio, &one)?;
-    let certificate = if s.maps.acts.rows().is_empty() {
-        Comparison::Empty("no acts")
-    } else {
-        let left = zero(a, &Quantity::Ratio, now, now)?;
-        evidence(a, &left, &unit, Verdict::Pass)?
-    };
     for (_, act) in s.maps.acts.rows() {
         a.visit()?;
         let (_, person) = ordered
@@ -181,7 +197,7 @@ pub(super) fn gates(
     for (person, (i, _)) in solution.standing.iter().zip(s.maps.funding.rows()) {
         a.visit()?;
         let actor = &person.actor;
-        let rate = point(&person.reduced);
+        let rate = point(a, &person.reduced)?;
         let field = at(place(Input, FUNDS), *i);
         let (safe, wall) = minimum(a, field, actor, rate, &s.causes.present.wall)?;
         passes &= safe;
@@ -201,7 +217,7 @@ pub(super) fn gates(
         a.visit()?;
         let actor = &author.actor;
         let n = producer::read(loc, &author.columns.added.number, a)?;
-        let rate = producer::read(loc, &point(&person.reduced).number, a)?;
+        let rate = producer::read(loc, &point(a, &person.reduced)?.number, a)?;
         let product = calculate(a, "multiply", "stamp-sum", Some(actor), |a| {
             producer::product(loc, &rate, &n, a)
         })?;
