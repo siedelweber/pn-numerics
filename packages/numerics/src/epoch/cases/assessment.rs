@@ -55,7 +55,9 @@ pub(super) fn wall(id: &str) -> &'static str {
 pub(super) fn price(id: &str) -> &'static str {
     match id {
         "S4" | "S12" => large::S4_P,
-        "S5" => large::S5_P,
+        "S5" | "S14" => large::S5_P,
+        "S15" => large::S15_P,
+        "S16" | "S17" => "9/4",
         "S6" => large::S6_P,
         "S9" => large::S9_P,
         "V20" => "3",

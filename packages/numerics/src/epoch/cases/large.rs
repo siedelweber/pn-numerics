@@ -1,4 +1,4 @@
-//! The rows S1 to S13, whose numbers become too large for nrz (´req:pnfirst:reserve´).
+//! The rows S1 to S17, whose numbers become too large for nrz (´req:pnfirst:reserve´).
 //! Every name begins with its row. U is the numeraire, P the price, F an amount, B a balance, R a rate, D a debit or
 //! the policy, and KF the number of acts times the threshold of the door.
 use super::amounts::{Numbers, Person};
@@ -93,6 +93,39 @@ pub(super) fn columns(id: &str) -> Numbers {
                 S13_D,
             )
         },
+        "S14" => reached(
+            vec![
+                person("A", [S5_P, "1", S5_P, "0"], OPEN),
+                person("B", [S5_F, "1", S5_P, S5_B], OPEN),
+            ],
+            [S14_F, "2", S14_D, S5_B],
+            &[("a", "A", ""), ("b", "B", "")],
+            "3/37",
+        ),
+        "S15" => reached(
+            vec![person("A", [S15_F, "2", S15_D, S15_B], ["3/2", "", "1", "3"])],
+            [S15_F, "2", S15_D, S15_B],
+            &[("a", "A", ""), ("c", "A", "")],
+            "3/37",
+        ),
+        "S16" => reached(
+            vec![
+                person("A", [S16_FA, "1", "9/4", S16_BA], OPEN),
+                person("B", [S16_FB, "1", "9/4", S16_BB], OPEN),
+            ],
+            [S16_F, "2", "9/2", S16_B],
+            &[("a", "A", ""), ("b", "B", "")],
+            "1/2",
+        ),
+        "S17" => reached(
+            vec![
+                person("A", [S17_FA, "1", "9/4", S17_BA], OPEN),
+                person("B", [S16_FB, "1", "9/4", S16_BB], OPEN),
+            ],
+            [S17_F, "2", "9/2", S17_B],
+            &[("a", "A", ""), ("b", "B", "")],
+            "1/2",
+        ),
         _ => valid_in_check(id),
     }
 }
@@ -440,3 +473,41 @@ pub(super) const S10_KF: &str = concat!("2", zeros!(1230), "00/1", zeros!(1230),
 
 // The policy, (10^1233 + 3)/12.
 pub(super) const S13_D: &str = concat!("1", zeros!(1230), "003/12");
+
+// S14 gives A the price and B the amount of A in S5. The total of the amounts, (416*10^1230 + 40)/37.
+const S14_F: &str = concat!("416", zeros!(1200), "000000000000000000000000000040/37");
+// The total of the debits, 6u/37.
+const S14_D: &str = concat!("24", zeros!(1230), "6/37");
+
+// 37/m with m = 6*10^1232 + 1, the denominator of every amount in S15.
+pub(super) const S15_U: &str = concat!("37/6", zeros!(1230), "01");
+// 3/m.
+pub(super) const S15_P: &str = concat!("3/6", zeros!(1230), "01");
+// 117/m, the amount of A.
+pub(super) const S15_F: &str = concat!("117/6", zeros!(1230), "01");
+// The debit of both acts, 6/m.
+const S15_D: &str = concat!("6/6", zeros!(1230), "01");
+// The balance, 111/m.
+const S15_B: &str = concat!("111/6", zeros!(1230), "01");
+
+// 9/4 + 37/4n with n = 15*10^1231 + 7, the amount of A.
+pub(super) const S16_FA: &str = concat!("3375", zeros!(1200), "00000000000000000000000000025/15", zeros!(1230), "7");
+// Its balance, 37/4n.
+const S16_BA: &str = concat!("37/6", zeros!(1230), "28");
+// 9/4 + 1/4n, the amount of B.
+pub(super) const S16_FB: &str = concat!("3375", zeros!(1200), "00000000000000000000000000016/15", zeros!(1230), "7");
+// Its balance, 1/4n.
+const S16_BB: &str = concat!("1/6", zeros!(1230), "28");
+// The total of the amounts, 9/2 + 19/2n.
+const S16_F: &str = concat!("675", zeros!(1200), "000000000000000000000000000041/15", zeros!(1230), "7");
+// The total of the balances, 19/2n.
+const S16_B: &str = concat!("19/3", zeros!(1230), "14");
+
+// 9/4 + 5/4n with the n of S16, the amount of A.
+pub(super) const S17_FA: &str = concat!("3375", zeros!(1200), "00000000000000000000000000017/15", zeros!(1230), "7");
+// Its balance, 5/4n.
+const S17_BA: &str = concat!("5/6", zeros!(1230), "28");
+// The total of the amounts, 9/2 + 3/2n.
+const S17_F: &str = concat!("675", zeros!(1200), "000000000000000000000000000033/15", zeros!(1230), "7");
+// The total of the balances, 3/2n.
+const S17_B: &str = concat!("3/3", zeros!(1230), "14");

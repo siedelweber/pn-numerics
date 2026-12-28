@@ -39,7 +39,8 @@ impl Row {
             "M2" | "U2" | "C3" | "U3" | "Bind" => Association,
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
-            "Size H(A)" => Allocation,
+            "Size H(A)" | "Size H(B)" => Allocation,
+            "Size E(A)" => Equilibrium,
             "MT" | "CT" => Attempts,
             "K" => Capacity,
             "P" => Policy,
@@ -491,6 +492,20 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("X27", "as W12", "Bind", "Record.causes.Entering.current.contextual", &[Some(0)], "note 2 versus 1", "binding"),
     // W12 · copy: order acts = a,b,e,m
     Row::new("X28", "as W12", "OK", "", &[None], "–", ""),
+    // R · u = {4*10^1231+1}; p = {3*(4*10^1231+1)/37}; F A = {3*(4*10^1231+1)/37}; F B = {(4*10^1231+5)/5}; d = 3/37
+    Row::new("S14", "Size", "Size H(B)", "Entering.F", &[Some(1)], "divide rate", "size"),
+    // V1 · acts + c A→PA; c.acts = [a]; u = {37/(6*10^1232+1)}; p = {3/(6*10^1232+1)}; F A = {117/(6*10^1232+1)}; d = 3/37
+    Row::new("S15", "Size", "Size E(A)", "Entering.F", &[Some(0)], "multiply full", "size"),
+    // R · u = 111/4; p = 9/4; F A = {(3375*10^1229+25)/(15*10^1231+7)}; F B = {(3375*10^1229+16)/(15*10^1231+7)}; order F = B,A
+    Row::new("S16", "Size", "Size H(A)", "Entering.F", &[Some(1)], "divide emission", "size"),
+    // S16 · F A = {(3375*10^1229+17)/(15*10^1231+7)}
+    Row::new("S17", "Size", "Size H(A)", "Entering.F", &[Some(1)], "divide rate", "size"),
+    // R · record: support = [0,1]
+    Row::new("V29", "OK", "OK", "", &[None], "–", ""),
+    // R · a.mandatory + polarity 1; a.mandatory + polarity 1
+    Row::new("A14", "M2", "M2", "Entering.current.mandatory", &[Some(0)], "Registration polarity at offsets 0,1", "duplicate"),
+    // R · copy: a.mandatory + polarity 1; copy: a.mandatory + polarity 1
+    Row::new("X29", "as R", "Bind", "Record.causes.Entering.current.mandatory", &[Some(0)], "absent versus polarity at offset 0 or absent versus polarity at offset 1", "binding"),
 ];
 
 #[rustfmt::skip]
@@ -545,7 +560,8 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
     }
     match id {
         "D46" => operands::surplus_leg(w),
-        "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S9" | "S10" | "S11" | "S13" | "headroom" => {
+        "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S9" | "S10" | "S11" | "S13" | "S14" | "S15" | "S16" | "S17"
+        | "headroom" => {
             let operation = if id == "S13" { "door" } else { id };
             operands::calculation(operation, &w.shown);
         }
@@ -646,12 +662,23 @@ fn deciding(row: &Row, last: &Finding) {
     } else {
         problem(row, row.id, last.part, last.place, last.reason.unwrap(), detail);
     }
-    // Beside its reason the finding may only keep what had passed before.
-    let holds = |x: &Comparison| matches!(x, Comparison::Tested(t) if t.verdict == Verdict::Pass);
-    assert!(before.iter().all(holds), "{} {before:?}", row.id);
+    // Beside its reason the finding keeps what it had decided before (´conv:pnfirst:witness´).
+    if row.part() == Allocation {
+        // A division for the emission shows the comparison that led to it. At a rate nothing of this person is decided
+        // yet, and what was decided for others belongs to their own findings (´alg:pnfirst:width´).
+        let decided = if row.id == "S16" {
+            vec![replay::emission(row.id, &amounts::numbers(row.id).people[0], false)]
+        } else {
+            vec![]
+        };
+        assert_eq!(before, decided, "{} keeps", row.id);
+    } else {
+        let holds = |x: &Comparison| matches!(x, Comparison::Tested(t) if t.verdict == Verdict::Pass);
+        assert!(before.iter().all(holds), "{} {before:?}", row.id);
+    }
     let subject = match row.id {
-        "S1" | "S11" => Some(inputs::actor("B")),
-        "S5" | "S7" => Some(inputs::actor("A")),
+        "S1" | "S11" | "S14" => Some(inputs::actor("B")),
+        "S5" | "S7" | "S15" | "S16" | "S17" => Some(inputs::actor("A")),
         _ => None,
     };
     assert_eq!(last.subject, subject, "{} deciding subject", row.id);
@@ -665,8 +692,8 @@ fn established(row: &Row) -> Vec<Finding> {
         return findings;
     }
     let mut findings = match row.check {
-        "Size O" => replay::before_door(row.id),
-        "Size L(B)" | "Size L" | "Size H(A)" => replay::books(row.id),
+        "Size O" | "Size E(A)" => replay::before_stop(row.id),
+        "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
         "CT" => recovered("V6").findings,
         _ => recovered("R").findings,
@@ -766,7 +793,8 @@ pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
             let reply = check::run(c, out, AMPLE);
             verdict::receipt(c, &reply.receipt, Operation::Check);
             let delivered = row.eval.strip_prefix("as ").unwrap_or(id);
-            compare_check(if delivered == "V26" { "R" } else { delivered }, c, &reply.result);
+            let handoff = if matches!(delivered, "V26" | "V29") { "R" } else { delivered };
+            compare_check(handoff, c, &reply.result);
         });
     }
 }

@@ -149,6 +149,7 @@ fn parent(id: &str) -> &'static str {
         "P2" | "P3" | "P4" | "P5" | "P6" | "P7" | "P8" | "P9" | "A10" | "J7" | "A6" => "P1",
         "J8" => "J7",
         "J17" => "P7",
+        "S17" => "S16",
         "N12" | "X25" => "N11",
         "C6" => "N1",
         "C7" | "C8" => "N8",
@@ -160,7 +161,7 @@ fn parent(id: &str) -> &'static str {
         "X24" => "V6",
         "A12" | "J6" => "A9",
         "J4" | "J5" | "J11" => "A10",
-        "S4" | "S5" => "V1",
+        "S4" | "S5" | "S15" => "V1",
         "S11" => "S1",
         "S12" => "S4",
         _ => "R",
@@ -757,6 +758,13 @@ fn edit_from_s9(id: &str, c: &mut Causes) {
         "S12" => {
             c.controller.next_numeraire.number = wide_denominator();
         }
+        "S16" => {
+            c.present.numeraire.number = fraction("111/4");
+            supplied(c).number = fraction("9/4");
+            // The row of B comes first, but the key of A does.
+            c.entering.completed = vec![gross("B", large::S16_FB), gross("A", large::S16_FA)];
+        }
+        "S17" => c.entering.completed[1].amount.number = fraction(large::S17_FA),
         _ => edit_from_c12(id, c),
     }
 }
@@ -800,6 +808,21 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
             supplied(c).number = fraction("1/12");
             c.present.policy.number = fraction(large::S13_D);
         }
+        "S14" => {
+            c.present.numeraire.number = fraction(large::S5_U);
+            supplied(c).number = fraction(large::S5_P);
+            c.entering.completed = vec![gross("A", large::S5_P), gross("B", large::S5_F)];
+            c.present.policy.number = fraction("3/37");
+        }
+        "S15" => {
+            c.entering.current.push(registration("c", "A", "PA"));
+            c.entering.current[1].act_references = vec![act("a")];
+            c.present.numeraire.number = fraction(large::S15_U);
+            supplied(c).number = fraction(large::S15_P);
+            c.entering.completed[0].amount.number = fraction(large::S15_F);
+            c.present.policy.number = fraction("3/37");
+        }
+        "A14" => repeat_polarity(c),
         "W9" => {
             identities(c, &["b", "d", "e"]);
             c.entering.current.push(registration("a", "A", "PA"));
@@ -842,6 +865,10 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
     }
 }
 
+fn repeat_polarity(c: &mut Causes) {
+    c.entering.current[0].mandatory = vec![note("polarity", "1"), note("polarity", "1")];
+}
+
 fn sides(id: &str, c: &mut Causes, r: &mut Record) {
     match id {
         "V9" => {
@@ -863,6 +890,7 @@ fn sides(id: &str, c: &mut Causes, r: &mut Record) {
             r.causes.entering.current.reverse();
             c.entering.completed.reverse();
         }
+        "V29" => range(r, "0", "1"),
         "V26" => {
             range(r, "0", "2");
         }
@@ -937,6 +965,7 @@ fn sides_from_x6(id: &str, c: &mut Causes, r: &mut Record) {
                 r.causes.entering.current[0].contextual[0].value.number = fraction("1");
             }
         }
+        "X29" => repeat_polarity(&mut r.causes),
         "X26" => r.causes.entering.current.push(registration("z", "A", "PA")),
         "X13" => {
             r.causes.entering.current.push(r.causes.entering.current[0].clone());

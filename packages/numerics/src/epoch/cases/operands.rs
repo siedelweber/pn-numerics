@@ -55,7 +55,7 @@ pub(super) fn inside(id: &str) -> Option<Within> {
         "A11" => reference(2, "PA"),
         "X11" => reference(0, "PB"),
         "J11" => reference(2, "b"),
-        "D13" | "X16" => coordinate("polarity"),
+        "D13" | "X16" | "A14" | "X29" => coordinate("polarity"),
         "D14" => coordinate("Other"),
         "X27" | "A7" | "A12" | "A13" | "X15" | "J6" => coordinate("note"),
         _ => return None,
@@ -185,11 +185,11 @@ pub(super) fn compare(id: &str, place: Place, w: &Witness) -> bool {
             let (left, right) = if i == 0 { ("PA", "PB") } else { ("PB", "PA") };
             both(K(key(2, left)), K(key(2, right)))
         }
-        "D20" | "A3" => Positions(0, 1),
+        "D20" | "A3" | "A14" => Positions(0, 1),
         "D19" | "J12" | "J18" | "D24" | "J9" | "J10" | "X22" | "W3" => Shown::Row,
-        "X15" | "X16" => Both {
+        "X15" | "X16" | "X29" => Both {
             expected: None,
-            actual: Some(V(ratio(if id == "X15" { "1" } else { "0" }, &t()))),
+            actual: Some(V(ratio(if id == "X16" { "0" } else { "1" }, &t()))),
         },
         "J11" | "X10" | "X11" => Both {
             expected: None,
@@ -268,7 +268,9 @@ pub(super) fn calculation(id: &str, shown: &Shown) {
         "S1" | "S7" | "S11" => ("subtract", "balance", None),
         "S3" => ("subtract", "headroom", None),
         "door" | "S4" => ("multiply", "door", None),
-        "S5" => ("divide", "rate", None),
+        "S5" | "S14" | "S17" => ("divide", "rate", None),
+        "S16" => ("divide", "emission", None),
+        "S15" => ("multiply", "full", None),
         "S6" => ("add", "stamp-sum", Some("B")),
         "S9" => ("add", "stamp-sum", Some("A")),
         "S10" => ("add", "door", None),

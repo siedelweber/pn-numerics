@@ -41,7 +41,7 @@ fn offset(id: &str, a: &Key) -> u32 {
         "V12" => &["C", "B", "A"][..],
         "W12" => &["B", "C", "A"][..],
         "W1" | "V19" | "W9" | "W10" | "W11" => &["C", "A", "B"][..],
-        "V13" | "V17" | "J17" => &["B", "A"][..],
+        "V13" | "V17" | "J17" | "S16" | "S17" => &["B", "A"][..],
         "W6" => &["B", "AB"][..],
         _ => &["A", "B", "C"][..],
     };
@@ -76,24 +76,35 @@ fn accounts(id: &str, a: &Assessment, findings: &mut Vec<Finding>) {
     ));
 }
 
-fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
+/// The balance of a person against the price of their acts, which only decides the emission.
+pub(super) fn emission(id: &str, p: &amounts::Person, pass: bool) -> Comparison {
     let unit = assessment::unit(id);
+    let [_, _, debit, balance] = p.books;
+    test(
+        Some(actor(p.who)),
+        assessment::amount(&unit, balance),
+        Relation::GreaterEqual,
+        assessment::amount(&unit, debit),
+        pass,
+    )
+}
+
+fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
     let data = amounts::numbers(id);
     for ((source, hull), p) in sol.sources.iter().zip(&sol.hulls).zip(&data.people) {
         let cells = sol.cells.iter().filter(|x| x.author == source.actor).cloned().collect();
         let d = Detail::Allocation(cells, Box::new(source.clone()), Box::new(hull.clone()));
-        let proof = test(
-            Some(actor(p.who)),
-            assessment::amount(&unit, p.books[3]),
-            Relation::GreaterEqual,
-            assessment::amount(&unit, p.books[2]),
-            p.passes[1],
-        );
+        let proof = emission(id, p, p.passes[1]);
         findings.push(person(id, Allocation, &source.actor, d, vec![proof]));
     }
     findings.push(closed(Allocation, "Epoch.width", Some(Detail::Width(point("0"))), vec![]));
     let comparison = |x, y| test(None, q(x), Relation::LessEqual, q(y), true);
-    let mut evidence = vec![comparison("0", "0"), comparison("0", if id == "V26" { "2" } else { "0" })];
+    let upper = match id {
+        "V26" => "2",
+        "V29" => "1",
+        _ => "0",
+    };
+    let mut evidence = vec![comparison("0", "0"), comparison("0", upper)];
     evidence.push(Comparison::Tested(Tested {
         subject: None,
         left: Support::Range(Box::new(RangeSupport {
@@ -101,7 +112,7 @@ fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
             boundary: t(),
             vintage: t(),
             lower: fraction("0"),
-            upper: fraction(if id == "V26" { "2" } else { "0" }),
+            upper: fraction(upper),
         })),
         relation: Relation::LessEqual,
         right: point("1"),
@@ -115,6 +126,9 @@ fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
     );
     attempt.place.row = Some(0);
     findings.push(attempt);
+}
+
+fn equilibrium(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
     for row in &sol.standing {
         findings.push(person(id, Equilibrium, &row.actor, Detail::Equilibrium(row.clone()), vec![]));
     }
@@ -123,7 +137,12 @@ fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
 fn personal_gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
     findings.push(closed(Capacity, "Present.K", None, vec![a.capacity.clone()]));
     findings.push(closed(Policy, "Present.d", None, vec![a.policy.clone()]));
-    findings.push(closed(Certificate, "Epoch.certificate", None, vec![b.certificate.clone()]));
+    let certificate = if id == "V29" {
+        test(None, q("1"), Relation::LessEqual, q("1"), true)
+    } else {
+        b.certificate.clone()
+    };
+    findings.push(closed(Certificate, "Epoch.certificate", None, vec![certificate]));
     for safe in &b.safety {
         let stamps = b.stamps.iter().filter(|x| x.author == safe.actor).cloned().collect();
         findings.push(person(
@@ -209,6 +228,7 @@ pub(super) fn recovered(id: &str) -> Judgment {
     let mut conclusion = Conclusion::Invalid;
     if let AfterSolvency::Judged(b) = &a.after {
         allocation(id, &b.solution, &mut findings);
+        equilibrium(id, &b.solution, &mut findings);
         gates(id, &a, b, &mut findings);
         conclusion = Conclusion::Valid(Box::new(a.ledger), b.solution.standing.clone(), Box::new(schedule(id)));
     }
@@ -229,14 +249,17 @@ pub(super) fn books(id: &str) -> Vec<Finding> {
     findings
 }
 
-/// All findings before the door, for a row that stops there.
-pub(super) fn before_door(id: &str) -> Vec<Finding> {
+/// S15 stops after the attempt. A door stop also keeps the standing and personal gates.
+pub(super) fn before_stop(id: &str) -> Vec<Finding> {
     let a = assessment(id);
     let AfterSolvency::Judged(b) = &a.after else {
-        panic!("{id} does not reach the door")
+        panic!("{id} does not reach allocation")
     };
     let mut findings = books(id);
     allocation(id, &b.solution, &mut findings);
-    personal_gates(id, &a, b, &mut findings);
+    if id != "S15" {
+        equilibrium(id, &b.solution, &mut findings);
+        personal_gates(id, &a, b, &mut findings);
+    }
     findings
 }
