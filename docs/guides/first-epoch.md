@@ -19,6 +19,7 @@
 |evaluate/accounts.rs|From portion 2. Parent alone calls account on Subject. Return Books with ledger and solvency, and on solvency Frozen with cells, sparse rows, emission and source rates.|
 |evaluate/standing.rs|From portion 2. Parent alone calls solve on Subject and Frozen. Return Solution with hulls, width, attempts, selection, image proof and standing, or stop.|
 |check.rs|The entry `run` is visible inside epoch only. Own fresh indices, incoming columns, proofs, findings and recovered state. No producer helper.|
+|check/copy.rs, check/acts.rs and check/books.rs|Within Check only. The comparison of the copy, then the rules for acts, anchors and F, then all that is recovered for persons.|
 
 **Decision (Keep both translations inside Arithmetic)** · `dec:pnfirst:access` Keep both halves in the sole nrz module. Visibility cannot prevent cross-calls. Review imports and spoil each half separately (`verif:pninside:exchange`).
 

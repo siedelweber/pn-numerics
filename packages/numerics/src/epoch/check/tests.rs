@@ -1,0 +1,631 @@
+//! Controls of Check for order, places, payment and evidence.
+
+use super::{FindingState, Quantity, run};
+use crate::epoch::fixtures::{empty_causes, empty_record, key};
+use crate::epoch::{
+    account::Limits,
+    values::{Conclusion, Key, Part},
+};
+
+const AMPLE: Limits = Limits {
+    read: u64::MAX,
+    storage: u64::MAX,
+    work: u64::MAX,
+};
+
+/// Claim: Association reaches every list of the causes and compares the frame unit (´dec:pnfirst:order´).
+/// Evidence: Each extra tail must fail at its own position. Skipping a list admits its altered copy.
+/// A new list without a line here fails the count.
+/// ´claim:pnfirst:binding-covers-every-field´
+/// ´test:unit:binding-covers-every-field´
+#[test]
+fn binding_covers_every_field() {
+    let mut budget = super::Account::new(super::Operation::Check, AMPLE);
+    assert_eq!(
+        super::copy::same_operand(&mut budget, &super::Held::Position(0), &super::Held::Position(1)),
+        Ok(false)
+    );
+    let causes = empty_causes();
+    let check = |copy: &super::Record, field, row| {
+        let result = run(&causes, copy, AMPLE).result;
+        let finding = result.findings.last().unwrap();
+        assert_eq!(finding.reason, Some("binding"), "{field}");
+        assert_eq!(finding.place.field, field);
+        assert_eq!(finding.place.row, row);
+    };
+    let mut tried = 0_u64;
+    macro_rules! repeated {
+        ($group:ident.$list:ident, $name:literal) => {{
+            tried += 1;
+            let mut copy = empty_record(&causes);
+            let rows = &mut copy.causes.$group.$list;
+            let index = rows.len();
+            rows.push(rows.last().unwrap().clone());
+            check(&copy, concat!("Record.causes.", $name), Some(u32::try_from(index).unwrap()));
+        }};
+    }
+    repeated!(controller.rules, "Controller.rules");
+    repeated!(standing.families, "Profile.clips");
+    repeated!(standing.coordinates, "Profile.clips.coordinates");
+    repeated!(standing.weights, "Profile.weights");
+    repeated!(standing.masses, "Profile.masses");
+    repeated!(standing.parameters, "Profile.parameters");
+    repeated!(standing.thresholds, "Profile.thresholds");
+    repeated!(standing.depth_masses, "Profile.depth-masses");
+    repeated!(standing.hop_shape, "Profile.shape");
+    repeated!(standing.rungs, "Profile.rungs");
+    let mut sample = empty_causes();
+    crate::epoch::leaves::tests::populated(&mut sample);
+    macro_rules! surplus {
+        ($group:ident.$list:ident, $name:literal) => {{
+            let mut copy = empty_record(&causes);
+            copy.causes.$group.$list.push(sample.$group.$list[0].clone());
+            check(&copy, concat!("Record.causes.", $name), Some(0));
+            tried += 1;
+        }};
+    }
+    surplus!(frame.overrides, "Frame.overrides");
+    surplus!(frame.anchors, "Frame.anchors");
+    surplus!(entering.prior, "Entering.prior");
+    surplus!(entering.current, "Entering.current");
+    surplus!(entering.prior_amounts, "Entering.prior-amounts");
+    surplus!(entering.completed, "Entering.F");
+    surplus!(entering.persistent_settlements, "Entering.persistent-settlements");
+    surplus!(entering.new_settlements, "Entering.new-settlements");
+    // Counting the leaves pays one visit for each list of the causes.
+    let mut lists = super::Account::new(super::Operation::Check, AMPLE);
+    super::leaves::count(&mut lists, &causes).unwrap();
+    assert_eq!(lists.usage().work, tried);
+
+    let mut copy = empty_record(&causes);
+    copy.causes.frame.unit.bytes.push(0);
+    check(&copy, "Record.causes.Frame.unit", None);
+
+    // Equal concatenations still have distinct list boundaries.
+    let mut shifted = empty_record(&causes);
+    let profile = &mut shifted.causes.standing;
+    profile.hop_shape.insert(0, profile.depth_masses.remove(0));
+    check(&shifted, "Record.causes.Profile.depth-masses", Some(0));
+}
+
+/// B and A register, in this order (´tab:pnfirst:controls´).
+fn registrations() -> super::Causes {
+    use crate::epoch::{
+        fixtures::value,
+        values::{Act, Anchor, Completed, Completion, Incidence},
+    };
+    let mut causes = empty_causes();
+    let now = &causes.frame.current;
+    for (person, id, gross) in [("B", "b", "40/37"), ("A", "a", "80/37")] {
+        let actor = key(Key::ACTOR, person);
+        let profile = key(Key::PROFILE, person);
+        let registration = key(Key::ACT, id);
+        let amount = value(Quantity::Amount(causes.frame.unit.clone()), gross, now, now);
+        causes.frame.anchors.push(Anchor {
+            actor: actor.clone(),
+            profile: profile.clone(),
+            registration: registration.clone(),
+        });
+        causes.entering.completed.push(Completed {
+            actor: actor.clone(),
+            amount,
+        });
+        causes.entering.current.push(Act {
+            identity: registration,
+            author: actor.clone(),
+            family: key(Key::DECLARATION, "Registration"),
+            source: actor,
+            target: profile.clone(),
+            incidence: vec![Incidence {
+                role: key(Key::ROLE, "Binary"),
+                endpoint: profile,
+                position: 0,
+            }],
+            mandatory: vec![],
+            contextual: vec![],
+            act_references: vec![],
+            profile_references: vec![],
+            completion: Completion::Complete(now.clone()),
+        });
+    }
+    causes
+}
+
+/// Claim: Check fills every paid finding for two people, including the author of an update.
+/// Evidence: Reversing the rows and updating A distinguishes author order from act order and counts from people.
+/// ´claim:pnfirst:paid-registration-findings´
+/// ´test:unit:paid-registration-findings´
+#[test]
+fn paid_registration_findings() {
+    let mut causes = registrations();
+    let mut change = causes.entering.current[1].clone();
+    change.identity = key(Key::ACT, "c");
+    change.act_references.push(key(Key::ACT, "a"));
+    causes.entering.current.insert(0, change);
+    let mut record = empty_record(&causes);
+    record.causes.entering.current.reverse();
+    let reply = run(&causes, &record, AMPLE).result;
+    let Conclusion::Valid(ledger, standing, _) = reply.conclusion else {
+        panic!("{:?}", reply.findings.last())
+    };
+    assert_eq!(reply.findings.len(), reply.findings.capacity());
+    assert_eq!(reply.findings.len(), 18);
+    assert_eq!(ledger.authors[0].columns.balance.number.0, "2");
+    assert_eq!(ledger.authors[1].columns.balance.number.0, "1");
+    assert_eq!(standing[0].actor, key(Key::ACTOR, "A"));
+
+    // The leg is missing from the copy of the update. Its witness comes from row zero,
+    // but the update itself is last in the supplied copy.
+    record.causes.entering.current[2].incidence[0].position = 1;
+    let refusal = run(&causes, &record, AMPLE).result;
+    let last = refusal.findings.last().unwrap();
+    assert_eq!(last.place.row, Some(2));
+    let Some(crate::epoch::values::Detail::Refusal(proof)) = &last.detail else {
+        panic!("missing leg evidence")
+    };
+    assert_eq!(
+        proof.within,
+        Some(super::Within::Leg(causes.entering.current[0].incidence[0].clone()))
+    );
+}
+
+/// Claim: The anchors are settled before F, and only a listed family fixes the kinds inside its act
+/// (´alg:pnfirst:coverage´), (´tab:pnfirst:priority´).
+/// Evidence: An anchor for nobody stands beside a missing row of F. A source of the wrong kind stands in an
+/// act whose family has an unknown kind but a listed name. Testing it would turn an inability into a defect.
+/// ´claim:pnfirst:registration-refusal-order´
+/// ´test:unit:registration-refusal-order´
+#[test]
+fn registration_refusal_order() {
+    let last = |causes: &super::Causes, state, reason, field, row| {
+        let result = run(causes, &empty_record(causes), AMPLE).result;
+        let finding = result.findings.last().unwrap();
+        assert_eq!(finding.state, state);
+        assert_eq!(finding.reason, Some(reason));
+        assert_eq!(finding.place.field, field);
+        assert_eq!(finding.place.row, row);
+    };
+    let mut uncovered = registrations();
+    uncovered.entering.completed.remove(0);
+    last(&uncovered, FindingState::Contradicted, "missing", "Entering.F", None);
+    let mut nobody = uncovered.frame.anchors[0].clone();
+    nobody.actor = key(Key::ACTOR, "C");
+    uncovered.frame.anchors.push(nobody);
+    last(&uncovered, FindingState::Contradicted, "extra", "Frame.anchors", Some(2));
+
+    let mut unknown = registrations();
+    unknown.entering.current[0].family.tag = 9;
+    unknown.entering.current[0].source.tag = Key::PROFILE;
+    let family = "Entering.current.family";
+    last(&unknown, FindingState::Unresolved, "kind", family, Some(0));
+}
+
+/// Claim: A row that Check has found before and finds no longer blames nobody (´tab:pnfirst:stops´).
+/// Evidence: The bindings run without the coverage that precedes them. An anchor without its act and an act
+/// without the anchor of its author each give an inability at the field that they serve.
+/// ´claim:pnfirst:lost-row-blames-nobody´
+/// ´test:unit:lost-row-blames-nobody´
+#[test]
+fn lost_row_blames_nobody() {
+    use super::{Account, FaultKind, Maps, Operation, acts};
+    let lost = |causes: &super::Causes| {
+        let mut account = Account::new(Operation::Check, AMPLE);
+        let Ok(maps) = Maps::index(&mut account, causes) else {
+            panic!("the lists were not ordered");
+        };
+        let Err(refusal) = acts::bindings(&mut account, causes, &maps, &mut Vec::new()) else {
+            panic!("the lost row was not noticed");
+        };
+        assert_eq!(refusal.state, FindingState::Unresolved);
+        assert_eq!(refusal.fault.kind, FaultKind::BackendFailure);
+        assert_eq!(refusal.fault.predicate, "identity");
+        (refusal.fault.place.field, refusal.fault.place.row)
+    };
+    let mut causes = registrations();
+    causes.entering.current.remove(0);
+    assert_eq!(lost(&causes), ("Frame.anchors", Some(0)));
+    let mut causes = registrations();
+    causes.frame.anchors.remove(0);
+    assert_eq!(lost(&causes), ("Entering.current.target", Some(0)));
+}
+
+/// Claim: A valid answer shows for each person that the completed amount is not below zero (´alg:pnfirst:finish´).
+/// Evidence: The finding of the declarations names two people in key order, each in one comparison. A negative
+/// amount of the second leaves the passed test of the first beside the one that fails.
+/// ´claim:pnfirst:completed-amounts-shown´
+/// ´test:unit:completed-amounts-shown´
+#[test]
+fn completed_amounts_shown() {
+    use super::{Comparison, Verdict};
+    let shown = |causes: &super::Causes| {
+        let findings = run(causes, &empty_record(causes), AMPLE).result.findings;
+        let declared = findings.iter().find(|row| row.part == Part::Declarations).unwrap();
+        let mut people = Vec::new();
+        for comparison in &declared.evidence {
+            if let Comparison::Tested(test) = comparison
+                && let Some(person) = &test.subject
+            {
+                people.push((person.clone(), test.verdict.clone()));
+            }
+        }
+        people
+    };
+    let (a, b) = (key(Key::ACTOR, "A"), key(Key::ACTOR, "B"));
+    let mut causes = registrations();
+    assert_eq!(shown(&causes), [(a.clone(), Verdict::Pass), (b.clone(), Verdict::Pass)]);
+    causes.entering.completed[0].amount.number.0 = "-1".into();
+    assert_eq!(shown(&causes), [(a, Verdict::Pass), (b, Verdict::Fail)]);
+}
+
+/// Claim: A wrong rung shows the relation that fails, and one that is too large shows only both rungs
+/// (´conv:pnfirst:comparisons´), (´alg:pnfirst:attempt´).
+/// Evidence: Two fails to be at most one. An oversized rung stands beside an oversized lower end, which waits.
+/// ´claim:pnfirst:wrong-rung-evidence´
+/// ´test:unit:wrong-rung-evidence´
+#[test]
+fn wrong_rung_evidence() {
+    use super::{Comparison, Relation, Support, Verdict};
+    use crate::epoch::values::{Detail, Shown};
+    let causes = empty_causes();
+    let mut record = empty_record(&causes);
+    record.attempts[0].rung.number.0 = "2".into();
+    let wrong = run(&causes, &record, AMPLE).result;
+    let last = wrong.findings.last().unwrap();
+    assert_eq!((last.state, last.reason), (FindingState::Defective, Some("rung")));
+    let [Comparison::Tested(test)] = last.evidence.as_slice() else {
+        panic!("expected the failed relation");
+    };
+    assert_eq!((&test.relation, &test.verdict), (&Relation::LessEqual, &Verdict::Fail));
+    assert!(last.detail.is_none());
+
+    let large = "9".repeat(2471);
+    record.attempts[0].rung.number.0.clone_from(&large);
+    let Support::Range(range) = &mut record.attempts[0].mc else {
+        panic!("expected a range");
+    };
+    range.lower.0 = large;
+    let wrong = run(&causes, &record, AMPLE).result;
+    let last = wrong.findings.last().unwrap();
+    assert_eq!((last.state, last.reason), (FindingState::Defective, Some("rung")));
+    assert_eq!(last.evidence, []);
+    let Some(Detail::Refusal(proof)) = &last.detail else {
+        panic!("expected both rungs");
+    };
+    assert!(matches!(proof.shown, Shown::Both { .. }));
+}
+
+/// Claim: An empty epoch recovers the held price and preserves the held wall's vintage.
+/// Evidence: The act count, branch and pair at (´ex:pncase:empty´) expose a spurious renewal.
+/// ´claim:pnfirst:empty-epoch-recovers-the-hold´
+/// ´test:unit:empty-epoch-recovers-the-hold´
+#[test]
+fn empty_epoch_recovers_the_hold() {
+    // The floor is itself the target and the present wall. With next numeraire one, price is the floor too.
+    let causes = empty_causes();
+    let reply = run(&causes, &empty_record(&causes), AMPLE);
+    let Conclusion::Valid(books, standing, schedule) = reply.result.conclusion else {
+        panic!("{:?}", reply.result)
+    };
+    assert_eq!(standing, []);
+    assert_eq!(books.total.count.number.0, "0");
+    assert_eq!(schedule.price.number.0, "3/37");
+    assert_eq!(schedule.wall.boundary, causes.frame.successor);
+    assert_eq!(schedule.wall.vintage, causes.frame.current);
+    assert_eq!(schedule.branch.bytes, b"hold");
+    assert_eq!(reply.result.reached, Part::Delivery);
+    assert_eq!(reply.result.findings.len(), 12);
+    let evidence = |part| {
+        reply
+            .result
+            .findings
+            .iter()
+            .find(|row| row.part == part)
+            .unwrap()
+            .evidence
+            .len()
+    };
+    assert_eq!(evidence(Part::Declarations), 4);
+    assert_eq!(evidence(Part::Attempts), 3);
+    assert_eq!(evidence(Part::Delivery), 4);
+    assert_eq!(reply.result.findings.len(), reply.result.findings.capacity());
+    assert!(reply.receipt.child_work > 0);
+}
+
+/// Claim: Coverage precedes identities and settings (´tab:pnfirst:priority´).
+/// Evidence: Each missing row competes with a later refusal. A wrong price fits even when its difference would overflow.
+/// ´claim:pnfirst:declaration-priority´
+/// ´test:unit:declaration-priority´
+#[test]
+fn declaration_priority() {
+    let refusal = |causes, reason, field, row| {
+        let result = run(causes, &empty_record(causes), AMPLE).result;
+        assert_eq!(result.conclusion, Conclusion::Invalid);
+        let finding = result.findings.last().unwrap();
+        assert_eq!(finding.part, Part::Declarations);
+        assert_eq!(finding.reason, Some(reason));
+        assert_eq!(finding.place.field, field);
+        assert_eq!(finding.place.row, row);
+    };
+
+    // The same subject error disproves a declaration but spoils an attempt.
+    let mut wrong = empty_causes();
+    wrong.present.capacity.quantity = Quantity::Ratio;
+    let declaration = run(&wrong, &empty_record(&wrong), AMPLE).result;
+    let causes = empty_causes();
+    let mut recorded = empty_record(&causes);
+    recorded.attempts[0].rung.quantity = Quantity::Count;
+    let attempt = run(&causes, &recorded, AMPLE).result;
+    for (result, state) in [(declaration, FindingState::Contradicted), (attempt, FindingState::Defective)] {
+        let finding = result.findings.last().unwrap();
+        assert_eq!(finding.reason, Some("quantity"));
+        assert_eq!(finding.state, state);
+    }
+
+    let mut split = empty_causes();
+    let mut spare = split.standing.weights[0].clone();
+    spare.name.bytes = b"Y".to_vec();
+    split.standing.weights.push(spare);
+    split.standing.masses.retain(|mass| mass.family.bytes != b"Opinion");
+    refusal(&split, "extra", "Profile.weights", Some(1));
+
+    let mut missing = empty_causes();
+    missing.standing.weights.clear();
+    let super::PriceForm::Supplied(price) = &mut missing.present.price else {
+        unreachable!()
+    };
+    price.number.0 = "4/37".into();
+    refusal(&missing, "missing", "Profile.masses", Some(1));
+
+    let mut large = empty_causes();
+    let super::PriceForm::Supplied(price) = &mut large.present.price else {
+        unreachable!()
+    };
+    price.number.0 = format!("1/1{}1", "0".repeat(1231));
+    refusal(&large, "price", "Present.price", None);
+}
+
+/// Claim: A deferred size refusal includes subsequent work (´rule:pnfirst:competing´).
+/// Evidence: A large canonical integer reaches nrz before later values are read.
+/// Returning the early snapshot loses their work. Reclassifying size as input loses the cause.
+/// ´claim:pnfirst:deferred-spend´
+/// ´test:unit:deferred-spend´
+#[test]
+fn deferred_spend() {
+    let mut causes = empty_causes();
+    causes.present.wall.number.0 = "9".repeat(1300);
+    let reply = run(&causes, &empty_record(&causes), AMPLE);
+    let Conclusion::NotEstablished(fault) = reply.result.conclusion else {
+        panic!("expected an oversized operand");
+    };
+    assert_eq!(fault.cause, super::super::values::Cause::Nrz);
+    assert_eq!(fault.spent, reply.receipt.usage);
+    assert_eq!(fault.child_work, reply.receipt.child_work);
+}
+
+/// Claim: A proved defect comes before an inability found earlier in the same pass (´rule:pnfirst:competing´).
+/// Evidence: A misplaced kind in the attempt, a repeated key and a wrong date each follow an inability. A pass
+/// that ends at the inability misses them. Without the defect the inability returns.
+/// ´claim:pnfirst:check-competing-refusals´
+/// ´test:unit:check-competing-refusals´
+#[test]
+fn check_competing_refusals() {
+    use FindingState::{Contradicted, Defective, Unresolved};
+    let last = |causes: &super::Causes, record: &super::Record, state, reason, field| {
+        let result = run(causes, record, AMPLE).result;
+        let finding = result.findings.last().unwrap();
+        assert_eq!(finding.state, state);
+        assert_eq!(finding.reason, Some(reason));
+        assert_eq!(finding.place.field, field);
+    };
+
+    let mut unknown = empty_causes();
+    unknown.frame.current.tag = 9;
+    let mut record = empty_record(&unknown);
+    last(&unknown, &record, Unresolved, "kind", "Frame.current");
+    record.attempts[0].rung.vintage.tag = 1;
+    last(&unknown, &record, Defective, "kind", "Record.attempts.rung");
+    let rule = unknown.controller.rules[0].clone();
+    unknown.controller.rules.push(rule);
+    record = empty_record(&unknown);
+    last(&unknown, &record, Defective, "duplicate", "Controller.rules");
+
+    let mut large = empty_causes();
+    large.present.wall.number.0 = "9".repeat(2471);
+    record = empty_record(&large);
+    last(&large, &record, Unresolved, "size", "Present.w");
+    large.standing.margin.vintage = large.frame.successor.clone();
+    record = empty_record(&large);
+    last(&large, &record, Contradicted, "vintage", "Profile.margin");
+}
+
+/// Claim: A reference is content even when it is a key (´dec:pnfirst:order´).
+/// Evidence: Ignore the coordinate name in this test projection only. A changed reference
+/// after a permutation must name its supplied offset even when the caller's key is less.
+/// ´claim:pnfirst:reference-is-content´
+/// ´test:unit:reference-is-content´
+#[test]
+fn reference_is_content() {
+    use super::{Account, Copied, Operation, leaves, sorted};
+    let mut causes = empty_causes();
+    causes.standing.coordinates[1].family.bytes = b"Registration".to_vec();
+    let mut copy = causes.clone();
+    copy.standing.coordinates.reverse();
+    copy.standing.coordinates[1].name.bytes = b"zz".to_vec();
+    let own = &causes.standing.coordinates;
+    let rows = &copy.standing.coordinates;
+    let mut account = Account::new(Operation::Check, AMPLE);
+    let first = sorted(&mut account, own, |row| (&row.family, None)).unwrap();
+    let second = sorted(&mut account, rows, |row| (&row.family, None)).unwrap();
+    let mut reader = Copied {
+        account: &mut account,
+        causes: &causes,
+        copy: &copy,
+    };
+    let Err(refusal) = reader.paired(&first, &second, leaves::coordinates) else {
+        panic!("changed reference accepted");
+    };
+    assert_eq!(refusal.fault.predicate, "binding");
+    assert_eq!(refusal.fault.place.row, Some(1));
+}
+
+/// Claim: A count above capacity contradicts the gate (´alg:pnfirst:gates´).
+/// Evidence: Inject a number of new acts just beyond the empty fixture's capacity. Reading the
+/// cumulative count instead admits it. Treating a failed comparison as malformed evidence
+/// changes its state even when the verdict is still Fail.
+/// ´claim:pnfirst:capacity-contradiction´
+/// ´test:unit:capacity-contradiction´
+#[test]
+fn capacity_contradiction() {
+    let causes = empty_causes();
+    let mut check = super::Check::new(AMPLE);
+    check.account.open().unwrap();
+    let Ok(mut ledger) = super::empty_ledger(&mut check.account, &causes.frame) else {
+        panic!("empty ledger refused");
+    };
+    ledger.total.added.number.0 = "5".into();
+    let Err(refusal) = check.capacity_and_policy(&causes, &ledger) else {
+        panic!("five acts admitted to four places");
+    };
+    assert_eq!(check.part, Part::Capacity);
+    assert_eq!(refusal.state, FindingState::Contradicted);
+    assert_eq!(refusal.fault.predicate, "capacity");
+}
+
+/// Claim: A second author in a part retains the first finding (´alg:pnfirst:findings´).
+/// Evidence: Two supplied subjects with separate comparisons precede the total, all in the room that the part
+/// has paid. Indexing the findings by part loses both author rows.
+/// ´claim:pnfirst:authors-retained´
+/// ´test:unit:authors-retained´
+#[test]
+fn authors_retained() {
+    use super::{Check, Comparison, Relation, compare_values, field};
+    let causes = empty_causes();
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    check.begin(Part::Ledger, 3).unwrap();
+    let mut actor = causes.frame.current.clone();
+    actor.tag = super::Key::ACTOR;
+    let place = field("Entering.F");
+    let value = &causes.present.capacity;
+    for byte in [1, 2] {
+        actor.bytes = vec![byte];
+        check.subject = Some(check.account.keep(&actor).unwrap());
+        let Ok((true, test)) = compare_values(&mut check.account, place, value, Relation::LessEqual, value) else {
+            panic!("equal counts refused");
+        };
+        assert!(check.witness(test).is_ok());
+        check.establish(place);
+    }
+    check.establish(super::epoch("Epoch.Ledger"));
+    assert_eq!(check.findings.len(), check.findings.capacity());
+    let [first, second, total] = check.findings.as_slice() else {
+        panic!("expected two authors followed by the total");
+    };
+    for (row, byte) in [(first, 1), (second, 2)] {
+        let [Comparison::Tested(test)] = row.evidence.as_slice() else {
+            panic!("expected one comparison per author");
+        };
+        assert_eq!(row.subject.as_ref().unwrap().bytes, [byte]);
+        assert_eq!(test.subject, row.subject);
+    }
+    assert!(total.subject.is_none());
+    assert_eq!(total.evidence.len(), 0);
+}
+
+/// Claim: A refusal after opening carries its witness into the deciding finding (´conv:pnfirst:places´).
+/// Evidence: Two rows with equal keys still need both positions. Losing the second, or leaving
+/// the pair on an invalid conclusion, would leave the contradiction unexplained.
+/// ´claim:pnfirst:refusal-retains-both-positions´
+/// ´test:unit:refusal-retains-both-positions´
+#[test]
+fn refusal_retains_both_positions() {
+    use super::{Check, field, invalid};
+    use crate::epoch::values::{Detail, Shown, Witness};
+    let mut check = Check::new(AMPLE);
+    check.begin(Part::Association, 1).unwrap();
+    let mut refusal = invalid(
+        &check.account,
+        super::at(field("Entering.current"), 2),
+        "duplicate",
+        FindingState::Defective,
+    );
+    refusal.fault.witness = Some(Box::new(Witness {
+        within: None,
+        shown: Shown::Positions(2, 5),
+    }));
+    assert_eq!(check.stop(refusal), Conclusion::Invalid);
+    let Some(Detail::Refusal(proof)) = &check.findings[0].detail else {
+        panic!("missing refusal witness");
+    };
+    assert_eq!(proof.shown, Shown::Positions(2, 5));
+}
+
+/// Claim: A stop inside a part names the person it concerns and takes nothing from the one before (´alg:pnfirst:findings´).
+/// Evidence: The second of two authors has one comparison when a debit is refused. A finding that kept the first
+/// person or comparison shows. A payment refused halfway through a part still finds room for its own report.
+/// ´claim:pnfirst:stop-names-its-person´
+/// ´test:unit:stop-names-its-person´
+#[test]
+fn stop_names_its_person() {
+    use super::{Check, Comparison, field};
+    let mut actor = empty_causes().frame.current;
+    actor.tag = super::Key::ACTOR;
+    let mut midway = Check::new(AMPLE);
+    midway.begin(Part::Safety, 2).unwrap();
+    for byte in [1, 2] {
+        actor.bytes = vec![byte];
+        midway.subject = Some(midway.account.keep(&actor).unwrap());
+        assert!(midway.witness(Comparison::Empty("test")).is_ok());
+        if byte == 1 {
+            midway.establish(field("Present.w"));
+        }
+    }
+    let refused = midway.account.debit(0, u64::MAX, 0).unwrap_err();
+    assert!(matches!(midway.stop(refused.into()), Conclusion::NotEstablished(_)));
+    assert_eq!((midway.findings.len(), midway.findings.capacity()), (2, 2));
+    assert_eq!(midway.findings[1].subject.as_ref().unwrap().bytes, [2]);
+    assert_eq!(midway.findings[1].evidence.len(), 1);
+
+    // The opening costs one work and the first of three findings another.
+    let mut tight = Check::new(Limits { work: 2, ..AMPLE });
+    tight.account.open().unwrap();
+    let refused = tight.begin(Part::Ledger, 3).unwrap_err();
+    assert!(matches!(tight.stop(refused.into()), Conclusion::NotEstablished(_)));
+    assert_eq!((tight.findings.len(), tight.findings.capacity()), (1, 1));
+    assert!(tight.findings[0].subject.is_none());
+}
+
+/// Claim: Only reached parts request finding slots (´alg:pnfirst:account´).
+/// Evidence: Inspect the list on a refused opening, a refused import and two offsetting row changes.
+/// ´claim:pnfirst:reached-findings´
+/// ´test:unit:reached-findings´
+#[test]
+fn reached_findings() {
+    let causes = empty_causes();
+    let recorded = empty_record(&causes);
+    let stopped = run(&causes, &recorded, Limits::default()).result;
+    assert_eq!(stopped.reached, Part::Opening);
+    assert_eq!(stopped.findings.capacity(), 0);
+    assert!(matches!(stopped.conclusion, Conclusion::NotEstablished(_)));
+
+    let refused = run(&causes, &recorded, Limits { work: 1, ..AMPLE });
+    assert!(refused.receipt.subject.is_none());
+    assert_eq!(refused.result.reached, Part::Association);
+    assert_eq!(refused.result.findings.capacity(), 1);
+
+    // Offsetting omissions cannot be located from the total number of entries.
+    let mut shifted = recorded;
+    shifted
+        .causes
+        .controller
+        .rules
+        .retain(|rule| rule.name.bytes != b"relative-cap");
+    let mut extra = shifted.causes.standing.thresholds[0].clone();
+    extra.name.bytes = b"zz".to_vec();
+    shifted.causes.standing.thresholds.push(extra);
+    let association = run(&causes, &shifted, AMPLE).result;
+    let refusal = association.findings.last().unwrap();
+    assert_eq!(refusal.place.field, "Record.causes.Controller.rules");
+    assert_eq!(refusal.place.row, Some(2));
+    assert_eq!(association.findings.capacity(), 1);
+}

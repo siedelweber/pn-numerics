@@ -5,38 +5,15 @@ use super::super::{
     values::{Act, Incidence},
 };
 use super::{
-    Account, Causes, Checked, Comparison, Completion, Copied, FAMILIES, FaultKind, FindingState, Index, Key, Maps, Operand,
-    Ordering, Place, Refusal, Relation, Shown, Within, Witness, absent, at, compare, compare_values, distinct, field, invalid,
-    key_pair, known, leaves, mistake, position, prove, sorted, zero_like,
+    Account, Causes, Checked, Comparison, Completion, FAMILIES, FindingState, Index, Key, Maps, Operand, Place, Relation, Shown,
+    Within, Witness, at, compare, compare_values, distinct, field, key_pair, known, leaves, mistake, one, position, prove,
+    refusal, repeated, sorted, zero_like,
 };
 
 const ACTS: &str = "Entering.current";
 const BINDINGS: &str = "Frame.anchors";
 const MONEY: &str = "Entering.F";
 const LEGS: &str = "Entering.current.incidence";
-
-pub(super) fn refusal(
-    account: &mut Account,
-    place: Place,
-    why: &'static str,
-    state: FindingState,
-    within: Option<Within>,
-    shown: Shown,
-) -> Refusal {
-    let mut error = if state == FindingState::Unresolved {
-        Refusal::from(account.fault(FaultKind::Unsupported, place, why))
-    } else {
-        invalid(account, place, why, state)
-    };
-    error.fault.witness = Some(Box::new(Witness { within, shown }));
-    error
-}
-
-pub(super) fn one(account: &mut Account, place: Place, why: &'static str, state: FindingState, key: &Key) -> Checked {
-    account.row::<Witness>()?;
-    let key = account.keep(key)?;
-    Err(refusal(account, place, why, state, None, Shown::One(Operand::Key(key))))
-}
 
 fn both(account: &mut Account, place: Place, why: &'static str, expected: &Key, actual: &Key) -> Checked {
     if account.same(expected, actual)? {
@@ -45,17 +22,7 @@ fn both(account: &mut Account, place: Place, why: &'static str, expected: &Key, 
     key_pair(account, place, why, FindingState::Contradicted, expected, actual)
 }
 
-pub(super) fn repeated(account: &mut Account, place: Place, left: usize, right: usize, within: Option<Within>) -> Checked {
-    if within.is_none() {
-        account.row::<Witness>()?;
-    }
-    let a = left.min(right);
-    let b = left.max(right);
-    let shown = Shown::Positions(position(a), position(b));
-    Err(refusal(account, place, "duplicate", FindingState::Defective, within, shown))
-}
-
-fn leg(row: &Incidence) -> (&Key, &Key, u32) {
+pub(super) fn leg(row: &Incidence) -> (&Key, &Key, u32) {
     (&row.role, &row.endpoint, row.position)
 }
 
@@ -115,84 +82,6 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
         }
     }
     Ok(())
-}
-
-impl<'a> Copied<'a> {
-    // Acts pair by identity like the rows of any map. After that both orders agree step by step.
-    pub(super) fn current(&mut self, own: &Index<'a, Act>, copy: &Index<'a, Act>) -> Checked {
-        self.paired(own, copy, leaves::current)?;
-        for (&left, &right) in own.rows().iter().zip(copy.rows()) {
-            self.account.visit()?;
-            self.inside(left, right)?;
-        }
-        Ok(())
-    }
-
-    fn inside(&mut self, own: (usize, &'a Act), copy: (usize, &'a Act)) -> Checked {
-        let (x, y) = (own.1, copy.1);
-        let first = legs(self.account, &x.incidence, leg)?;
-        let second = legs(self.account, &y.incidence, leg)?;
-        // The missing entry supplies the witness, but the paired act supplies the copy position.
-        let missing = |account: &mut Account, leaf: &mut leaves::Leaf<'_>| {
-            leaf.copy = at(leaf.copy, copy.0);
-            absent(account, self.causes, self.copy, leaf, true)
-        };
-        macro_rules! rows {
-            ($name:ident,$a:expr,$b:expr,$cmp:ident) => {{
-                let (a, b) = ($a, $b);
-                for i in 0..a.rows().len().max(b.rows().len()) {
-                    self.account.visit()?;
-                    match (a.rows().get(i), b.rows().get(i)) {
-                        (Some(&(l, u)), Some(&(r, v))) => {
-                            let order = $cmp(self.account, a.key(u), b.key(v))?;
-                            let mut left = leaves::$name(self.account, own, l)?;
-                            let right = leaves::$name(self.account, copy, r)?;
-                            match order {
-                                Ordering::Equal => self.bind(&left, &right)?,
-                                Ordering::Less => return Err(missing(self.account, &mut left[0])?),
-                                Ordering::Greater => return Err(absent(self.account, self.causes, self.copy, &right[0], false)?),
-                            }
-                        }
-                        (Some(&(l, _)), None) => {
-                            let mut row = leaves::$name(self.account, own, l)?;
-                            return Err(missing(self.account, &mut row[0])?);
-                        }
-                        (None, Some(&(r, _))) => {
-                            let extra = leaves::$name(self.account, copy, r)?;
-                            return Err(absent(self.account, self.causes, self.copy, &extra[0], false)?);
-                        }
-                        (None, None) => break,
-                    }
-                }
-            }};
-        }
-        rows!(incidence, first, second, compare_leg);
-        rows!(
-            mandatory,
-            sorted(self.account, &x.mandatory, |v| (&v.name, None))?,
-            sorted(self.account, &y.mandatory, |v| (&v.name, None))?,
-            compare
-        );
-        rows!(
-            contextual,
-            sorted(self.account, &x.contextual, |v| (&v.name, None))?,
-            sorted(self.account, &y.contextual, |v| (&v.name, None))?,
-            compare
-        );
-        rows!(
-            act_references,
-            sorted(self.account, &x.act_references, |v| (v, None))?,
-            sorted(self.account, &y.act_references, |v| (v, None))?,
-            compare
-        );
-        rows!(
-            profile_references,
-            sorted(self.account, &x.profile_references, |v| (v, None))?,
-            sorted(self.account, &y.profile_references, |v| (v, None))?,
-            compare
-        );
-        Ok(())
-    }
 }
 
 pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
