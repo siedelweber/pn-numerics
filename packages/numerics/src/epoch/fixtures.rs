@@ -44,8 +44,17 @@ pub(crate) fn empty_causes() -> Causes {
         endpoint: Le,
     };
     Causes {
-        entering: Entering,
+        entering: Entering {
+            prior: vec![],
+            current: vec![],
+            prior_amounts: vec![],
+            completed: vec![],
+            persistent_settlements: vec![],
+            new_settlements: vec![],
+        },
         frame: Frame {
+            overrides: vec![],
+            anchors: vec![],
             math: key(7, "FirstMath"),
             form: key(7, "FirstRecord"),
             current: t.clone(),

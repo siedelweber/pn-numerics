@@ -3,15 +3,17 @@
 //! What a leaf may hold is for each call to say, in one match over `Field` without a
 //! catch-all. The call pays for the entries it keeps, as many as `count` says, and words
 //! its refusals. `singles` lends every leaf outside the lists, and the function named for a
-//! list lends a single row of it. Pass the pair of offset and row as the ordered index or an
-//! enumeration gives it. Rules and thresholds share a type, and so do other lists, so the
-//! compiler does not notice a wrong list.
+//! list lends a single row of it. A function for a list inside an act takes the act with its
+//! position and borrows the row by its offset, so act and row cannot come apart. An outer
+//! row comes from the caller. Lists of one type, such as rules and thresholds, are not told
+//! apart there.
 
 use super::{
     account::Account,
     values::{
-        Causes, Controller, Coordinate, Entering, Fault, Frame, Granularity, Key, Mass, Metric, Named, NextPolicy, Place,
-        Present, PriceForm, Profile, Projection, Relation, Representation, Rule, Value,
+        Act, Anchor, Causes, Completed, Completion, Controller, Coordinate, Entering, Fault, Frame, Granularity, Incidence, Key,
+        Mass, Metric, Named, NextPolicy, Place, Present, PriceForm, PriorAmounts, Profile, Projection, Relation, Representation,
+        Rule, Settlement, Value,
     },
 };
 
@@ -35,6 +37,8 @@ pub(super) fn at(mut location: Place, index: usize) -> Place {
 #[derive(Debug)]
 pub(super) struct Leaf<'a> {
     pub field: Field<'a>,
+    /// Supplied position within the act's list. Both places keep the act offset.
+    pub inner: Option<u32>,
     /// In the caller's causes.
     pub place: Place,
     /// The same field and row in the record's copy.
@@ -47,17 +51,22 @@ macro_rules! leaves {
     ($pattern:pat => { $($single:ident $path:literal => $kind:ident($part:ident);)+ }
      $(for $group:ident.$list:ident: $row:ident as ($pattern_row:pat) {
         $($name:ident $label:literal => $ty:ident($value:ident);)+
+     } $(with $children:ident($($nested:ident),+))?)+
+     $(inside $sub:ident: $child:ident as ($child_pattern:pat) {
+        $($inner:ident $suffix:literal => $payload:ident($borrow:ident);)+
      })+) => {
         #[derive(Debug)]
         pub(super) enum Field<'a> {
             $($single(&'a $kind),)+
             $($($name(&'a $ty),)+)+
+            $($($inner(&'a $payload),)+)+
         }
 
         #[cfg(test)]
         impl Field<'_> {
             fn measure(&self, account: &mut Account) -> Result<std::ops::Range<usize>, Fault> {
                 match self {
+                    $($(Self::$inner(x) => imported(account, *x),)+)+
                     $(Self::$single(x) => imported(account, *x),)+
                     $($(Self::$name(x) => imported(account, *x),)+)+
                 }
@@ -73,6 +82,13 @@ macro_rules! leaves {
                 // Each leaf except the one granularity tag owns distinct bytes in live storage, so the count fits usize.
                 total += causes.$group.$list.len() * width;
             )+
+            for act in &causes.entering.current {
+                account.visit()?;
+                $(
+                    account.visit()?;
+                    total += act.$sub.len() * [$(stringify!($inner)),+].len();
+                )+
+            }
             Ok(total)
         }
 
@@ -84,10 +100,12 @@ macro_rules! leaves {
             ) -> Result<[Leaf<'a>; [$(stringify!($name)),+].len()], Fault> {
                 account.visit()?;
                 let $pattern_row = row;
+                $(let _ = ($($nested,)+);)?
                 Ok([$({
                     let input = place(Projection::Causes, $label);
                     let copy = place(Projection::Record, concat!("Record.causes.", $label));
                     Leaf {
+                        inner: None,
                         field: Field::$name($value),
                         place: at(input, index),
                         copy: at(copy, index),
@@ -105,10 +123,49 @@ macro_rules! leaves {
             // The pattern names the lists too. Their rows come from the functions above.
             let _ = ($($list,)+);
             Ok([$(Leaf {
+                inner: None,
                 field: Field::$single($part),
                 place: place(Projection::Causes, $path),
                 copy: place(Projection::Record, concat!("Record.causes.", $path)),
             }),+])
+        }
+
+        // The offset comes from this list of this act, as an index or an enumeration gives it. Any other panics.
+        $(
+            pub(super) fn $sub<'a>(
+                account: &mut Account,
+                (index, act): (usize, &'a Act),
+                offset: usize,
+            ) -> Result<[Leaf<'a>; [$(stringify!($inner)),+].len()], Fault> {
+                account.visit()?;
+                let $child_pattern = &act.$sub[offset];
+                let inner = Some(u32::try_from(offset).expect("imported inner row"));
+                Ok([$({
+                    let input = concat!("Entering.current.", $suffix);
+                    let copy = concat!("Record.causes.Entering.current.", $suffix);
+                    Leaf {
+                        field: Field::$inner($borrow),
+                        inner,
+                        place: at(place(Projection::Causes, input), index),
+                        copy: at(place(Projection::Record, copy), index),
+                    }
+                }),+])
+            }
+        )+
+
+        pub(super) fn inner<'a>(
+            account: &mut Account,
+            act: (usize, &'a Act),
+            mut visit: impl FnMut(&mut Account, Leaf<'a>) -> Result<(), Fault>,
+        ) -> Result<(), Fault> {
+            $(
+                for offset in 0..act.1.$sub.len() {
+                    for leaf in self::$sub(account, act, offset)? {
+                        visit(account, leaf)?;
+                    }
+                }
+            )+
+            Ok(())
         }
 
         pub(super) fn walk<'a>(
@@ -121,9 +178,11 @@ macro_rules! leaves {
             }
             $(
                 for row in causes.$group.$list.iter().enumerate() {
-                    for leaf in self::$list(account, row)? {
+                    let fields = self::$list(account, row)?;
+                    for leaf in fields {
                         visit(account, leaf)?;
                     }
+                    $(self::$children(account, row, &mut visit)?;)?
                 }
             )+
             Ok(())
@@ -135,7 +194,7 @@ macro_rules! leaves {
 leaves! {
     Causes {
         frame: Frame {
-            math, form, current, successor, interpretation, unit, granularity,
+            overrides, anchors, math, form, current: current_boundary, successor, interpretation, unit, granularity,
         },
         present: Present {
             boundary, numeraire, wall, policy, capacity, price,
@@ -161,11 +220,11 @@ leaves! {
             identity, self_base, activation, gain, cap_lemma, depth, margin, families, coordinates, weights, masses, parameters,
             depth_masses, hop_shape, rungs, thresholds,
         },
-        entering: Entering {},
+        entering: Entering { prior, current, prior_amounts, completed, persistent_settlements, new_settlements },
     } => {
         Math "Frame.math" => Key(math);
         Form "Frame.form" => Key(form);
-        Current "Frame.current" => Key(current);
+        Current "Frame.current" => Key(current_boundary);
         Successor "Frame.successor" => Key(successor);
         Interpretation "Frame.interpretation" => Key(interpretation);
         Unit "Frame.unit" => Key(unit);
@@ -203,6 +262,38 @@ leaves! {
         Depth "Profile.depth" => Value(depth);
         Margin "Profile.margin" => Value(margin);
     }
+    for frame.overrides: Named as (row) {
+        Override "Frame.overrides" => Named(row);
+    }
+    for frame.anchors: Anchor as (Anchor { actor, profile, registration }) {
+        AnchorActor "Frame.anchors" => Key(actor);
+        AnchorProfile "Frame.anchors" => Key(profile);
+        AnchorRegistration "Frame.anchors" => Key(registration);
+    }
+    for entering.prior_amounts: PriorAmounts as (row) {
+        PriorAmount "Entering.prior-amounts" => PriorAmounts(row);
+    }
+    for entering.completed: Completed as (Completed { actor, amount }) {
+        CompletedActor "Entering.F" => Key(actor);
+        CompletedAmount "Entering.F" => Value(amount);
+    }
+    for entering.persistent_settlements: Settlement as (row) {
+        Persistent "Entering.persistent-settlements" => Settlement(row);
+    }
+    for entering.new_settlements: Settlement as (row) {
+        New "Entering.new-settlements" => Settlement(row);
+    }
+    for entering.prior: Act as (row) {
+        Prior "Entering.prior" => Act(row);
+    }
+    for entering.current: Act as (Act { identity, author, family, source, target, completion, incidence, mandatory, contextual, act_references, profile_references }) {
+        ActIdentity "Entering.current.identity" => Key(identity);
+        ActAuthor "Entering.current.author" => Key(author);
+        ActFamily "Entering.current.family" => Key(family);
+        ActSource "Entering.current.source" => Key(source);
+        ActTarget "Entering.current.target" => Key(target);
+        ActCompletion "Entering.current.completion" => Completion(completion);
+    } with inner(incidence, mandatory, contextual, act_references, profile_references)
     for controller.rules: Rule as (Rule { name, relation }) {
         RuleName "Controller.rules" => Key(name);
         RuleRelation "Controller.rules" => Relation(relation);
@@ -242,6 +333,25 @@ leaves! {
         ThresholdName "Profile.thresholds" => Key(name);
         ThresholdRelation "Profile.thresholds" => Relation(relation);
     }
+    inside incidence: Incidence as (Incidence { role, endpoint, position }) {
+        LegRole "incidence.role" => Key(role);
+        LegEndpoint "incidence.endpoint" => Key(endpoint);
+        LegPosition "incidence.position" => u32(position);
+    }
+    inside mandatory: Named as (Named { name, value }) {
+        MandatoryName "mandatory" => Key(name);
+        MandatoryValue "mandatory" => Value(value);
+    }
+    inside contextual: Named as (Named { name, value }) {
+        ContextualName "contextual" => Key(name);
+        ContextualValue "contextual" => Value(value);
+    }
+    inside act_references: Key as (reference) {
+        ActReference "act-references" => Key(reference);
+    }
+    inside profile_references: Key as (reference) {
+        ProfileReference "profile-references" => Key(reference);
+    }
 }
 
 /// The bytes of a leaf. A field without size has none, and its address may be that of a neighbour.
@@ -253,4 +363,4 @@ fn imported<T: super::account::Measure>(account: &mut Account, value: &T) -> Res
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::epoch) mod tests;

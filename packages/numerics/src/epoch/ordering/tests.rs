@@ -66,3 +66,29 @@ fn ordered_lookup_pays_for_both_parts() {
     assert_eq!(single.find(&mut budget(4), (&low, None)), Ok(Some((1, &&low))));
     assert_eq!(single.find(&mut ample, (&low, Some(&high))), Ok(None));
 }
+
+/// Claim: The third comparison is numeric and paid (´dec:pnfirst:order´).
+/// Evidence: Exchanging 1 and 256 exposes byte ordering. Skipping the last
+/// debit admits a short search and omitting the position accepts the gap.
+/// ´claim:pnfirst:leg-position-orders-numerically´
+/// ´test:unit:leg-position-orders-numerically´
+#[test]
+fn leg_position_orders_numerically() {
+    use crate::epoch::values::Incidence;
+    let role = key(6, &"r".repeat(63));
+    let endpoint = key(2, "p");
+    let rows = [256, 1].map(|position| Incidence {
+        role: role.clone(),
+        endpoint: endpoint.clone(),
+        position,
+    });
+    let mut a = budget(13);
+    let index = super::legs(&mut a, &rows, |r| (&r.role, &r.endpoint, r.position)).unwrap();
+    assert_eq!(a.usage().work, 13);
+    assert_eq!(index.rows()[0].0, 1);
+    assert_eq!(index.find(&mut budget(8), (&role, &endpoint, 1)), Ok(Some((1, &rows[1]))));
+    let wanted = (&role, &endpoint, 256);
+    assert!(index.find(&mut budget(3), wanted).is_err(), "free position");
+    assert_eq!(index.find(&mut budget(4), wanted), Ok(Some((0, &rows[0]))));
+    assert_eq!(index.find(&mut budget(8), (&role, &endpoint, 2)), Ok(None));
+}

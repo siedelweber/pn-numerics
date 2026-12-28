@@ -123,6 +123,7 @@ choices! {
     Relation { Less, LessEqual, GreaterEqual, Greater }
     Metric { Price, Wall }
     Granularity { Rational }
+    Completion { Complete(boundary, other_boundary: Key), Incomplete(roles, other_roles: Vec<Key>) }
     PriceForm { Supplied(price, other_price: Value), RecoverFromProduct }
     NextPolicy { Carry, Announced(policy, other_policy: Value) }
     Image { Unique }
@@ -141,7 +142,8 @@ rows! {
     }
     Frame {
         math: Key, form: Key, current: Key, successor: Key,
-        interpretation: Key, unit: Key, granularity: Granularity
+        interpretation: Key, unit: Key, granularity: Granularity,
+        overrides: Vec<Named>, anchors: Vec<Anchor>
     }
     /// Exact with rational values.
     Representation { boundary: Key, unit: Key, metric: Metric, limit: Value, endpoint: Relation }
@@ -170,6 +172,21 @@ rows! {
         frame: Frame, entering: Entering, present: Present,
         controller: Controller, standing: Profile
     }
+    Anchor { actor: Key, profile: Key, registration: Key }
+    PriorAmounts { actor: Key, gross: Value, debit: Value }
+    Completed { actor: Key, amount: Value }
+    Settlement { item: Key, accept: Key, ratify: Key, buyer: Key, seller: Key, boundary: Key }
+    Incidence { role: Key, endpoint: Key, position: u32 }
+    #[expect(clippy::struct_field_names, reason = "act_references pairs with profile_references at the supplied place")]
+    Act {
+        identity: Key, author: Key, family: Key, source: Key, target: Key,
+        incidence: Vec<Incidence>, mandatory: Vec<Named>, contextual: Vec<Named>,
+        act_references: Vec<Key>, profile_references: Vec<Key>, completion: Completion
+    }
+    Entering {
+        prior: Vec<Act>, current: Vec<Act>, prior_amounts: Vec<PriorAmounts>, completed: Vec<Completed>,
+        persistent_settlements: Vec<Settlement>, new_settlements: Vec<Settlement>
+    }
     Attempt { rung: Value, mc: Support }
     Record {
         form: Key, math: Key, causes: Causes,
@@ -192,16 +209,14 @@ rows! {
     Subject { interpretation: Key, profile: Key, current: Key }
 }
 
-/// No act-bearing row exists in this portion. Its absence is writable as this unit value.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Entering;
-
-impl Measure for Entering {
-    fn walk(&self, _: &mut Walk<'_>) -> Result<(), Fault> {
-        Ok(())
+impl Measure for u32 {
+    fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+        walk.field()
     }
-    fn equal_paid(&self, _: &Self, _: &mut super::account::Account) -> Result<bool, Fault> {
-        Ok(true)
+
+    fn equal_paid(&self, other: &Self, account: &mut super::account::Account) -> Result<bool, Fault> {
+        account.order(1, size_of::<Self>())?;
+        Ok(self == other)
     }
 }
 

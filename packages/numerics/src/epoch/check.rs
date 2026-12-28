@@ -313,6 +313,8 @@ enum Expectation<'a> {
 use Expectation::{Allowed, Free, Same};
 
 enum Held<'a> {
+    /// Remove this alternative when admitting acts to expose every unfinished arm.
+    Later,
     Key(&'a Key, u8, Expectation<'a>),
     Value(&'a Value, Magnitude<'a>, &'a Key, Option<&'static str>),
     Relation(&'a Relation),
@@ -346,6 +348,31 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Metric::Wall => Ratio,
     };
     match leaf.field {
+        Field::Override(_)
+        | Field::AnchorActor(_)
+        | Field::AnchorProfile(_)
+        | Field::AnchorRegistration(_)
+        | Field::PriorAmount(_)
+        | Field::CompletedActor(_)
+        | Field::CompletedAmount(_)
+        | Field::Persistent(_)
+        | Field::New(_)
+        | Field::Prior(_)
+        | Field::ActIdentity(_)
+        | Field::ActAuthor(_)
+        | Field::ActFamily(_)
+        | Field::ActSource(_)
+        | Field::ActTarget(_)
+        | Field::ActCompletion(_)
+        | Field::LegRole(_)
+        | Field::LegEndpoint(_)
+        | Field::LegPosition(_)
+        | Field::MandatoryName(_)
+        | Field::MandatoryValue(_)
+        | Field::ContextualName(_)
+        | Field::ContextualValue(_)
+        | Field::ActReference(_)
+        | Field::ProfileReference(_) => Held::Later,
         Field::Granularity(Granularity::Rational)
         | Field::Price(PriceForm::RecoverFromProduct)
         | Field::NextPolicy(NextPolicy::Carry) => Held::Bare,
@@ -421,6 +448,34 @@ struct Copied<'a> {
 
 impl<'a> Copied<'a> {
     fn associate(&mut self, own: &Maps<'a>) -> Checked {
+        for (present, field) in [
+            (!self.copy.frame.overrides.is_empty(), "Record.causes.Frame.overrides"),
+            (!self.copy.frame.anchors.is_empty(), "Record.causes.Frame.anchors"),
+            (!self.copy.entering.current.is_empty(), "Record.causes.Entering.current"),
+            (!self.copy.entering.prior.is_empty(), "Record.causes.Entering.prior"),
+            (
+                !self.copy.entering.prior_amounts.is_empty(),
+                "Record.causes.Entering.prior-amounts",
+            ),
+            (!self.copy.entering.completed.is_empty(), "Record.causes.Entering.F"),
+            (
+                !self.copy.entering.persistent_settlements.is_empty(),
+                "Record.causes.Entering.persistent-settlements",
+            ),
+            (
+                !self.copy.entering.new_settlements.is_empty(),
+                "Record.causes.Entering.new-settlements",
+            ),
+        ] {
+            if present {
+                return Err(invalid(
+                    self.account,
+                    at(record(field), 0),
+                    "binding",
+                    FindingState::Contradicted,
+                ));
+            }
+        }
         let copy = Maps::index(self.account, self.copy)?;
         let left = leaves::singles(self.account, self.causes)?;
         let right = leaves::singles(self.account, self.copy)?;
@@ -527,6 +582,7 @@ fn kinds(account: &mut Account, entries: &[Entry<'_>], recorded: &Record, maps: 
         account.visit()?;
         let place = entry.place;
         match &entry.held {
+            Held::Later => admit(account, false, place, "form")?,
             Held::Key(key, tag, _) => pending.kind(account, place, key, *tag)?,
             Held::Relation(_) | Held::Endpoint(_) | Held::Metric(_) | Held::Bare => {}
             Held::Value(source, ..) => value_kinds(&mut pending, account, place, subject(source))?,
@@ -1191,6 +1247,11 @@ mod tests {
     /// ´test:unit:binding-covers-every-field´
     #[test]
     fn binding_covers_every_field() {
+        let mut budget = super::Account::new(super::Operation::Check, AMPLE);
+        assert_eq!(
+            super::same_operand(&mut budget, &super::Held::Later, &super::Held::Later),
+            Ok(false)
+        );
         let causes = empty_causes();
         let check = |copy: &super::Record, field, row| {
             let result = run(&causes, copy, AMPLE).result;
@@ -1224,6 +1285,24 @@ mod tests {
         repeated!(standing.depth_masses, "Profile.depth-masses");
         repeated!(standing.hop_shape, "Profile.shape");
         repeated!(standing.rungs, "Profile.rungs");
+        let mut sample = empty_causes();
+        crate::epoch::leaves::tests::populated(&mut sample);
+        macro_rules! surplus {
+            ($group:ident.$list:ident, $name:literal) => {{
+                let mut copy = empty_record(&causes);
+                copy.causes.$group.$list.push(sample.$group.$list[0].clone());
+                check(&copy, concat!("Record.causes.", $name), Some(0));
+                tried += 1;
+            }};
+        }
+        surplus!(frame.overrides, "Frame.overrides");
+        surplus!(frame.anchors, "Frame.anchors");
+        surplus!(entering.prior, "Entering.prior");
+        surplus!(entering.current, "Entering.current");
+        surplus!(entering.prior_amounts, "Entering.prior-amounts");
+        surplus!(entering.completed, "Entering.F");
+        surplus!(entering.persistent_settlements, "Entering.persistent-settlements");
+        surplus!(entering.new_settlements, "Entering.new-settlements");
         // Counting the leaves pays one visit for each list of the causes.
         let mut lists = super::Account::new(super::Operation::Check, AMPLE);
         super::leaves::count(&mut lists, &causes).unwrap();

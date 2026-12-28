@@ -112,6 +112,8 @@ fn admit(account: &Account, supported: bool, location: Place, reason: &'static s
 }
 
 enum Expect<'a> {
+    /// Remove this alternative when admitting acts to expose every unfinished arm.
+    Later,
     Key(&'a Key, u8),
     Magnitude(&'a Value, &'a Quantity, &'a Key, Option<&'static str>),
     // Read elsewhere: editions in `prepare`, relations and granularity in `declarations`, metrics in `expect` itself.
@@ -131,6 +133,32 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         Metric::Wall => &Quantity::Ratio,
     };
     match leaf.field {
+        F::Override(_)
+        | F::AnchorActor(_)
+        | F::AnchorProfile(_)
+        | F::AnchorRegistration(_)
+        | F::PriorAmount(_)
+        | F::CompletedActor(_)
+        | F::CompletedAmount(_)
+        | F::Persistent(_)
+        | F::New(_)
+        | F::Prior(_)
+        | F::ActIdentity(_)
+        | F::ActAuthor(_)
+        | F::ActFamily(_)
+        | F::ActSource(_)
+        | F::ActTarget(_)
+        | F::ActCompletion(_)
+        | F::LegRole(_)
+        | F::LegEndpoint(_)
+        | F::LegPosition(_)
+        | F::MandatoryName(_)
+        | F::MandatoryValue(_)
+        | F::ContextualName(_)
+        | F::ContextualValue(_)
+        | F::ActReference(_)
+        | F::ProfileReference(_) => Expect::Later,
+
         F::Current(k)
         | F::Successor(k)
         | F::Boundary(k)
@@ -302,6 +330,7 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
     leaves::walk(account, causes, |account, leaf| match expect(&leaf, causes, quantities) {
         Expect::Key(key, tag) => wait(&mut unknown, key_kind(account, key, tag, leaf.place)),
         Expect::Magnitude(value, ..) => shape_value(account, leaf.place, value, &mut unknown),
+        Expect::Later => admit(account, false, leaf.place, "form"),
         Expect::Elsewhere => Ok(()),
     })?;
     // The compiler does not notice a missing call. Every list that is a map needs one (´dec:pnfirst:order´).

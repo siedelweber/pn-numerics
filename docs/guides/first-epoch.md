@@ -12,7 +12,7 @@
 |------|---------------------------|
 |values.rs|Public passive fields below. Within epoch only, row declarations with their measure, whole-field equality, expression nodes and fault. No semantic lookup, decision or validated subject.|
 |account.rs|Within epoch, one tariff for import, construction, comparison and exact work, with limits, receipts and faults.|
-|leaves.rs|Within epoch, count imported leaves, walk Causes or borrow the leaves outside its lists or one supplied row, with both places and typed content. Each call chooses the projection and class of its refusals by itself and takes the reason from (`conv:pnfirst:places`).|
+|leaves.rs|Within epoch, count and walk leaves and lend a row with both places and typed content. Inner lists take the current act with its supplied position and use offsets within that act. Each call chooses the projection and class of its refusals by itself and takes the reason from (`conv:pnfirst:places`).|
 |ordering.rs|Within epoch, paid ordering, comparison of full keys including incidence triples and binary lookup with supplied positions. Each call chooses the rows and keys and handles repetitions and absence.|
 |arithmetic/mod.rs|Within epoch, separate producer and verifier operations on Values with an exclusive account. Private producer.rs and verifier.rs above one private loan. Only these files import nrz.|
 |evaluate/mod.rs|The entry `run` is visible inside epoch only. Private validation produces Subject with checked causes, ordered indices, schedule and profile. Own gates, delivery and assembly. In portion 1 two functions here form the empty ledger and the attempt at width zero. Neither sees gates or controller.|
@@ -354,7 +354,7 @@
 |Portion|Code|Controls|Done when|
 |-------|----|--------|---------|
 |1. Empty|about 3,300|about 4,300|Complete declarations, both exact halves, tariff bounds and empty answers against hand evidence (`req:pnfirst:reserve`).|
-|2. Registrations|1,000–1,350|500–800|Act and anchor types, ledger, solvency, capacity, gates, displays and standing at home pass on both calls.|
+|2. Registrations|1,000–1,350 (268 so far)|500–800 (322 so far)|Act and anchor types, ledger, solvency, capacity, gates, displays and standing at home pass on both calls.|
 |3. The Opinion|1,000–1,400|600–1,000|Folding, recipients, rows, columns and extrema pass. Both calls answer (`goal:pnfirst:scope`), and the reference is compared (`verif:pnfirst:reference`).|
 |4. Translations and transport|1,000–1,400|500–900|Each half passes every operation and exchange alone, and both transports keep the bounds for each person (`sec:pnfirst:translations`).|
 
