@@ -93,11 +93,11 @@ fn exact(
 }
 
 pub(crate) fn read(place: Place, text: &Fraction, account: &mut Account) -> Result<Number, Fault> {
-    if text.0.len() > 2470 {
-        return Err(account.fault(FaultKind::Unsupported, place, "size"));
-    }
     if !grammar(&text.0) {
         return Err(malformed(place, account));
+    }
+    if text.0.len() > 2470 {
+        return Err(account.fault(FaultKind::Unsupported, place, "size"));
     }
     let number = exact(place, account, |budget| Rational::parse(&text.0, budget))?;
     if number.0 != text.0 {

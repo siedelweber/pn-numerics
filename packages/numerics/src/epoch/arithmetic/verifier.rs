@@ -80,11 +80,11 @@ fn print(
 }
 
 pub(crate) fn read(place: Place, text: &Fraction, account: &mut Account) -> Result<Number, Fault> {
-    if text.0.len() > 2470 {
-        return Err(account.fault(FaultKind::Unsupported, place, "size"));
-    }
     if !well_formed(&text.0) {
         return Err(account.fault(FaultKind::InvalidRequest, place, "spelling"));
+    }
+    if text.0.len() > 2470 {
+        return Err(account.fault(FaultKind::Unsupported, place, "size"));
     }
     let canonical = print(place, account, |budget| Rational::parse(&text.0, budget))?;
     if canonical.0 != text.0 {

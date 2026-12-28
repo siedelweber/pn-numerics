@@ -129,6 +129,12 @@ fn ground_number_spellings() {
             assert_eq!(fault.child_work, 0, "grammar precedes nrz for {bad}");
         }
     }
+    // A bad final byte still proves a defect beyond the limit (´rule:pnfirst:competing´).
+    let bad = Fraction(format!("{}!", "9".repeat(2470)));
+    let mut p = ample(Operation::Evaluate);
+    let mut v = ample(Operation::Check);
+    assert_eq!(producer::read(WALL, &bad, &mut p).unwrap_err().predicate, "spelling");
+    assert_eq!(verifier::read(RUNG, &bad, &mut v).unwrap_err().predicate, "spelling");
     let oversized = Fraction("9".repeat(2471));
     let mut p = ample(Operation::Evaluate);
     let mut v = ample(Operation::Check);
