@@ -2,9 +2,10 @@
 //! caller's causes or the record's copy of them, each in its supplied order.
 //! What a leaf may hold is for each call to say, in one match over `Field` without a
 //! catch-all. The call pays for the entries it keeps, as many as `count` says, and words
-//! its refusals. The function named for a list lends a single row of it. Pass the pair of
-//! offset and row as the ordered index or an enumeration gives it. Rules and thresholds
-//! share a type, and so do other lists, so the compiler does not notice a wrong list.
+//! its refusals. `singles` lends every leaf outside the lists, and the function named for a
+//! list lends a single row of it. Pass the pair of offset and row as the ordered index or an
+//! enumeration gives it. Rules and thresholds share a type, and so do other lists, so the
+//! compiler does not notice a wrong list.
 
 use super::{
     account::Account,
@@ -95,22 +96,31 @@ macro_rules! leaves {
             }
         )+
 
+        pub(super) fn singles<'a>(
+            account: &mut Account,
+            causes: &'a Causes,
+        ) -> Result<[Leaf<'a>; [$(stringify!($single)),+].len()], Fault> {
+            account.visit()?;
+            let $pattern = causes;
+            // The pattern names the lists too. Their rows come from the functions above.
+            let _ = ($($list,)+);
+            Ok([$(Leaf {
+                field: Field::$single($part),
+                place: place(Projection::Causes, $path),
+                copy: place(Projection::Record, concat!("Record.causes.", $path)),
+            }),+])
+        }
+
         pub(super) fn walk<'a>(
             account: &mut Account,
             causes: &'a Causes,
             mut visit: impl FnMut(&mut Account, Leaf<'a>) -> Result<(), Fault>,
         ) -> Result<(), Fault> {
-            account.visit()?;
-            let $pattern = causes;
+            for leaf in singles(account, causes)? {
+                visit(account, leaf)?;
+            }
             $(
-                visit(account, Leaf {
-                    field: Field::$single($part),
-                    place: place(Projection::Causes, $path),
-                    copy: place(Projection::Record, concat!("Record.causes.", $path)),
-                })?;
-            )+
-            $(
-                for row in $list.iter().enumerate() {
+                for row in causes.$group.$list.iter().enumerate() {
                     for leaf in self::$list(account, row)? {
                         visit(account, leaf)?;
                     }

@@ -12,8 +12,8 @@
 |------|---------------------------|
 |values.rs|Public passive fields below. Within epoch only, row declarations with their measure, whole-field equality, expression nodes and fault. No semantic lookup, decision or validated subject.|
 |account.rs|Within epoch, one tariff for import, construction, comparison and exact work, with limits, receipts and faults.|
-|leaves.rs|Within epoch, count imported leaves, walk Causes or borrow one supplied row with both places and typed content. Each call chooses the projection, class and predicate for its refusals.|
-|ordering.rs|Within epoch, paid ordering and binary lookup with supplied positions. Each call chooses the rows and keys and handles repetitions and absence.|
+|leaves.rs|Within epoch, count imported leaves, walk Causes or borrow the leaves outside its lists or one supplied row, with both places and typed content. Each call chooses the projection, class and predicate for its refusals.|
+|ordering.rs|Within epoch, paid ordering, comparison of two keys and binary lookup with supplied positions. Each call chooses the rows and keys and handles repetitions and absence.|
 |arithmetic/mod.rs|Within epoch, separate producer and verifier operations on Values with an exclusive account. Private producer.rs and verifier.rs above one private loan. Only these files import nrz.|
 |evaluate/mod.rs|The entry `run` is visible inside epoch only. Private validation produces Subject with checked causes, ordered indices, schedule and profile. Own gates, delivery and assembly. In portion 1 two functions here form the empty ledger and the attempt at width zero. Neither sees gates or controller.|
 |evaluate/accounts.rs|From portion 2. Parent alone calls account on Subject. Return Books with ledger and solvency, and on solvency Frozen with cells, sparse rows, emission and source rates.|

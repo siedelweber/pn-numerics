@@ -30,6 +30,11 @@ pub(super) fn sorted<'a, T>(account: &mut Account, rows: &'a [T], key: fn(&T) ->
 }
 
 impl<'a, T> Index<'a, T> {
+    /// The key of a row by the call's own projection.
+    pub fn key(&self, row: &'a T) -> Parts<'a> {
+        (self.key)(row)
+    }
+
     pub fn rows(&self) -> &[(usize, &'a T)] {
         &self.rows
     }
@@ -42,14 +47,7 @@ impl<'a, T> Index<'a, T> {
             account.visit()?;
             let mid = rest.len() / 2;
             let (index, row) = rest[mid];
-            let (first, second) = (self.key)(row);
-            account.order(1, first.bytes.len().max(wanted.0.bytes.len()))?;
-            let mut order = first.cmp(wanted.0);
-            if order.is_eq() && (second.is_some() || wanted.1.is_some()) {
-                let length = |part: Option<&Key>| part.map_or(0, |k| k.bytes.len());
-                account.order(1, length(second).max(length(wanted.1)))?;
-                order = second.cmp(&wanted.1);
-            }
+            let order = compare(account, self.key(row), wanted)?;
             match order {
                 std::cmp::Ordering::Equal => return Ok(Some((index, row))),
                 std::cmp::Ordering::Less => rest = &rest[mid + 1..],
@@ -58,6 +56,19 @@ impl<'a, T> Index<'a, T> {
         }
         Ok(None)
     }
+}
+
+/// Order two keys and pay for each part before reading it, for the second only if the first
+/// parts are equal. Equal keys say nothing about the rest of their rows.
+pub(super) fn compare(account: &mut Account, (first, second): Parts<'_>, right: Parts<'_>) -> Result<std::cmp::Ordering, Fault> {
+    account.order(1, first.bytes.len().max(right.0.bytes.len()))?;
+    let mut order = first.cmp(right.0);
+    if order.is_eq() && (second.is_some() || right.1.is_some()) {
+        let length = |part: Option<&Key>| part.map_or(0, |k| k.bytes.len());
+        account.order(1, length(second).max(length(right.1)))?;
+        order = second.cmp(&right.1);
+    }
+    Ok(order)
 }
 
 #[cfg(test)]
