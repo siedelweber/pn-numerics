@@ -93,9 +93,9 @@ fn edition(account: &mut Account, place: Place, key: &Key, known: &[u8]) -> Chec
 struct Check {
     account: Account,
     part: Part,
-    // At most one finding per reached part. Stage them on the stack so a
-    // refused debit never needs a larger buffer to report the stop.
-    findings: [Option<Finding>; Part::Delivery as usize],
+    findings: Vec<Finding>,
+    // The person and the comparisons of the next finding, which takes both with it.
+    subject: Option<Key>,
     evidence: Vec<Comparison>,
 }
 
@@ -105,6 +105,7 @@ impl Check {
 
         // A bad caller edition must not cause a walk of the (potentially much larger) record.
         self.part = Part::Association;
+        self.findings.reserve_exact(1);
         account.import(causes)?;
         account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
         account.phase(Phase::Verification);
@@ -130,23 +131,23 @@ impl Check {
         .associate(&maps)?;
         self.establish(record("Record.causes"));
 
-        self.begin(Part::Declarations)?;
+        self.begin(Part::Declarations, 1)?;
         declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence)?;
         self.establish(field("Present.price"));
 
-        self.begin(Part::Ledger)?;
+        self.begin(Part::Ledger, 1)?;
         let ledger = empty_ledger(&mut self.account, &causes.frame)?;
         self.vacuous(epoch("Ledger"), "no authors")?;
 
         // With no authors there is no incoming column. The empty maximum is zero by (´alg:pnfirst:width´).
         self.empty(Part::Allocation, epoch("width"), "no authors")?;
-        self.begin(Part::Attempts)?;
+        self.begin(Part::Attempts, 1)?;
         self.attempt(causes, recorded)?;
 
         // Unique has no payload. There is no source identity to establish on either selected rung.
         self.empty(Part::Equilibrium, record("Record.image"), "no authors")?;
         self.capacity_and_policy(causes, &ledger)?;
-        self.begin(Part::Delivery)?;
+        self.begin(Part::Delivery, 1)?;
         self.deliver(causes, ledger)
     }
 
@@ -154,18 +155,19 @@ impl Check {
         Self {
             account: Account::new(Operation::Check, limits),
             part: Part::Opening,
-            findings: [const { None }; Part::Delivery as usize],
+            findings: Vec::new(),
+            subject: None,
             evidence: Vec::new(),
         }
     }
 
     fn finding(&mut self, place: Place, state: FindingState, reason: Option<&'static str>) {
-        self.findings[self.part as usize - 1] = Some(Finding {
+        self.findings.push(Finding {
             part: self.part,
             place,
             state,
             reason,
-            subject: None,
+            subject: self.subject.take(),
             evidence: std::mem::take(&mut self.evidence),
         });
     }
@@ -175,19 +177,31 @@ impl Check {
     }
 
     fn empty(&mut self, part: Part, place: Place, why: &'static str) -> Checked {
-        self.begin(part)?;
+        self.begin(part, 1)?;
         self.vacuous(place, why)
     }
 
     fn vacuous(&mut self, place: Place, why: &'static str) -> Checked {
-        witness(&mut self.account, &mut self.evidence, Comparison::Empty(why))?;
+        self.witness(Comparison::Empty(why))?;
         self.establish(place);
         Ok(())
     }
 
-    fn begin(&mut self, part: Part) -> Result<(), Fault> {
+    // A part knows its number of findings when it begins (´alg:pnfirst:findings´). Pay for all of them, then make
+    // room for all of them. So each part moves the earlier findings at most once.
+    fn begin(&mut self, part: Part, count: usize) -> Result<(), Fault> {
         self.part = part;
-        self.account.row::<Finding>()
+        let paid = (0..count).try_for_each(|_| self.account.row::<Finding>());
+        // The opening has paid for the one finding that reports a refused payment.
+        self.findings.reserve_exact(if paid.is_ok() { count } else { 1 });
+        paid
+    }
+
+    fn witness(&mut self, mut comparison: Comparison) -> Checked {
+        if let (Some(key), Comparison::Tested(test)) = (&self.subject, &mut comparison) {
+            test.subject = Some(self.account.keep(key)?);
+        }
+        witness(&mut self.account, &mut self.evidence, comparison)
     }
 
     fn stop(&mut self, Refusal { fault, state }: Refusal) -> Conclusion {
@@ -213,11 +227,9 @@ pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Jud
         .map_err(Refusal::from)
         .and_then(|()| check.verify(causes, record))
         .unwrap_or_else(|refusal| check.stop(refusal));
-    let mut findings = Vec::with_capacity(check.part as usize);
-    findings.extend(check.findings.into_iter().flatten());
     check.account.reply(Judgment {
         reached: check.part,
-        findings,
+        findings: check.findings,
         conclusion,
     })
 }
@@ -941,7 +953,7 @@ impl Check {
                 right: rhs,
                 verdict: if pass { Verdict::Pass } else { Verdict::Fail },
             });
-            witness(account, &mut self.evidence, comparison)?;
+            self.witness(comparison)?;
         }
         Ok(below && above)
     }
@@ -1011,13 +1023,13 @@ impl Check {
             right,
             verdict: if passes { Verdict::Pass } else { Verdict::Indecisive },
         });
-        witness(&mut self.account, &mut self.evidence, selection)?;
+        self.witness(selection)?;
         self.establish(place);
         Ok(())
     }
 
     fn capacity_and_policy(&mut self, causes: &Causes, ledger: &Ledger) -> Checked {
-        self.begin(Part::Capacity)?;
+        self.begin(Part::Capacity, 1)?;
         let present = &causes.present;
         let place = field("Present.K");
         let (pass, evidence) = compare_values(
@@ -1027,20 +1039,20 @@ impl Check {
             Relation::LessEqual,
             &present.capacity,
         )?;
-        witness(&mut self.account, &mut self.evidence, evidence)?;
+        self.witness(evidence)?;
         prove(&self.account, pass, place, "capacity")?;
         self.establish(place);
 
-        self.begin(Part::Policy)?;
+        self.begin(Part::Policy, 1)?;
         let place = field("Present.d");
         let (pass, evidence) = compare_values(&mut self.account, place, &present.wall, Relation::LessEqual, &present.policy)?;
-        witness(&mut self.account, &mut self.evidence, evidence)?;
+        self.witness(evidence)?;
         prove(&self.account, pass, place, "policy")?;
         self.establish(place);
 
         // The entire required prefix and unique image were established above. There are no stamps.
         self.empty(Part::Certificate, epoch("certificate"), "no acts")?;
-        self.begin(Part::Safety)?;
+        self.begin(Part::Safety, 1)?;
         self.finding(epoch("safety"), FindingState::Inapplicable, Some("no acts"));
 
         // There is no mean. Both the recovered stamp sum and k times the threshold vanish.
@@ -1072,7 +1084,8 @@ impl Check {
         // The scheduled price is the exact product, so its recovery has zero error.
         // A hold preserves the declaration vintage. Announcements alone renew the policy.
         let error = zero_error(account, delivery, &controller.next_representation.limit)?;
-        witness(account, &mut self.evidence, error)?;
+        self.witness(error)?;
+        let account = &mut self.account;
         let scheduled_number = account.keep(&wall_input.number)?;
         let scheduled = account.value(&Quantity::Ratio, next, now, scheduled_number)?;
         let (policy, gate) = match &controller.next_policy {
@@ -1085,14 +1098,14 @@ impl Check {
         let (allowed, comparison) = compare_values(&mut self.account, gate, &scheduled, Relation::LessEqual, &policy)?;
         if !allowed {
             let evidence = self.account.keep(&comparison)?;
-            witness(&mut self.account, &mut self.evidence, comparison)?;
+            self.witness(comparison)?;
             self.finding(gate, FindingState::Contradicted, Some("next policy"));
             return Ok(Conclusion::Undelivered(Barrier {
                 predicate: "next policy",
                 evidence,
             }));
         }
-        witness(&mut self.account, &mut self.evidence, comparison)?;
+        self.witness(comparison)?;
         let account = &mut self.account;
         account.row::<Schedule>()?;
         let floor_number = account.keep(&controller.floor.number)?;
@@ -1326,6 +1339,82 @@ mod tests {
         assert_eq!(check.part, Part::Capacity);
         assert_eq!(refusal.state, FindingState::Contradicted);
         assert_eq!(refusal.fault.predicate, "capacity");
+    }
+
+    /// Claim: A second author in a part retains the first finding (´alg:pnfirst:findings´).
+    /// Evidence: Two supplied subjects with separate comparisons precede the total, all in the room that the part
+    /// has paid. Indexing the findings by part loses both author rows.
+    /// ´claim:pnfirst:authors-retained´
+    /// ´test:unit:authors-retained´
+    #[test]
+    fn authors_retained() {
+        use super::{Check, Comparison, Relation, compare_values, field};
+        let causes = empty_causes();
+        let mut check = Check::new(AMPLE);
+        check.account.open().unwrap();
+        check.begin(Part::Ledger, 3).unwrap();
+        let mut actor = causes.frame.current.clone();
+        actor.tag = super::Key::ACTOR;
+        let place = field("Entering.F");
+        let value = &causes.present.capacity;
+        for byte in [1, 2] {
+            actor.bytes = vec![byte];
+            check.subject = Some(check.account.keep(&actor).unwrap());
+            let Ok((true, test)) = compare_values(&mut check.account, place, value, Relation::LessEqual, value) else {
+                panic!("equal counts refused");
+            };
+            assert!(check.witness(test).is_ok());
+            check.establish(place);
+        }
+        check.establish(super::epoch("Ledger"));
+        assert_eq!(check.findings.len(), check.findings.capacity());
+        let [first, second, total] = check.findings.as_slice() else {
+            panic!("expected two authors followed by the total");
+        };
+        for (row, byte) in [(first, 1), (second, 2)] {
+            let [Comparison::Tested(test)] = row.evidence.as_slice() else {
+                panic!("expected one comparison per author");
+            };
+            assert_eq!(row.subject.as_ref().unwrap().bytes, [byte]);
+            assert_eq!(test.subject, row.subject);
+        }
+        assert!(total.subject.is_none());
+        assert_eq!(total.evidence.len(), 0);
+    }
+
+    /// Claim: A stop inside a part names the person it concerns and takes nothing from the one before (´alg:pnfirst:findings´).
+    /// Evidence: The second of two authors has one comparison when a debit is refused. A finding that kept the first
+    /// person or comparison shows. A payment refused halfway through a part still finds room for its own report.
+    /// ´claim:pnfirst:stop-names-its-person´
+    /// ´test:unit:stop-names-its-person´
+    #[test]
+    fn stop_names_its_person() {
+        use super::{Check, Comparison, field};
+        let mut actor = empty_causes().frame.current;
+        actor.tag = super::Key::ACTOR;
+        let mut midway = Check::new(AMPLE);
+        midway.begin(Part::Safety, 2).unwrap();
+        for byte in [1, 2] {
+            actor.bytes = vec![byte];
+            midway.subject = Some(midway.account.keep(&actor).unwrap());
+            assert!(midway.witness(Comparison::Empty("test")).is_ok());
+            if byte == 1 {
+                midway.establish(field("Present.w"));
+            }
+        }
+        let refused = midway.account.debit(0, u64::MAX, 0).unwrap_err();
+        assert!(matches!(midway.stop(refused.into()), Conclusion::NotEstablished(_)));
+        assert_eq!((midway.findings.len(), midway.findings.capacity()), (2, 2));
+        assert_eq!(midway.findings[1].subject.as_ref().unwrap().bytes, [2]);
+        assert_eq!(midway.findings[1].evidence.len(), 1);
+
+        // The opening costs one work and the first of three findings another.
+        let mut tight = Check::new(Limits { work: 2, ..AMPLE });
+        tight.account.open().unwrap();
+        let refused = tight.begin(Part::Ledger, 3).unwrap_err();
+        assert!(matches!(tight.stop(refused.into()), Conclusion::NotEstablished(_)));
+        assert_eq!((tight.findings.len(), tight.findings.capacity()), (1, 1));
+        assert!(tight.findings[0].subject.is_none());
     }
 
     /// Claim: Only reached parts request finding slots (´alg:pnfirst:account´).
