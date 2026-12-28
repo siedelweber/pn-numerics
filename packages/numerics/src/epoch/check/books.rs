@@ -284,15 +284,14 @@ fn fold(account: &mut Account, units: &Units<'_>, members: &[(usize, &Act)]) -> 
     Ok((coordinates, positive))
 }
 
-// A match with a different person exceeds this portion even at zero emission (´alg:pnfirst:recipient´).
+// Direction belongs to the cell, even when the author emits nothing (´alg:pnfirst:recipient´).
 fn cell(
     account: &mut Account,
     units: &Units<'_>,
     profiles: &super::Index<'_, Anchor>,
     members: &[(usize, &Act)],
 ) -> Checked<Cell> {
-    let (index, first) = members[0];
-    let place = at(field("Entering.current.target"), index);
+    let first = members[0].1;
     let mut ids = keep_list(account, members.len())?;
     for (_, act) in members {
         account.visit()?;
@@ -303,25 +302,14 @@ fn cell(
     } else {
         (Vec::new(), false)
     };
-    if positive
-        && let Some((_, anchor)) = profiles.find(account, (&first.target, None))?
-        && !account.same(&anchor.actor, &first.author)?
-    {
-        account.row::<Witness>()?;
-        let shown = Shown::One(Operand::Key(account.keep(&anchor.actor)?));
-        return Err(super::refusal(
-            account,
-            place,
-            "outward",
-            FindingState::Unresolved,
-            None,
-            shown,
-        ));
+    let mut recipient = &first.author;
+    if positive && let Some((_, anchor)) = profiles.find(account, (&first.target, None))? {
+        recipient = &anchor.actor;
     }
     Ok(Cell {
         acts: ids,
         author: account.keep(&first.author)?,
-        recipient: account.keep(&first.author)?,
+        recipient: account.keep(recipient)?,
         coordinates,
     })
 }
@@ -330,7 +318,7 @@ fn cell(
 // below full emission, so the home rate always seeds the column (´arg:pnfirst:image´).
 impl Column {
     fn hull(&self, account: &mut Account, incoming: &[(usize, usize)], columns: &[Column]) -> Checked<Hull> {
-        let place = self.place;
+        let place = epoch("Epoch.width");
         let mut least = &self.source.rate;
         let mut greatest = least;
         for &(_, origin) in incoming {
@@ -356,15 +344,20 @@ impl Column {
 
 // Return recipient and origin of each cell that goes outward, sorted by recipient. Only a positive cell does
 // (´alg:pnfirst:cells´). A repeated pair leaves extrema unchanged, while combining them here would require a second
-// grouping. A stop stands at the row of the author whose cells are read (´tab:pnfirst:stops´).
-fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(usize, usize)>> {
+// grouping. Stops in this shared pass have no personal subject (´dec:pnfirst:hop´).
+pub(super) fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(usize, usize)>> {
     let actors = sorted(account, columns, |column| (&column.source.actor, None))?;
-    // No more edges than cells.
-    let mut edges = keep_list(account, columns.iter().map(|column| column.cells.len()).sum())?;
-    let zero = literal(account, epoch("Epoch.width"), "0")?;
+    // Runs partition the supplied acts, so the sum fits the length of their list.
+    let mut count = 0;
+    for column in columns {
+        account.visit()?;
+        count += column.cells.len();
+    }
+    let mut edges = keep_list(account, count)?;
+    let place = epoch("Epoch.width");
+    let zero = literal(account, place, "0")?;
     for (origin, column) in columns.iter().enumerate() {
         account.visit()?;
-        let place = column.place;
         let emission = number(account, place, &column.source.emission)?;
         let sends = verifier::order(place, &emission, &zero, account)?.is_gt();
         for cell in &column.cells {
@@ -607,14 +600,30 @@ impl Check {
         let mut rest = edges.as_slice();
         let mut hulls = keep_list(account, columns.len())?;
         let mut points = keep_list(account, columns.len())?;
-        let mut wide = false;
+        // Keep the first failure locally. A later limit must not acquire its evidence and the next
+        // personal finding must not consume it (´dec:pnfirst:hop´), (´alg:pnfirst:width´).
+        let mut failure = None;
+        let place = epoch("Epoch.width");
         for (index, column) in columns.iter().enumerate() {
             account.visit()?;
-            let size = rest.iter().take_while(|edge| edge.0 == index).count();
+            let mut size = 0;
+            for edge in rest {
+                account.visit()?;
+                if edge.0 != index {
+                    break;
+                }
+                size += 1;
+            }
             let (incoming, others) = rest.split_at(size);
             rest = others;
             let hull = column.hull(account, incoming, &columns)?;
-            wide |= !account.same(&hull.least, &hull.greatest)?;
+            if failure.is_none() && !account.same(&hull.least, &hull.greatest)? {
+                let (_, mut proof) = compare_values(account, place, &hull.least, Relation::GreaterEqual, &hull.greatest)?;
+                if let Comparison::Tested(test) = &mut proof {
+                    test.subject = Some(account.keep(&hull.actor)?);
+                }
+                failure = Some(proof);
+            }
             points.push(account.keep(&hull.least)?);
             hulls.push(hull);
         }
@@ -629,7 +638,8 @@ impl Check {
                 Detail::Allocation(column.cells, Box::new(column.source), Box::new(hull)),
             );
         }
-        if wide {
+        if let Some(proof) = failure {
+            self.witness(proof)?;
             return Err(self
                 .account
                 .fault(FaultKind::Unsupported, epoch("Epoch.width"), "width")

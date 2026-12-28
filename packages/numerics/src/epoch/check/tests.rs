@@ -654,7 +654,8 @@ fn frozen(causes: &Causes) -> (Check, Units<'_>, Vec<Column>) {
 /// Claim: Width sees every edge and the middle column and stops before attempts (´alg:pnfirst:width´).
 /// Evidence: In the chain a reversed edge widens A and a second hop widens C. Ignoring emission widens B on the second
 /// pass. In the ring each of the four edges alone sets one end of a hull. A lost or merged edge moves that end, and so
-/// does a hull that only grows upwards.
+/// does a hull that only grows upwards. In the star B has the widest hull but A is the first with a width, though not in
+/// the supplied order. Each person shows only their own comparison.
 /// ´claim:pnfirst:one-hop-columns´
 /// ´test:unit:one-hop-columns´
 #[test]
@@ -670,10 +671,12 @@ fn one_hop_columns() {
     // The chain repeats one pair and keeps one cell of B at home.
     let chain = [(0, "B"), (0, "B"), (1, "B"), (1, "C")];
     let ring = [(0, "B"), (1, "C"), (2, "A"), (2, "B")];
+    let star = [(0, "B"), (1, "A"), (1, "C"), (2, "B")];
     for (rates, emission, edges, expected) in [
         (["2", "1", "1"], "1", chain, [("2", "2"), ("1", "2"), ("1", "1")]),
         (["0", "1", "1"], "0", chain, [("0", "0"), ("1", "1"), ("1", "1")]),
         (["1", "2", "3"], "1/2", ring, [("1", "3"), ("1", "3"), ("2", "3")]),
+        (["1", "2", "3"], "1", star, [("1", "2"), ("1", "3"), ("2", "3")]),
     ] {
         let (mut check, units, mut columns) = frozen(&causes);
         columns[0].source.emission = ratio(emission, units.boundary);
@@ -700,12 +703,30 @@ fn one_hop_columns() {
             assert_eq!(stop.fault.place, super::epoch("Epoch.width"));
             assert!(check.subject.is_none());
             assert_eq!(check.part, Part::Allocation);
+            assert!(matches!(check.stop(stop), Conclusion::NotEstablished(_)));
+            let close = check.findings.last().unwrap();
+            assert_eq!(close.reason, Some("width"));
+            assert!(close.subject.is_none());
+            assert!(close.detail.is_none());
+            let [Comparison::Tested(test)] = close.evidence.as_slice() else {
+                panic!("expected exactly the first failed width comparison");
+            };
+            let first = expected.iter().position(|(low, high)| low != high).unwrap();
+            let (low, high) = expected[first];
+            assert_eq!(test.subject, Some(key(Key::ACTOR, ["A", "B", "C"][first])));
+            assert_eq!(test.left, Support::Exact(Box::new(ratio(low, units.boundary))));
+            assert_eq!(test.right, Support::Exact(Box::new(ratio(high, units.boundary))));
+            assert_eq!(test.relation, super::Relation::GreaterEqual);
+            assert_eq!(test.verdict, super::Verdict::Fail);
         }
         let hulls: Vec<_> = check
             .findings
             .iter()
             .filter_map(|row| match &row.detail {
-                Some(Detail::Allocation(_, _, hull)) => Some((hull.least.number.0.as_str(), hull.greatest.number.0.as_str())),
+                Some(Detail::Allocation(_, _, hull)) => {
+                    assert_eq!(row.evidence.len(), 1);
+                    Some((hull.least.number.0.as_str(), hull.greatest.number.0.as_str()))
+                }
                 _ => None,
             })
             .collect();
@@ -978,7 +999,7 @@ fn fold_stop() {
 
 /// Claim: The first identity orders a whole cell; only the final pair selects the recipient (´alg:pnfirst:cells´).
 /// Evidence: The sums are −3/2 and 3/2. Without a clip they show, and early clipping would give reaction 1/2. Reading
-/// the first act or the reaction alone would refuse delivery. So would polarity alone, or a zero taken as positive,
+/// the first act or the reaction alone would send it to B. So would polarity alone, or a zero taken as positive,
 /// for the sums 1/2 and 0 of a second pair. With a positive reaction this pair goes outward together despite zero
 /// emission and two zero individual weights (´alg:pnfirst:recipient´).
 /// ´claim:pnfirst:ordered-home-cell´
@@ -1030,18 +1051,96 @@ fn ordered_home_cell() {
     causes.entering.current[1].mandatory[0].value.number.0 = "0".into();
     let (mut check, mut books, _) = prepared(&causes);
     books.ledger.authors[0].columns.balance.number.0 = "0".into();
-    let Err(stop) = check.allocation(&causes, &books) else {
-        panic!("missed the joint recipient");
+    assert!(check.allocation(&causes, &books).is_ok());
+    let first = check.findings.iter().find(|row| row.part == Part::Allocation).unwrap();
+    let Some(Detail::Allocation(cells, source, _)) = &first.detail else {
+        panic!("lost the outgoing cell");
     };
-    assert_eq!(stop.fault.predicate, "outward");
-    assert_eq!(stop.fault.place, super::at(super::field("Entering.current.target"), 1));
-    assert_eq!(
-        stop.fault.witness.unwrap().shown,
-        Shown::One(super::Operand::Key(key(Key::ACTOR, "B")))
-    );
-    assert_eq!(check.subject, Some(key(Key::ACTOR, "A")));
-    let [Comparison::Tested(proof)] = check.evidence.as_slice() else {
+    assert_eq!(cells[0].recipient, key(Key::ACTOR, "B"));
+    assert_eq!(cells[0].acts, [key(Key::ACT, "0"), key(Key::ACT, "c")]);
+    assert_eq!(source.emission.number.0, "0");
+    let [Comparison::Tested(proof)] = first.evidence.as_slice() else {
         panic!("missing emission test");
     };
     assert_eq!(proof.verdict, super::Verdict::Fail);
+}
+
+/// Claim: The shared hop pays for both scans, and wherever its budget ends the stop belongs to nobody (´dec:pnfirst:hop´).
+/// Evidence: Stop just before and at the first emission, then the first incoming rate. An unpaid row moves the earlier
+/// stop into the arithmetic loan. Then let each budget pay for the step that stopped the one before. The last one ends
+/// after the hull of A has failed, so a comparison kept among the evidence too early shows there.
+/// ´claim:pnfirst:hop-payments´
+/// ´test:unit:hop-payments´
+#[test]
+fn hop_payments() {
+    use super::{Account, FaultKind, Operation, Verdict, books::gather, epoch, sorted};
+    use crate::epoch::values::{Hull, Value};
+    let causes = registrations();
+    let hop = || {
+        let (check, units, mut columns) = frozen(&causes);
+        let b = &mut columns[1];
+        b.cells.push(Cell {
+            author: b.source.actor.clone(),
+            acts: vec![key(Key::ACT, "c")],
+            recipient: key(Key::ACTOR, "A"),
+            coordinates: vec![],
+        });
+        (check, units, columns)
+    };
+    let (account, width) = (epoch("account"), epoch("Epoch.width"));
+    // The place of a stop in the hop and the work that pays for its step, or nothing once the finding of A begins.
+    let stopped = |work| {
+        let (mut check, units, columns) = hop();
+        check.account = Account::new(Operation::Check, Limits { work, ..AMPLE });
+        let Err(stop) = check.width(&units, columns) else {
+            panic!("passed a wide hull");
+        };
+        let (place, spent) = (stop.fault.place, stop.fault.spent.work);
+        let FaultKind::ResourceExhausted(short) = stop.fault.kind else {
+            panic!("expected a limit");
+        };
+        assert!(matches!(check.stop(stop), Conclusion::NotEstablished(_)));
+        let [.., ledger, last] = check.findings.as_slice() else {
+            panic!("lost the ledger");
+        };
+        assert!(matches!(ledger.detail, Some(Detail::Totals(_))));
+        assert_eq!((last.part, last.state), (Part::Allocation, FindingState::Unresolved));
+        if last.subject.is_some() {
+            let [Comparison::Tested(own)] = last.evidence.as_slice() else {
+                panic!("named a person in the hop");
+            };
+            assert_eq!(own.verdict, Verdict::Pass);
+            return None;
+        }
+        assert_eq!(last.evidence, []);
+        assert!([account, width].contains(&place));
+        Some((place, spent + short.requested))
+    };
+
+    let (_, _, columns) = hop();
+    let mut emission = Account::new(Operation::Check, AMPLE);
+    sorted(&mut emission, &columns, |column| (&column.source.actor, None)).unwrap();
+    super::literal(&mut emission, width, "0").unwrap();
+    // Count both authors, reserve one edge and visit the first author.
+    emission.debit(0, 0, 4).unwrap();
+    let mut rate = Account::new(Operation::Check, AMPLE);
+    assert_eq!(gather(&mut rate, &columns).ok().unwrap(), [(0, 1)]);
+    for _ in &columns {
+        rate.row::<Hull>().unwrap();
+        rate.row::<Value>().unwrap();
+    }
+    // One author, one edge to find the end, one source in the hull.
+    rate.debit(0, 0, 3).unwrap();
+    for paid in [emission, rate] {
+        let work = paid.usage().work;
+        assert_eq!(stopped(work - 1).unwrap().0, account);
+        assert_eq!(stopped(work).unwrap().0, width);
+    }
+
+    let mut work = 0;
+    while let Some((_, next)) = stopped(work) {
+        assert!(next > work);
+        work = next;
+    }
+    assert!(stopped(work - 1).is_some());
 }
