@@ -1,8 +1,7 @@
-//! Producer controls for the Value walk and exact-operation fault places.
+//! Producer controls for refusal priority and exact-operation fault places.
 
 use super::*;
 use crate::epoch::fixtures::empty_causes;
-use std::collections::HashSet;
 
 fn limits() -> Limits {
     Limits {
@@ -21,23 +20,6 @@ fn fault_with_limits(causes: &Causes, budget: Limits) -> Fault {
         Evaluation::Stopped(fault, _) => fault,
         other => panic!("expected a refusal, got {other:?}"),
     }
-}
-
-/// Claim: The shared walk reaches each supplied Value of the empty epoch once.
-/// Evidence: Six present, seven controller and fifteen Profile Values have distinct addresses.
-/// ´claim:pnfirst:evaluate-value-walk´
-/// ´test:unit:evaluate-value-walk´
-#[test]
-fn evaluate_value_walk() {
-    let causes = empty_causes();
-    let mut addresses = HashSet::new();
-    let per_act = Quantity::AmountPerAct(causes.frame.unit.clone());
-    each_value(&causes, &per_act, |_, value, _, _| {
-        assert!(addresses.insert(std::ptr::from_ref(value)));
-        Ok(())
-    })
-    .unwrap();
-    assert_eq!(addresses.len(), 28);
 }
 
 /// Claim: Value faults and missing rule rows precede a missing family in their own steps.
