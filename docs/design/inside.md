@@ -49,7 +49,7 @@
 |Coverage (`def:pniface:entering`)|Prior authors exactly covered by G ≥ D > 0, proven new authors initialized at zero, F ≥ 0 for every completed anchored author including exhausted authors|
 |Acts (`def:pniface:acts`)|Disjoint unique prior and current identities, author, family, source, target, incidence, leg roles, vintage, anchors and completion boundaries|
 |Events (`def:pniface:acts`)|Both parties and acts of each persistent settlement including older Accepts completed now. Missing evidence cannot stand for an incomplete handshake.|
-|Coordinates (`def:pniface:families`)|All mandatory names exactly once, none additional or renamed, authored values in [−1,1] before summing, contextual fields separate|
+|Coordinates (`def:pniface:families`)|All mandatory names exactly once, none additional or renamed, mandatory values in [−1,1] before summing, contextual fields bound separately without a range test|
 |Current declaration (`def:pniface:declarations`)|Positive u, structural floor or ridge proof, floor ≤ w, certified p=uw and its representation, d and K. The relation w ≤ d belongs to the gates.|
 |Controller (`def:pniface:delivery`)|Full-strength law, relative deadband, absolute and relative step caps, effective next policy or carry, lead, u′, representation, error limit, eligibility and tie rules in their declared domains|
 |Standing (`def:pniface:profile`)|Family profile dimensions, support and normalization, nonnegative weights, positive self base, activation parameters, depth masses summing to one with positive last mass, nonnegative nonincreasing hop shape, descending nonnegative grid ending at zero, m > 1 and equality conventions|
@@ -76,6 +76,7 @@
 |Decoding and field identity|Both lose an act, swap coordinates or confuse absent with zero|Control Values against independently specified complete and malformed cases including duplicate and reordered fields. The document reader owes the difference between absent and zero (`verif:pniface:decoder`).|
 |Reference and version resolution|Both use the wrong profile or interpretation|Control the shared document reader (`verif:pniface:decoder`). Require separate edition and binding checks. Substitute an equal-valued declaration of another vintage.|
 |Family list and grouping keys|Both fold unrelated acts or drop a sign|Prevent by separate censuses and full key construction in Accounts and Check. Change only one incidence leg.|
+|Shared list of leaves|Both skip a field or attach it to the wrong act|Compare leaf and header work with import on both projections. Change one inner field at a time in the copy and check the supplied act position (`tab:pnfirst:controls`).|
 |Shared ordering and lookup|Both miss a supplied row or accept its neighbour|Keep key construction and duplicate detection separate. Reverse input order, give two keys the same first part and ask for the missing second part between them (`tab:pnfirst:charges`).|
 |Number form and order|Both accept a reversed range or a malformed fraction|Prevent by independent form checks before normalization. Control exact comparisons on equal, reversed and unreduced inputs.|
 |Units and scaling|Both apply tomorrow’s price today|Prevent by independent unit, vintage and product checks. Change only the next numeraire.|
