@@ -354,7 +354,7 @@
 |Portion|Code|Controls|Done when|
 |-------|----|--------|---------|
 |1. Empty|about 3,300|about 4,300|Complete declarations, both exact halves, tariff bounds and empty answers against hand evidence (`req:pnfirst:reserve`).|
-|2. Registrations|1,000–1,350 (268 so far)|500–800 (322 so far)|Act and anchor types, ledger, solvency, capacity, gates, displays and standing at home pass on both calls.|
+|2. Registrations|1,000–1,350 (410 so far)|500–800 (437 so far)|Act and anchor types, ledger, solvency, capacity, gates, displays and standing at home pass on both calls.|
 |3. The Opinion|1,000–1,400|600–1,000|Folding, recipients, rows, columns and extrema pass. Both calls answer (`goal:pnfirst:scope`), and the reference is compared (`verif:pnfirst:reference`).|
 |4. Translations and transport|1,000–1,400|500–900|Each half passes every operation and exchange alone, and both transports keep the bounds for each person (`sec:pnfirst:translations`).|
 

@@ -9,7 +9,7 @@ use super::{
     leaves::{self, Field, Leaf, at, place},
     ordering::{Index, compare, sorted},
     values::{
-        Barrier, Causes, Comparison, Conclusion, Coordinate, Fault, FaultKind, Finding, FindingState, Fraction, Frame,
+        Barrier, Causes, Columns, Comparison, Conclusion, Coordinate, Fault, FaultKind, Finding, FindingState, Fraction, Frame,
         Granularity, Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operation, Part, Place, PriceForm, Projection,
         Quantity, Record, Relation, Rule, Schedule, Support, Tested, Value, Verdict,
     },
@@ -18,7 +18,8 @@ use super::{
 type Checked<T = ()> = Result<T, Refusal>;
 
 struct Refusal {
-    fault: Fault,
+    // The opening reserve covers one stop. Keep the error arm small and box only after opening.
+    fault: Box<Fault>,
     state: FindingState,
 }
 
@@ -32,7 +33,10 @@ impl From<Fault> for Refusal {
             | FaultKind::ResourceExhausted(_)
             | FaultKind::BackendFailure => FindingState::Unresolved,
         };
-        Self { fault, state }
+        Self {
+            fault: Box::new(fault),
+            state,
+        }
     }
 }
 
@@ -50,7 +54,7 @@ fn epoch(name: &'static str) -> Place {
 
 fn invalid(account: &Account, place: Place, reason: &'static str, state: FindingState) -> Refusal {
     Refusal {
-        fault: account.fault(FaultKind::InvalidRequest, place, reason),
+        fault: Box::new(account.fault(FaultKind::InvalidRequest, place, reason)),
         state,
     }
 }
@@ -178,15 +182,16 @@ impl Check {
         }
     }
 
-    fn finding(&mut self, place: Place, state: FindingState, reason: Option<&'static str>) {
-        self.findings.push(Finding {
+    fn finding(&mut self, place: Place, state: FindingState, reason: Option<&'static str>) -> &mut Finding {
+        self.findings.push_mut(Finding {
             part: self.part,
             place,
             state,
             reason,
             subject: self.subject.take(),
             evidence: std::mem::take(&mut self.evidence),
-        });
+            detail: None,
+        })
     }
 
     fn establish(&mut self, place: Place) {
@@ -221,13 +226,11 @@ impl Check {
         witness(&mut self.account, &mut self.evidence, comparison)
     }
 
-    fn stop(&mut self, Refusal { fault, state }: Refusal) -> Conclusion {
-        if self.part == Part::Opening {
-            return Conclusion::NotEstablished(fault);
-        }
-        self.finding(fault.place, state, Some(fault.predicate));
+    fn stop(&mut self, Refusal { mut fault, state }: Refusal) -> Conclusion {
+        let finding = self.finding(fault.place, state, Some(fault.predicate));
+        finding.detail = fault.witness.take().map(super::values::Detail::Refusal);
         if state == FindingState::Unresolved {
-            Conclusion::NotEstablished(fault)
+            Conclusion::NotEstablished(*fault)
         } else {
             Conclusion::Invalid
         }
@@ -238,12 +241,10 @@ impl Check {
 pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Judgment> {
     let mut check = Check::new(limits);
     // On a refused opening even one element in the findings vector would allocate.
-    let conclusion = check
-        .account
-        .open()
-        .map_err(Refusal::from)
-        .and_then(|()| check.verify(causes, record))
-        .unwrap_or_else(|refusal| check.stop(refusal));
+    let conclusion = match check.account.open() {
+        Ok(()) => check.verify(causes, record).unwrap_or_else(|refusal| check.stop(refusal)),
+        Err(fault) => Conclusion::NotEstablished(fault),
+    };
     check.account.reply(Judgment {
         reached: check.part,
         findings: check.findings,
@@ -1002,10 +1003,21 @@ fn empty_ledger(account: &mut Account, frame: &Frame) -> Checked<Ledger> {
         account.value(quantity, &frame.current, &frame.current, zero.into_fraction())
     };
     Ok(Ledger {
-        gross: zero(&amount)?,
-        debit: zero(&amount)?,
-        balance: zero(&amount)?,
-        count: zero(&Quantity::Count)?,
+        acts: Vec::new(),
+        authors: Vec::new(),
+        total: Columns {
+            prior_gross: zero(&amount)?,
+            prior_debit: zero(&amount)?,
+            prior_count: zero(&Quantity::Count)?,
+            residual: zero(&amount)?,
+            increment: zero(&amount)?,
+            added: zero(&Quantity::Count)?,
+            charge: zero(&amount)?,
+            gross: zero(&amount)?,
+            debit: zero(&amount)?,
+            balance: zero(&amount)?,
+            count: zero(&Quantity::Count)?,
+        },
     })
 }
 
@@ -1120,7 +1132,15 @@ impl Check {
             verdict: if passes { Verdict::Pass } else { Verdict::Indecisive },
         });
         self.witness(selection)?;
-        self.establish(place);
+        // The finding row already includes its inline detail. A straddle selects zero, which has no attempt.
+        let selected = if passes {
+            self.account.keep(&row.rung)?
+        } else {
+            let zero = literal(&mut self.account, place, "0")?.into_fraction();
+            self.account.value(&Quantity::Ratio, current, current, zero)?
+        };
+        let finding = self.finding(place, FindingState::Established, None);
+        finding.detail = Some(super::values::Detail::Selected(selected));
         Ok(())
     }
 
@@ -1131,7 +1151,7 @@ impl Check {
         let (pass, evidence) = compare_values(
             &mut self.account,
             place,
-            &ledger.count,
+            &ledger.total.count,
             Relation::LessEqual,
             &present.capacity,
         )?;
@@ -1221,7 +1241,7 @@ impl Check {
             ideal: scheduled,
         };
         self.establish(epoch("Schedule"));
-        Ok(Conclusion::Valid(Box::new(ledger), Box::new(schedule)))
+        Ok(Conclusion::Valid(Box::new(ledger), Vec::new(), Box::new(schedule)))
     }
 }
 
@@ -1328,10 +1348,11 @@ mod tests {
         // The floor is itself the target and the present wall. With next numeraire one, price is the floor too.
         let causes = empty_causes();
         let reply = run(&causes, &empty_record(&causes), AMPLE);
-        let Conclusion::Valid(books, schedule) = reply.result.conclusion else {
+        let Conclusion::Valid(books, standing, schedule) = reply.result.conclusion else {
             panic!("{:?}", reply.result)
         };
-        assert_eq!(books.count.number.0, "0");
+        assert_eq!(standing, []);
+        assert_eq!(books.total.count.number.0, "0");
         assert_eq!(schedule.price.number.0, "3/37");
         assert_eq!(schedule.wall.boundary, causes.frame.successor);
         assert_eq!(schedule.wall.vintage, causes.frame.current);
@@ -1505,7 +1526,7 @@ mod tests {
         let Ok(mut ledger) = super::empty_ledger(&mut check.account, &causes.frame) else {
             panic!("empty ledger refused");
         };
-        ledger.count.number.0 = "5".into();
+        ledger.total.count.number.0 = "5".into();
         let Err(refusal) = check.capacity_and_policy(&causes, &ledger) else {
             panic!("five acts admitted to four places");
         };
@@ -1553,6 +1574,34 @@ mod tests {
         }
         assert!(total.subject.is_none());
         assert_eq!(total.evidence.len(), 0);
+    }
+
+    /// Claim: A refusal after opening carries its witness into the deciding finding (´conv:pnfirst:places´).
+    /// Evidence: Two rows with equal keys still need both positions. Losing the second, or leaving
+    /// the pair on an invalid conclusion, would leave the contradiction unexplained.
+    /// ´claim:pnfirst:refusal-retains-both-positions´
+    /// ´test:unit:refusal-retains-both-positions´
+    #[test]
+    fn refusal_retains_both_positions() {
+        use super::{Check, field, invalid};
+        use crate::epoch::values::{Detail, Shown, Witness};
+        let mut check = Check::new(AMPLE);
+        check.begin(Part::Association, 1).unwrap();
+        let mut refusal = invalid(
+            &check.account,
+            super::at(field("Entering.current"), 2),
+            "duplicate",
+            FindingState::Defective,
+        );
+        refusal.fault.witness = Some(Box::new(Witness {
+            within: None,
+            shown: Shown::Positions(2, 5),
+        }));
+        assert_eq!(check.stop(refusal), Conclusion::Invalid);
+        let Some(Detail::Refusal(proof)) = &check.findings[0].detail else {
+            panic!("missing refusal witness");
+        };
+        assert_eq!(proof.shown, Shown::Positions(2, 5));
     }
 
     /// Claim: A stop inside a part names the person it concerns and takes nothing from the one before (´alg:pnfirst:findings´).

@@ -282,7 +282,8 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
     // Opening precedes import. Refusals through binding reach Association (´alg:pnfirst:finish´).
     assert_eq!(judgment.reached, e.part, "{e:?}, {:?}", judgment.conclusion);
     match (&judgment.conclusion, e.class) {
-        (Conclusion::Valid(ledger, schedule), Class::Success) => {
+        (Conclusion::Valid(ledger, standing, schedule), Class::Success) => {
+            assert!(standing.is_empty(), "unexpected standing");
             compare_delivery(c, ledger, schedule);
             assert!(answer.receipt.phases[2].work > 0);
         }
@@ -684,10 +685,21 @@ fn compare_delivery(c: &Causes, ledger: &Ledger, schedule: &Schedule) {
     assert_eq!(
         *ledger,
         Ledger {
-            gross: zero.clone(),
-            debit: zero.clone(),
-            balance: zero,
-            count: base::value(Quantity::Count, "0", current, current)
+            acts: Vec::new(),
+            authors: Vec::new(),
+            total: crate::epoch::values::Columns {
+                prior_gross: zero.clone(),
+                prior_debit: zero.clone(),
+                prior_count: base::value(Quantity::Count, "0", current, current),
+                residual: zero.clone(),
+                increment: zero.clone(),
+                added: base::value(Quantity::Count, "0", current, current),
+                charge: zero.clone(),
+                gross: zero.clone(),
+                debit: zero.clone(),
+                balance: zero.clone(),
+                count: base::value(Quantity::Count, "0", current, current),
+            },
         }
     );
     let carried = |n: &str| base::value(Quantity::Ratio, n, next, current);
@@ -748,13 +760,16 @@ fn verify_assessment(c: &Causes, assessment: &Assessment, allowed: bool) {
         n => panic!("unlisted empty slack {n}"),
     };
     assert_eq!(assessment.slack, k(slack));
-    assert_eq!(assessment.mean, None);
-    empty(&assessment.certificate);
-    assert_eq!(assessment.headroom, ratio("0", t));
-    assert_eq!(assessment.stamp_sum, ratio("0", t));
-    assert_eq!(assessment.door, Comparison::Empty("no acts"));
-    assert_eq!(assessment.solution.rung, ratio("1", t));
-    compare_attempts(c, &assessment.solution.attempts);
-    assert_eq!(assessment.solution.image, Image::Unique);
-    assert!(zero(&assessment.solution.width, t));
+    let crate::epoch::values::AfterSolvency::Judged(after) = &assessment.after else {
+        panic!("no solvency for the empty epoch");
+    };
+    assert_eq!(after.mean, None);
+    empty(&after.certificate);
+    assert_eq!(after.headroom, ratio("0", t));
+    assert_eq!(after.stamp_sum, ratio("0", t));
+    assert_eq!(after.door, Comparison::Empty("no acts"));
+    assert_eq!(after.solution.rung, ratio("1", t));
+    compare_attempts(c, &after.solution.attempts);
+    assert_eq!(after.solution.image, Image::Unique);
+    assert!(zero(&after.solution.width, t));
 }

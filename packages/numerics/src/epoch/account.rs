@@ -250,6 +250,7 @@ impl Account {
             _ => Cause::Input,
         };
         Fault {
+            witness: None,
             kind,
             operation: self.operation,
             place,

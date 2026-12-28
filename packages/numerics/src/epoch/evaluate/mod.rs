@@ -10,9 +10,9 @@ use super::{
     leaves::{self, Field, Leaf, at, place},
     ordering::{Index, sorted},
     values::{
-        Aids, Assessment, Attempt, Barrier, Causes, Comparison, Evaluation, Fault, FaultKind, Fraction, Frame, Granularity,
-        Image, Key, Ledger, Mass, Metric, Named, NextPolicy, Operation, Place, PriceForm, Profile, Quantity, RangeSupport,
-        Record, Relation, Rule, Schedule, Solution, Support, Tested, Value, Verdict,
+        Admission, AfterSolvency, Aids, Assessment, Attempt, Barrier, Causes, Columns, Comparison, Evaluation, Fault, FaultKind,
+        Fraction, Frame, Granularity, Image, Key, Ledger, Mass, Metric, Named, NextPolicy, Operation, Place, PriceForm, Profile,
+        Quantity, RangeSupport, Record, Relation, Rule, Schedule, Solution, Support, Tested, Value, Verdict,
     },
 };
 
@@ -688,10 +688,21 @@ fn certify_hold(account: &mut Account, causes: &Causes, schedule: &Schedule) -> 
 
 fn ledger(account: &mut Account, frame: &Frame, amount: &Quantity) -> Result<Ledger, Fault> {
     Ok(Ledger {
-        gross: zero(account, amount, &frame.current, &frame.current)?,
-        debit: zero(account, amount, &frame.current, &frame.current)?,
-        balance: zero(account, amount, &frame.current, &frame.current)?,
-        count: zero(account, &Quantity::Count, &frame.current, &frame.current)?,
+        acts: Vec::new(),
+        authors: Vec::new(),
+        total: Columns {
+            prior_gross: zero(account, amount, &frame.current, &frame.current)?,
+            prior_debit: zero(account, amount, &frame.current, &frame.current)?,
+            prior_count: zero(account, &Quantity::Count, &frame.current, &frame.current)?,
+            residual: zero(account, amount, &frame.current, &frame.current)?,
+            increment: zero(account, amount, &frame.current, &frame.current)?,
+            added: zero(account, &Quantity::Count, &frame.current, &frame.current)?,
+            charge: zero(account, amount, &frame.current, &frame.current)?,
+            gross: zero(account, amount, &frame.current, &frame.current)?,
+            debit: zero(account, amount, &frame.current, &frame.current)?,
+            balance: zero(account, amount, &frame.current, &frame.current)?,
+            count: zero(account, &Quantity::Count, &frame.current, &frame.current)?,
+        },
     })
 }
 
@@ -713,6 +724,10 @@ fn solve(account: &mut Account, frame: &Frame) -> Result<(Solution, Attempt), Fa
         mc: Support::Range(Box::new(attempt_bound)),
     };
     let solution = Solution {
+        cells: Vec::new(),
+        sources: Vec::new(),
+        hulls: Vec::new(),
+        standing: Vec::new(),
         width: Support::Range(Box::new(bound)),
         attempts: vec![account.copy(&attempt)?],
         rung: account.keep(&attempt.rung)?,
@@ -747,17 +762,27 @@ fn empty_assessment(account: &mut Account, subject: &Subject<'_>) -> Result<(Ass
     let certificate = Comparison::Empty("no acts");
     let door = Comparison::Empty("no acts");
     let slack_number = producer::difference(place(Input, "Present.K"), &capacity_number, &zero_number, account)?.into_fraction();
-    let assessment = Assessment {
-        ledger,
+    account.row::<Admission>()?;
+    let admission = Admission {
+        stamps: Vec::new(),
+        safety: Vec::new(),
         solution,
-        capacity,
-        slack: account.value(&Quantity::Count, &frame.current, &frame.current, slack_number)?,
-        policy: policy_comparison,
         certificate,
         stamp_sum: zero(account, &ratio, &frame.current, &frame.current)?,
         mean: None,
         headroom: zero(account, &ratio, &frame.current, &frame.current)?,
         door,
+        thresholds: Vec::new(),
+    };
+    let assessment = Assessment {
+        benchmarks: Vec::new(),
+        ledger,
+        capacity,
+        slack: account.value(&Quantity::Count, &frame.current, &frame.current, slack_number)?,
+        policy: policy_comparison,
+        solvency: Vec::new(),
+        balances: Vec::new(),
+        after: AfterSolvency::Judged(Box::new(admission)),
     };
     Ok((assessment, attempt, capacity_passes && policy_passes))
 }

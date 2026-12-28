@@ -147,9 +147,10 @@ fn cases_handoff() {
                 panic!("expected delivery for replay")
             };
             let checked = check::run(&c, &output, AMPLE);
-            let Conclusion::Valid(ledger, recovered) = checked.result.conclusion else {
+            let Conclusion::Valid(ledger, standing, recovered) = checked.result.conclusion else {
                 panic!("delivered record did not verify")
             };
+            assert!(standing.is_empty(), "unexpected standing");
             assert_eq!(*ledger, assessment.ledger);
             assert_eq!(recovered, schedule);
         });
@@ -196,9 +197,10 @@ fn cases_display() {
         runs.row(&format!("{id} Check {field}"), || {
             let answer = check::run(&c, &r, AMPLE);
             verify_check(&c, &r, delivered(), &answer);
-            let Conclusion::Valid(ledger, schedule) = answer.result.conclusion else {
+            let Conclusion::Valid(ledger, standing, schedule) = answer.result.conclusion else {
                 panic!("expected valid B")
             };
+            assert!(standing.is_empty(), "unexpected standing");
             let Evaluation::Delivered(mut assessment, mut advertised, emitted) = evaluate::run(&c, AMPLE).result else {
                 panic!("expected delivery")
             };
@@ -208,7 +210,7 @@ fn cases_display() {
             let (display, recovered) = if id == "Y1" {
                 (&mut advertised.wall, &schedule.wall)
             } else {
-                (&mut assessment.ledger.gross, &ledger.gross)
+                (&mut assessment.ledger.total.gross, &ledger.total.gross)
             };
             assert_eq!(display, recovered);
             display.number = fraction(changed);

@@ -128,6 +128,8 @@ choices! {
     NextPolicy { Carry, Announced(policy, other_policy: Value) }
     Image { Unique }
     Support { Exact(value, other_value: Box<Value>), Range(range, other_range: Box<RangeSupport>) }
+    /// Insolvency blocks all dependent sections at once. Inapplicable always means `solvency` (´alg:pnfirst:books´).
+    AfterSolvency { Judged(answer, other_answer: Box<Admission>), Inapplicable }
     Verdict { Pass, Fail, Indecisive }
     /// A pass over an empty set names its reason in place of operands.
     Comparison { Tested(test, other_test: Tested), Empty(reason, other_reason: &'static str) }
@@ -192,21 +194,113 @@ rows! {
         form: Key, math: Key, causes: Causes,
         attempts: Vec<Attempt>, image: Image, aids: Aids
     }
-    Ledger { gross: Value, debit: Value, balance: Value, count: Value }
+    /// One author or the sum over authors (´alg:pnfirst:books´).
+    Columns {
+        prior_gross: Value, prior_debit: Value, prior_count: Value,
+        residual: Value, increment: Value, added: Value, charge: Value,
+        gross: Value, debit: Value, balance: Value, count: Value
+    }
+    /// Price carries its own vintage (´def:pnfirst:subjects´).
+    Charge { act: Key, author: Key, price: Value }
+    AuthorColumns { actor: Key, columns: Columns }
+    /// Both lists in key order. All eleven totals are present even without authors (´tab:pnfirst:output´).
+    Ledger { acts: Vec<Charge>, authors: Vec<AuthorColumns>, total: Columns }
+    /// The recipient is the receiving Actor, hence the author for a Registration whose target is a Profile.
+    Cell { act: Key, author: Key, recipient: Key, term: Value }
+    /// Home is the diagonal including its self base (´alg:pnfirst:cells´).
+    Source { actor: Key, rate: Value, emission: Value, home: Value }
+    Hull { actor: Key, least: Value, greatest: Value }
+    /// A known point always takes the exact alternative, including at zero width (´alg:pnfirst:image´).
+    Standing { actor: Key, reduced: Support, full: Support }
+    Stamp { act: Key, author: Key, reduced: Support }
+    Personal { actor: Key, comparison: Comparison }
+    Thresholds { actor: Key, wall: Comparison, door: Comparison }
+    Benchmarks { actor: Key, payment: Value, wall: Value, door: Value }
     Solution {
+        cells: Vec<Cell>, sources: Vec<Source>, hulls: Vec<Hull>, standing: Vec<Standing>,
         width: Support, attempts: Vec<Attempt>, rung: Value, image: Image
     }
     Schedule {
         boundary: Key, numeraire: Value, wall: Value, price: Value,
         floor: Value, policy: Value, branch: Key, ideal: Value
     }
+    /// The subject is the person whom the comparison is about, wherever it stands. Otherwise there is none.
     Tested { subject: Option<Key>, left: Support, relation: Relation, right: Support, verdict: Verdict }
+    Admission {
+        solution: Solution, certificate: Comparison, stamps: Vec<Stamp>, stamp_sum: Value,
+        mean: Option<Value>, headroom: Value, safety: Vec<Personal>, door: Comparison,
+        thresholds: Vec<Thresholds>
+    }
+    /// Slack is the signed count K minus k, negative above capacity (´alg:pnfirst:views´).
     Assessment {
-        ledger: Ledger, solution: Solution,
-        capacity: Comparison, slack: Value, policy: Comparison, certificate: Comparison,
-        stamp_sum: Value, mean: Option<Value>, headroom: Value, door: Comparison
+        ledger: Ledger, solvency: Vec<Personal>, capacity: Comparison, slack: Value, policy: Comparison,
+        balances: Vec<Personal>, benchmarks: Vec<Benchmarks>, after: AfterSolvency
     }
     Subject { interpretation: Key, profile: Key, current: Key }
+}
+
+/// The act stays in the place. Its child and the operands are independent (´tab:pnfirst:places´).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Witness {
+    pub within: Option<Within>,
+    pub shown: Shown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Within {
+    Leg(Incidence),
+    Coordinate { family: Key, name: Key },
+    Reference { offset: u32, key: Key },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Shown {
+    Row,
+    One(Operand),
+    Both {
+        expected: Option<Operand>,
+        actual: Option<Operand>,
+    },
+    Positions(u32, u32),
+    Compared(Vec<Comparison>),
+    Calculation {
+        operation: &'static str,
+        column: Option<&'static str>,
+        /// The Actor at whose term a sum over persons stopped (´tab:pnfirst:stops´).
+        term: Option<Key>,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Operand {
+    Key(Key),
+    Value(Value),
+    Number(Fraction),
+    Position(u32),
+    Length(usize),
+    Completion(Completion),
+    Relation(Relation),
+    Metric(Metric),
+    Granularity(Granularity),
+    PriceForm(PriceForm),
+    NextPolicy(NextPolicy),
+    Quantity(Quantity),
+}
+
+/// Ledger and totals belong to Ledger, allocation and width to Allocation,
+/// Selected to Attempts, Equilibrium to Equilibrium and Safety to Safety.
+/// Selected is the rung that follows from the attempt, zero if its support straddles one.
+/// Refusal belongs to the deciding part (´tab:pnfirst:findings´).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Detail {
+    Ledger { account: Box<AuthorColumns>, acts: Vec<Key> },
+    Totals(Box<Columns>),
+    Allocation(Vec<Cell>, Box<Source>, Box<Hull>),
+    Width(Support),
+    Selected(Value),
+    Equilibrium(Standing),
+    Safety(Vec<Stamp>),
+    Refusal(Box<Witness>),
 }
 
 impl Measure for u32 {
@@ -263,6 +357,7 @@ pub(crate) struct Finding {
     pub state: FindingState,
     pub reason: Option<&'static str>,
     pub evidence: Vec<Comparison>,
+    pub detail: Option<Detail>,
 }
 
 /// Every part after `reached` is unvisited. When invalid, the last finding decided it.
@@ -275,7 +370,7 @@ pub(crate) struct Judgment {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Conclusion {
-    Valid(Box<Ledger>, Box<Schedule>),
+    Valid(Box<Ledger>, Vec<Standing>, Box<Schedule>),
     Invalid,
     Undelivered(Barrier),
     NotEstablished(Fault),
@@ -347,8 +442,9 @@ pub(crate) enum Cause {
 }
 
 /// A refusal names the call, the place, the failed predicate and the known spend. Only the account makes one.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Fault {
+    pub witness: Option<Box<Witness>>,
     pub kind: FaultKind,
     pub operation: Operation,
     pub place: Place,

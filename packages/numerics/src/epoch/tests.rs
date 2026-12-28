@@ -1119,3 +1119,72 @@ fn ground_scratch() {
     }
     runs.finish();
 }
+
+/// Claim: Only successful recovery releases the empty author rows (´alg:pnfirst:finish´).
+/// Evidence: Empty books have totals but no identities or standing. Supplying the
+/// wrong unit in the copy must remove recovery, even when every list is empty.
+/// A support that straddles one shows a finding that always names the attempted rung.
+/// ´claim:pnfirst:empty-answers-preserve-empty-associations´
+/// ´test:unit:empty-answers-preserve-empty-associations´
+#[test]
+fn empty_answers_preserve_empty_associations() {
+    use super::{check, evaluate, values::Evaluation};
+    let c = base();
+    let Evaluation::Delivered(answer, _, _) = evaluate::run(&c, AMPLE).result else {
+        panic!("no assessment");
+    };
+    let super::values::AfterSolvency::Judged(after) = &answer.after else {
+        panic!("empty assessment missing admission");
+    };
+    assert!(answer.ledger.acts.is_empty(), "unexpected charges");
+    assert!(answer.ledger.authors.is_empty(), "unexpected accounts");
+    assert!(answer.solvency.is_empty(), "unexpected solvency");
+    assert!(answer.balances.is_empty(), "unexpected balances");
+    assert!(after.thresholds.is_empty(), "unexpected thresholds");
+    assert!(after.solution.sources.is_empty(), "unexpected sources");
+    assert!(after.solution.cells.is_empty(), "unexpected cells");
+    assert!(after.solution.hulls.is_empty(), "unexpected hulls");
+    assert!(after.solution.standing.is_empty(), "unexpected standing");
+    assert!(after.stamps.is_empty(), "unexpected stamps");
+    assert!(after.safety.is_empty(), "unexpected writers");
+    assert!(answer.benchmarks.is_empty(), "unexpected requirements");
+    let mut supplied = record(&c);
+    let valid = check::run(&c, &supplied, AMPLE).result;
+    let super::values::Conclusion::Valid(books, standing, _) = &valid.conclusion else {
+        panic!("expected valid delivery");
+    };
+    assert_eq!(**books, answer.ledger);
+    assert_eq!(standing, &after.solution.standing);
+    let selected = |judgment: &super::values::Judgment, rung: &str| {
+        let attempts = judgment
+            .findings
+            .iter()
+            .find(|f| f.part == super::values::Part::Attempts)
+            .unwrap();
+        assert_eq!(
+            attempts.detail.as_ref(),
+            Some(&super::values::Detail::Selected(ratio(rung, &c.frame.current)))
+        );
+    };
+    selected(&valid, "1");
+
+    // The range [0,2] contains the true zero but leaves the fence open (´alg:pnfirst:attempt´).
+    let mut wide = record(&c);
+    let Support::Range(range) = &mut wide.attempts[0].mc else {
+        panic!("the fixture has a range");
+    };
+    range.upper = fraction("2");
+    selected(&check::run(&c, &wide, AMPLE).result, "0");
+
+    // A later refusal preserves the attempt and its selection (´alg:pnfirst:finish´).
+    let mut blocked = base();
+    blocked.present.policy.number.0 = "0".into();
+    let stopped = check::run(&blocked, &record(&blocked), AMPLE).result;
+    assert_eq!(stopped.reached, super::values::Part::Policy);
+    assert_eq!(stopped.conclusion, super::values::Conclusion::Invalid);
+    selected(&stopped, "1");
+
+    supplied.causes.frame.unit.bytes.push(0);
+    let invalid = check::run(&c, &supplied, AMPLE).result;
+    assert_eq!(invalid.conclusion, super::values::Conclusion::Invalid);
+}
