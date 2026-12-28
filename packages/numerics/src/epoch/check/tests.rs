@@ -723,11 +723,18 @@ fn whole_binding() {
     let mut left = registrations().entering.current.remove(0);
     let mut right = left.clone();
     right.identity = key(Key::ACT, "a");
-    let mut groups = |x, y| runs(&mut check.account, &[x, y]).ok().unwrap();
-    assert_eq!(groups(left.clone(), right.clone()), [(1, 1), (0, 1)]);
+    let mut groups = |x, y| {
+        runs(&mut check.account, &[x, y])
+            .ok()
+            .unwrap()
+            .into_iter()
+            .map(|group| group.into_iter().map(|(index, _)| index).collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(groups(left.clone(), right.clone()), [vec![1], vec![0]]);
     left.family = key(Key::DECLARATION, "Opinion");
     right.family = left.family.clone();
-    assert_eq!(groups(left.clone(), right.clone()), [(1, 2)]);
+    assert_eq!(groups(left.clone(), right.clone()), [vec![1, 0]]);
     // The changed act has the greater identity. With the smaller one it would come first if the key forgot the family,
     // and as no Opinion it would stand alone all the same.
     for part in 0..7 {
@@ -861,4 +868,180 @@ fn large_rate_and_full() {
         panic!("full standing fitted");
     };
     assert_eq!(calculation(stop), ("multiply", Some("full")));
+}
+
+/// Claim: An Opinion takes exactly its two coordinates between −1 and 1, a Registration none (´tab:pnfirst:places´).
+/// Evidence: Drop each name once, add a third and give one to a Registration. Then polarity lies above its range and
+/// reaction below. Every refusal names family and coordinate, and only a range shows a comparison, which names no person.
+/// ´claim:pnfirst:own-coordinates´
+/// ´test:unit:own-coordinates´
+#[test]
+fn own_coordinates() {
+    use super::{Relation, Tested, Verdict, Within, Witness, at, field};
+    use crate::epoch::values::Named;
+    let (polarity, reaction) = (("polarity", "0"), ("reaction", "0"));
+    for (family, pairs, reason, wrong) in [
+        ("Opinion", vec![reaction], "missing", "polarity"),
+        ("Opinion", vec![polarity], "missing", "reaction"),
+        ("Opinion", vec![reaction, ("note", "0"), polarity], "extra", "note"),
+        ("Registration", vec![polarity], "extra", "polarity"),
+        ("Opinion", vec![("polarity", "3/2"), reaction], "range", "polarity"),
+        ("Opinion", vec![polarity, ("reaction", "-3/2")], "range", "reaction"),
+    ] {
+        let mut causes = registrations();
+        let number = |text| ratio(text, &causes.frame.current);
+        let mut act = causes.entering.current[1].clone();
+        act.identity = key(Key::ACT, "c");
+        act.family = key(Key::DECLARATION, family);
+        for (name, text) in pairs {
+            act.mandatory.push(Named {
+                name: key(Key::DECLARATION, name),
+                value: number(text),
+            });
+        }
+        let [left, right] = if wrong == "polarity" { ["3/2", "1"] } else { ["-1", "-3/2"] };
+        let bound = Comparison::Tested(Tested {
+            subject: None,
+            left: Support::Exact(Box::new(number(left))),
+            relation: Relation::LessEqual,
+            right: Support::Exact(Box::new(number(right))),
+            verdict: Verdict::Fail,
+        });
+        causes.entering.current.push(act);
+        let reply = run(&causes, &empty_record(&causes), AMPLE).result;
+        let last = reply.findings.last().unwrap();
+        assert_eq!(last.reason, Some(reason));
+        assert_eq!(last.place, at(field("Entering.current.mandatory"), 2));
+        assert_eq!(last.evidence, if reason == "range" { vec![bound] } else { vec![] });
+        let within = Some(Within::Coordinate {
+            family: key(Key::DECLARATION, family),
+            name: key(Key::DECLARATION, wrong),
+        });
+        let shown = Shown::Row;
+        assert_eq!(last.detail, Some(Detail::Refusal(Box::new(Witness { within, shown }))));
+    }
+}
+
+/// Claim: A failed fold belongs to its author even after a solvent zero balance (´alg:pnfirst:cells´).
+/// Evidence: Supplied order separates the terms. Both sums overflow at the same identity and would fit again
+/// after the next one. Without the first polarity only the reaction overflows there, and adding all polarities first
+/// would stop later. Reversing the column order or discarding a failed emission comparison changes the refusal.
+/// ´claim:pnfirst:fold-stop´
+/// ´test:unit:fold-stop´
+#[test]
+fn fold_stop() {
+    use super::{Verdict, at, field};
+    use crate::epoch::values::Named;
+    let mut causes = registrations();
+    let mut opinion = causes.entering.current[0].clone();
+    opinion.family = key(Key::DECLARATION, "Opinion");
+    let digits = "0".repeat(631);
+    for (name, amount) in [
+        ("e", format!("-1/1{digits}0")),
+        ("c", format!("1/1{digits}0")),
+        ("d", format!("1/1{digits}1")),
+    ] {
+        opinion.identity = key(Key::ACT, name);
+        opinion.mandatory = ["reaction", "polarity"]
+            .map(|label| Named {
+                name: key(Key::DECLARATION, label),
+                value: ratio(&amount, &causes.frame.current),
+            })
+            .into();
+        causes.entering.current.insert(0, opinion.clone());
+    }
+    for first in ["polarity", "reaction"] {
+        if first == "reaction" {
+            causes.entering.current[1].mandatory[1].value.number.0 = "0".into();
+        }
+        let (mut check, mut books, _) = prepared(&causes);
+        books.ledger.authors[1].columns.balance.number.0 = "0".into();
+        let Err(stop) = check.allocation(&causes, &books) else {
+            panic!("lost the intermediate sum");
+        };
+        assert_eq!(stop.fault.place, at(field("Entering.current.mandatory"), 0));
+        assert_eq!(stop.fault.predicate, "size");
+        let shown = stop.fault.witness.unwrap().shown;
+        let Shown::Calculation { operation, column, term } = shown else {
+            panic!("missing operation");
+        };
+        assert_eq!((operation, column, term), ("add", Some(first), None));
+        assert!(check.findings.iter().all(|finding| finding.part != Part::Allocation));
+        assert_eq!(check.subject, Some(key(Key::ACTOR, "B")));
+        let [Comparison::Tested(proof)] = check.evidence.as_slice() else {
+            panic!("lost the comparison");
+        };
+        assert_eq!(proof.subject, check.subject);
+        assert_eq!(proof.verdict, Verdict::Fail);
+    }
+}
+
+/// Claim: The first identity orders a whole cell; only the final pair selects the recipient (´alg:pnfirst:cells´).
+/// Evidence: The sums are −3/2 and 3/2. Without a clip they show, and early clipping would give reaction 1/2. Reading
+/// the first act or the reaction alone would refuse delivery. So would polarity alone, or a zero taken as positive,
+/// for the sums 1/2 and 0 of a second pair. With a positive reaction this pair goes outward together despite zero
+/// emission and two zero individual weights (´alg:pnfirst:recipient´).
+/// ´claim:pnfirst:ordered-home-cell´
+/// ´test:unit:ordered-home-cell´
+#[test]
+fn ordered_home_cell() {
+    use crate::epoch::values::Named;
+    let mut causes = registrations();
+    let mut opinion = causes.entering.current[1].clone();
+    opinion.family = key(Key::DECLARATION, "Opinion");
+    opinion.target = key(Key::PROFILE, "B");
+    opinion.incidence[0].endpoint = opinion.target.clone();
+    for (name, x, y) in [("0", "1/2", "1"), ("c", "-1", "1"), ("d", "-1", "-1/2")] {
+        opinion.identity = key(Key::ACT, name);
+        opinion.mandatory = [("reaction", y), ("polarity", x)]
+            .map(|(label, n)| Named {
+                name: key(Key::DECLARATION, label),
+                value: ratio(n, &causes.frame.current),
+            })
+            .into();
+        causes.entering.current.insert(0, opinion.clone());
+    }
+    let reply = run(&causes, &empty_record(&causes), AMPLE).result;
+    // Five acts exceed capacity four although three cells would fit.
+    assert_eq!(reply.findings.last().unwrap().reason, Some("capacity"));
+    let (mut check, books, _) = prepared(&causes);
+    assert!(check.allocation(&causes, &books).is_ok());
+    let first = check.findings.iter().find(|row| row.part == Part::Allocation).unwrap();
+    let Some(Detail::Allocation(cells, _, _)) = &first.detail else {
+        panic!("no home cells");
+    };
+    assert_eq!(cells.len(), 2);
+    assert_eq!(cells[0].acts, ["0", "c", "d"].map(|id| key(Key::ACT, id)));
+    assert_eq!(cells[1].acts, [key(Key::ACT, "a")]);
+    assert_eq!(cells[0].recipient, key(Key::ACTOR, "A"));
+    let pair: Vec<_> = cells[0]
+        .coordinates
+        .iter()
+        .map(|r| (r.name.bytes.as_slice(), r.value.number.0.as_str()))
+        .collect();
+    assert_eq!(pair, [(b"polarity".as_slice(), "-1"), (b"reaction".as_slice(), "1")]);
+
+    causes.entering.current.remove(0);
+    causes.entering.current[0].mandatory[1].value.number.0 = "0".into();
+    causes.entering.current[1].mandatory[0].value.number.0 = "-1".into();
+    let (mut check, books, _) = prepared(&causes);
+    assert!(check.allocation(&causes, &books).is_ok());
+
+    causes.entering.current[1].mandatory[0].value.number.0 = "0".into();
+    let (mut check, mut books, _) = prepared(&causes);
+    books.ledger.authors[0].columns.balance.number.0 = "0".into();
+    let Err(stop) = check.allocation(&causes, &books) else {
+        panic!("missed the joint recipient");
+    };
+    assert_eq!(stop.fault.predicate, "outward");
+    assert_eq!(stop.fault.place, super::at(super::field("Entering.current.target"), 1));
+    assert_eq!(
+        stop.fault.witness.unwrap().shown,
+        Shown::One(super::Operand::Key(key(Key::ACTOR, "B")))
+    );
+    assert_eq!(check.subject, Some(key(Key::ACTOR, "A")));
+    let [Comparison::Tested(proof)] = check.evidence.as_slice() else {
+        panic!("missing emission test");
+    };
+    assert_eq!(proof.verdict, super::Verdict::Fail);
 }

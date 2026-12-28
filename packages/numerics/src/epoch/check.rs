@@ -710,23 +710,9 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     acts::mandatory(account, maps)?;
     for (index, row) in maps.coordinates.rows() {
         account.visit()?;
-        let place = at(field("Profile.clips.coordinates"), *index);
-        let allowed = account.equal(&row.family.bytes, b"Opinion")?
-            && (account.equal(&row.name.bytes, b"polarity")? || account.equal(&row.name.bytes, b"reaction")?);
-        if !allowed {
-            account.row::<Witness>()?;
-            let within = Within::Coordinate {
-                family: account.keep(&row.family)?,
-                name: account.keep(&row.name)?,
-            };
-            return Err(refusal(
-                account,
-                place,
-                "extra",
-                FindingState::Contradicted,
-                Some(within),
-                Shown::Row,
-            ));
+        if !acts::has(account, &row.family, &row.name)? {
+            let place = at(field("Profile.clips.coordinates"), *index);
+            return acts::coordinate(account, place, "extra", &row.family, &row.name);
         }
     }
     if count(account, maps.families.rows().iter().map(|(_, k)| *k), b"Opinion")? != 0 {
@@ -963,6 +949,7 @@ fn declarations(
     subjects_and_spelling(account, causes, entries)?;
     coverage(account, causes, maps)?;
     acts::coverage(account, causes, maps)?;
+    acts::ranges(account, maps, evidence)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
     settings(account, causes, maps, entries)
 }

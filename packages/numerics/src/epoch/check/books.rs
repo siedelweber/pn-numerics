@@ -1,10 +1,10 @@
 //! Independent ledger and incoming columns (´alg:pnfirst:books´).
 
 use super::super::ordering::{self, CellIndex, CellKey};
-use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Source, Stamp, Standing};
+use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Named, Source, Stamp, Standing};
 use super::{
-    Account, Act, Causes, Check, Checked, Columns, Comparison, Fault, FaultKind, FindingState, Fraction, Key, Ledger, Maps,
-    Number, Operand, Part, Place, PriceForm, Quantity, Refusal, Relation, Shown, Support, Value, Witness, acts, at,
+    Account, Act, Anchor, Causes, Check, Checked, Columns, Comparison, Fault, FaultKind, FindingState, Fraction, Key, Ledger,
+    Maps, Number, Operand, Part, Place, PriceForm, Quantity, Refusal, Relation, Shown, Support, Value, Witness, acts, at,
     compare_values, computed, empty_ledger, epoch, exact, field, literal, mistake, number, prove, record, sorted, verifier,
     zero_columns, zero_like,
 };
@@ -205,8 +205,11 @@ fn binding(act: &Act) -> (CellKey<'_>, &Key) {
     )
 }
 
+// The acts of one cell in the order of their identities, each with its position in the supplied list.
+type Run<'a> = Vec<(usize, &'a Act)>;
+
 // A Registration has no parallel partners. The identity orders a run without splitting it (´alg:pnfirst:cells´).
-pub(super) fn runs(account: &mut Account, acts: &[Act]) -> Checked<Vec<(usize, usize)>> {
+pub(super) fn runs<'a>(account: &mut Account, acts: &'a [Act]) -> Checked<Vec<Run<'a>>> {
     let place = field("Entering.current");
     for act in acts {
         account.visit()?;
@@ -218,7 +221,7 @@ pub(super) fn runs(account: &mut Account, acts: &[Act]) -> Checked<Vec<(usize, u
     let mut rest = index.rows();
     // No more runs than acts.
     let mut groups = keep_list(account, acts.len())?;
-    while let Some(&(offset, first)) = rest.first() {
+    while let Some(&(_, first)) = rest.first() {
         account.visit()?;
         let mut size = 1;
         if account.equal(&first.family.bytes, b"Opinion")? {
@@ -230,10 +233,97 @@ pub(super) fn runs(account: &mut Account, acts: &[Act]) -> Checked<Vec<(usize, u
                 size += 1;
             }
         }
-        groups.push((offset, size));
+        let mut members = keep_list(account, size)?;
+        members.extend_from_slice(&rest[..size]);
+        groups.push(members);
         rest = &rest[size..];
     }
     Ok(groups)
+}
+
+// Accumulate both signed sums before either clip. The position for a failed addition belongs to the supplied act,
+// even when its neighbours in the index came from the other end of the list (´alg:pnfirst:cells´).
+fn fold(account: &mut Account, units: &Units<'_>, members: &[(usize, &Act)]) -> Checked<(Vec<Named>, bool)> {
+    let place = field("Entering.current.mandatory");
+    let mut totals = [literal(account, place, "0")?, literal(account, place, "0")?];
+    for &(offset, act) in members {
+        account.visit()?;
+        let here = at(place, offset);
+        let [a, b] = act.mandatory.as_slice() else {
+            return Err(mistake(account, here));
+        };
+        let pair = if account.equal(&a.name.bytes, b"polarity")? {
+            [a, b]
+        } else {
+            [b, a]
+        };
+        for ((total, row), name) in totals.iter_mut().zip(pair).zip(acts::NAMES) {
+            let term = number(account, here, &row.value)?;
+            *total = verifier::sum(here, total, &term, account).map_err(|f| calculation(account, f, "add", name, None))?;
+        }
+    }
+    let low = literal(account, place, "-1")?;
+    let high = literal(account, place, "1")?;
+    let zero = literal(account, place, "0")?;
+    let mut positive = true;
+    let mut coordinates = keep_list(account, 2)?;
+    for (name, sum) in acts::NAMES.into_iter().zip(totals) {
+        let clipped = if verifier::order(place, &sum, &low, account)?.is_lt() {
+            literal(account, place, "-1")?
+        } else if verifier::order(place, &sum, &high, account)?.is_gt() {
+            literal(account, place, "1")?
+        } else {
+            sum
+        };
+        positive &= verifier::order(place, &clipped, &zero, account)?.is_gt();
+        coordinates.push(Named {
+            name: acts::declared(account, name)?,
+            value: units.ratio(account, clipped)?,
+        });
+    }
+    Ok((coordinates, positive))
+}
+
+// A match with a different person exceeds this portion even at zero emission (´alg:pnfirst:recipient´).
+fn cell(
+    account: &mut Account,
+    units: &Units<'_>,
+    profiles: &super::Index<'_, Anchor>,
+    members: &[(usize, &Act)],
+) -> Checked<Cell> {
+    let (index, first) = members[0];
+    let place = at(field("Entering.current.target"), index);
+    let mut ids = keep_list(account, members.len())?;
+    for (_, act) in members {
+        account.visit()?;
+        ids.push(account.keep(&act.identity)?);
+    }
+    let (coordinates, positive) = if account.equal(&first.family.bytes, b"Opinion")? {
+        fold(account, units, members)?
+    } else {
+        (Vec::new(), false)
+    };
+    if positive
+        && let Some((_, anchor)) = profiles.find(account, (&first.target, None))?
+        && !account.same(&anchor.actor, &first.author)?
+    {
+        account.row::<Witness>()?;
+        let shown = Shown::One(Operand::Key(account.keep(&anchor.actor)?));
+        return Err(super::refusal(
+            account,
+            place,
+            "outward",
+            FindingState::Unresolved,
+            None,
+            shown,
+        ));
+    }
+    Ok(Cell {
+        acts: ids,
+        author: account.keep(&first.author)?,
+        recipient: account.keep(&first.author)?,
+        coordinates,
+    })
 }
 
 // The self base is positive even with no cells. The diagonal contributes on emission and retention contributes
@@ -424,12 +514,10 @@ impl Check {
         let account = &mut self.account;
         let mut rest = columns.iter_mut();
         let mut current = rest.next();
-        for (offset, size) in runs(account, &causes.entering.current)? {
+        let profiles = sorted(account, &causes.frame.anchors, |row| (&row.profile, None))?;
+        for members in runs(account, &causes.entering.current)? {
             account.visit()?;
-            if size != 1 {
-                return Err(mistake(account, field("Entering.current")));
-            }
-            let act = &causes.entering.current[offset];
+            let act = members[0].1;
             while let Some(column) = &current {
                 account.visit()?;
                 if account.same(&column.source.actor, &act.author)? {
@@ -438,12 +526,12 @@ impl Check {
                 current = rest.next();
             }
             let column = current.as_mut().ok_or_else(|| mistake(account, field("Entering.current")))?;
-            column.cells.push(Cell {
-                acts: vec![account.copy(&act.identity)?],
-                author: account.keep(&act.author)?,
-                recipient: account.keep(&act.author)?,
-                coordinates: Vec::new(),
-            });
+            // While a cell is made, its author and their comparison wait for a stop (´conv:pnfirst:witness´).
+            self.subject = Some(account.keep(&column.source.actor)?);
+            std::mem::swap(&mut self.evidence, &mut column.evidence);
+            column.cells.push(cell(account, &units, &profiles, &members)?);
+            std::mem::swap(&mut self.evidence, &mut column.evidence);
+            self.subject = None;
         }
         // Binding order can differ from first-act order across families (´tab:pnfirst:output´).
         for column in &mut columns {

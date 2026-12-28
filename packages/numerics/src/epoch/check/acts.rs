@@ -1,4 +1,4 @@
-//! Registrations, including the lists scoped to one identity (´alg:pnfirst:legs´).
+//! Registrations and Opinions, including the lists scoped to one identity (´alg:pnfirst:legs´).
 
 use super::super::{
     ordering::{compare_leg, legs},
@@ -6,7 +6,7 @@ use super::super::{
 };
 use super::{
     Account, Causes, Checked, Comparison, Completion, FAMILIES, FindingState, Index, Key, Maps, Operand, Place, Relation, Shown,
-    Within, Witness, at, compare, compare_values, distinct, field, key_pair, known, leaves, mistake, one, position, prove,
+    Within, Witness, at, compare, compare_values, count, distinct, field, key_pair, known, leaves, mistake, one, position, prove,
     refusal, repeated, sorted, zero_like,
 };
 
@@ -89,9 +89,6 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
         account.visit()?;
         let family = at(field("Entering.current.family"), index);
         known(account, &act.family, FAMILIES, family)?;
-        if !account.equal(&act.family.bytes, b"Registration")? {
-            return one(account, family, "form", FindingState::Unresolved, &act.family);
-        }
         for leg in &act.incidence {
             account.visit()?;
             if !account.equal(&leg.role.bytes, b"Binary")? {
@@ -257,12 +254,14 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             &act.author,
             &act.source,
         )?;
-        // Coverage has found the anchor of every author.
-        let target = location("Entering.current.target");
-        let Some((_, anchor)) = maps.anchors.find(account, (&act.author, None))? else {
-            return Err(mistake(account, target));
-        };
-        both(account, target, "target", &anchor.profile, &act.target)?;
+        if account.equal(&act.family.bytes, b"Registration")? {
+            // Coverage has found the anchor of every author.
+            let target = location("Entering.current.target");
+            let Some((_, anchor)) = maps.anchors.find(account, (&act.author, None))? else {
+                return Err(mistake(account, target));
+            };
+            both(account, target, "target", &anchor.profile, &act.target)?;
+        }
         let Some(first) = act.incidence.first() else {
             account.row::<Witness>()?;
             account.text(b"Binary".len())?;
@@ -330,24 +329,81 @@ fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Compar
     Ok(())
 }
 
-// Registration has no mandatory coordinates. Contextual coordinates bind only the copy.
+const REQUIRED: &str = "Entering.current.mandatory";
+
+// An Opinion has these two coordinates and a Registration none, in the Profile as in an act (´tab:pnfirst:places´).
+pub(super) const NAMES: [&str; 2] = ["polarity", "reaction"];
+
+pub(super) fn has(account: &mut Account, family: &Key, name: &Key) -> Checked<bool> {
+    if account.equal(&family.bytes, b"Opinion")? {
+        for listed in NAMES {
+            if account.equal(&name.bytes, listed.as_bytes())? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn declared(account: &mut Account, name: &str) -> Checked<Key> {
+    account.text(name.len())?;
+    Ok(Key {
+        tag: Key::DECLARATION,
+        bytes: name.as_bytes().to_vec(),
+    })
+}
+
+// Every refusal of a coordinate shows its family and name (´tab:pnfirst:places´).
+pub(super) fn coordinate(account: &mut Account, place: Place, why: &'static str, family: &Key, name: &Key) -> Checked {
+    account.row::<Witness>()?;
+    let within = Some(Within::Coordinate {
+        family: account.keep(family)?,
+        name: account.keep(name)?,
+    });
+    Err(refusal(account, place, why, FindingState::Contradicted, within, Shown::Row))
+}
+
+// No name stands twice in an act by now (´alg:pnfirst:priority´).
 pub(super) fn mandatory(account: &mut Account, maps: &Maps<'_>) -> Checked {
-    for (i, act) in maps.acts.rows() {
+    for &(index, act) in maps.acts.rows() {
         account.visit()?;
-        if let Some(row) = act.mandatory.first() {
-            account.row::<Witness>()?;
-            let within = Within::Coordinate {
-                family: account.keep(&act.family)?,
-                name: account.keep(&row.name)?,
-            };
-            return Err(refusal(
-                account,
-                at(field("Entering.current.mandatory"), *i),
-                "extra",
-                FindingState::Contradicted,
-                Some(within),
-                Shown::Row,
-            ));
+        let place = at(field(REQUIRED), index);
+        for row in &act.mandatory {
+            account.visit()?;
+            if !has(account, &act.family, &row.name)? {
+                return coordinate(account, place, "extra", &act.family, &row.name);
+            }
+        }
+        if account.equal(&act.family.bytes, b"Opinion")? {
+            for name in NAMES {
+                if count(account, act.mandatory.iter().map(|row| &row.name), name.as_bytes())? == 0 {
+                    let name = declared(account, name)?;
+                    return coordinate(account, place, "missing", &act.family, &name);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+// Only a failure identifies the coordinate whose comparison a reader sees (´alg:pnfirst:subject´).
+pub(super) fn ranges(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>) -> Checked {
+    for &(index, act) in maps.acts.rows() {
+        account.visit()?;
+        let place = at(field(REQUIRED), index);
+        for row in &act.mandatory {
+            account.visit()?;
+            let value = &row.value;
+            for bound in ["-1", "1"] {
+                let end = super::literal(account, place, bound)?;
+                let limit = account.value(&value.quantity, &value.boundary, &value.vintage, end.into_fraction())?;
+                let (left, right) = if bound == "-1" { (&limit, value) } else { (value, &limit) };
+                let (passes, test) = compare_values(account, place, left, Relation::LessEqual, right)?;
+                if !passes {
+                    super::witness(account, evidence, test)?;
+                    return coordinate(account, place, "range", &act.family, &row.name);
+                }
+            }
         }
     }
     Ok(())
