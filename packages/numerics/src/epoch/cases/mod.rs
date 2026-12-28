@@ -1,10 +1,11 @@
-//! Portion one: independent caller and replay projections (´tab:pnfirst:controls´).
+//! Independent caller and replay projections (´tab:pnfirst:controls´).
 #![cfg(test)]
 
 use super::account::{Limits, Reply, Usage};
 use super::values::*;
 use super::{check, evaluate};
 
+mod competing;
 mod declarations;
 mod evidence;
 mod fields;
@@ -37,6 +38,11 @@ fn policy(c: &mut Causes) -> &mut Value {
 // 10^1232+1 has 4093 bits (´req:pnfirst:reserve´).
 fn wide_denominator() -> Fraction {
     fraction(&format!("1/1{}1", "0".repeat(1231)))
+}
+
+// 10^2470 has one byte more than a literal may have (´req:pnfirst:reserve´).
+fn oversized() -> Fraction {
+    fraction(&format!("1{}", "0".repeat(2470)))
 }
 
 fn pair(runs: &mut Runs, id: &str, c: &Causes, r: &Record, eval: Expect, check: Expect) {

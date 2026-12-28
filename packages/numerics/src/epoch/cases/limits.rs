@@ -401,3 +401,23 @@ fn cases_sixteenths() {
     }
     runs.finish();
 }
+
+/// Claim: Payment for evidence can stop a remembered refusal (´dec:pnfirst:charges´).
+/// Evidence: Remove the final work unit separately from each ample account.
+/// ´test:unit:remembered-kind-limit´
+#[test]
+fn remembered_kind_limit() {
+    let mut runs = Runs::default();
+    let mut c = base();
+    c.frame.current.tag = 9;
+    for op in [Operation::Evaluate, Operation::Check] {
+        runs.row(&format!("L18 {op:?}"), || {
+            let want = expect("Frame.current", None, Why::UnknownKind);
+            let mut limits = complete(op, &c, &record(&c), AMPLE, want).usage;
+            limits.work -= 1;
+            let (receipt, fault) = stop(&c, op, limits, Work);
+            exhausted(&fault, &receipt, Work, limits);
+        });
+    }
+    runs.finish();
+}

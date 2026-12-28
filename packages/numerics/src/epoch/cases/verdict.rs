@@ -208,6 +208,9 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
         }
     );
     location(e, f.place, f.predicate);
+    if e.field.starts_with("Profile.masses[") && e.reason == "setting" {
+        assert_eq!(f.witness, None, "{e:?}");
+    }
     if f.operation == Operation::Check {
         assert_eq!(f.phase, super::super::account::Phase::Verification);
     }
@@ -290,7 +293,11 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
         (Conclusion::Undelivered(b), Class::Impossible) => barrier(b),
         (Conclusion::NotEstablished(f), Class::Unsupported) => {
             fault(e, f, &answer.receipt);
-            assert_eq!(judgment.findings.last().unwrap().place, f.place);
+            let deciding = judgment.findings.last().unwrap();
+            assert_eq!(deciding.place, f.place);
+            if e.field.starts_with("Profile.masses[") && e.reason == "setting" {
+                assert_eq!(deciding.detail, None);
+            }
         }
         (Conclusion::Invalid, Class::Malformed | Class::Defective | Class::Binding | Class::Excluded | Class::Policy) => {
             let last = judgment.findings.last().unwrap();
@@ -300,6 +307,9 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
                 assert_eq!(last.state, state, "{e:?}");
                 failed_declaration(c, e, &last.evidence);
             } else {
+                if e.reason == "rung" {
+                    rung_evidence(input, last);
+                }
                 assert_eq!(
                     last.state,
                     if e.class == Class::Defective {
@@ -313,6 +323,38 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
         _ => panic!("expected {e:?}, got {:?}", judgment.conclusion),
     }
     prefix(input, judgment, e);
+}
+
+fn rung_evidence(input: &Record, last: &Finding) {
+    let supplied = &input.attempts[0].rung;
+    let one = ratio("1", &input.causes.frame.current);
+    let relation = match supplied.number.0.as_str() {
+        "2" => Relation::LessEqual,
+        "0" | "1/2" => Relation::GreaterEqual,
+        _ => {
+            // nrz cannot order this rung, so both Values stand there without a relation (´tab:pnfirst:tests´).
+            assert_eq!(supplied.number, oversized());
+            assert_eq!(last.evidence, [] as [Comparison; 0]);
+            let shown = Shown::Both {
+                expected: Some(Operand::Value(one)),
+                actual: Some(Operand::Value(supplied.clone())),
+            };
+            assert_eq!(last.detail, Some(Detail::Refusal(Box::new(Witness { within: None, shown }))));
+            return;
+        }
+    };
+    assert_eq!(last.detail, None);
+    assert_eq!(
+        last.evidence,
+        [Comparison::Tested(Tested {
+            subject: None,
+            left: exact(supplied.clone()),
+            relation,
+            right: exact(one),
+            verdict: Verdict::Fail,
+        })],
+        "attempt rung"
+    );
 }
 
 fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
@@ -397,7 +439,9 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
                         unreachable!()
                     };
                     assert_eq!(last.reason, Some("next policy"));
-                    assert!(evidence.contains(&b.evidence));
+                    assert_eq!(last.state, FindingState::Contradicted);
+                    assert_eq!(last.evidence.last(), Some(&b.evidence));
+                    delivery_evidence(&input.causes, false, &evidence);
                 }
                 Class::Excluded => exclusion(input, &evidence),
                 _ => {}
@@ -423,51 +467,34 @@ fn amount_per_act(c: &Causes, number: &str, at: &Key) -> Support {
     exact(base::value(Quantity::AmountPerAct(c.frame.unit.clone()), number, at, at))
 }
 
-/// Compare the caller's two numeraire dates separately (´alg:pnfirst:subject´).
-fn declarations(c: &Causes, evidence: &[Comparison]) {
-    for value in [&c.present.numeraire, &c.controller.next_numeraire] {
-        let mut zero = value.clone();
-        zero.number = fraction("0");
-        let positive = |left, relation, right| {
-            Comparison::Tested(Tested {
-                subject: None,
-                left,
-                relation,
-                right,
-                verdict: Verdict::Pass,
-            })
-        };
-        let (u, z) = (exact(value.clone()), exact(zero));
-        assert!(
-            evidence.contains(&positive(u.clone(), Relation::Greater, z.clone()))
-                || evidence.contains(&positive(z, Relation::Less, u)),
-            "missing positive {value:?}"
-        );
+fn zero_like(value: &Value) -> Value {
+    Value {
+        number: fraction("0"),
+        ..value.clone()
     }
-    assert!(
-        evidence.contains(&passed(exact(c.controller.floor.clone()), exact(c.present.wall.clone()))),
-        "missing floor"
-    );
-    let price = |n: &str| amount_per_act(c, n, &c.frame.current);
-    // u is one except on V11, where the base wall gives 2×3/37.
-    let derived = if c.present.numeraire.number.0 == "2" {
-        "6/37"
-    } else {
-        &c.present.wall.number.0
+}
+
+/// Everything that established declarations have compared: both numeraires, the floor and the error limit
+/// (´alg:pnfirst:subject´).
+fn declarations(c: &Causes, evidence: &[Comparison]) {
+    let holds = |left: &Value, relation, right: &Value| {
+        Comparison::Tested(Tested {
+            subject: None,
+            left: exact(left.clone()),
+            relation,
+            right: exact(right.clone()),
+            verdict: Verdict::Pass,
+        })
     };
+    let positive = |u: &Value| holds(u, Relation::Greater, &zero_like(u));
     let limit = &c.present.representation.limit;
-    let bound = exact(limit.clone());
-    let mut zero = limit.clone();
-    zero.number = fraction("0");
-    let error = passed(exact(zero), bound);
-    let supplied = match &c.present.price {
-        PriceForm::Supplied(p) => price(&p.number.0),
-        PriceForm::RecoverFromProduct => price(derived),
-    };
-    assert!(
-        evidence.contains(&error) || evidence.contains(&passed(supplied, price(derived))),
-        "missing price"
-    );
+    let expected = [
+        positive(&c.present.numeraire),
+        positive(&c.controller.next_numeraire),
+        holds(&c.controller.floor, Relation::LessEqual, &c.present.wall),
+        holds(&zero_like(limit), Relation::LessEqual, limit),
+    ];
+    assert_eq!(evidence, expected, "declarations");
 }
 
 fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {
@@ -484,7 +511,7 @@ fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {
         }
         Part::Capacity => assert!(evidence.contains(&passed(count("0"), exact(c.present.capacity.clone())))),
         Part::Policy => assert!(evidence.contains(&policy_test(c, true))),
-        Delivery => delivery_evidence(c, evidence),
+        Delivery => delivery_evidence(c, true, evidence),
         _ => {}
     }
 }
@@ -521,33 +548,37 @@ fn attempt_evidence(input: &Record, evidence: &[Comparison]) {
     assert!(evidence.contains(&passed(q("0"), q(&high.0))));
 }
 
-fn delivery_evidence(c: &Causes, evidence: &[Comparison]) {
+/// Everything that a delivery has compared: both ends of the hold, the error limit and the next policy, which can fail
+/// (´alg:pnfirst:hold´).
+fn delivery_evidence(c: &Causes, admitted: bool, evidence: &[Comparison]) {
     let (broad_low, broad_high) = sound::brackets();
-    let (low, wall, high) = match c.present.wall.number.0.as_str() {
-        "60/703" => ("3/37", "60/703", "63/703"),
-        n if n == sound::wide_wall() => (broad_low.as_str(), n, broad_high.as_str()),
-        _ => ("57/740", "3/37", "63/740"),
+    let (low, high) = match c.present.wall.number.0.as_str() {
+        "60/703" => ("3/37", "63/703"),
+        n if n == sound::wide_wall() => (broad_low.as_str(), broad_high.as_str()),
+        _ => ("57/740", "63/740"),
     };
     let t = &c.frame.current;
-    let carried = |n: &str| exact(base::value(Quantity::Ratio, n, &c.frame.successor, t));
+    let now = |n: &str| exact(ratio(n, t));
+    let carried = |n: &Fraction| exact(base::value(Quantity::Ratio, &n.0, &c.frame.successor, t));
     let policy = match &c.controller.next_policy {
-        NextPolicy::Carry => carried(&c.present.policy.number.0),
+        NextPolicy::Carry => carried(&c.present.policy.number),
         NextPolicy::Announced(v) => exact(v.clone()),
     };
-
-    // Compare the present target before scheduling or carry all three together (´alg:pnfirst:hold´).
-    let bracket = |tag: &dyn Fn(&str) -> Support| {
-        let target = tag("3/37");
-        evidence.contains(&passed(tag(low), target.clone())) && evidence.contains(&passed(target, tag(high)))
-    };
-    assert!(bracket(&carried) || bracket(&|x| exact(ratio(x, t))));
-    assert!(evidence.contains(&passed(carried(wall), policy)));
-    let next = &c.frame.successor;
-    let zero = match c.controller.next_representation.metric {
-        Metric::Wall => exact(ratio("0", next)),
-        Metric::Price => amount_per_act(c, "0", next),
-    };
-    assert!(evidence.contains(&passed(zero.clone(), zero)), "missing next price limit");
+    let limit = &c.controller.next_representation.limit;
+    let scheduled = Comparison::Tested(Tested {
+        subject: None,
+        left: carried(&c.present.wall.number),
+        relation: Relation::LessEqual,
+        right: policy,
+        verdict: if admitted { Verdict::Pass } else { Verdict::Fail },
+    });
+    let expected = [
+        passed(now(low), now("3/37")),
+        passed(now("3/37"), now(high)),
+        passed(exact(zero_like(limit)), exact(limit.clone())),
+        scheduled,
+    ];
+    assert_eq!(evidence, expected, "delivery");
 }
 
 fn passed(left: Support, right: Support) -> Comparison {
@@ -577,7 +608,7 @@ fn selection(comparison: &Comparison, mc: &Support) -> bool {
         && test.verdict == verdict
 }
 
-// Failed equality shows the supplied operand on the left (´alg:pnfirst:subject´).
+// Inequalities keep the order of the guide, a failed equality shows the supplied operand first (´conv:pnfirst:comparisons´).
 fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
     let t = &c.frame.current;
     let next = &c.frame.successor;
@@ -621,19 +652,14 @@ fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
         }
         _ => return,
     };
-    let failed = |left, relation, right| {
-        evidence.contains(&Comparison::Tested(Tested {
-            subject: None,
-            left,
-            relation,
-            right,
-            verdict: Verdict::Fail,
-        }))
-    };
-    // The guide fixes the sides for an equality only. A positive test may show either one first.
-    let turned = e.reason == "positive" && failed(right.clone(), Relation::Less, left.clone());
-    let shown = turned || failed(left, relation, right);
-    assert!(shown, "missing failed declaration comparison");
+    let failed = Comparison::Tested(Tested {
+        subject: None,
+        left,
+        relation,
+        right,
+        verdict: Verdict::Fail,
+    });
+    assert_eq!(evidence.last(), Some(&failed), "failed declaration");
 }
 
 fn barrier(b: &Barrier) {
