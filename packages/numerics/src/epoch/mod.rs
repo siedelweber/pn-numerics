@@ -1,4 +1,5 @@
-//! Evaluate and Check for the empty epoch. They share the values and the account, and each has its own exact arithmetic.
+//! Evaluate and Check for the empty epoch. They share the values, the account, the list of leaves and the paid ordering.
+//! Each has its own exact arithmetic.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
