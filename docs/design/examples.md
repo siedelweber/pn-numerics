@@ -9,7 +9,7 @@
 ```text
 a  A  Registration  A → Profile PA  anchor PA       no standing coordinates
 b  B  Registration  B → Profile PB  anchor PB       no standing coordinates
-c  A  Opinion       A → Profile PB  single A leg   Tribal polarity +1, reaction +1
+c  A  Opinion       A → Profile PB  Binary to PB    Tribal polarity +1, reaction +1
 ```
 
 **Definition (First boundary)** · `def:pncase:inputs` Start with empty prior ledger, catalogue and event census. The names A and B have their own distinct Profiles. The registrations in (`listing:pncase:acts`) are independent roots, c consumes both, with no other incidence, previous acts, external references or settlements. Each act completes here. Both +1 coordinates are dimensionless at this boundary. Use gross amounts 80/37 and 40/37, u=1, capacity four, current wall and structural floor 3/37 and policy 1/2 carried to the next boundary. For integer frame units multiply all amounts and u by 37 (`def:pniface:entering`).

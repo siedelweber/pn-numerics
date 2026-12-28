@@ -15,9 +15,9 @@
 |leaves.rs|Within epoch, count and walk leaves and lend a row with both places and typed content. Inner lists take the current act with its supplied position and use offsets within that act. Each call chooses the projection and class of its refusals by itself and takes the reason from (`conv:pnfirst:places`).|
 |ordering.rs|Within epoch, paid ordering, comparison of full keys including incidence triples and binary lookup with supplied positions. Each call chooses the rows and keys and handles repetitions and absence.|
 |arithmetic/mod.rs|Within epoch, separate producer and verifier operations on Values with an exclusive account. Private producer.rs and verifier.rs above one private loan. Only these files import nrz.|
-|evaluate/mod.rs|The entry `run` is visible inside epoch only. Private validation produces Subject with checked causes, ordered indices, schedule and profile. Own gates, delivery and assembly. In portion 1 two functions here form the empty ledger and the attempt at width zero. Neither sees gates or controller.|
-|evaluate/accounts.rs|From portion 2. Parent alone calls account on Subject. Return Books with ledger and solvency, and on solvency Frozen with cells, sparse rows, emission and source rates.|
-|evaluate/standing.rs|From portion 2. Parent alone calls solve on Subject and Frozen. Return Solution with hulls, width, attempts, selection, image proof and standing, or stop.|
+|evaluate/mod.rs|The entry `run` is visible inside epoch only. Private validation produces Subject with checked causes, ordered indices, schedule and profile. Own gates, delivery and assembly.|
+|evaluate/accounts.rs|Parent alone calls account on Subject. Return Books with ledger and solvency, and on solvency Frozen with cells, sparse rows, emission and source rates.|
+|evaluate/standing.rs|Parent alone calls solve on Subject and Frozen. Return Solution with hulls, width, attempts, selection, image proof and standing, or stop.|
 |check.rs|The entry `run` is visible inside epoch only. Own fresh indices, incoming columns, proofs, findings and recovered state. No producer helper.|
 |check/copy.rs, check/acts.rs and check/books.rs|Within Check only. The comparison of the copy, then the rules for acts, anchors and F, then all that is recovered for persons.|
 
@@ -61,7 +61,7 @@
 
 **Definition (Record)** · `def:pnfirst:record` Require FirstMath and FirstRecord, full Causes copy, one attempt at rung one on ratio mC, Unique and no binding witnesses. Exact zero and [0,0] mean the same support. Reject extra binding payloads. Skip optional aids even if malformed (`dec:pniface:optional-aids`).
 
-**Convention (How a comparison is written)** · `conv:pnfirst:comparisons` A comparison holds both operands with their supports, the relation and pass, fail or indecisive. An exact operand is its own support. An inequality keeps its operands in the order in which this guide writes it, as in B ≥ 0. Decide an equality by comparing the operands directly, because their difference can be larger than nrz accepts for one number. If it fails, show whichever of ≤ and ≥ fails, with the supplied operand on the left or, if none is supplied, the one that this guide writes first. A pass over an empty set names its reason in place of operands.
+**Convention (How a comparison is written)** · `conv:pnfirst:comparisons` In both answers a comparison names the person it concerns, if any. It holds both operands with their supports, the relation and pass, fail or indecisive. An exact operand is its own support. An inequality keeps its operands in the order in which this guide writes it, as in B ≥ 0. Decide an equality by comparing the operands directly, because their difference can be larger than nrz accepts for one number. If it fails, show whichever of ≤ and ≥ fails, with the supplied operand on the left or, if none is supplied, the one that this guide writes first. A pass over an empty set names its reason in place of operands.
 
 **Table (Owned output types)** · `tab:pnfirst:output` Every section carries its subject and either its data or the reason why it is inapplicable (`def:pniface:results`). Outside the record’s copy lists of acts, cells and persons stand in key order, a Registration’s cell by its act (`dec:pniface:association`). The caller compares ledger, standing and schedule of both answers, including order, quantities, dates and exact or ranged form (`dec:pniface:verification`). No result variant turns a stopped computation into evidence.
 
@@ -72,7 +72,7 @@
 |After solvency|Solution, certificate, act stamps, stamp sum, optional mean, headroom, writer safety, door and both standing comparisons by person, or the single reason `solvency`|
 |Ledger|Charges (act, author and present price with vintage), columns by actor and totals of the same eleven columns, all zero without authors|
 |Columns|Prior gross G, prior debit D, prior count N, residual G−D, increment F−G, added n, charge np, gross F, debit D′, balance B and count H|
-|Solution|Cells, sources and hulls by actor, W, attempted rungs and supports, selected rung, image evidence and standing by actor|
+|Solution|Cells, sources and hulls by actor, W (exact whenever its point is known), attempted rungs and supports, selected rung, image evidence and standing by actor|
 |Cell|Member acts, recipient Actor and weight term. Each Registration has one, with its author as recipient.|
 |Source and hull|Rate, emission and home, which is the diagonal with the self base, then least and greatest contributing rate|
 |Standing|Reduced r and full ur, both exact whenever the point is known, as always at width zero|
@@ -92,11 +92,15 @@
 
 **Procedure (First refusal)** · `alg:pnfirst:priority` Finish each step of (`tab:pnfirst:priority`) before the next, except that the caller’s causes are imported whole right after the opening (`alg:pnfirst:account`). Import the record’s copy of Causes under limits, but use it only for comparison in step 4. Never validate it separately. Where no precedence is given, each route chooses its own deterministic order. But both test the two representations, limits included, before they multiply the present price, because a size that cannot be calculated must not hide a proved defect (`rule:pnfirst:competing`). Report the test that actually failed (`dec:pniface:stop`) with the place and reason of (`conv:pnfirst:places`). Operational stops preempt unproved conclusions.
 
-**Convention (One place and one reason for each failed test)** · `conv:pnfirst:places` Both calls report the same failed test at the same place and with the same literal reason. Tests that apply to every field stand in (`tab:pnfirst:reasons`), those of lists and acts in (`tab:pnfirst:places`), those of declarations, evidence and gates in (`tab:pnfirst:tests`) and stops in (`tab:pnfirst:stops`). A test with a row of its own in the last three follows that row. A place is the projection, group and field of (`tab:pnfirst:input`) with the position of the row in the supplied list, counted from zero. In Frame and Entering a row is one place, except that every field of an act has its own. The evidence that a table names goes into the witness of the fault and of the finding, but in a finding a comparison of numbers stands among its comparisons (`tab:pnfirst:output`). Pay for it first (`dec:pnfirst:charges`). The part that Check names stands in (`alg:pnfirst:finish`), and what an established finding shows in (`tab:pnfirst:findings`).
+**Convention (One place and one reason for each failed test)** · `conv:pnfirst:places` Both calls report the same failed test at the same place and with the same literal reason. Tests that apply to every field stand in (`tab:pnfirst:reasons`), those of lists and acts in (`tab:pnfirst:places`), those of declarations, evidence and gates in (`tab:pnfirst:tests`) and stops in (`tab:pnfirst:stops`). A test with a row of its own in the last three follows that row. A place is the projection, group and field of (`tab:pnfirst:input`) with the position of the row in the supplied list, counted from zero. In Frame and Entering a row is one place, except that every field of an act has its own. What stands beside a refusal is settled in (`conv:pnfirst:evidence`). The part that Check names stands in (`alg:pnfirst:finish`), and what an established finding shows in (`tab:pnfirst:findings`).
 
-**Convention (Places in the copy and in an attempt)** · `conv:pnfirst:prefix` A difference of the record’s copy is reported at `Record.causes.` followed by the caller’s field, with the position in the copy, or in the caller’s list if the copy lacks the row. A leg that differs there stands at its act’s `.incidence`, because its whole triple is its key. The fields of an attempt are `Record.attempts.rung`, `Record.attempts.support` and, for the number at an end of a range, `Record.attempts.support.low` or `Record.attempts.support.high`.
+**Convention (What a refusal shows)** · `conv:pnfirst:evidence` The evidence column of a table names it. Both operands, both ends and every comparison are comparisons of numbers with their relation (`conv:pnfirst:comparisons`). Everything else is the witness of the refusal, which has nothing to do with the Witness rows of a record (`tab:pnfirst:input`). Expected and actual, both Keys and both boundaries are pairs without a relation, first what has to stand there and then what was supplied. Both positions are offsets in the supplied list, the smaller one first, and never the position inside a leg. A single item stands as it was supplied, or as it is required if it is missing. Inside an act the witness also says which row is meant, a leg by its triple, a coordinate by family and name and a reference by offset and key. If the column names only these, nothing more is shown, and with a dash nothing at all.
 
-**Table (Tests of every field)** · `tab:pnfirst:reasons` Report these at the field that fails, with the position of its row and for a repeated key of either row. Inside an act the position is that of the act, and the evidence also names a leg by its triple, a coordinate by family and name and a reference by offset and key.
+**Convention (Where the evidence stands)** · `conv:pnfirst:witness` In Evaluate the fault carries comparisons and witness alike. In Check the finding that ends the check carries them, the comparisons in its list and the rest as its witness, and the fault beside it has no witness. That finding also keeps the comparisons that had already passed. Pay for all of it before building it (`dec:pnfirst:charges`).
+
+**Convention (Places in the copy and in an attempt)** · `conv:pnfirst:prefix` A difference of the record’s copy is reported at `Record.causes.` followed by the caller’s field, with the position in the copy, or in the caller’s list if the copy lacks the row. It shows a pair, the caller’s field as expected and the copy’s as actual, a Value always whole. If only one side has the row, the other side stays empty. The side that has it shows the key of the row, of two Keys the first. A leg shows instead the position from its triple, a coordinate its Value and a row without a key its Value too. A leg that differs stands at its act’s `.incidence`, because its whole triple is its key. The fields of an attempt are `Record.attempts.rung`, `Record.attempts.support` and, for the number at an end of a range, `Record.attempts.support.low` or `Record.attempts.support.high`.
+
+**Table (Tests of every field)** · `tab:pnfirst:reasons` Report these at the field that fails, with the position of its row and for a repeated key of either row. Inside an act the position is that of the act.
 
 |Failed test|Evidence|Reason|
 |-----------|--------|------|
@@ -106,14 +110,14 @@
 |Name that is not listed (`tab:pnfirst:names`)|the Key|`name`|
 |Relation that is not listed (`tab:pnfirst:names`)|the relation|`relation`|
 |Alternative that this guide does not support|the alternative|`form`|
-|Setting with another number or length of its list (`dec:pnfirst:settings`)|the supplied choice|`setting`|
+|Setting with another number or length of its list (`dec:pnfirst:settings`)|the supplied number or list length|`setting`|
 |Quantity of a Value|expected and actual|`quantity`|
 |Unit of a Value or Representation|expected and actual|`unit`|
 |Boundary at which a Value is used|expected and actual|`use`|
 |Vintage of a Value|expected and actual|`vintage`|
 |Spelling of a number|the number|`spelling`|
 |Supplied number too large|the number|`size`|
-|Difference between the copy and the caller’s causes|both operands, or the one that exists|`binding`|
+|Difference between the copy and the caller’s causes|expected and actual, or the side that exists (`conv:pnfirst:prefix`)|`binding`|
 
 **Table (Tests of lists and acts)** · `tab:pnfirst:places` A field that begins with a dot belongs to an act and follows `Entering.current`. An act has the fields `.identity`, `.author`, `.family`, `.source`, `.target`, `.incidence`, `.mandatory`, `.contextual`, `.act-references`, `.profile-references` and `.completion`, and a leg inside `.incidence` has `.role`, `.endpoint` and `.position`. A whole act that is missing, extra or repeated stands at `Entering.current` with its position (`conv:pnfirst:prefix`), and `.identity` serves only the kind of its Key.
 
@@ -124,7 +128,7 @@
 |Row in a list that has to be empty here|`Frame.overrides`, `Entering.prior`, `Entering.prior-amounts`, `Entering.persistent-settlements` or `Entering.new-settlements`|the row|override name, act identity, actor or settlement Item|`form`|
 |F below zero|`Entering.F`|the row|both operands|`nonnegative`|
 |Anchor that names an absent act|`Frame.anchors`|the anchor|the key of the act|`missing`|
-|Anchor whose act has another family, author or target|`Frame.anchors`|the anchor|the act|`anchor`|
+|Anchor whose act has another family, author or target|`Frame.anchors`|the anchor|the key of the act|`anchor`|
 |Profile with two anchors|`Frame.anchors`|either anchor|both positions|`anchor`|
 |Family that is not listed|`.family`|the act|the family|`name`|
 |Opinion in portion 2|`.family`|the act|the family|`form`|
@@ -158,9 +162,9 @@
 |Wall below the floor|`Present.w`|none|both operands|`below floor`|
 |Price other than uw|`Present.price`|none|both operands|`price`|
 |Error limit other than zero|`Present.representation.limit` or `Controller.next-representation.limit`|none|both operands|`zero limit`|
-|Attempt missing|`Record.attempts`|0|the required rung|`missing`|
-|Attempt too many|`Record.attempts`|1|the extra rung|`extra`|
-|Rung other than one|`Record.attempts.rung`|0|both operands|`rung`|
+|Attempt missing|`Record.attempts`|0|the required rung Value|`missing`|
+|Attempt too many|`Record.attempts`|1|the extra rung Value|`extra`|
+|Rung other than one|`Record.attempts.rung`|0|the failed comparison, or both Values without a relation if the rung is too large for nrz|`rung`|
 |Lower end of a support above the upper|`Record.attempts.support`|0|both ends|`order`|
 |Support that excludes zero|`Record.attempts.support`|0|both comparisons|`support`|
 |Author with a negative balance|`Entering.F`|the author’s row|both operands|`solvency`|
@@ -171,7 +175,7 @@
 |Floor target outside the hold|`Present.w`|none|both comparisons|`hold`|
 |Next policy below the next wall|`Controller.policy` if announced, `Present.d` if carried|none|both operands|`next policy`|
 
-**Table (Stops)** · `tab:pnfirst:stops` A calculation beyond what nrz accepts for one number is Unsupported (`dec:pninside:classify`). Its evidence names the operation `add`, `subtract`, `multiply` or `divide` and the column, which is the field of the answer that was being calculated, in lowercase with hyphens as in `prior-gross`, `balance`, `rate` or `stamp-sum`. The two calls calculate differently. One can stop at another operation or column than the other, or finish where the other stops. If both stop, class, part, place and reason agree. The last five rows test a call against itself. Only its own mistake can fail them, so they give BackendFailure.
+**Table (Stops)** · `tab:pnfirst:stops` A calculation beyond what nrz accepts for one number is Unsupported (`dec:pninside:classify`). Only where the row asks for them, name the operation `add`, `subtract`, `multiply` or `divide` and the column, which is the field of the answer being filled, in lowercase with hyphens as in `prior-gross`, `balance`, `rate` or `stamp-sum`. Category, debit and cause are fields of the fault itself (`tab:pnfirst:output`). The two calls calculate differently. One can stop at another operation or column than the other, or finish where the other stops. If both stop at the same calculation, class, part, place and reason agree. The last five rows test a call against itself. Only its own mistake can fail them, so they give BackendFailure. The same class with `identity`, at the field that it serves, is due if a call counts other than k acts or no longer finds a row that it has found before.
 
 |Failed test|Field|Position|Evidence|Reason|
 |-----------|-----|--------|--------|------|
@@ -181,25 +185,25 @@
 |An author’s charge np, debit, balance, emission, rate, standing or benchmark too large|`Entering.F`|the author’s row|operation, column or benchmark|`size`|
 |Total of the ledger too large|`Entering.F`|none|operation, column and Actor key at which the sum stopped|`size`|
 |Stamp sum too large|`Entering.current`|none|operation, column and Actor key at which the sum stopped (`alg:pninside:stamp-size`)|`size`|
-|Mean, headroom or door product too large|`Entering.current`|none|operation and column|`size`|
+|Mean, headroom or door product too large|`Entering.current`|none|operation and column (for kf, `headroom` in Evaluate and `door` in Check)|`size`|
 |Read, storage or work spent|`account`, or for work lent to nrz the field that it serves|none, or the row of that field if any|category and debit|`limit`|
 |Account beyond 64 bits|`account`|none|—|`u64 overflow`|
 |List with more rows than a place can count|`account`|none|—|`row position`|
 |Length of a result beyond 64 bits|the field that it serves|the row if any|the operation|`text length`|
 |Division by zero|the field that it serves|the row if any|the operation|`nonzero divisor`|
 |Any other refusal by nrz|the field that it serves|the row if any|the cause|`nrz refusal`|
-|The two balances of Check differ|`Entering.F`|the author’s row|both balances|`identity`|
-|Schedule of Evaluate for another boundary or with another wall|`Epoch.schedule`|none|both operands|`hold`|
-|Schedule of Evaluate with its wall below its floor|`Epoch.schedule.floor`|none|both operands|`floor`|
-|Schedule of Evaluate with a price other than u′w|`Epoch.schedule.price`|none|both operands|`identity`|
-|Schedule of Evaluate with a step above a cap|`Epoch.schedule.wall`|none|both operands|`cap`|
+|The two balances of Check differ|`Entering.F`|the author’s row|expected and actual|`identity`|
+|Schedule of Evaluate for another boundary or with another wall|`Epoch.schedule`|none|expected and actual|`hold`|
+|Schedule of Evaluate with its wall below its floor|`Epoch.schedule.floor`|none|the failed comparison|`floor`|
+|Schedule of Evaluate with a price other than u′w|`Epoch.schedule.price`|none|the failed comparison|`identity`|
+|Schedule of Evaluate with a step above a cap|`Epoch.schedule.wall`|none|the failed comparison|`cap`|
 
 **Table (Priority on both routes)** · `tab:pnfirst:priority`
 
 |Order|Decision|
 |-----|--------|
 |1|Open. Read caller math and form before record headers. An edition is its whole Key, tag and bytes. An unknown pair gives Unsupported, and nothing in an unknown form is judged.|
-|2|Bounded import, shape, kinds and repeated keys, also inside an act (`dec:pnfirst:order`). A row in a list that has to be empty is imported but not tested here, because its presence alone gives `form` in step 3. Unknown kind is Unsupported. A known kind misplaced or a duplicate is malformed. Only a listed family fixes the kinds of source, target and endpoint, so they stay untested in an act of any other.|
+|2|Bounded import, shape, kinds and repeated keys, also inside an act (`dec:pnfirst:order`). Test the kinds of missing roles in an incomplete act. The list is no map, so a repeated role gives no `duplicate`. A row in a list that has to be empty is imported but not tested here, because its presence alone gives `form` in step 3. Unknown kind is Unsupported. A known kind misplaced or a duplicate is malformed. Only a listed family fixes the kinds of source, target and endpoint, so they stay untested in an act of any other.|
 |3|An unlisted name, role or relation (`tab:pnfirst:names`) or an unsupported form gives Unsupported. Unsupported forms include an Opinion act in portion 2, Incomplete and any override, prior row or Settlement. Only then does a missing rule or threshold or a wrong mandatory coordinate set, declared or in an act, contradict coverage.|
 |4, copy|Check alone compares the full copy with the caller’s causes (`dec:pnfirst:order`). Any difference, including an extra or repeated row, contradicts association.|
 |4, values|Subject and spelling of every caller Value.|
@@ -250,7 +254,7 @@
 
 **Procedure (Coverage before identities)** · `alg:pnfirst:coverage` First find the act that each anchor names among the current acts. Then, without history, require the authors of the current acts to be exactly the keys of the anchors and next exactly the keys of F (`def:pniface:entering`). Every act reference names a current act. A missing or surplus row and a reference to an absent act contradict coverage (`tab:pnfirst:places`). A profile reference needs no anchor, because a person without one is not registered and that is no defect (`alg:pniface:recipients`). Nothing here tests chronology or cycles, which belong to formation (`def:pniface:acts`).
 
-**Procedure (Bindings and legs)** · `alg:pnfirst:legs` First compare every anchor with the Registration it names. Its family, author and target must be Registration, the anchor’s person and the anchor’s Profile. No two anchors share a Profile, since the recipient must be unique (`alg:pniface:recipients`). Then check each act for completion at the current boundary, source equal to author and the single leg of (`tab:pnfirst:names`), and each Registration for its author’s anchored Profile as target. Whatever differs contradicts the supplied facts.
+**Procedure (Bindings and legs)** · `alg:pnfirst:legs` First compare every anchor with the Registration it names. Its family, author and target must be Registration, the anchor’s person and the anchor’s Profile. Then compare the anchors with each other. No two share a Profile, since the recipient must be unique (`alg:pniface:recipients`). Last check each act for completion at the current boundary, source equal to author and the single leg of (`tab:pnfirst:names`), and each Registration for its author’s anchored Profile as target. Whatever differs contradicts the supplied facts.
 
 **Recall (A profile can change)** · `recall:pnfirst:update` A person changes a profile by a further Registration for it. The [peer-network-rs inventory at 69badaa8881ecde17785311f64be5332af2611aa](https://github.com/siedelweber/peer-network-rs/blob/69badaa8881ecde17785311f64be5332af2611aa/docs/design/inventory.md) describes this beside Registration in ``rem:graph:profile-update`` and ``def:graph:registration``. The caller names the founding Registration in the anchor and warrants that it came first (`def:pniface:acts`). Both calls check the binding as supplied and never infer from list or key order which one came first.
 
@@ -270,30 +274,30 @@
 
 **Procedure (Assess the write)** · `alg:pnfirst:gates` Test capacity k≤K on counts and policy w≤d separately, in Evaluate also after insolvency. With acts the certificate tests the upper end of the selected attempt ≤ 1, the relation of `fence`. Only Check can reach rung zero here, through a wider support that straddles one. Zero has no attempt and its fence is exactly zero (`cor:pnnum:residual-cases`), so the certificate then holds 0 ≤ 1. After certification stamp every current act, each update included, with its author’s reduced standing r. Test r ≥ w once per writer, since those stamps agree. For k>0 and f=max(w,d) Evaluate returns the stamp sum (`alg:pninside:stamp-size`), mean sum/k and headroom sum−kf and tests mean ≥ f. Check tests its recovered sum ≥ kf. An empty epoch has sum and headroom zero, no mean and no writer test, and its door passes for the reason `no acts` (`alg:pniface:gates`). Until (`req:pninside:door-space`) exists, ordinary overflow stops without verdict.
 
-**Procedure (Displays only in Evaluate)** · `alg:pnfirst:views` Return slack K−k as a signed count, zero when binding and −1 for one act too many. Test B ≥ p, r ≥ w and r ≥ f separately for each actor. For each writer return D′, D′+uHw and D′+uHf as exact values. A display that is too large to calculate stops Evaluate, even where Check is valid, because an answer is complete only with all its fields (`def:pniface:results`). Such a stop is no verdict, and no display decides a gate or delivery (`def:pniface:participation`).
+**Procedure (Displays only in Evaluate)** · `alg:pnfirst:views` Return slack K−k as a signed count, zero when binding and −1 for one act too many. Test B ≥ p, r ≥ w and r ≥ f separately for each actor. In B ≥ p the price remains an amount per act. For each writer return D′, D′+uHw and D′+uHf as exact values. A display that is too large to calculate stops Evaluate, even where Check is valid, because an answer is complete only with all its fields (`def:pniface:results`). Such a stop is no verdict, and no display decides a gate or delivery (`def:pniface:participation`).
 
-**Procedure (Exact hold)** · `alg:pnfirst:hold` Only after passing gates test the floor target. Evaluate requires |3/37−w|≤w/20. Check places the floor in [19w/20,21w/20]. Outside is Unsupported here. On `hold`, the name of this branch, the change is zero and ideal update v=w. Return successor wall w′=w, floor, policy and p′=u′w with zero error. Test w′≤d′ or report impossible delivery (`alg:pniface:next`).
+**Procedure (Exact hold)** · `alg:pnfirst:hold` Only after passing gates test the floor target. Evaluate requires −w/20 ≤ 3/37−w and 3/37−w ≤ w/20. Check requires 19w/20 ≤ 3/37 and 3/37 ≤ 21w/20. Outside is Unsupported here. On `hold`, the name of this branch, the change is zero and ideal update v=w. Return successor wall w′=w, floor, policy and p′=u′w with zero error. Test w′≤d′ or report impossible delivery (`alg:pniface:next`).
 
 **Procedure (Findings in order)** · `alg:pnfirst:findings` Go through (`tab:pnfirst:findings`) from top to bottom and through persons in increasing Actor key order, successes included. A person’s finding collects their acts by identity. The first decisive defeat, such as an insolvent author, ends the check. The remaining persons of that part, its closing finding and all later parts are unvisited (`dec:pniface:verification`).
 
-**Table (Established findings)** · `tab:pnfirst:findings` The parts follow (`tab:pninside:check`). A person stands at their row of `Entering.F`. `Ledger`, `width`, `certificate`, `safety`, `door` and `Schedule` belong to the projection `Epoch`. Where the last column shows a dash, the part needs its test even in an empty epoch.
+**Table (Established findings)** · `tab:pnfirst:findings` The parts follow (`tab:pninside:check`). A person stands at their row of `Entering.F`. Comparisons stand in the order given here. B ≥ pH only decides the emission and support ≤ 1 only the rung, so the finding is established even if one of these two does not pass. Where the last column shows a dash, the part needs its test even in an empty epoch.
 
-|Part|Findings|Place|Recovered|Without authors or acts|
-|----|--------|-----|---------|-----------------------|
-|Association|one|`Record.causes`|—|—|
-|Declarations and price|one|`Present.price`|—|—|
-|Ledger with solvency|each author, then the totals|the person, then `Ledger`|columns and acts, then the totals|one at `Ledger`, `no authors`|
-|Allocation|each person, then W|the person, then `width`|cells, source and hull, then W|one at `width`, `no authors`|
-|Attempt|one|`Record.attempts.support`, position 0|the selected rung|—|
-|Equilibrium|each person|the person|the standing|one at `Record.image`, `no authors`|
-|Capacity|one|`Present.K`|—|—|
-|Policy|one|`Present.d`|—|—|
-|Certificate|one|`certificate`|—|`no acts`|
-|Individual safety|each writer|the person|the stamps|one at `safety`, inapplicable, `no acts`|
-|Door|one|`door`|—|`no acts`|
-|Delivery|one|`Schedule`|—|—|
+|Part|Findings|Place|Comparisons|Recovered|Without authors or acts|
+|----|--------|-----|-----------|---------|-----------------------|
+|Association|one|`Record.causes`|—|—|—|
+|Declarations and price|one|`Present.price`|u > 0, u′ > 0, floor ≤ w, F ≥ 0 for each person, 0 ≤ the present error limit|—|—|
+|Ledger with solvency|each author, then the totals|the person, then `Epoch.Ledger`|B ≥ 0, none for the totals|columns and acts, then the totals|one at `Epoch.Ledger`, `no authors`|
+|Allocation|each person, then W|the person, then `Epoch.width`|B ≥ pH, none for W|cells, source and hull, then W|one at `Epoch.width`, `no authors`|
+|Attempt|one|`Record.attempts.support`, position 0|lower end ≤ 0, 0 ≤ upper end, support ≤ 1|the selected rung|—|
+|Equilibrium|each person|the person|—|the standing|one at `Record.image`, `no authors`|
+|Capacity|one|`Present.K`|k ≤ K|—|—|
+|Policy|one|`Present.d`|w ≤ d|—|—|
+|Certificate|one|`Epoch.certificate`|selected upper end ≤ 1|—|`no acts`|
+|Individual safety|each writer|the person|r ≥ w|the stamps|one at `Epoch.safety`, inapplicable, `no acts`|
+|Door|one|`Epoch.door`|sum ≥ kf|—|`no acts`|
+|Delivery|one|`Epoch.Schedule`|19w/20 ≤ 3/37, 3/37 ≤ 21w/20, 0 ≤ the next error limit, w′ ≤ d′|—|—|
 
-**Procedure (Close independently)** · `alg:pnfirst:finish` Evaluate rejects insolvency or failed gates including w>d with Assessment. Only delivery yields a record. Check records actual operands and grounds for every reached part (`dec:pniface:verification`), including valid answers. After the opening, attribute every refusal up to and including the comparison of the copy to Association and every later one in step 4 to Declarations and price (`tab:pnfirst:priority`). Name the offending projection and part. Distinguish defective form from contradicted claim and record containment separately from selection. Include the selected rung in the attempt finding even if a later gate fails. At first decisive defect, exclusion or defeated gate return invalid and name the unvisited suffix (`tab:pninside:check`). Otherwise inability gives not established, completed nondelivery a Barrier. Only valid releases recovered ledger, standing and schedule.
+**Procedure (Close independently)** · `alg:pnfirst:finish` Evaluate rejects insolvency or failed gates including w>d with Assessment. Only delivery yields a record. Check records actual operands and grounds for every reached part (`dec:pniface:verification`), including valid answers. After the opening, attribute every refusal up to and including the comparison of the copy to Association and every later one in step 4 to Declarations and price (`tab:pnfirst:priority`). Name the offending projection and part. Distinguish defective form from contradicted claim and record containment separately from selection. Include the selected rung in the attempt finding even if a later gate fails. At first decisive defect, exclusion or defeated gate return invalid and name the unvisited suffix (`tab:pninside:check`). Otherwise inability gives not established, completed nondelivery a Barrier. With a Barrier the delivery finding is contradicted and the failed comparison w′ ≤ d′ stands last. Only valid releases recovered ledger, standing and schedule.
 
 ## Write the translations last · `sec:pnfirst:translations`
 
@@ -324,7 +328,7 @@
 
 **Verification (Run in dependency order)** · `verif:pnfirst:order` Before each portion a third author writing neither route fixes cases, records, charges of single rows and expected answers by hand from this guide, as rows of (`tab:pnfirst:input`) and (`tab:pnfirst:output`) that need no Rust type. Run these first against each route separately, then round trips (`rule:practice:independent-expectations`). Spoil one side at a time without switches.
 
-**Table (First controls)** · `tab:pnfirst:controls` The number names the portion that adds the row (`tab:pnfirst:portions`).
+**Table (First controls)** · `tab:pnfirst:controls` The number names the portion, or the piece of it, that adds the row (`tab:pnfirst:portions`).
 
 |Path|Outside expectation and defect exposed|
 |----|--------------------------------------|
@@ -344,20 +348,23 @@
 |2. Shared leaves|On each projection require the work for leaves and headers to equal that of import, as long as the lists that have to be empty are empty (`tab:pninside:base`). Equal inner offsets in two acts need distinct places. Change each inner field in the copy alone to expose an omitted comparison.|
 |2. Units and negative answers|Scale amounts and both numeraires by 37 and require unchanged reduced results and price 3 in the new unit. A stale unit cannot pass. Give A 2/37 for insolvency with no transport. Evaluate still reports capacity and policy, Check leaves them unvisited. Set K to two then one for binding then failed capacity, with slack 0 then −1. Set d below w for a failed policy gate.|
 |2. Routing|Spoil only one half’s subtraction of total debit from gross and run both calls on the fixed record. Only its route may change (`verif:pninside:exchange`).|
-|3. Ledger and rows|Use (`def:pncase:inputs`) in the order of (`listing:pncase:acts`) and reversed. Require charges (6/37,3/37), B=H=(2,1), emission one, rows (2,1),(0,2), columns (2,0),(1,2), W=0, standing (1,1), sum 3, mean 1, headroom 3/2, one free place and benchmarks (6/37,12/37,43/37) and (3/37,6/37,43/74). Duplicate c or drop its reaction and require a named defect on complete input.|
-|3. Signs and folding|Zero reaction leaves one zero home cell and rows (2,0),(0,2) (`ex:pncase:zero`). For signed cancellation (`ex:pncase:parallel`) give A gross 83/37 and require the same rows, standing (2/3,1), mean 3/4 and binding capacity. Testing the two acts one by one would give width 1/3.|
-|3. Extrema and a stop|Set A’s F to 6/37. A retains rate zero and exports nothing, B stays at one and W is zero. The write then fails A’s safety and the door with mean 1/3. A false exported edge would create width one. Stop Check at its first hop visit (`ex:pncase:stop`).|
+|3b. Signs and folding|Zero reaction leaves one zero home cell and rows (2,0),(0,2) (`ex:pncase:zero`). For signed cancellation (`ex:pncase:parallel`) give A gross 83/37 and require the same rows, standing (2/3,1), mean 3/4 and binding capacity. Testing the two acts one by one would give width 1/3.|
+|3c. Ledger and rows|Use (`def:pncase:inputs`) in the order of (`listing:pncase:acts`) and reversed. Require charges (6/37,3/37), B=H=(2,1), emission one, rows (2,1),(0,2), columns (2,0),(1,2), W=0, standing (1,1), sum 3, mean 1, headroom 3/2, one free place and benchmarks (6/37,12/37,43/37) and (3/37,6/37,43/74). Duplicate c or drop its reaction and require a named defect on complete input.|
+|3c. Extrema and a stop|Set A’s F to 6/37. A retains rate zero and exports nothing, B stays at one and W is zero. The write then fails A’s safety and the door with mean 1/3. A false exported edge would create width one. Stop Check at its first hop visit (`ex:pncase:stop`).|
 |4. Expression halves|Run (`verif:pninside:binding`) and the individual exchanges of (`verif:pninside:exchange`). Change schema, reverse endpoints or substitute a neighbour’s certificate. Require no trusted bound. Interrupt and inject an unknown fault. Require Interrupted and BackendFailure respectively. A changed success flag cannot decide an inequality.|
 |4. Transport|Require the strict per-person bounds of (`verif:pninside:shares`) on both routes. Replace the tilt with zero on one side at a time. Totals still agree but the bounds fail.|
 
-**Table (Review portions in order)** · `tab:pnfirst:portions` The sizes are judgments of new lines. Code means both calls and what they share, controls mean fixtures, cases and tests. Portion 1 has 3,314 lines of code and 4,264 of controls. The code includes the ground that both calls share (`proposal:pnplan:ground`). Portion 2 is added up from its duties. Portions 3 and 4 are scaled by what the empty epoch showed. Portion one has no rows for acts, authors, settlements, anchors or overrides and reads both family declarations. Add Registration payloads in two, Opinion payloads in three and expression nodes in four. Each portion begins with (`verif:pnfirst:order`) and keeps earlier cases green (`dec:pnadmit:entry`).
+**Table (Review portions in order)** · `tab:pnfirst:portions` Sizes are physical lines that a portion adds. Code means both calls and the ground that they share (`proposal:pnplan:ground`), controls mean fixtures, cases and tests. Portions 1 and 2 are measured, portions 3 and 4 are judgments. Judgment has fallen well short so far. The duties of portion 2 suggested 1,000–1,350 lines of code and 500–800 of controls, and it took more than twice the code and more than six times the controls. For portions 3 and 4 the same judgment said 1,000–1,400 lines of code. The table stretches this by the factor of portion 2, between 2.1 and 2.9, and allows 1.26 to 1.91 lines of controls for each line of code, as in portions 1 and 2. That is a warning and no measurement. The sizes in (`tab:pnwidth:controls`) rest on the same judgment. Size every portion again from its duties before its cases are written. Portion one has no rows for acts, authors, settlements, anchors or overrides and reads both family declarations. Add Registration payloads in two, Opinion payloads in three and expression nodes in four. Each portion begins with (`verif:pnfirst:order`) and keeps earlier cases green (`dec:pnadmit:entry`).
 
 |Portion|Code|Controls|Done when|
 |-------|----|--------|---------|
-|1. Empty|about 3,300|about 4,300|Complete declarations, both exact halves, tariff bounds and empty answers against hand evidence (`req:pnfirst:reserve`).|
-|2. Registrations|1,000–1,350 (410 so far)|500–800 (437 so far)|Act and anchor types, ledger, solvency, capacity, gates, displays and standing at home pass on both calls.|
-|3. The Opinion|1,000–1,400|600–1,000|Folding, recipients, rows, columns and extrema pass. Both calls answer (`goal:pnfirst:scope`), and the reference is compared (`verif:pnfirst:reference`).|
-|4. Translations and transport|1,000–1,400|500–900|Each half passes every operation and exchange alone, and both transports keep the bounds for each person (`sec:pnfirst:translations`).|
+|1. Empty|3,474|4,361|Complete declarations, both exact halves, tariff bounds and empty answers against hand evidence (`req:pnfirst:reserve`).|
+|2. Registrations|2,891|5,513|Act and anchor types, ledger, solvency, capacity, gates, displays and standing at home pass on both calls.|
+|3. The Opinion|2,100–4,000|2,600–7,600|The three pieces below pass one after the other, each reviewed by itself with both calls and its cases. Both calls then answer (`goal:pnfirst:scope`), and the reference is compared (`verif:pnfirst:reference`).|
+|3a. The general path|in 3|in 3|Both calls freeze the rates and emissions of all persons first, gather cells by their whole key and read hulls, width and standing from the edges and the certificate from the attempt. Opinions are still refused, and no answer changes.|
+|3b. Opinions that stay at home|in 3|in 3|Coordinates with their range, folding and cells of several acts pass. W is still zero.|
+|3c. Opinions that go outward|in 3|in 3|Recipients, rows, columns, extrema and W pass, and a positive width is refused (`alg:pnfirst:width`).|
+|4. Translations and transport|2,100–4,000|2,600–7,600|Each half passes every operation and exchange alone, and both transports keep the bounds for each person (`sec:pnfirst:translations`).|
 
 **Verification (Compare only common claims)** · `verif:pnfirst:reference` Project the three acts into former inputs in crate tests. Verify identities, counts, units and price first. Compare debits, balances, positive base, emission, hulls and hold. Include empty, zero reaction, unpaid charge and resource stops. Record paired revision and explain differences before removal (`proposal:pnplan:comparison`).
 
