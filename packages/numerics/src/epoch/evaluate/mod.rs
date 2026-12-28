@@ -1,4 +1,4 @@
-//! Evaluate through Registrations: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
+//! Evaluate through Opinions at home: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
 //! The subject is established in request.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs.
 
 mod accounts;

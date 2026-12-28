@@ -20,6 +20,7 @@ const ANCHORS: &str = "Frame.anchors";
 
 // Siblings read the fields but cannot build a Subject, because only this module checks its premises (´tab:pnfirst:exports´).
 pub(super) struct Subject<'a> {
+    pub(super) profiles: Index<'a, Anchor>,
     pub(super) maps: Maps<'a>,
     pub(super) quantities: Quantities,
     pub(super) causes: &'a Causes,
@@ -397,13 +398,8 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
     for (i, act) in e.current.iter().enumerate() {
         a.visit()?;
         let loc = at(place(Input, "Entering.current.family"), i);
-        if !a.equal(&act.family.bytes, b"Registration")? {
-            let why = if a.equal(&act.family.bytes, b"Opinion")? {
-                "form"
-            } else {
-                "name"
-            };
-            return Err(key_stop(a, loc, why, &act.family)?);
+        if !a.equal(&act.family.bytes, b"Registration")? && !a.equal(&act.family.bytes, b"Opinion")? {
+            return Err(key_stop(a, loc, "name", &act.family)?);
         }
         if let Completion::Incomplete(_) = &act.completion {
             let fault = a.fault(
@@ -589,18 +585,44 @@ fn ruled<const N: usize>(
         .find_map(|((_, _, field), present)| (!present).then_some(*field)))
 }
 
-// A Registration has no mandatory coordinate (´tab:pnfirst:names´), and the forms have refused every other family.
-fn act_coordinates(account: &mut Account, causes: &Causes) -> Result<(), Fault> {
+pub(super) const MANDATORY: &str = "Entering.current.mandatory";
+pub(super) const NAMES: [&str; 2] = ["polarity", "reaction"];
+
+// The duplicate pass has already made each name unique (´tab:pnfirst:places´).
+fn act_coordinates(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
     for (i, act) in causes.entering.current.iter().enumerate() {
-        account.visit()?;
-        if let Some(first) = act.mandatory.first() {
-            let fault = account.fault(
-                FaultKind::InvalidRequest,
-                at(place(Input, "Entering.current.mandatory"), i),
-                "extra",
-            );
-            let within = coordinate(account, &act.family, &first.name)?;
-            return Err(show(account, fault, Some(within), Shown::Row)?);
+        a.visit()?;
+        let opinion = a.equal(&act.family.bytes, b"Opinion")?;
+        let mut found = [false; 2];
+        let loc = at(place(Input, MANDATORY), i);
+        for row in &act.mandatory {
+            a.visit()?;
+            if opinion && a.equal(&row.name.bytes, NAMES[0].as_bytes())? {
+                found[0] = true;
+            } else if opinion && a.equal(&row.name.bytes, NAMES[1].as_bytes())? {
+                found[1] = true;
+            } else {
+                let fault = a.fault(FaultKind::InvalidRequest, loc, "extra");
+                let within = coordinate(a, &act.family, &row.name)?;
+                return Err(show(a, fault, Some(within), Shown::Row)?);
+            }
+        }
+        if opinion {
+            for (name, present) in NAMES.into_iter().zip(found) {
+                if !present {
+                    let fault = a.fault(FaultKind::InvalidRequest, loc, "missing");
+                    a.text(name.len())?;
+                    let key = Key {
+                        tag: Key::DECLARATION,
+                        bytes: name.as_bytes().to_vec(),
+                    };
+                    let within = Within::Coordinate {
+                        family: a.keep(&act.family)?,
+                        name: key,
+                    };
+                    return Err(show(a, fault, Some(within), Shown::Row)?);
+                }
+            }
         }
     }
     Ok(())
@@ -824,7 +846,8 @@ fn bounds_and_identities<'a>(
         )?);
     }
     funds_not_negative(account, &maps)?;
-    bindings(account, causes, &maps)?;
+    ranges(account, causes)?;
+    let profiles = bindings(account, causes, &maps)?;
     // The product comes last, so that a size that cannot be calculated hides no proved defect (´tab:pnfirst:priority´).
     let expected = producer::product(place(Input, "Present.price"), &u, &w, account)?;
 
@@ -840,6 +863,7 @@ fn bounds_and_identities<'a>(
         unequal(account, loc, "price", value, &amount)?;
     }
     Ok(Subject {
+        profiles,
         causes,
         maps,
         quantities,
@@ -883,9 +907,33 @@ fn funds_not_negative(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
     Ok(())
 }
 
+// Every value by itself, even if another act would cancel it. Only the failed bound is shown (´alg:pnfirst:subject´).
+fn ranges(a: &mut Account, c: &Causes) -> Result<(), Fault> {
+    for (i, act) in c.entering.current.iter().enumerate() {
+        a.visit()?;
+        let loc = at(place(Input, MANDATORY), i);
+        for row in &act.mandatory {
+            a.visit()?;
+            let value = &row.value;
+            let number = producer::read(loc, &value.number, a)?;
+            for (text, failure) in [("-1", Ordering::Less), ("1", Ordering::Greater)] {
+                let limit = literal(a, loc, text)?;
+                if producer::order(loc, &number, &limit, a)? == failure {
+                    let fault = a.fault(FaultKind::InvalidRequest, loc, "range");
+                    let bound = a.value(&Quantity::Ratio, &value.boundary, &value.vintage, limit.into_fraction())?;
+                    let (left, right) = if failure.is_lt() { (&bound, value) } else { (value, &bound) };
+                    let fault = compared(a, fault, None, left, Relation::LessEqual, right)?;
+                    let within = coordinate(a, &act.family, &row.name)?;
+                    return Err(inside(a, fault, within));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 // Every anchor against its act, then no Profile twice, then the acts (´alg:pnfirst:legs´).
-// The forms admit no other family yet, so the family of an anchored act and that of a target need no test here.
-fn bindings(a: &mut Account, c: &Causes, m: &Maps<'_>) -> Result<(), Fault> {
+fn bindings<'a>(a: &mut Account, c: &'a Causes, m: &Maps<'_>) -> Result<Index<'a, Anchor>, Fault> {
     for &(i, row) in m.anchors.rows() {
         a.visit()?;
         let loc = at(place(Input, ANCHORS), i);
@@ -893,7 +941,10 @@ fn bindings(a: &mut Account, c: &Causes, m: &Maps<'_>) -> Result<(), Fault> {
             .acts
             .find(a, (&row.registration, None))?
             .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
-        if !a.same(&row.actor, &act.author)? || !a.same(&row.profile, &act.target)? {
+        if !a.equal(&act.family.bytes, b"Registration")?
+            || !a.same(&row.actor, &act.author)?
+            || !a.same(&row.profile, &act.target)?
+        {
             return Err(key_stop(a, loc, "anchor", &row.registration)?);
         }
     }
@@ -917,15 +968,17 @@ fn bindings(a: &mut Account, c: &Causes, m: &Maps<'_>) -> Result<(), Fault> {
             binding(a, here("Entering.current.completion"), &c.frame.current, date, "boundary")?;
         }
         binding(a, here("Entering.current.source"), &act.author, &act.source, "source")?;
-        let loc = here("Entering.current.target");
-        let (_, anchor) = m
-            .anchors
-            .find(a, (&act.author, None))?
-            .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
-        binding(a, loc, &anchor.profile, &act.target, "target")?;
+        if a.equal(&act.family.bytes, b"Registration")? {
+            let loc = here("Entering.current.target");
+            let (_, anchor) = m
+                .anchors
+                .find(a, (&act.author, None))?
+                .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
+            binding(a, loc, &anchor.profile, &act.target, "target")?;
+        }
         incidence(a, i, act)?;
     }
-    Ok(())
+    Ok(by_profile)
 }
 
 // The single leg of (´tab:pnfirst:names´). Its role is already known from the forms.

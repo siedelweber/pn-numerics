@@ -1,6 +1,8 @@
 //! Whole charges (´alg:pnfirst:books´), then the frozen sources, cells and edges of transport (´alg:pnfirst:cells´).
 use super::super::ordering::{CellKey, cells, compare_cell, sorted};
-use super::super::values::{Act, AuthorColumns, Cell, Charge, Key, Source};
+use super::super::values::{Act, AuthorColumns, Cell, Charge, Key, Named, Source};
+use super::refusal::key_stop;
+use super::request::{MANDATORY, NAMES};
 use super::{
     Account, CURRENT, Columns, FUNDS, Fault, FaultKind, Input, Ledger, Ordering, Personal, Quantity, Subject, Value, at,
     calculate, count_value, current, integer, literal, minimum, place, producer, rows, zero,
@@ -157,7 +159,7 @@ fn freeze(a: &mut Account, subject: &Subject<'_>, ledger: &Ledger) -> Result<Fro
             emission: current(a, subject, &Quantity::Ratio, &emission)?,
         });
     }
-    let cells = registrations(a, subject)?;
+    let cells = allocation(a, subject)?;
     let edges = accumulate(a, &ledger.authors, &cells)?;
     Ok(Frozen { edges, cells, sources })
 }
@@ -174,8 +176,10 @@ fn projection(act: &Act) -> (CellKey<'_>, &Key) {
     )
 }
 
-// A Registration closes its own run even when the next binding is identical (´alg:pnfirst:cells´).
-pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<&'a Act>, Fault> {
+type Run<'a> = Vec<(usize, &'a Act)>;
+
+// Each Registration closes its own run. Preserve supplied positions alongside identities (´alg:pnfirst:cells´).
+pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<Run<'a>>, Fault> {
     let loc = place(Input, CURRENT);
     for act in acts {
         a.visit()?;
@@ -184,7 +188,7 @@ pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<&'a Act
         }
     }
     let index = cells(a, acts, projection)?;
-    let mut groups = rows::<&Act>(a, acts.len())?;
+    let mut groups = rows::<Run<'_>>(a, acts.len())?;
     let mut rest = index.rows();
     while let Some(&(_, first)) = rest.first() {
         a.visit()?;
@@ -198,24 +202,120 @@ pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<&'a Act
                 length += 1;
             }
         }
-        groups.push(first);
+        let mut group = rows::<(usize, &Act)>(a, length)?;
+        group.extend_from_slice(&rest[..length]);
+        groups.push(group);
         rest = &rest[length..];
     }
     Ok(groups)
 }
 
-fn registrations(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault> {
-    let acts = &subject.causes.entering.current;
-    let mut result = rows::<Cell>(a, acts.len())?;
-    let mut longest = 0;
-    for act in groups(a, acts)? {
+// Both names are present and distinct after step three (´tab:pnfirst:places´).
+fn pair<'a>(a: &mut Account, act: &'a Act) -> Result<[&'a Named; 2], Fault> {
+    let [first, second] = act.mandatory.as_slice() else {
+        return Err(a.fault(FaultKind::BackendFailure, place(Input, MANDATORY), "identity"));
+    };
+    a.visit()?;
+    a.visit()?;
+    if a.equal(&first.name.bytes, NAMES[0].as_bytes())? {
+        Ok([first, second])
+    } else {
+        Ok([second, first])
+    }
+}
+
+fn add(
+    a: &mut Account,
+    i: usize,
+    column: &'static str,
+    prior: &producer::Number,
+    row: &Named,
+) -> Result<producer::Number, Fault> {
+    let loc = at(place(Input, MANDATORY), i);
+    let next = producer::read(loc, &row.value.number, a)?;
+    calculate(a, "add", column, None, |a| producer::sum(loc, prior, &next, a))
+}
+
+fn clip(a: &mut Account, loc: super::Place, sum: producer::Number) -> Result<producer::Number, Fault> {
+    let low = literal(a, loc, "-1")?;
+    if producer::order(loc, &sum, &low, a)?.is_lt() {
+        return Ok(low);
+    }
+    let high = literal(a, loc, "1")?;
+    Ok(if producer::order(loc, &sum, &high, a)?.is_gt() {
+        high
+    } else {
+        sum
+    })
+}
+
+// Fold both axes before clipping either. A root is identified by its operands (´dec:pnfirst:weights´).
+fn fold(a: &mut Account, s: &Subject<'_>, members: &[(usize, &Act)]) -> Result<Vec<Named>, Fault> {
+    let loc = at(place(Input, MANDATORY), members[0].0);
+    let mut x = literal(a, loc, "0")?;
+    let mut y = literal(a, loc, "0")?;
+    for &(i, act) in members {
         a.visit()?;
+        let [polarity, reaction] = pair(a, act)?;
+        x = add(a, i, NAMES[0], &x, polarity)?;
+        y = add(a, i, NAMES[1], &y, reaction)?;
+    }
+    let names = pair(a, members[0].1)?;
+    let mut result = rows::<Named>(a, 2)?;
+    for (row, sum) in names.into_iter().zip([x, y]) {
+        let clipped = clip(a, loc, sum)?;
+        result.push(Named {
+            name: a.keep(&row.name)?,
+            value: current(a, s, &Quantity::Ratio, &clipped)?,
+        });
+    }
+    Ok(result)
+}
+
+// Only an Opinion with two positive coordinates can reach another person (´alg:pnfirst:recipient´).
+fn recipient(a: &mut Account, s: &Subject<'_>, (i, act): (usize, &Act), coordinates: &[Named]) -> Result<Key, Fault> {
+    let loc = at(place(Input, "Entering.current.target"), i);
+    let nil = literal(a, loc, "0")?;
+    for row in coordinates {
+        a.visit()?;
+        let term = producer::read(loc, &row.value.number, a)?;
+        if !producer::order(loc, &term, &nil, a)?.is_gt() {
+            return a.keep(&act.author);
+        }
+    }
+    if let Some((_, anchor)) = s.profiles.find(a, (&act.target, None))?
+        && !a.same(&anchor.actor, &act.author)?
+    {
+        return Err(key_stop(a, loc, "outward", &anchor.actor)?);
+    }
+    a.keep(&act.author)
+}
+
+fn allocation(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault> {
+    let groups = groups(a, &subject.causes.entering.current)?;
+    let mut result = rows::<Cell>(a, groups.len())?;
+    let mut longest = 0;
+    for group in groups {
+        a.visit()?;
+        let (_, act) = group[0];
         longest = longest.max(act.identity.bytes.len());
+        let (coordinates, recipient) = if a.equal(&act.family.bytes, b"Registration")? {
+            (Vec::new(), a.keep(&act.author)?)
+        } else {
+            let folded = fold(a, subject, &group)?;
+            let reached = recipient(a, subject, group[0], &folded)?;
+            (folded, reached)
+        };
+        let mut acts = rows::<Key>(a, group.len())?;
+        for (_, member) in group {
+            a.visit()?;
+            acts.push(a.keep(&member.identity)?);
+        }
         result.push(Cell {
             author: a.keep(&act.author)?,
-            acts: vec![a.copy(&act.identity)?],
-            recipient: a.keep(&act.author)?,
-            coordinates: Vec::new(),
+            acts,
+            recipient,
+            coordinates,
         });
     }
     a.order(result.len(), longest)?;

@@ -1,6 +1,6 @@
 //! Producer controls for refusal priority and exact-operation fault places.
 
-use super::super::values::{Act, Anchor, Completed, Completion, Incidence, PriceForm};
+use super::super::values::{Act, Anchor, Completed, Completion, Incidence, Named, PriceForm, Within};
 use super::*;
 use crate::epoch::fixtures::empty_causes;
 
@@ -225,7 +225,8 @@ fn evaluate_registration_joins() {
 }
 
 /// Claim: A rate reaches its recipient alone and moves either end, and a silent writer retains its own point.
-/// Evidence: The middle hull alone widens. Turned edges lower the least end of A and leave C (´alg:pnfirst:width´).
+/// Evidence: Only the middle hull grows on the chain. Closing the ring with C also sending to B tests both ends
+/// of all three hulls (´alg:pnfirst:width´).
 /// ´claim:pnfirst:evaluate-hop´
 /// ´test:unit:evaluate-hop´
 #[test]
@@ -243,7 +244,7 @@ fn evaluate_hop() -> Result<(), Fault> {
     });
     let loc = place(Epoch, "Epoch.width");
     let links = || [(0, 1), (1, 2)].map(|(from, to)| accounts::Edge { from, to });
-    let mut edges = links();
+    let edges = links();
     let ends = |h: &[super::super::values::Hull]| {
         h.iter()
             .map(|r| (r.least.number.clone(), r.greatest.number.clone()))
@@ -273,17 +274,14 @@ fn evaluate_hop() -> Result<(), Fault> {
         ends(&standing::hop(&mut a, &sources, &edges)?),
         [("0", "0"), ("1", "1"), ("1", "1")].map(|(l, r)| (fraction(l), fraction(r)))
     );
-    // Now B lowers A, the last edge raises B, and C hears nobody.
-    for (source, rate) in sources.iter_mut().zip(["2", "1", "3"]) {
+    for (source, rate) in sources.iter_mut().zip(["1", "2", "3"]) {
         source.rate = ratio(rate);
         source.emission = ratio("1");
     }
-    for edge in &mut edges {
-        std::mem::swap(&mut edge.from, &mut edge.to);
-    }
+    let ring = [(0, 1), (1, 2), (2, 0), (2, 1)].map(|(from, to)| accounts::Edge { from, to });
     assert_eq!(
-        ends(&standing::hop(&mut a, &sources, &edges)?),
-        [("1", "2"), ("1", "3"), ("3", "3")].map(|(l, r)| (fraction(l), fraction(r)))
+        ends(&standing::hop(&mut a, &sources, &ring)?),
+        [("1", "3"), ("1", "3"), ("2", "3")].map(|(l, r)| (fraction(l), fraction(r)))
     );
     Ok(())
 }
@@ -306,8 +304,8 @@ fn evaluate_cells() -> Result<(), Fault> {
     let mut second = first.clone();
     second.identity = key(Key::ACT, "z");
     let equal = [second.clone(), first.clone()];
-    let heads = accounts::groups(&mut a, &equal)?;
-    assert_eq!(heads, [&first]);
+    let runs = accounts::groups(&mut a, &equal)?;
+    assert_eq!(runs, [vec![(1, &first), (0, &second)]]);
     for part in 0..7 {
         let mut other = second.clone();
         let leg = &mut other.incidence[0];
@@ -370,12 +368,15 @@ fn evaluate_point_fence() -> Result<(), Fault> {
     solution.attempts.insert(0, decoy.clone());
     solution.attempts.push(decoy);
     let count = integer(&mut a, place(Input, CURRENT), 2)?;
+    // The mean of the source rates falls below two. The mean of the substituted points clears it.
+    let mut threshold = c.present.wall.clone();
+    threshold.number = fraction("2");
     for (end, expected, verdict) in [("1", true, Verdict::Pass), ("2", false, Verdict::Fail)] {
         let Support::Range(range) = &mut solution.attempts[1].mc else {
             panic!("range")
         };
         range.upper = fraction(end);
-        let (answer, pass) = gates(&mut a, &s, solution, &c.present.wall, &count, &books.ledger)?;
+        let (answer, pass) = gates(&mut a, &s, solution, &threshold, &count, &books.ledger)?;
         // A wrote the second act. Its point four and the one of B make five.
         assert_eq!(answer.stamp_sum.number, fraction("5"));
         let point = &answer.solution.standing[0].reduced;
@@ -384,6 +385,17 @@ fn evaluate_point_fence() -> Result<(), Fault> {
             panic!("missing safety")
         };
         assert_eq!(&safety.left, point);
+        let Comparison::Tested(door) = &answer.thresholds[0].door else {
+            panic!("missing personal door")
+        };
+        assert_eq!(&door.left, point);
+        let Comparison::Tested(mean) = &answer.door else {
+            panic!("missing overall door")
+        };
+        let Support::Exact(left) = &mean.left else {
+            panic!("missing mean")
+        };
+        assert_eq!(left.number, fraction("5/2"));
         let Comparison::Tested(test) = answer.certificate else {
             panic!("missing test")
         };
@@ -441,5 +453,230 @@ fn evaluate_transport_size() {
         format!("6{}4/74{}37", "0".repeat(1230), "0".repeat(1229)),
         "multiply",
         "full",
+    );
+}
+
+// Polarity and reaction as a cell shows them.
+fn pair(c: &Causes, x: &str, y: &str) -> Vec<Named> {
+    use crate::epoch::fixtures::{key, ratio};
+    [("polarity", x), ("reaction", y)]
+        .map(|(name, n)| Named {
+            name: key(Key::DECLARATION, name),
+            value: ratio(n, &c.frame.current),
+        })
+        .to_vec()
+}
+
+// An Opinion of A. It lists its coordinates against the order of their names.
+fn opinion(c: &Causes, id: &str, profile: &str, x: &str, y: &str) -> Act {
+    use crate::epoch::fixtures::key;
+    let mut act = c.entering.current[1].clone();
+    act.identity = key(Key::ACT, id);
+    act.family = key(Key::DECLARATION, "Opinion");
+    act.target = key(Key::PROFILE, profile);
+    act.incidence[0].endpoint = act.target.clone();
+    act.mandatory = pair(c, x, y);
+    act.mandatory.reverse();
+    act
+}
+
+/// Claim: Fold a complete run in identity order and clip just the result (´alg:pnfirst:cells´).
+/// Evidence: Supplied order separates the acts. Clipping partial sums loses one and early routing stops at B. The
+/// second bundle sums to two and minus two and stands before the Registrations.
+/// ´claim:pnfirst:evaluate-opinion-fold´
+/// ´test:unit:evaluate-opinion-fold´
+#[test]
+fn evaluate_opinion_fold() {
+    use crate::epoch::fixtures::{fraction, key};
+    let mut c = writers();
+    c.present.capacity.number = fraction("5");
+    c.entering.completed[1].amount.number = fraction("160/37");
+    for (id, x, y) in [("e", "-1", "-1"), ("c", "1", "1"), ("d", "1", "-1")] {
+        let act = opinion(&c, id, "PB", x, y);
+        c.entering.current.push(act);
+    }
+    c.entering.current.swap(0, 3);
+    let Evaluation::Delivered(answer, _, _) = run(&c, limits()).result else {
+        panic!("one home row")
+    };
+    let AfterSolvency::Judged(result) = answer.after else {
+        panic!("funded")
+    };
+    let cell = &result.solution.cells[2];
+    assert_eq!(cell.acts, ["c", "d", "e"].map(|id| key(Key::ACT, id)));
+    assert_eq!(cell.recipient, key(Key::ACTOR, "A"));
+    assert_eq!(cell.coordinates, pair(&c, "1", "-1"));
+    assert_eq!(result.stamp_sum.number, fraction("5"));
+    assert_eq!(result.stamps.len(), 5);
+    assert_eq!(answer.ledger.acts.len(), 5);
+    assert_eq!(answer.benchmarks[0].payment.number, fraction("12/37"));
+    let mut early = writers();
+    early.entering.completed[1].amount.number = fraction("117/37");
+    early.entering.current[0].identity = key(Key::ACT, "d");
+    early.frame.anchors[1].registration = key(Key::ACT, "d");
+    early.entering.current.push(opinion(&early, "c", "PB", "1", "-1"));
+    early.entering.current.push(opinion(&early, "a", "PB", "1", "-1"));
+    let Evaluation::Delivered(answer, _, _) = run(&early, limits()).result else {
+        panic!("negative reaction")
+    };
+    let AfterSolvency::Judged(home) = answer.after else {
+        panic!("solvent")
+    };
+    let ids = home.solution.cells.iter().map(|cell| &cell.acts).collect::<Vec<_>>();
+    let id = |name| key(Key::ACT, name);
+    assert_eq!(ids, [&vec![id("a"), id("c")], &vec![id("b")], &vec![id("d")]]);
+    assert_eq!(home.solution.cells[0].coordinates, pair(&early, "1", "-1"));
+}
+
+/// Claim: The first cell by its key stops at its first act, after validation, solvency and folding
+/// (´alg:pnfirst:recipient´).
+/// Evidence: Each act alone stays at home. The earlier identity comes last and its author emits zero. With less the
+/// author is overdrawn and no cell is read. Own and absent Profiles, a zero and two negative ends stay at home.
+/// ´claim:pnfirst:evaluate-opinion-recipient´
+/// ´test:unit:evaluate-opinion-recipient´
+#[test]
+fn evaluate_opinion_recipient() {
+    use crate::epoch::fixtures::{fraction, key};
+    let bundle = |c: &mut Causes, profile: &str, pairs: [(&str, &str); 2]| {
+        c.entering.current.truncate(2);
+        for (id, (x, y)) in ["d", "c"].into_iter().zip(pairs) {
+            let act = opinion(c, id, profile, x, y);
+            c.entering.current.push(act);
+        }
+    };
+    let mut c = writers();
+    bundle(&mut c, "PB", [("0", "1"), ("1", "0")]);
+    c.entering.completed[1].amount.number = fraction("8/37");
+    let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+        panic!("three acts cost 9/37")
+    };
+    assert_eq!(answer.after, AfterSolvency::Inapplicable);
+    c.entering.completed[1].amount.number = fraction("9/37");
+    let stop = fault(&c);
+    assert_eq!(stop.kind, FaultKind::Unsupported);
+    assert_eq!(
+        (stop.place, stop.predicate),
+        (at(place(Input, "Entering.current.target"), 3), "outward")
+    );
+    assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACTOR, "B"))));
+    // The cell of B would go to A and holds an earlier act. By their keys the cell of A still comes first.
+    let mut both = c.clone();
+    let mut act = opinion(&c, "a0", "PA", "1", "1");
+    act.author = key(Key::ACTOR, "B");
+    act.source = act.author.clone();
+    both.entering.current.push(act);
+    assert_eq!(fault(&both).place.row, Some(3));
+    c.entering.current[2].mandatory.remove(0);
+    assert_eq!(fault(&c).predicate, "missing");
+    for (profile, x, y) in [
+        ("PA", "1", "1"),
+        ("absent", "1", "1"),
+        ("PB", "1", "0"),
+        ("PB", "0", "1"),
+        ("PB", "-1", "-1/2"),
+    ] {
+        bundle(&mut c, profile, [("0", "0"), (x, y)]);
+        let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+            panic!("home despite zero emission")
+        };
+        let AfterSolvency::Judged(home) = answer.after else {
+            panic!("balance zero is solvent")
+        };
+        let cell = &home.solution.cells[2];
+        assert_eq!(cell.recipient, key(Key::ACTOR, "A"));
+        assert_eq!(cell.coordinates, pair(&c, x, y));
+    }
+}
+
+/// Claim: An anchor names a Registration, and each family has coordinates of its own (´tab:pnfirst:places´).
+/// Evidence: The Opinion has the person and the Profile of the anchor, so its family alone contradicts it. A
+/// Registration with polarity and an Opinion with a third name have one coordinate too many.
+/// ´claim:pnfirst:evaluate-opinion-families´
+/// ´test:unit:evaluate-opinion-families´
+#[test]
+fn evaluate_opinion_families() {
+    use crate::epoch::fixtures::key;
+    let mut c = writers();
+    let act = opinion(&c, "c", "PA", "1", "1");
+    c.entering.current.push(act);
+    let mut anchored = c.clone();
+    anchored.frame.anchors[0].registration = key(Key::ACT, "c");
+    let stop = fault(&anchored);
+    assert_eq!(stop.place, at(place(Input, "Frame.anchors"), 0));
+    assert_eq!(stop.predicate, "anchor");
+    assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACT, "c"))));
+    for (i, name) in [(1, "polarity"), (2, "weight")] {
+        let mut surplus = c.clone();
+        let mut row = pair(&c, "1", "1").remove(0);
+        row.name = key(Key::DECLARATION, name);
+        let act = &mut surplus.entering.current[i];
+        act.mandatory.push(row);
+        let within = Within::Coordinate {
+            family: act.family.clone(),
+            name: key(Key::DECLARATION, name),
+        };
+        let stop = fault(&surplus);
+        assert_eq!(
+            (stop.place, stop.predicate),
+            (at(place(Input, "Entering.current.mandatory"), i), "extra")
+        );
+        assert_eq!(stop.witness.unwrap().within, Some(within));
+    }
+}
+
+/// Claim: A bound applies before cancellation and a sum must fit at every prefix (´tab:pnfirst:stops´).
+/// Evidence: Each bound fails once with its own operands. Reversed supply makes the addend that exhausts the
+/// component the first supplied Opinion, and there polarity stops before the equal reaction.
+/// ´claim:pnfirst:evaluate-opinion-bounds´
+/// ´test:unit:evaluate-opinion-bounds´
+#[test]
+fn evaluate_opinion_bounds() {
+    use crate::epoch::fixtures::fraction;
+    let mut c = writers();
+    for (other, x, ends) in [("-1/2", "3/2", ["3/2", "1"]), ("1/2", "-3/2", ["-1", "-3/2"])] {
+        c.entering.current.truncate(2);
+        for (id, x) in [("d", other), ("c", x)] {
+            let act = opinion(&c, id, "PB", x, "0");
+            c.entering.current.push(act);
+        }
+        let stop = fault(&c);
+        assert_eq!((stop.place.row, stop.predicate), (Some(3), "range"));
+        let Shown::Compared(tests) = stop.witness.unwrap().shown else {
+            panic!("missing evidence")
+        };
+        let [Comparison::Tested(bound)] = tests.as_slice() else {
+            panic!("only the failed bound")
+        };
+        assert_eq!(
+            (bound.subject.as_ref(), &bound.relation, &bound.verdict),
+            (None, &Relation::LessEqual, &Verdict::Fail)
+        );
+        for (support, end) in [&bound.left, &bound.right].into_iter().zip(ends) {
+            let Support::Exact(actual) = support else {
+                panic!("a supplied value and a bound are exact")
+            };
+            assert_eq!(actual.number, fraction(end));
+        }
+    }
+    let zeros = "0".repeat(631);
+    for (i, last) in [(3, "0"), (2, "1")] {
+        for row in &mut c.entering.current[i].mandatory {
+            row.value.number = fraction(&format!("1/1{zeros}{last}"));
+        }
+    }
+    c.present.capacity.number = fraction("5");
+    let undo = opinion(&c, "e", "PB", &format!("-1/1{zeros}0"), "0");
+    c.entering.current.push(undo);
+    let mut budget = limits();
+    budget.work = 2_000_000_000;
+    let stop = fault_with_limits(&c, budget);
+    assert_eq!((stop.place.row, stop.predicate), (Some(2), "size"));
+    assert_eq!(
+        stop.witness.unwrap().shown,
+        Shown::Calculation {
+            operation: "add",
+            column: Some("polarity"),
+            term: None
+        }
     );
 }

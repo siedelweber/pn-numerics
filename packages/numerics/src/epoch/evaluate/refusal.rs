@@ -30,7 +30,7 @@ pub(super) fn inside(a: &Account, mut fault: Fault, within: Within) -> Fault {
 
 pub(super) fn key_stop(a: &mut Account, loc: Place, reason: &'static str, key: &Key) -> Result<Fault, Fault> {
     let kind = match reason {
-        "form" | "name" => FaultKind::Unsupported,
+        "form" | "name" | "outward" => FaultKind::Unsupported,
         _ => FaultKind::InvalidRequest,
     };
     let fault = a.fault(kind, loc, reason);
