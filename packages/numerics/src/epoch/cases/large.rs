@@ -5,7 +5,7 @@ use super::amounts::{Numbers, Person};
 
 const OPEN: [&str; 4] = [""; 4];
 
-fn person(who: &'static str, books: [&'static str; 4], standing: [&'static str; 4]) -> Person {
+fn person(who: &'static str, books: [&'static str; 4], standing: [&'static str; 3]) -> Person {
     Person {
         who,
         books,
@@ -35,35 +35,35 @@ fn reached(
 }
 
 const ONE: [&str; 4] = ["40/37", "1", "3/37", "1"];
-const HOME: [&str; 4] = ["1", "1", "1", "2"];
+const POINT: [&str; 3] = ["1", "1", "1"];
 
 pub(super) fn columns(id: &str) -> Numbers {
     match id {
         "S1" | "S11" => reached(
-            vec![person("A", ["1", "1", "3/37", "34/37"], OPEN)],
+            vec![person("A", ["1", "1", "3/37", "34/37"], [""; 3])],
             OPEN,
             &[("a", "A", ""), ("b", "B", "")],
             "1/2",
         ),
         "S2" => reached(
             vec![
-                person("A", [S2_FA, "1", "3/37", S2_BA], OPEN),
-                person("B", [S2_FB, "1", "3/37", S2_BB], OPEN),
+                person("A", [S2_FA, "1", "3/37", S2_BA], [""; 3]),
+                person("B", [S2_FB, "1", "3/37", S2_BB], [""; 3]),
             ],
             OPEN,
             &[("a", "A", ""), ("b", "B", "")],
             "1/2",
         ),
         "S5" => reached(
-            vec![person("A", [S5_F, "1", S5_P, S5_B], OPEN)],
+            vec![person("A", [S5_F, "1", S5_P, S5_B], [""; 3])],
             [S5_F, "1", S5_P, S5_B],
             &[("a", "A", "")],
             "3/37",
         ),
         "S6" => reached(
             vec![
-                person("A", [S5_F, "1", S6_P, S6_BA], [S6_RA, S6_BA, "1", "2"]),
-                person("B", [S6_FB, "1", S6_P, S6_BB], [S6_RB, S6_BB, "1", "2"]),
+                person("A", [S5_F, "1", S6_P, S6_BA], [S6_RA, S6_BA, "1"]),
+                person("B", [S6_FB, "1", S6_P, S6_BB], [S6_RB, S6_BB, "1"]),
             ],
             [S6_F, "2", S6_D, S6_B],
             &[("a", "A", S6_RA), ("b", "B", S6_RB)],
@@ -71,8 +71,8 @@ pub(super) fn columns(id: &str) -> Numbers {
         ),
         "S9" => reached(
             vec![
-                person("A", [S9_FA, "1", S9_P, S9_BA], [S9_RA, S9_BA, "1", "2"]),
-                person("B", [S9_FB, "1", S9_P, S9_BB], [S9_RB, S9_BB, "1", "2"]),
+                person("A", [S9_FA, "1", S9_P, S9_BA], [S9_RA, S9_BA, "1"]),
+                person("B", [S9_FB, "1", S9_P, S9_BB], [S9_RB, S9_BB, "1"]),
             ],
             [S9_F, "2", S9_D, S9_B],
             &[("a", "A", S9_RA), ("b", "B", S9_RB)],
@@ -81,7 +81,7 @@ pub(super) fn columns(id: &str) -> Numbers {
         "S13" => Numbers {
             capacity: "5",
             ..reached(
-                Vec::from(["A", "B", "C", "D", "E"].map(|who| person(who, ["13/12", "1", "1/12", "1"], HOME))),
+                Vec::from(["A", "B", "C", "D", "E"].map(|who| person(who, ["13/12", "1", "1/12", "1"], POINT))),
                 ["65/12", "5", "5/12", "5"],
                 &[
                     ("a", "A", "1"),
@@ -95,23 +95,23 @@ pub(super) fn columns(id: &str) -> Numbers {
         },
         "S14" => reached(
             vec![
-                person("A", [S5_P, "1", S5_P, "0"], OPEN),
-                person("B", [S5_F, "1", S5_P, S5_B], OPEN),
+                person("A", [S5_P, "1", S5_P, "0"], [""; 3]),
+                person("B", [S5_F, "1", S5_P, S5_B], [""; 3]),
             ],
             [S14_F, "2", S14_D, S5_B],
             &[("a", "A", ""), ("b", "B", "")],
             "3/37",
         ),
         "S15" => reached(
-            vec![person("A", [S15_F, "2", S15_D, S15_B], ["3/2", "", "1", "3"])],
+            vec![person("A", [S15_F, "2", S15_D, S15_B], ["3/2", "", "1"])],
             [S15_F, "2", S15_D, S15_B],
             &[("a", "A", ""), ("c", "A", "")],
             "3/37",
         ),
         "S16" => reached(
             vec![
-                person("A", [S16_FA, "1", "9/4", S16_BA], OPEN),
-                person("B", [S16_FB, "1", "9/4", S16_BB], OPEN),
+                person("A", [S16_FA, "1", "9/4", S16_BA], [""; 3]),
+                person("B", [S16_FB, "1", "9/4", S16_BB], [""; 3]),
             ],
             [S16_F, "2", "9/2", S16_B],
             &[("a", "A", ""), ("b", "B", "")],
@@ -119,8 +119,8 @@ pub(super) fn columns(id: &str) -> Numbers {
         ),
         "S17" => reached(
             vec![
-                person("A", [S17_FA, "1", "9/4", S17_BA], OPEN),
-                person("B", [S16_FB, "1", "9/4", S16_BB], OPEN),
+                person("A", [S17_FA, "1", "9/4", S17_BA], [""; 3]),
+                person("B", [S16_FB, "1", "9/4", S16_BB], [""; 3]),
             ],
             [S17_F, "2", "9/2", S17_B],
             &[("a", "A", ""), ("b", "B", "")],
@@ -137,8 +137,8 @@ fn valid_in_check(id: &str) -> Numbers {
             door: [S3_B, "", "", S3_KF],
             ..reached(
                 vec![
-                    person("A", [S3_FA, "1", "3/37", S3_BA], [S3_BA, S3_BA, "1", "2"]),
-                    person("B", ONE, HOME),
+                    person("A", [S3_FA, "1", "3/37", S3_BA], [S3_BA, S3_BA, "1"]),
+                    person("B", ONE, POINT),
                 ],
                 [S3_F, "2", "6/37", S3_B],
                 &[("a", "A", S3_BA), ("b", "B", "1")],
@@ -148,7 +148,7 @@ fn valid_in_check(id: &str) -> Numbers {
         "S4" | "S12" => Numbers {
             door: ["77/37", "", "", S4_D],
             ..reached(
-                vec![person("A", [S4_F, "1", S4_P, S4_B], ["77/37", S4_B, "1", "2"])],
+                vec![person("A", [S4_F, "1", S4_P, S4_B], ["77/37", S4_B, "1"])],
                 [S4_F, "1", S4_P, S4_B],
                 &[("a", "A", "77/37")],
                 S4_D,
@@ -157,7 +157,7 @@ fn valid_in_check(id: &str) -> Numbers {
         "S10" => Numbers {
             door: ["2", "", "", S10_KF],
             ..reached(
-                vec![person("A", ONE, HOME), person("B", ONE, HOME)],
+                vec![person("A", ONE, POINT), person("B", ONE, POINT)],
                 ["80/37", "2", "6/37", "2"],
                 &[("a", "A", "1"), ("b", "B", "1")],
                 S10_D,

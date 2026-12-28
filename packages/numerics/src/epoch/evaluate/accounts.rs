@@ -12,11 +12,10 @@ pub(super) struct Books {
     pub(super) frozen: Option<Frozen>,
 }
 
-// Offsets index sources in Actor order. Home stays in Source (´alg:pnfirst:cells´).
+// Offsets index sources in Actor order. One edge stands for all cells from one person to another (´alg:pnfirst:cells´).
 pub(super) struct Edge {
     pub(super) from: usize,
     pub(super) to: usize,
-    pub(super) weight: producer::Number,
 }
 
 pub(super) struct Frozen {
@@ -152,16 +151,14 @@ fn freeze(a: &mut Account, subject: &Subject<'_>, ledger: &Ledger) -> Result<Fro
         } else {
             literal(a, loc, "1")?
         };
-        let home = literal(a, loc, "1")?;
         sources.push(Source {
             actor: a.keep(&author.actor)?,
             rate: current(a, subject, &Quantity::Ratio, &rate)?,
             emission: current(a, subject, &Quantity::Ratio, &emission)?,
-            home: current(a, subject, &Quantity::Ratio, &home)?,
         });
     }
     let cells = registrations(a, subject)?;
-    let edges = accumulate(a, &ledger.authors, &mut sources, &cells)?;
+    let edges = accumulate(a, &ledger.authors, &cells)?;
     Ok(Frozen { edges, cells, sources })
 }
 
@@ -208,35 +205,29 @@ pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<&'a Act
 }
 
 fn registrations(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault> {
-    let loc = place(Input, CURRENT);
     let acts = &subject.causes.entering.current;
     let mut result = rows::<Cell>(a, acts.len())?;
-    let one = literal(a, loc, "1")?;
     let mut longest = 0;
     for act in groups(a, acts)? {
         a.visit()?;
         longest = longest.max(act.identity.bytes.len());
         result.push(Cell {
-            act: a.keep(&act.identity)?,
             author: a.keep(&act.author)?,
+            acts: vec![a.copy(&act.identity)?],
             recipient: a.keep(&act.author)?,
-            term: current(a, subject, &Quantity::Ratio, &one)?,
+            coordinates: Vec::new(),
         });
     }
     a.order(result.len(), longest)?;
-    result.sort_unstable_by(|x, y| x.act.cmp(&y.act));
+    result.sort_unstable_by(|x, y| x.acts[0].cmp(&y.acts[0]));
     Ok(result)
 }
 
-// Sum in act order within each pair. The self base has already been paid in freeze (´alg:pnfirst:cells´).
-pub(super) fn accumulate(
-    a: &mut Account,
-    authors: &[AuthorColumns],
-    sources: &mut [Source],
-    terms: &[Cell],
-) -> Result<Vec<Edge>, Fault> {
+// Only a positive cell goes outward, so the first one makes the edge of its pair. The self base covers every diagonal
+// (´alg:pnfirst:cells´).
+pub(super) fn accumulate(a: &mut Account, authors: &[AuthorColumns], cells: &[Cell]) -> Result<Vec<Edge>, Fault> {
     let loc = place(Input, CURRENT);
-    let ordered = sorted(a, terms, |cell| (&cell.author, Some(&cell.recipient)))?;
+    let ordered = sorted(a, cells, |cell| (&cell.author, Some(&cell.recipient)))?;
     let actors = sorted(a, authors, |author| (&author.actor, None))?;
     let mut edges = Vec::<Edge>::new();
     for (_, cell) in ordered.rows() {
@@ -249,18 +240,9 @@ pub(super) fn accumulate(
         };
         let from = lookup(&cell.author)?;
         let to = lookup(&cell.recipient)?;
-        let value = producer::read(loc, &cell.term.number, a)?;
-        if from == to {
-            let home = &mut sources[from].home;
-            let prior = producer::read(loc, &home.number, a)?;
-            home.number = producer::sum(loc, &prior, &value, a)?.into_fraction();
-        } else if let Some(edge) = edges.last_mut()
-            && (edge.from, edge.to) == (from, to)
-        {
-            edge.weight = producer::sum(loc, &edge.weight, &value, a)?;
-        } else {
+        if from != to && edges.last().is_none_or(|edge| (edge.from, edge.to) != (from, to)) {
             a.row::<Edge>()?;
-            edges.push(Edge { from, to, weight: value });
+            edges.push(Edge { from, to });
         }
     }
     Ok(edges)

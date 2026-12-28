@@ -173,20 +173,19 @@ fn solution(data: &Numbers, u: &Key) -> Solution {
     let mut standing = vec![];
     for &(id, a, _) in data.stamps {
         cells.push(Cell {
-            act: act(id),
             author: actor(a),
+            acts: vec![act(id)],
             recipient: actor(a),
-            term: q("1"),
+            coordinates: vec![],
         });
     }
     for p in &data.people {
-        let [rate, full, emission, home] = p.standing;
+        let [rate, full, emission] = p.standing;
         let a = actor(p.who);
         sources.push(Source {
             actor: a.clone(),
             rate: q(rate),
             emission: q(emission),
-            home: q(home),
         });
         hulls.push(Hull {
             actor: a.clone(),

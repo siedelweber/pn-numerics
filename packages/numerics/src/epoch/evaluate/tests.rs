@@ -204,14 +204,13 @@ fn evaluate_registration_joins() {
     let AfterSolvency::Judged(admission) = answer.after else {
         panic!("both are solvent")
     };
-    assert_eq!(admission.solution.sources[0].home.number.0, "3");
     assert_eq!(admission.stamp_sum.number.0, "3");
     assert_eq!(admission.solution.cells.len(), 3);
     let ids = admission
         .solution
         .cells
         .iter()
-        .map(|cell| cell.act.bytes.as_slice())
+        .map(|cell| cell.acts[0].bytes.as_slice())
         .collect::<Vec<_>>();
     assert_eq!(ids, [b"a", b"b", b"c"]);
 
@@ -241,24 +240,10 @@ fn evaluate_hop() -> Result<(), Fault> {
         actor: key(Key::ACTOR, actor),
         rate: ratio(rate),
         emission: ratio("1"),
-        home: ratio("1"),
     });
     let loc = place(Epoch, "Epoch.width");
-    let links = |a: &mut Account| -> Result<_, Fault> {
-        Ok([
-            accounts::Edge {
-                from: 0,
-                to: 1,
-                weight: literal(a, loc, "1")?,
-            },
-            accounts::Edge {
-                from: 1,
-                to: 2,
-                weight: literal(a, loc, "1")?,
-            },
-        ])
-    };
-    let mut edges = links(&mut a)?;
+    let links = || [(0, 1), (1, 2)].map(|(from, to)| accounts::Edge { from, to });
+    let mut edges = links();
     let ends = |h: &[super::super::values::Hull]| {
         h.iter()
             .map(|r| (r.least.number.clone(), r.greatest.number.clone()))
@@ -273,17 +258,15 @@ fn evaluate_hop() -> Result<(), Fault> {
     let mut account = Account::new(Operation::Evaluate, limits());
     let subject = prepare(&mut account, &causes)?;
     let frozen = accounts::Frozen {
-        edges: Vec::from(links(&mut a)?),
+        edges: Vec::from(links()),
         cells: vec![],
         sources: sources.to_vec(),
     };
     let stop = standing::solve(&mut account, &subject, frozen).unwrap_err();
     assert_eq!(stop.kind, FaultKind::Unsupported);
     assert_eq!((stop.place, stop.predicate, stop.witness), (loc, "width", None));
-    edges[0].weight = literal(&mut a, loc, "0")?;
-    let unchanged = standing::hop(&mut a, &sources, &edges)?;
+    let unchanged = standing::hop(&mut a, &sources, &edges[1..])?;
     assert_eq!(unchanged[1].greatest.number, fraction("1"));
-    edges[0].weight = literal(&mut a, loc, "1")?;
     sources[0].rate = ratio("0");
     sources[0].emission = ratio("0");
     assert_eq!(
@@ -305,15 +288,16 @@ fn evaluate_hop() -> Result<(), Fault> {
     Ok(())
 }
 
-/// Claim: Every binding component splits a group. Terms add at home and along each directed pair of persons.
-/// Evidence: Equal Opinions fold in identity order, seven single changes split them, and half plus zero adds half
-/// to the base at home and to nothing from A to B. An equal author or recipient alone joins no edges.
+/// Claim: Every binding component splits a group. All cells from one person to another make one edge
+/// (´alg:pnfirst:cells´).
+/// Evidence: Seven changes split equal Opinions. A cell at home makes no edge. Two cells of one pair with others
+/// between them make one, and equal authors or recipients alone do not merge pairs.
 /// ´claim:pnfirst:evaluate-cells´
 /// ´test:unit:evaluate-cells´
 #[test]
 fn evaluate_cells() -> Result<(), Fault> {
-    use super::super::values::{AuthorColumns, Cell, Source};
-    use crate::epoch::fixtures::{fraction, key};
+    use super::super::values::{AuthorColumns, Cell};
+    use crate::epoch::fixtures::key;
     let c = writers();
     let mut a = Account::new(Operation::Evaluate, limits());
     let subject = prepare(&mut a, &c)?;
@@ -339,40 +323,21 @@ fn evaluate_cells() -> Result<(), Fault> {
         assert_eq!(accounts::groups(&mut a, &[first.clone(), other])?.len(), 2, "part {part}");
     }
     let books = accounts::account(&mut a, &subject)?;
-    let mut sources = books.frozen.unwrap().sources;
     let mut authors = books.ledger.authors;
-    let third = key(Key::ACTOR, "C");
     authors.push(AuthorColumns {
-        actor: third.clone(),
+        actor: key(Key::ACTOR, "C"),
         columns: authors[1].columns.clone(),
     });
-    sources.push(Source {
-        actor: third,
-        ..sources[1].clone()
+    let routes = [("u", 1, 2), ("v", 0, 1), ("w", 0, 2), ("x", 0, 1), ("y", 0, 0)];
+    let cells = routes.map(|(id, from, to): (_, usize, usize)| Cell {
+        author: authors[from].actor.clone(),
+        acts: vec![key(Key::ACT, id)],
+        recipient: authors[to].actor.clone(),
+        coordinates: vec![],
     });
-    let terms = [
-        ("u", 0, 0, "1/2"),
-        ("v", 0, 0, "0"),
-        ("w", 0, 1, "1/2"),
-        ("x", 0, 1, "0"),
-        ("y", 0, 2, "1"),
-        ("z", 1, 2, "1"),
-    ]
-    .map(|(id, from, to, n): (_, usize, usize, _)| {
-        let mut term = sources[0].home.clone();
-        term.number = fraction(n);
-        Cell {
-            act: key(Key::ACT, id),
-            author: sources[from].actor.clone(),
-            recipient: sources[to].actor.clone(),
-            term,
-        }
-    });
-    sources[0].home.number = fraction("1");
-    let edges = accounts::accumulate(&mut a, &authors, &mut sources, &terms)?;
-    assert_eq!(sources[0].home.number, fraction("3/2"));
-    let pairs = edges.iter().map(|e| (e.from, e.to, e.weight.text())).collect::<Vec<_>>();
-    assert_eq!(pairs, [(0, 1, "1/2"), (0, 2, "1"), (1, 2, "1")]);
+    let edges = accounts::accumulate(&mut a, &authors, &cells)?;
+    let pairs = edges.iter().map(|e| (e.from, e.to)).collect::<Vec<_>>();
+    assert_eq!(pairs, [(0, 1), (0, 2), (1, 2)]);
     Ok(())
 }
 

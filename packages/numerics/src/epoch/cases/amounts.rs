@@ -3,8 +3,8 @@ pub(super) struct Person {
     pub who: &'static str,
     /// Amount, count, debit and balance.
     pub books: [&'static str; 4],
-    /// Reduced and full standing, emission and home.
-    pub standing: [&'static str; 4],
+    /// Reduced standing, full standing and emission.
+    pub standing: [&'static str; 3],
     /// The benchmarks for payment, wall and door.
     pub amounts: [&'static str; 3],
     /// Solvency, balance against price, rate against wall and against the threshold of the door.
@@ -83,8 +83,8 @@ pub(super) fn numbers(id: &str) -> Numbers {
 fn table_r() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -97,7 +97,7 @@ fn table_r() -> Numbers {
 fn table_v1() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["80/37", "1", "3/37", "77/37"], slack: "3",
         stamps: &[("a", "A", "77/37")],
@@ -110,7 +110,7 @@ fn table_v1() -> Numbers {
 fn table_v2() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["40/37", "1", "3/37", "1"], slack: "3",
         stamps: &[("b", "B", "1")],
@@ -123,9 +123,9 @@ fn table_v2() -> Numbers {
 fn table_v3() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "C", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "C", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
         ],
         totals: ["126/37", "3", "9/37", "117/37"], slack: "1",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1"), ("c", "C", "3/37")],
@@ -138,8 +138,8 @@ fn table_v3() -> Numbers {
 fn table_v4() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "2",
         stamps: &[("a", "A", "1"), ("b", "B", "77/37")],
@@ -152,8 +152,8 @@ fn table_v4() -> Numbers {
 fn table_v5() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["43/37", "2", "6/37", "1"], slack: "2",
         stamps: &[("a", "A", "1/2"), ("b", "B", "1/2")],
@@ -166,8 +166,8 @@ fn table_v5() -> Numbers {
 fn table_v6() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
         ],
         totals: ["86/37", "2", "6/37", "80/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "3/37")],
@@ -180,8 +180,8 @@ fn table_v6() -> Numbers {
 fn table_v7() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["114/37", "1", "3/37", "3"], standing: ["3", "3", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["114/37", "1", "3/37", "3"], standing: ["3", "3", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["154/37", "2", "6/37", "4"], slack: "2",
         stamps: &[("a", "A", "3"), ("b", "B", "1")],
@@ -194,8 +194,8 @@ fn table_v7() -> Numbers {
 fn table_v8() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["10/37", "1", "3/37", "7/37"], standing: ["7/37", "7/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["10/37", "1", "3/37", "7/37"], standing: ["7/37", "7/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
         ],
         totals: ["90/37", "2", "6/37", "84/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "7/37")],
@@ -208,8 +208,8 @@ fn table_v8() -> Numbers {
 fn table_v9(id: &str) -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -222,8 +222,8 @@ fn table_v9(id: &str) -> Numbers {
 fn table_v13() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "2",
         stamps: &[("a", "B", "77/37"), ("b", "A", "1")],
@@ -236,8 +236,8 @@ fn table_v13() -> Numbers {
 fn table_v14() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "2",
         stamps: &[("a", "B", "1"), ("b", "A", "77/37")],
@@ -250,8 +250,8 @@ fn table_v14() -> Numbers {
 fn table_v18() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["43/74", "1", "3/37", "1/2"], standing: ["1/2", "1/2", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["43/37", "2", "6/37", "1"], slack: "2",
         stamps: &[("A", "A", "1/2"), ("B", "B", "1/2")],
@@ -264,9 +264,9 @@ fn table_v18() -> Numbers {
 fn table_v19() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
-            Person { who: "C", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
+            Person { who: "C", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["126/37", "3", "9/37", "117/37"], slack: "1",
         stamps: &[("a", "C", "77/37"), ("b", "A", "1"), ("c", "B", "3/37")],
@@ -279,8 +279,8 @@ fn table_v19() -> Numbers {
 fn table_v20() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80", "1", "3", "77"], standing: ["77/37", "77", "1", "2"], amounts: ["3", "6", "43/2"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40", "1", "3", "37"], standing: ["1", "37", "1", "2"], amounts: ["3", "6", "43/2"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80", "1", "3", "77"], standing: ["77/37", "77", "1"], amounts: ["3", "6", "43/2"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40", "1", "3", "37"], standing: ["1", "37", "1"], amounts: ["3", "6", "43/2"], passes: [true, true, true, true] },
         ],
         totals: ["120", "2", "6", "114"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -293,8 +293,8 @@ fn table_v20() -> Numbers {
 fn table_v21() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["800", "1", "30", "770"], standing: ["77/37", "770", "1", "2"], amounts: ["30", "60", "215"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["400", "1", "30", "370"], standing: ["1", "370", "1", "2"], amounts: ["30", "60", "215"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["800", "1", "30", "770"], standing: ["77/37", "770", "1"], amounts: ["30", "60", "215"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["400", "1", "30", "370"], standing: ["1", "370", "1"], amounts: ["30", "60", "215"], passes: [true, true, true, true] },
         ],
         totals: ["1200", "2", "60", "1140"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -307,8 +307,8 @@ fn table_v21() -> Numbers {
 fn table_v23() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["160/37", "1", "6/37", "154/37"], standing: ["77/37", "154/37", "1", "2"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["80/37", "1", "6/37", "2"], standing: ["1", "2", "1", "2"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["160/37", "1", "6/37", "154/37"], standing: ["77/37", "154/37", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["80/37", "1", "6/37", "2"], standing: ["1", "2", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
         ],
         totals: ["240/37", "2", "12/37", "228/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -321,8 +321,8 @@ fn table_v23() -> Numbers {
 fn table_v24() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "0",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -335,8 +335,8 @@ fn table_v24() -> Numbers {
 fn table_v28() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["80/37", "2", "6/37", "2"], slack: "2",
         stamps: &[("a", "A", "1"), ("b", "B", "1")],
@@ -349,9 +349,9 @@ fn table_v28() -> Numbers {
 fn table_w1() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["43/37", "1", "6/37", "1"], standing: ["1/2", "1", "1", "2"], amounts: ["6/37", "12/37", "326/185"], passes: [true, true, true, false] },
-            Person { who: "B", books: ["234/37", "2", "12/37", "6"], standing: ["3/2", "3", "1", "3"], amounts: ["12/37", "24/37", "652/185"], passes: [true, true, true, true] },
-            Person { who: "C", books: ["12/37", "1", "6/37", "6/37"], standing: ["3/37", "6/37", "1", "2"], amounts: ["6/37", "12/37", "326/185"], passes: [true, true, true, false] },
+            Person { who: "A", books: ["43/37", "1", "6/37", "1"], standing: ["1/2", "1", "1"], amounts: ["6/37", "12/37", "326/185"], passes: [true, true, true, false] },
+            Person { who: "B", books: ["234/37", "2", "12/37", "6"], standing: ["3/2", "3", "1"], amounts: ["12/37", "24/37", "652/185"], passes: [true, true, true, true] },
+            Person { who: "C", books: ["12/37", "1", "6/37", "6/37"], standing: ["3/37", "6/37", "1"], amounts: ["6/37", "12/37", "326/185"], passes: [true, true, true, false] },
         ],
         totals: ["289/37", "4", "24/37", "265/37"], slack: "1",
         stamps: &[("a", "A", "1/2"), ("b", "B", "3/2"), ("c", "C", "3/37"), ("e", "B", "3/2")],
@@ -364,8 +364,8 @@ fn table_w1() -> Numbers {
 fn table_p1() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "2", "6/37", "2"], standing: ["1", "1", "1", "3"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "2", "6/37", "2"], standing: ["1", "1", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "3", "9/37", "3"], slack: "1",
         stamps: &[("a", "A", "1"), ("b", "B", "1"), ("c", "A", "1")],
@@ -378,8 +378,8 @@ fn table_p1() -> Numbers {
 fn table_p2() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["117/37", "2", "6/37", "3"], standing: ["3/2", "3/2", "1", "3"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["117/37", "2", "6/37", "3"], standing: ["3/2", "3/2", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["157/37", "3", "9/37", "4"], slack: "1",
         stamps: &[("a", "A", "3/2"), ("b", "B", "1"), ("c", "A", "3/2")],
@@ -392,8 +392,8 @@ fn table_p2() -> Numbers {
 fn table_p6() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "2", "6/37", "2"], standing: ["1", "1", "1", "3"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "2", "6/37", "2"], standing: ["1", "1", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "3", "9/37", "3"], slack: "-1",
         stamps: &[("a", "A", "1"), ("b", "B", "1"), ("c", "A", "1")],
@@ -406,8 +406,8 @@ fn table_p6() -> Numbers {
 fn table_p7() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["4/37", "2", "6/37", "-2/37"], standing: ["`solvency`", "–", "–", "–"], amounts: ["6/37", "12/37", "43/37"], passes: [false, false, false, false] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
+            Person { who: "A", books: ["4/37", "2", "6/37", "-2/37"], standing: ["`solvency`", "–", "–"], amounts: ["6/37", "12/37", "43/37"], passes: [false, false, false, false] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
         ],
         totals: ["44/37", "3", "9/37", "35/37"], slack: "1",
         stamps: &[],
@@ -420,8 +420,8 @@ fn table_p7() -> Numbers {
 fn table_j7() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["43/37", "2", "6/37", "1"], standing: ["1/2", "1/2", "1", "3"], amounts: ["6/37", "12/37", "289/185"], passes: [true, true, true, false] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "289/370"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["43/37", "2", "6/37", "1"], standing: ["1/2", "1/2", "1"], amounts: ["6/37", "12/37", "289/185"], passes: [true, true, true, false] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "289/370"], passes: [true, true, true, true] },
         ],
         totals: ["83/37", "3", "9/37", "2"], slack: "1",
         stamps: &[("a", "A", "1/2"), ("b", "B", "1"), ("c", "A", "1/2")],
@@ -434,8 +434,8 @@ fn table_j7() -> Numbers {
 fn table_j8() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["43/37", "2", "6/37", "1"], standing: ["1/2", "1/2", "1", "3"], amounts: ["6/37", "12/37", "166/111"], passes: [true, true, true, false] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "83/111"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["43/37", "2", "6/37", "1"], standing: ["1/2", "1/2", "1"], amounts: ["6/37", "12/37", "166/111"], passes: [true, true, true, false] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "83/111"], passes: [true, true, true, true] },
         ],
         totals: ["83/37", "3", "9/37", "2"], slack: "1",
         stamps: &[("a", "A", "1/2"), ("b", "B", "1"), ("c", "A", "1/2")],
@@ -448,8 +448,8 @@ fn table_j8() -> Numbers {
 fn table_n1() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["2/37", "1", "3/37", "-1/37"], standing: ["`solvency`", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
+            Person { who: "A", books: ["2/37", "1", "3/37", "-1/37"], standing: ["`solvency`", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
         ],
         totals: ["42/37", "2", "6/37", "36/37"], slack: "2",
         stamps: &[],
@@ -462,8 +462,8 @@ fn table_n1() -> Numbers {
 fn table_n2() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["`solvency`", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
-            Person { who: "B", books: ["2/37", "1", "3/37", "-1/37"], standing: ["–", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["`solvency`", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
+            Person { who: "B", books: ["2/37", "1", "3/37", "-1/37"], standing: ["–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
         ],
         totals: ["82/37", "2", "6/37", "76/37"], slack: "2",
         stamps: &[],
@@ -476,8 +476,8 @@ fn table_n2() -> Numbers {
 fn table_n3() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["0", "1", "3/37", "-3/37"], standing: ["`solvency`", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
+            Person { who: "A", books: ["0", "1", "3/37", "-3/37"], standing: ["`solvency`", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, false, false] },
         ],
         totals: ["40/37", "2", "6/37", "34/37"], slack: "2",
         stamps: &[],
@@ -490,8 +490,8 @@ fn table_n3() -> Numbers {
 fn table_n4() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "-1",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -504,8 +504,8 @@ fn table_n4() -> Numbers {
 fn table_n5() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "6/37"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "6/37"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "6/37"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "6/37"], passes: [true, true, true, true] },
         ],
         totals: ["120/37", "2", "6/37", "114/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1")],
@@ -518,8 +518,8 @@ fn table_n5() -> Numbers {
 fn table_n6() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["3/37", "1", "3/37", "0"], standing: ["0", "0", "0", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["3/37", "1", "3/37", "0"], standing: ["0", "0", "0"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["1", "1", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["43/37", "2", "6/37", "1"], slack: "2",
         stamps: &[("a", "A", "0"), ("b", "B", "1")],
@@ -532,8 +532,8 @@ fn table_n6() -> Numbers {
 fn table_n7() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
         ],
         totals: ["84/37", "2", "6/37", "78/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "1/37")],
@@ -546,8 +546,8 @@ fn table_n7() -> Numbers {
 fn table_n8() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
-            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
+            Person { who: "A", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
+            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
         ],
         totals: ["8/37", "2", "6/37", "2/37"], slack: "2",
         stamps: &[("a", "A", "1/37"), ("b", "B", "1/37")],
@@ -560,8 +560,8 @@ fn table_n8() -> Numbers {
 fn table_n9() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
-            Person { who: "B", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
+            Person { who: "A", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
+            Person { who: "B", books: ["6/37", "1", "3/37", "3/37"], standing: ["3/37", "3/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, false] },
         ],
         totals: ["12/37", "2", "6/37", "6/37"], slack: "2",
         stamps: &[("a", "A", "3/37"), ("b", "B", "3/37")],
@@ -574,8 +574,8 @@ fn table_n9() -> Numbers {
 fn table_n11() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["3/37", "1", "3/37", "0"], standing: ["0", "0", "0", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
+            Person { who: "A", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["3/37", "1", "3/37", "0"], standing: ["0", "0", "0"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
         ],
         totals: ["83/37", "2", "6/37", "77/37"], slack: "2",
         stamps: &[("a", "A", "77/37"), ("b", "B", "0")],
@@ -588,8 +588,8 @@ fn table_n11() -> Numbers {
 fn table_n12() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["3/37", "1", "3/37", "0"], standing: ["0", "0", "0", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
-            Person { who: "B", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1", "2"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["3/37", "1", "3/37", "0"], standing: ["0", "0", "0"], amounts: ["3/37", "6/37", "43/74"], passes: [true, false, false, false] },
+            Person { who: "B", books: ["80/37", "1", "3/37", "77/37"], standing: ["77/37", "77/37", "1"], amounts: ["3/37", "6/37", "43/74"], passes: [true, true, true, true] },
         ],
         totals: ["83/37", "2", "6/37", "77/37"], slack: "2",
         stamps: &[("a", "A", "0"), ("b", "B", "77/37")],
@@ -602,8 +602,8 @@ fn table_n12() -> Numbers {
 fn table_c6() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["2/37", "1", "3/37", "-1/37"], standing: ["`solvency`", "–", "–", "–"], amounts: ["3/37", "6/37", "6/37"], passes: [false, false, false, false] },
-            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–", "–"], amounts: ["3/37", "6/37", "6/37"], passes: [true, true, false, false] },
+            Person { who: "A", books: ["2/37", "1", "3/37", "-1/37"], standing: ["`solvency`", "–", "–"], amounts: ["3/37", "6/37", "6/37"], passes: [false, false, false, false] },
+            Person { who: "B", books: ["40/37", "1", "3/37", "1"], standing: ["–", "–", "–"], amounts: ["3/37", "6/37", "6/37"], passes: [true, true, false, false] },
         ],
         totals: ["42/37", "2", "6/37", "36/37"], slack: "-1",
         stamps: &[],
@@ -616,8 +616,8 @@ fn table_c6() -> Numbers {
 fn table_c7() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3", "2"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
-            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3", "2"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
+            Person { who: "A", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
+            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
         ],
         totals: ["8/37", "2", "6/37", "2/37"], slack: "-1",
         stamps: &[("a", "A", "1/37"), ("b", "B", "1/37")],
@@ -630,8 +630,8 @@ fn table_c7() -> Numbers {
 fn table_c8() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3", "2"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
-            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3", "2"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
+            Person { who: "A", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
+            Person { who: "B", books: ["4/37", "1", "3/37", "1/37"], standing: ["1/37", "1/37", "1/3"], amounts: ["3/37", "6/37", "6/37"], passes: [true, false, false, false] },
         ],
         totals: ["8/37", "2", "6/37", "2/37"], slack: "2",
         stamps: &[("a", "A", "1/37"), ("b", "B", "1/37")],
@@ -644,8 +644,8 @@ fn table_c8() -> Numbers {
 fn table_w6() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "AB", books: ["1/37", "1", "3/37", "-2/37"], standing: ["`solvency`", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
-            Person { who: "B", books: ["2/37", "1", "3/37", "-1/37"], standing: ["–", "–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
+            Person { who: "AB", books: ["1/37", "1", "3/37", "-2/37"], standing: ["`solvency`", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
+            Person { who: "B", books: ["2/37", "1", "3/37", "-1/37"], standing: ["–", "–", "–"], amounts: ["3/37", "6/37", "43/74"], passes: [false, false, false, false] },
         ],
         totals: ["3/37", "2", "6/37", "-3/37"], slack: "2",
         stamps: &[],
@@ -658,9 +658,9 @@ fn table_w6() -> Numbers {
 fn table_w9() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "2", "12/37", "68/37"], standing: ["17/37", "34/37", "1", "3"], amounts: ["12/37", "24/37", "86/37"], passes: [true, true, true, false] },
-            Person { who: "B", books: ["43/37", "1", "6/37", "1"], standing: ["1/2", "1", "1", "2"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
-            Person { who: "C", books: ["9/37", "1", "6/37", "3/37"], standing: ["3/74", "3/37", "1/2", "2"], amounts: ["6/37", "12/37", "43/37"], passes: [true, false, false, false] },
+            Person { who: "A", books: ["80/37", "2", "12/37", "68/37"], standing: ["17/37", "34/37", "1"], amounts: ["12/37", "24/37", "86/37"], passes: [true, true, true, false] },
+            Person { who: "B", books: ["43/37", "1", "6/37", "1"], standing: ["1/2", "1", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "C", books: ["9/37", "1", "6/37", "3/37"], standing: ["3/74", "3/37", "1/2"], amounts: ["6/37", "12/37", "43/37"], passes: [true, false, false, false] },
         ],
         totals: ["132/37", "4", "24/37", "108/37"], slack: "1",
         stamps: &[("a", "A", "17/37"), ("b", "A", "17/37"), ("d", "B", "1/2"), ("e", "C", "3/74")],
@@ -673,9 +673,9 @@ fn table_w9() -> Numbers {
 fn table_w10() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["80/37", "2", "12/37", "68/37"], standing: ["–", "–", "–", "–"], amounts: ["12/37", "24/37", "86/37"], passes: [true, true, false, false] },
-            Person { who: "B", books: ["43/37", "1", "6/37", "1"], standing: ["–", "–", "–", "–"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, false, false] },
-            Person { who: "C", books: ["5/37", "1", "6/37", "-1/37"], standing: ["–", "–", "–", "–"], amounts: ["6/37", "12/37", "43/37"], passes: [false, false, false, false] },
+            Person { who: "A", books: ["80/37", "2", "12/37", "68/37"], standing: ["–", "–", "–"], amounts: ["12/37", "24/37", "86/37"], passes: [true, true, false, false] },
+            Person { who: "B", books: ["43/37", "1", "6/37", "1"], standing: ["–", "–", "–"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, false, false] },
+            Person { who: "C", books: ["5/37", "1", "6/37", "-1/37"], standing: ["–", "–", "–"], amounts: ["6/37", "12/37", "43/37"], passes: [false, false, false, false] },
         ],
         totals: ["128/37", "4", "24/37", "104/37"], slack: "1",
         stamps: &[],
@@ -688,9 +688,9 @@ fn table_w10() -> Numbers {
 fn table_w11() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["160/37", "2", "12/37", "4"], standing: ["1", "2", "1", "3"], amounts: ["12/37", "24/37", "86/37"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["43/37", "1", "6/37", "1"], standing: ["1/2", "1", "1", "2"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
-            Person { who: "C", books: ["80/37", "1", "6/37", "2"], standing: ["1", "2", "1", "2"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "A", books: ["160/37", "2", "12/37", "4"], standing: ["1", "2", "1"], amounts: ["12/37", "24/37", "86/37"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["43/37", "1", "6/37", "1"], standing: ["1/2", "1", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
+            Person { who: "C", books: ["80/37", "1", "6/37", "2"], standing: ["1", "2", "1"], amounts: ["6/37", "12/37", "43/37"], passes: [true, true, true, true] },
         ],
         totals: ["283/37", "4", "24/37", "7"], slack: "1",
         stamps: &[("a", "A", "1"), ("b", "A", "1"), ("d", "B", "1/2"), ("e", "C", "1")],
@@ -703,9 +703,9 @@ fn table_w11() -> Numbers {
 fn table_w12() -> Numbers {
     Numbers {
         people: vec![
-            Person { who: "A", books: ["2", "2", "240/703", "1166/703"], standing: ["583/1406", "583/703", "1", "3"], amounts: ["240/703", "480/703", "943/703"], passes: [true, true, true, true] },
-            Person { who: "B", books: ["1/2", "1", "120/703", "463/1406"], standing: ["463/2812", "463/1406", "1", "2"], amounts: ["120/703", "240/703", "943/1406"], passes: [true, true, true, false] },
-            Person { who: "C", books: ["240/703", "1", "120/703", "120/703"], standing: ["60/703", "120/703", "1", "2"], amounts: ["120/703", "240/703", "943/1406"], passes: [true, true, true, false] },
+            Person { who: "A", books: ["2", "2", "240/703", "1166/703"], standing: ["583/1406", "583/703", "1"], amounts: ["240/703", "480/703", "943/703"], passes: [true, true, true, true] },
+            Person { who: "B", books: ["1/2", "1", "120/703", "463/1406"], standing: ["463/2812", "463/1406", "1"], amounts: ["120/703", "240/703", "943/1406"], passes: [true, true, true, false] },
+            Person { who: "C", books: ["240/703", "1", "120/703", "120/703"], standing: ["60/703", "120/703", "1"], amounts: ["120/703", "240/703", "943/1406"], passes: [true, true, true, false] },
         ],
         totals: ["3995/1406", "4", "480/703", "3035/1406"], slack: "0",
         stamps: &[("a", "A", "583/1406"), ("b", "B", "463/2812"), ("e", "C", "60/703"), ("m", "A", "583/1406")],

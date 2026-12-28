@@ -652,9 +652,9 @@ fn frozen(causes: &Causes) -> (Check, Units<'_>, Vec<Column>) {
 }
 
 /// Claim: Width sees every edge and the middle column and stops before attempts (´alg:pnfirst:width´).
-/// Evidence: In the chain a reversed edge widens A. A second hop widens C, and so does an edge for the cell of weight
-/// zero. Ignoring emission widens B on the second pass. In the ring each of the four edges alone sets one end of a
-/// hull. A lost, merged or weighted edge moves that end, and so does a hull that only grows upwards.
+/// Evidence: In the chain a reversed edge widens A and a second hop widens C. Ignoring emission widens B on the second
+/// pass. In the ring each of the four edges alone sets one end of a hull. A lost or merged edge moves that end, and so
+/// does a hull that only grows upwards.
 /// ´claim:pnfirst:one-hop-columns´
 /// ´test:unit:one-hop-columns´
 #[test]
@@ -667,9 +667,9 @@ fn one_hop_columns() {
     act.author = key(Key::ACTOR, "C");
     act.identity = key(Key::ACT, "c");
     causes.entering.current.push(act);
-    // The second cell from A to B weighs nothing. If the last cell of a pair replaced the first, the edge would be lost.
-    let chain = [(0, "B", "1"), (0, "B", "0"), (0, "C", "0"), (1, "C", "1")];
-    let ring = [(0, "B", "1/2"), (1, "C", "1/2"), (2, "A", "1/2"), (2, "B", "1/2")];
+    // The chain repeats one pair and keeps one cell of B at home.
+    let chain = [(0, "B"), (0, "B"), (1, "B"), (1, "C")];
+    let ring = [(0, "B"), (1, "C"), (2, "A"), (2, "B")];
     for (rates, emission, edges, expected) in [
         (["2", "1", "1"], "1", chain, [("2", "2"), ("1", "2"), ("1", "1")]),
         (["0", "1", "1"], "0", chain, [("0", "0"), ("1", "1"), ("1", "1")]),
@@ -680,13 +680,13 @@ fn one_hop_columns() {
         for (column, rate) in columns.iter_mut().zip(rates) {
             column.source.rate = ratio(rate, units.boundary);
         }
-        for (i, target, term) in edges {
+        for (i, target) in edges {
             let from = &mut columns[i];
             from.cells.push(Cell {
-                act: key(Key::ACT, target),
                 author: from.source.actor.clone(),
+                acts: vec![key(Key::ACT, target)],
                 recipient: key(Key::ACTOR, target),
-                term: ratio(term, units.boundary),
+                coordinates: vec![],
             });
         }
         let result = check.width(&units, columns);
@@ -705,41 +705,12 @@ fn one_hop_columns() {
             .findings
             .iter()
             .filter_map(|row| match &row.detail {
-                Some(Detail::Allocation(_, source, hull)) => {
-                    assert_eq!(source.home.number.0, "1", "a term that leaves counts at home");
-                    Some((hull.least.number.0.as_str(), hull.greatest.number.0.as_str()))
-                }
+                Some(Detail::Allocation(_, _, hull)) => Some((hull.least.number.0.as_str(), hull.greatest.number.0.as_str())),
                 _ => None,
             })
             .collect();
         assert_eq!(hulls, expected);
     }
-}
-
-/// Claim: A diagonal adds the actual terms including zero (´alg:pnfirst:cells´).
-/// Evidence: Counting the two cells gives three. Skipping zero loses a cell.
-/// ´claim:pnfirst:diagonal-terms´
-/// ´test:unit:diagonal-terms´
-#[test]
-fn diagonal_terms() {
-    let causes = registrations();
-    let (mut check, units, mut columns) = frozen(&causes);
-    let actor = columns[0].source.actor.clone();
-    for term in ["1/2", "0"] {
-        columns[0].cells.push(Cell {
-            act: key(Key::ACT, term),
-            author: actor.clone(),
-            recipient: actor.clone(),
-            term: ratio(term, units.boundary),
-        });
-    }
-    assert!(check.width(&units, columns).is_ok());
-    let row = check.findings.iter().find(|f| f.part == Part::Allocation).unwrap();
-    let Some(Detail::Allocation(cells, source, _)) = &row.detail else {
-        panic!("missing diagonal");
-    };
-    assert_eq!(cells.len(), 2);
-    assert_eq!(source.home.number.0, "3/2");
 }
 
 /// Claim: Exactly the binding groups Opinions (´alg:pnfirst:cells´).

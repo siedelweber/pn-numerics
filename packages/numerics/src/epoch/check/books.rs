@@ -264,41 +264,31 @@ impl Column {
     }
 }
 
-// Return recipient and origin of each positive external contribution, sorted by recipient. A repeated pair leaves
-// extrema unchanged, while combining them here would require a second grouping and lose the individual terms
-// (´alg:pnfirst:cells´). A stop stands at the row of the author whose cells are read (´tab:pnfirst:stops´).
-fn gather(account: &mut Account, units: &Units<'_>, columns: &mut [Column]) -> Checked<Vec<(usize, usize)>> {
+// Return recipient and origin of each cell that goes outward, sorted by recipient. Only a positive cell does
+// (´alg:pnfirst:cells´). A repeated pair leaves extrema unchanged, while combining them here would require a second
+// grouping. A stop stands at the row of the author whose cells are read (´tab:pnfirst:stops´).
+fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(usize, usize)>> {
     let actors = sorted(account, columns, |column| (&column.source.actor, None))?;
     // No more edges than cells.
     let mut edges = keep_list(account, columns.iter().map(|column| column.cells.len()).sum())?;
-    let mut diagonals = keep_list(account, columns.len())?;
     let zero = literal(account, epoch("Epoch.width"), "0")?;
     for (origin, column) in columns.iter().enumerate() {
         account.visit()?;
         let place = column.place;
         let emission = number(account, place, &column.source.emission)?;
         let sends = verifier::order(place, &emission, &zero, account)?.is_gt();
-        let mut home = number(account, place, &column.source.home)?;
         for cell in &column.cells {
             account.visit()?;
-            let term = number(account, place, &cell.term)?;
-            if account.same(&cell.recipient, &column.source.actor)? {
-                home = verifier::sum(place, &home, &term, account).map_err(|f| calculation(account, f, "add", "home", None))?;
-            } else if sends && verifier::order(place, &term, &zero, account)?.is_gt() {
+            if sends && !account.same(&cell.recipient, &column.source.actor)? {
                 let (target, _) = actors
                     .find(account, (&cell.recipient, None))?
                     .ok_or_else(|| mistake(account, place))?;
                 edges.push((target, origin));
             }
         }
-        diagonals.push(units.ratio(account, home)?);
     }
     account.order(edges.len(), size_of::<(usize, usize)>())?;
     edges.sort_unstable();
-    for (column, home) in columns.iter_mut().zip(diagonals) {
-        account.visit()?;
-        column.source.home = home;
-    }
     Ok(edges)
 }
 
@@ -448,13 +438,23 @@ impl Check {
                 current = rest.next();
             }
             let column = current.as_mut().ok_or_else(|| mistake(account, field("Entering.current")))?;
-            let term = literal(account, column.place, "1")?;
             column.cells.push(Cell {
-                act: account.keep(&act.identity)?,
+                acts: vec![account.copy(&act.identity)?],
                 author: account.keep(&act.author)?,
                 recipient: account.keep(&act.author)?,
-                term: units.ratio(account, term)?,
+                coordinates: Vec::new(),
             });
+        }
+        // Binding order can differ from first-act order across families (´tab:pnfirst:output´).
+        for column in &mut columns {
+            account.visit()?;
+            let mut longest = 0;
+            for cell in &column.cells {
+                account.visit()?;
+                longest = longest.max(cell.acts[0].bytes.len());
+            }
+            account.order(column.cells.len(), longest)?;
+            column.cells.sort_unstable_by(|a, b| a.acts[0].cmp(&b.acts[0]));
         }
         self.width(&units, columns)
     }
@@ -495,7 +495,6 @@ impl Check {
                 actor: account.keep(&row.actor)?,
                 rate,
                 emission: units.ratio(account, emission)?,
-                home: account.keep(&causes.standing.self_base)?,
             };
             // An act forms at most one cell.
             let cells = keep_list(account, group.len())?;
@@ -510,13 +509,13 @@ impl Check {
         Ok(columns)
     }
 
-    pub(super) fn width(&mut self, units: &Units<'_>, mut columns: Vec<Column>) -> Checked<Vec<Value>> {
+    pub(super) fn width(&mut self, units: &Units<'_>, columns: Vec<Column>) -> Checked<Vec<Value>> {
         let account = &mut self.account;
         if columns.is_empty() {
             self.vacuous(epoch("Epoch.width"), "no authors")?;
             return Ok(Vec::new());
         }
-        let edges = gather(account, units, &mut columns)?;
+        let edges = gather(account, &columns)?;
         let mut rest = edges.as_slice();
         let mut hulls = keep_list(account, columns.len())?;
         let mut points = keep_list(account, columns.len())?;

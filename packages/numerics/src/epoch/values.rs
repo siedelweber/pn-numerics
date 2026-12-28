@@ -206,9 +206,10 @@ rows! {
     /// Both lists in key order. All eleven totals are present even without authors (´tab:pnfirst:output´).
     Ledger { acts: Vec<Charge>, authors: Vec<AuthorColumns>, total: Columns }
     /// The recipient is the receiving Actor, hence the author for a Registration whose target is a Profile.
-    Cell { act: Key, author: Key, recipient: Key, term: Value }
-    /// Home is the diagonal including its self base (´alg:pnfirst:cells´).
-    Source { actor: Key, rate: Value, emission: Value, home: Value }
+    /// Acts stand in key order. Coordinates are folded and clipped, in name order, and a Registration has none
+    /// (´dec:pnfirst:weights´).
+    Cell { author: Key, acts: Vec<Key>, recipient: Key, coordinates: Vec<Named> }
+    Source { actor: Key, rate: Value, emission: Value }
     Hull { actor: Key, least: Value, greatest: Value }
     /// A known point always takes the exact alternative, including at zero width (´alg:pnfirst:image´).
     Standing { actor: Key, reduced: Support, full: Support }

@@ -17,40 +17,31 @@ fn order(a: &mut Account, left: &Value, right: &Value) -> Result<std::cmp::Order
 pub(super) fn hop(a: &mut Account, sources: &[Source], edges: &[Edge]) -> Result<Vec<Hull>, Fault> {
     let loc = place(Epoch, "Epoch.width");
     let nil = literal(a, loc, "0")?;
-    let one = literal(a, loc, "1")?;
     let mut sends = rows::<bool>(a, sources.len())?;
-    let mut ends = rows::<Option<(&Value, &Value)>>(a, sources.len())?;
+    let mut ends = rows::<(&Value, &Value)>(a, sources.len())?;
     for source in sources {
         a.visit()?;
         let b = producer::read(loc, &source.emission.number, a)?;
-        let emits = producer::order(loc, &b, &nil, a)?.is_gt();
-        let retains = producer::order(loc, &b, &one, a)?.is_lt();
-        sends.push(emits);
-        a.visit()?;
-        let home = producer::read(loc, &source.home.number, a)?;
-        let diagonal = emits && producer::order(loc, &home, &nil, a)?.is_gt();
-        ends.push((retains || diagonal).then_some((&source.rate, &source.rate)));
+        sends.push(producer::order(loc, &b, &nil, a)?.is_gt());
+        // Retention or the positive self base always contributes (´alg:pnfirst:width´).
+        ends.push((&source.rate, &source.rate));
     }
     for edge in edges {
         a.visit()?;
-        if sends[edge.from] && producer::order(loc, &edge.weight, &nil, a)?.is_gt() {
+        if sends[edge.from] {
             let rate = &sources[edge.from].rate;
-            if let Some((low, high)) = &mut ends[edge.to] {
-                if order(a, rate, low)?.is_lt() {
-                    *low = rate;
-                }
-                if order(a, rate, high)?.is_gt() {
-                    *high = rate;
-                }
-            } else {
-                ends[edge.to] = Some((rate, rate));
+            let (low, high) = &mut ends[edge.to];
+            if order(a, rate, low)?.is_lt() {
+                *low = rate;
+            }
+            if order(a, rate, high)?.is_gt() {
+                *high = rate;
             }
         }
     }
     let mut hulls = rows::<Hull>(a, sources.len())?;
-    for (source, pair) in sources.iter().zip(ends) {
+    for (source, (least, greatest)) in sources.iter().zip(ends) {
         a.visit()?;
-        let (least, greatest) = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
         hulls.push(Hull {
             actor: a.keep(&source.actor)?,
             least: a.keep(least)?,
