@@ -79,7 +79,7 @@ const SUITE:&[Evidence]=&[
     ("Z08b", |_,r|sound::change(&mut r.causes,"V7"), alternatives(&[("Record.causes.Present.representation",None,Why::Copy),("Record.causes.Present.representation.limit",None,Why::Copy)])),
     ("Z08c", |_,r|sound::change(&mut r.causes,"V8"), alternatives(&[("Record.causes.Controller.next-representation",None,Why::Copy),("Record.causes.Controller.next-representation.limit",None,Why::Copy)])),
     ("Z08d", |_,r|sound::change(&mut r.causes,"V9"), alternatives(&[("Record.causes.Present.representation",None,Why::Copy),("Record.causes.Present.representation.limit",None,Why::Copy),("Record.causes.Controller.next-representation",None,Why::Copy),("Record.causes.Controller.next-representation.limit",None,Why::Copy)])),
-    ("Z09", |_,r|rename(&mut r.causes), alternatives(&[("Record.causes.Profile.masses",Some(1),Why::Copy),("Record.causes.Profile.weights",Some(0),Why::Copy)])),
+    ("Z09", |_,r|rename(&mut r.causes), alternatives(&[("Record.causes.Profile.masses",Some(0),Why::Copy),("Record.causes.Profile.masses",Some(1),Why::Copy),("Record.causes.Profile.weights",Some(0),Why::Copy)])),
     ("R20a", |_,r|r.causes.standing.margin.number=fraction("3/2"), expect("Record.causes.Profile.margin",None,Why::Copy)),
     ("R20b", |c,_|c.standing.margin.number=fraction("3/2"), expect("Record.causes.Profile.margin",None,Why::Copy)),
     ("R21", |_,r|r.causes.controller.law=other(), expect("Record.causes.Controller.law",None,Why::Copy)),

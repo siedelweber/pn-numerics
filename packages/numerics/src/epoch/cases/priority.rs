@@ -39,6 +39,13 @@ fn margin(c: &mut Causes) {
     c.standing.margin.number = fraction("3/2");
 }
 
+// The reduced product 3/(37d) would need 4098 bits. Both representations come first.
+fn tiny_u(c: &mut Causes) {
+    c.present.numeraire.number = wide_denominator();
+}
+const LIMIT: Expect = expect("Present.representation.limit", None, Why::ZeroLimit);
+const DATE: Expect = expect("Controller.next-representation.boundary", None, Why::Boundary);
+const UNIT: Expect = expect("Controller.next-representation.unit", None, Why::Unit);
 const UNUSED: Expect = expect("Profile.weights", Some(1), Why::Surplus);
 const WORD: Expect = expect("Present.w", None, Why::Spelling);
 const LONG: Expect = expect("Present.w", None, Why::Size);
@@ -66,6 +73,9 @@ const PRIORITY:&[Priority]=&[
 ("Q25",|c|{supplied(c).number=fraction("4/37");c.standing.weights.clear();},|_|{},NO_WEIGHT,NO_WEIGHT),
 ("Q26",|c|{margin(c);supplied(c).number=fraction("4/37");},|_|{},PRICE,PRICE),
 ("Q28",|c|{drop(c.standing.masses.remove(0));c.standing.weights.clear();},|_|{},expect("Profile.masses",Some(0),Why::Uncovered),expect("Profile.masses",Some(0),Why::Uncovered)),
+("Q29",|c|{tiny_u(c);c.present.representation.limit.number=fraction("1/100");},|_|{},LIMIT,LIMIT),
+("Q30",|c|{tiny_u(c);c.controller.next_representation.boundary=key(0,"0");},|_|{},DATE,DATE),
+("Q31",|c|{tiny_u(c);c.controller.next_representation.unit=key(7,"V");},|_|{},UNIT,UNIT),
 ("Q27",|c|{c.standing.families.push(c.standing.families[0].clone());c.standing.activation=key(7,"Other");},|_|{},TWICE,TWICE),
 ("Q21",|c|{c.controller.deadband.number=fraction("1/10");c.standing.weights.clear();},|_|{},NO_WEIGHT,NO_WEIGHT),
 ("Q20",|c|{c.frame.math=key(7,"Other");c.frame.form.tag=1;},|_|{},EDITION,EDITION),

@@ -151,6 +151,7 @@ const DECLARATIONS:&[Declaration]=&[
     ("D30d", |c| drop(c.standing.masses.remove(1)), expect("Profile.masses[Opinion]",None,Why::Setting)),
     ("D30e", |c| c.standing.weights.clear(), alternatives(&[("Profile.masses",Some(0),Why::Uncovered),("Profile.masses",Some(1),Why::Uncovered)])),
     ("D30f", |c| c.standing.parameters.clear(), expect("Profile.parameters[e]",None,Why::Uncovered)),
+    ("D30g", |c| drop(c.standing.families.pop()), expect("Profile.clips[Opinion]",None,Why::Uncovered)),
     ("D31a", |c| weight(&mut c.standing), expect("Profile.weights",Some(1),Why::Surplus)),
     ("D31b", |c| c.standing.masses[1].domain=key(5,"Y"), expect("Profile.masses",Some(1),Why::Uncovered)),
     ("D32a", |c| c.standing.weights[0].value.number=fraction("-1"), expect("Profile.weights",Some(0),Why::Setting)),

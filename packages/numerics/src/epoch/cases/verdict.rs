@@ -215,10 +215,53 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
     assert_eq!(f.spent, r.usage);
     assert_eq!(f.child_work, r.child_work);
 }
+// A partial list may be empty (´tab:pnfirst:output´). Only reached parts can supply diagnostics.
+fn diagnostics_at_stop(e: Expect, f: &Fault, diagnostics: &[Finding]) {
+    for d in diagnostics {
+        assert!(
+            d.part != Part::Opening && d.part <= e.part,
+            "diagnostic outside reached parts: {d:?}"
+        );
+        assert!(d.subject.is_none());
+        if d.part == Part::Safety {
+            // Without acts nobody's safety is at stake (´alg:pnfirst:finish´).
+            assert_eq!((d.state, d.reason), (FindingState::Inapplicable, Some("no acts")));
+            assert_eq!(d.evidence, Vec::<Comparison>::new());
+        } else if d.state == FindingState::Established {
+            assert!(d.reason.is_none());
+            assert!(
+                !d.evidence
+                    .iter()
+                    .any(|x| matches!(x, Comparison::Tested(t) if t.verdict == Verdict::Fail))
+            );
+        } else {
+            assert_eq!(d.part, e.part);
+            assert_eq!(d.place, f.place);
+            assert_eq!(d.reason, Some(f.predicate));
+            let state = match e.class {
+                Class::Unsupported => FindingState::Unresolved,
+                Class::Malformed => request_state(e.reason),
+                _ => unreachable!(),
+            };
+            assert_eq!(d.state, state);
+        }
+    }
+}
+
+fn request_state(reason: &str) -> FindingState {
+    match reason {
+        "kind" | "duplicate" | "spelling" => FindingState::Defective,
+        _ => FindingState::Contradicted,
+    }
+}
+
 pub(super) fn verify_eval(c: &Causes, e: Expect, answer: &Reply<Evaluation>) {
     receipt(c, &answer.receipt, Operation::Evaluate);
     match (&answer.result, e.class) {
-        (Evaluation::Stopped(f, _), Class::Malformed | Class::Unsupported) => fault(e, f, &answer.receipt),
+        (Evaluation::Stopped(f, diagnostics), Class::Malformed | Class::Unsupported) => {
+            fault(e, f, &answer.receipt);
+            diagnostics_at_stop(e, f, diagnostics);
+        }
         (Evaluation::Delivered(assessment, schedule, output), Class::Success) => {
             compare_output(c, output);
             compare_delivery(c, &assessment.ledger, schedule);
@@ -252,10 +295,7 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
             let last = judgment.findings.last().unwrap();
             location(e, last.place, last.reason.unwrap());
             if e.class == Class::Malformed {
-                let state = match e.reason {
-                    "kind" | "duplicate" | "spelling" => FindingState::Defective,
-                    _ => FindingState::Contradicted,
-                };
+                let state = request_state(e.reason);
                 assert_eq!(last.state, state, "{e:?}");
                 failed_declaration(c, e, &last.evidence);
             } else {
@@ -378,6 +418,10 @@ fn empty(comparison: &Comparison) {
     assert!(matches!(comparison, Comparison::Empty("no acts" | "no authors")));
 }
 
+fn amount_per_act(c: &Causes, number: &str, at: &Key) -> Support {
+    exact(base::value(Quantity::AmountPerAct(c.frame.unit.clone()), number, at, at))
+}
+
 /// Compare the caller's two numeraire dates separately (´alg:pnfirst:subject´).
 fn declarations(c: &Causes, evidence: &[Comparison]) {
     for value in [&c.present.numeraire, &c.controller.next_numeraire] {
@@ -403,14 +447,7 @@ fn declarations(c: &Causes, evidence: &[Comparison]) {
         evidence.contains(&passed(exact(c.controller.floor.clone()), exact(c.present.wall.clone()))),
         "missing floor"
     );
-    let price = |n: &str| {
-        exact(base::value(
-            Quantity::AmountPerAct(c.frame.unit.clone()),
-            n,
-            &c.frame.current,
-            &c.frame.current,
-        ))
-    };
+    let price = |n: &str| amount_per_act(c, n, &c.frame.current);
     // u is one except on V11, where the base wall gives 2×3/37.
     let derived = if c.present.numeraire.number.0 == "2" {
         "6/37"
@@ -504,6 +541,12 @@ fn delivery_evidence(c: &Causes, evidence: &[Comparison]) {
     };
     assert!(bracket(&carried) || bracket(&|x| exact(ratio(x, t))));
     assert!(evidence.contains(&passed(carried(wall), policy)));
+    let next = &c.frame.successor;
+    let zero = match c.controller.next_representation.metric {
+        Metric::Wall => exact(ratio("0", next)),
+        Metric::Price => amount_per_act(c, "0", next),
+    };
+    assert!(evidence.contains(&passed(zero.clone(), zero)), "missing next price limit");
 }
 
 fn passed(left: Support, right: Support) -> Comparison {
@@ -535,16 +578,38 @@ fn selection(comparison: &Comparison, mc: &Support) -> bool {
 
 // Failed equality shows the supplied operand on the left (´alg:pnfirst:subject´).
 fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
-    let price = |number| {
-        exact(base::value(
-            Quantity::AmountPerAct(c.frame.unit.clone()),
-            number,
-            &c.frame.current,
-            &c.frame.current,
-        ))
-    };
+    let t = &c.frame.current;
+    let next = &c.frame.successor;
+    let price = |number: &str| amount_per_act(c, number, t);
     let (left, relation, right) = match (e.field, e.reason) {
-        ("Present.u", "positive") if c.present.numeraire.number.0 == "0" => (price("0"), Relation::Greater, price("0")),
+        ("Present.u" | "Controller.next-u", "positive") => {
+            let (given, at) = if e.field == "Present.u" {
+                (&c.present.numeraire.number.0, t)
+            } else {
+                (&c.controller.next_numeraire.number.0, next)
+            };
+            assert!(matches!(given.as_str(), "0" | "-1"));
+            (amount_per_act(c, given, at), Relation::Greater, amount_per_act(c, "0", at))
+        }
+        ("Present.w", "below floor") => (exact(ratio("3/37", t)), Relation::LessEqual, exact(ratio("2/37", t))),
+        ("Controller.floor", "floor") => (exact(ratio("2/37", t)), Relation::GreaterEqual, exact(ratio("3/37", t))),
+        (_, "zero limit") => {
+            let (representation, at) = match e.field {
+                "Present.representation.limit" => (&c.present.representation, t),
+                "Controller.next-representation.limit" => (&c.controller.next_representation, next),
+                field => panic!("unlisted limit {field}"),
+            };
+            let limit = |n: &str| match representation.metric {
+                Metric::Wall => exact(ratio(n, at)),
+                Metric::Price => amount_per_act(c, n, at),
+            };
+            let (n, op) = match representation.limit.number.0.as_str() {
+                "1/100" => ("1/100", Relation::LessEqual),
+                "-1/100" => ("-1/100", Relation::GreaterEqual),
+                n => panic!("unlisted limit {n}"),
+            };
+            (limit(n), op, limit("0"))
+        }
         ("Present.price", "price") => {
             let tiny = wide_denominator();
             if matches!(&c.present.price, PriceForm::Supplied(v) if v.number == tiny) {
@@ -555,14 +620,19 @@ fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
         }
         _ => return,
     };
-    let failed = Comparison::Tested(Tested {
-        subject: None,
-        left,
-        relation,
-        right,
-        verdict: Verdict::Fail,
-    });
-    assert!(evidence.contains(&failed), "missing failed declaration comparison");
+    let failed = |left, relation, right| {
+        evidence.contains(&Comparison::Tested(Tested {
+            subject: None,
+            left,
+            relation,
+            right,
+            verdict: Verdict::Fail,
+        }))
+    };
+    // The guide fixes the sides for an equality only. A positive test may show either one first.
+    let turned = e.reason == "positive" && failed(right.clone(), Relation::Less, left.clone());
+    let shown = turned || failed(left, relation, right);
+    assert!(shown, "missing failed declaration comparison");
 }
 
 fn barrier(b: &Barrier) {
