@@ -261,6 +261,15 @@ impl Account {
         }
     }
 
+    /// A deferred fault keeps its cause and reports the spend when the pass stops (´rule:pnfirst:competing´).
+    pub(super) fn at_stop(&self, fault: Fault) -> Fault {
+        Fault {
+            spent: self.total,
+            child_work: self.child_work,
+            ..fault
+        }
+    }
+
     /// The first field pays the root size with its read, so read is tested first.
     pub fn import<T: Measure>(&mut self, row: &T) -> Result<(), Fault> {
         let mut walk = Walk {

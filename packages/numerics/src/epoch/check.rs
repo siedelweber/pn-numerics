@@ -75,11 +75,29 @@ fn admit(account: &Account, supported: bool, place: Place, reason: &'static str)
     }
 }
 
-fn kind(account: &mut Account, place: Place, key: &Key, expected: u8) -> Checked {
-    account.visit()?;
-    admit(account, key.tag <= Key::EVIDENCE, place, "kind")?;
-    account.visit()?;
-    require(account, key.tag == expected, place, "kind")
+// Keep only the first inability in each pass (´rule:pnfirst:competing´).
+// A debit error propagates directly, including overflow and an exhausted child loan.
+#[derive(Default)]
+struct Pending(Option<Fault>);
+
+impl Pending {
+    fn kind(&mut self, account: &mut Account, place: Place, key: &Key, expected: u8) -> Checked {
+        account.visit()?;
+        if key.tag > Key::EVIDENCE {
+            self.0
+                .get_or_insert_with(|| account.fault(FaultKind::Unsupported, place, "kind"));
+            return Ok(());
+        }
+        account.visit()?;
+        require(account, key.tag == expected, place, "kind")
+    }
+
+    fn finish(self, account: &Account) -> Checked {
+        match self.0 {
+            Some(fault) => Err(account.at_stop(fault).into()),
+            None => Ok(()),
+        }
+    }
 }
 
 fn edition(account: &mut Account, place: Place, key: &Key, known: &[u8]) -> Checked {
@@ -120,8 +138,7 @@ impl Check {
         account.row::<Finding>()?;
         let maps = Maps::index(account, causes)?;
         let entries = fields(account, causes)?;
-        kinds(account, &entries, recorded)?;
-        maps.unique(account)?;
+        kinds(account, &entries, recorded, &maps)?;
         names(account, &entries, &maps)?;
         Copied {
             account,
@@ -490,32 +507,45 @@ fn support_subject(support: &Support) -> Subject<'_> {
     }
 }
 
-fn value_kinds(account: &mut Account, place: Place, (quantity, boundary, vintage): Subject<'_>) -> Checked {
+fn value_kinds(
+    pending: &mut Pending,
+    account: &mut Account,
+    place: Place,
+    (quantity, boundary, vintage): Subject<'_>,
+) -> Checked {
     if let Quantity::Amount(unit) | Quantity::AmountPerAct(unit) = quantity {
-        kind(account, place, unit, Key::DECLARATION)?;
+        pending.kind(account, place, unit, Key::DECLARATION)?;
     }
-    kind(account, place, boundary, Key::BOUNDARY)?;
-    kind(account, place, vintage, Key::BOUNDARY)
+    pending.kind(account, place, boundary, Key::BOUNDARY)?;
+    pending.kind(account, place, vintage, Key::BOUNDARY)
 }
 
-fn kinds(account: &mut Account, entries: &[Entry<'_>], recorded: &Record) -> Checked {
+// Step 2 after the import. An unknown kind waits for the repeated keys too (´rule:pnfirst:competing´).
+fn kinds(account: &mut Account, entries: &[Entry<'_>], recorded: &Record, maps: &Maps<'_>) -> Checked {
+    let mut pending = Pending::default();
     for entry in entries {
         account.visit()?;
         let place = entry.place;
         match &entry.held {
-            Held::Key(key, tag, _) => kind(account, place, key, *tag)?,
+            Held::Key(key, tag, _) => pending.kind(account, place, key, *tag)?,
             Held::Relation(_) | Held::Endpoint(_) | Held::Metric(_) | Held::Bare => {}
-            Held::Value(source, ..) => value_kinds(account, place, subject(source))?,
+            Held::Value(source, ..) => value_kinds(&mut pending, account, place, subject(source))?,
         }
     }
     // Attempts have an early key check, but their numbers can only be judged once width is known.
     for (index, row) in recorded.attempts.iter().enumerate() {
         account.visit()?;
         let row_place = |name| at(record(name), index);
-        value_kinds(account, row_place("Record.attempts.rung"), subject(&row.rung))?;
-        value_kinds(account, row_place("Record.attempts.support"), support_subject(&row.mc))?;
+        value_kinds(&mut pending, account, row_place("Record.attempts.rung"), subject(&row.rung))?;
+        value_kinds(
+            &mut pending,
+            account,
+            row_place("Record.attempts.support"),
+            support_subject(&row.mc),
+        )?;
     }
-    Ok(())
+    maps.unique(account)?;
+    pending.finish(account)
 }
 
 fn known(account: &mut Account, key: &Key, choices: &[&str], place: Place) -> Checked {
@@ -641,15 +671,7 @@ fn judge_subject(
     judge(account, declared, place, "vintage", state)
 }
 
-fn spelled(
-    account: &mut Account,
-    state: FindingState,
-    place: Place,
-    source: &Value,
-    quantity: Magnitude<'_>,
-    at: &Key,
-) -> Checked {
-    judge_subject(account, place, subject(source), quantity, state, at)?;
+fn spelling(account: &mut Account, place: Place, source: &Value, quantity: Magnitude<'_>) -> Result<(), Fault> {
     if matches!(quantity, Magnitude::Count) {
         verifier::natural(place, source, account)?;
     } else {
@@ -800,15 +822,25 @@ fn declarations(
 }
 
 fn subjects_and_spelling(account: &mut Account, entries: &[Entry<'_>]) -> Checked {
+    let mut pending = Pending::default();
     // A late misspelling outranks an early unsupported setting (´tab:pnfirst:priority´).
     for entry in entries {
         account.visit()?;
         let place = entry.place;
         if let Held::Value(value, magnitude, at, _) = &entry.held {
-            spelled(account, FindingState::Contradicted, place, value, *magnitude, at)?;
+            judge_subject(account, place, subject(value), *magnitude, FindingState::Contradicted, at)?;
+            // Only a supplied number outside the reader's range can wait.
+            // Account overflow is also Unsupported (´tab:pnfirst:stops´).
+            match spelling(account, place, value, *magnitude) {
+                Ok(()) => {}
+                Err(fault @ Fault { predicate: "size", .. }) if fault.place == place => {
+                    pending.0.get_or_insert(fault);
+                }
+                Err(fault) => return Err(fault.into()),
+            }
         }
     }
-    Ok(())
+    pending.finish(account)
 }
 
 fn bounds_and_identities(
@@ -980,7 +1012,15 @@ impl Check {
             "extra",
         )?;
         let rung = at_row("Record.attempts.rung");
-        spelled(account, FindingState::Defective, rung, &row.rung, Magnitude::Ratio, current)?;
+        judge_subject(
+            account,
+            rung,
+            subject(&row.rung),
+            Magnitude::Ratio,
+            FindingState::Defective,
+            current,
+        )?;
+        spelling(account, rung, &row.rung, Magnitude::Ratio)?;
         let full = account.equal(row.rung.number.0.as_bytes(), b"1")?;
         require(account, full, rung, "rung")?;
 
@@ -1287,6 +1327,60 @@ mod tests {
         };
         price.number.0 = format!("1/1{}1", "0".repeat(1231));
         refusal(&large, "price", "Present.price", None);
+    }
+
+    /// Claim: A deferred size refusal includes subsequent work (´rule:pnfirst:competing´).
+    /// Evidence: A large canonical integer reaches nrz before later values are read.
+    /// Returning the early snapshot loses their work. Reclassifying size as input loses the cause.
+    /// ´claim:pnfirst:deferred-spend´
+    /// ´test:unit:deferred-spend´
+    #[test]
+    fn deferred_spend() {
+        let mut causes = empty_causes();
+        causes.present.wall.number.0 = "9".repeat(1300);
+        let reply = run(&causes, &empty_record(&causes), AMPLE);
+        let Conclusion::NotEstablished(fault) = reply.result.conclusion else {
+            panic!("expected an oversized operand");
+        };
+        assert_eq!(fault.cause, super::super::values::Cause::Nrz);
+        assert_eq!(fault.spent, reply.receipt.usage);
+        assert_eq!(fault.child_work, reply.receipt.child_work);
+    }
+
+    /// Claim: A proved defect comes before an inability found earlier in the same pass (´rule:pnfirst:competing´).
+    /// Evidence: A misplaced kind in the attempt, a repeated key and a wrong date each follow an inability. A pass
+    /// that ends at the inability misses them. Without the defect the inability returns.
+    /// ´claim:pnfirst:check-competing-refusals´
+    /// ´test:unit:check-competing-refusals´
+    #[test]
+    fn check_competing_refusals() {
+        use FindingState::{Contradicted, Defective, Unresolved};
+        let last = |causes: &super::Causes, record: &super::Record, state, reason, field| {
+            let result = run(causes, record, AMPLE).result;
+            let finding = result.findings.last().unwrap();
+            assert_eq!(finding.state, state);
+            assert_eq!(finding.reason, Some(reason));
+            assert_eq!(finding.place.field, field);
+        };
+
+        let mut unknown = empty_causes();
+        unknown.frame.current.tag = 9;
+        let mut record = empty_record(&unknown);
+        last(&unknown, &record, Unresolved, "kind", "Frame.current");
+        record.attempts[0].rung.vintage.tag = 1;
+        last(&unknown, &record, Defective, "kind", "Record.attempts.rung");
+        let rule = unknown.controller.rules[0].clone();
+        unknown.controller.rules.push(rule);
+        record = empty_record(&unknown);
+        last(&unknown, &record, Defective, "duplicate", "Controller.rules");
+
+        let mut large = empty_causes();
+        large.present.wall.number.0 = "9".repeat(2471);
+        record = empty_record(&large);
+        last(&large, &record, Unresolved, "size", "Present.w");
+        large.standing.margin.vintage = large.frame.successor.clone();
+        record = empty_record(&large);
+        last(&large, &record, Contradicted, "vintage", "Profile.margin");
     }
 
     /// Claim: A reference is content even when it is a key (´dec:pnfirst:order´).

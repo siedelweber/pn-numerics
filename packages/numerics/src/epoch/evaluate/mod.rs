@@ -80,10 +80,7 @@ fn wait(waiting: &mut Option<Fault>, result: Result<(), Fault>) -> Result<(), Fa
 // The first refusal that waited, with its own cause and all that is spent by now.
 fn release(account: &Account, waiting: Option<Fault>) -> Result<(), Fault> {
     match waiting {
-        Some(first) => Err(Fault {
-            cause: first.cause,
-            ..account.fault(first.kind, first.place, first.predicate)
-        }),
+        Some(first) => Err(account.at_stop(first)),
         None => Ok(()),
     }
 }
