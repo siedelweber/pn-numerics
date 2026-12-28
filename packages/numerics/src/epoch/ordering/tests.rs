@@ -92,3 +92,112 @@ fn leg_position_orders_numerically() {
     assert_eq!(index.find(&mut budget(4), wanted), Ok(Some((0, &rows[0]))));
     assert_eq!(index.find(&mut budget(8), (&role, &endpoint, 2)), Ok(None));
 }
+
+type Row = ([Key; 6], u32, Key);
+
+fn project(row: &Row) -> (super::CellKey<'_>, &Key) {
+    let ([author, family, source, target, role, endpoint], position, identity) = row;
+    (([author, family, source, target], (role, endpoint, *position)), identity)
+}
+
+/// Claim: Each cell part precedes identity (´alg:pnfirst:cells´) and costs
+/// work only through the first difference (´tab:pnfirst:charges´).
+/// Evidence: An opposing identity exposes a missing sort part. Exact and
+/// short budgets expose a skipped debit or a comparison past the difference.
+/// ´claim:pnfirst:cell-parts-precede-identity´
+/// ´test:unit:cell-parts-precede-identity´
+#[test]
+fn cell_parts_precede_identity() {
+    use std::cmp::Ordering::{Equal, Less};
+
+    let low = ([1, 2, 3, 4, 5, 6].map(|tag| key(tag, "a")), 1, key(3, "z"));
+    for part in 0..=7 {
+        let mut high = low.clone();
+        high.2 = key(3, "a");
+        match part {
+            0..=5 => high.0[part] = key(low.0[part].tag, "b"),
+            6 => high.1 = 256,
+            _ => {}
+        }
+        let rows = [high, low.clone()];
+        let index = super::cells(&mut budget(9), &rows, project).unwrap();
+        let offsets = if part == 7 { [0, 1] } else { [1, 0] };
+        assert_eq!(index.rows()[0], (offsets[0], &rows[offsets[0]]), "part {part}");
+        assert_eq!(index.rows()[1], (offsets[1], &rows[offsets[1]]), "part {part}");
+        let left = index.group(&rows[1]);
+        let right = index.group(&rows[0]);
+        let work = u64::try_from((part + 1).min(7)).unwrap();
+        let mut exact = budget(work);
+        let expected = if part == 7 { Equal } else { Less };
+        assert_eq!(super::compare_cell(&mut exact, left, right), Ok(expected), "part {part}");
+        assert_eq!(exact.usage().work, work, "part {part}");
+        let mut short = budget(work - 1);
+        assert!(super::compare_cell(&mut short, left, right).is_err(), "free part {part}");
+        assert_eq!(short.usage().work, work - 1, "part {part}");
+        let reverse = expected.reverse();
+        assert_eq!(
+            super::compare_cell(&mut budget(work), right, left),
+            Ok(reverse),
+            "part {part}"
+        );
+    }
+}
+
+/// Claim: Earlier parts dominate every later difference (´alg:pnfirst:cells´).
+/// Evidence: Each pair of neighbours disagrees in opposite directions.
+/// A longer author, once on each side, also exposes charging only one payload.
+/// ´claim:pnfirst:cell-order-follows-projection´
+/// ´test:unit:cell-order-follows-projection´
+#[test]
+fn cell_order_follows_projection() {
+    let base = ([1, 2, 3, 4, 5, 6].map(|tag| key(tag, "a")), 1, key(3, "a"));
+    let mut rows = [0, 1, 2, 3, 4, 5, 6].map(|part| {
+        let mut row = base.clone();
+        if part == 6 {
+            row.1 = 2;
+        } else {
+            row.0[part] = key(row.0[part].tag, "b");
+        }
+        row
+    });
+    rows[0].0[0] = key(1, &"b".repeat(65));
+    let index = super::cells(&mut budget(u64::MAX), &rows, project).unwrap();
+    let offsets: Vec<_> = index.rows().iter().map(|pair| pair.0).collect();
+    assert_eq!(offsets, [6, 5, 4, 3, 2, 1, 0]);
+    for pair in rows.windows(2) {
+        let left = index.group(&pair[1]);
+        let right = index.group(&pair[0]);
+        assert!(
+            super::compare_cell(&mut budget(u64::MAX), left, right).unwrap().is_lt(),
+            "{pair:?}"
+        );
+    }
+    assert!(super::compare_cell(&mut budget(1), index.group(&rows[1]), index.group(&rows[0])).is_err());
+    assert!(super::compare_cell(&mut budget(1), index.group(&rows[0]), index.group(&rows[1])).is_err());
+}
+
+/// Claim: Sorting prepays the longest complete cell projection (´tab:pnfirst:charges´).
+/// Evidence: Six single bytes, four position bytes and 54 identity bytes fill
+/// one block. Dropping any part hides the next byte. Only one row grows, and
+/// its smaller identity comes first, which a sort without identities misses.
+/// ´claim:pnfirst:cell-order-pays-for-longest-projection´
+/// ´test:unit:cell-order-pays-for-longest-projection´
+#[test]
+fn cell_order_pays_for_longest_projection() {
+    let row = ([1, 2, 3, 4, 5, 6].map(|tag| key(tag, "a")), 1, key(3, &"z".repeat(54)));
+    let mut rows = [row.clone(), row];
+    // One index, two visits and two rows, then four comparisons per block.
+    for (length, work) in [(54, 9), (55, 13)] {
+        rows[1].2 = key(3, &"a".repeat(length));
+        let mut short = budget(work - 1);
+        let Err(fault) = super::cells(&mut short, &rows, project) else {
+            panic!("sorted with only {} work for identity length {length}", work - 1);
+        };
+        assert!(matches!(fault.kind, FaultKind::ResourceExhausted(_)), "{fault:?}");
+        assert_eq!(short.usage().work, 5, "identity length {length}");
+        let mut exact = budget(work);
+        let index = super::cells(&mut exact, &rows, project).unwrap();
+        assert_eq!(exact.usage().work, work, "identity length {length}");
+        assert_eq!(index.rows(), &[(1, &rows[1]), (0, &rows[0])]);
+    }
+}

@@ -41,6 +41,42 @@ pub(super) fn legs<'a>(
     Ok(Index { rows, key })
 }
 
+// Author, family, source and target precede the whole leg (´alg:pnfirst:cells´). A projection cannot refuse, so a call
+// proves the single leg of each act first (´alg:pnfirst:legs´).
+pub(super) type CellKey<'a> = ([&'a Key; 4], Triple<'a>);
+pub(super) type CellIndex<'a, T> = Index<'a, T, fn(&T) -> (CellKey<'_>, &Key)>;
+
+pub(super) fn cells<'a, T>(
+    account: &mut Account,
+    rows: &'a [T],
+    key: fn(&T) -> (CellKey<'_>, &Key),
+) -> Result<CellIndex<'a, T>, Fault> {
+    let rows = build(account, rows, key, |((fields, (role, endpoint, _)), identity)| {
+        fields
+            .into_iter()
+            .chain([role, endpoint, identity])
+            .fold(size_of::<u32>(), |length, part| length.saturating_add(part.bytes.len()))
+    })?;
+    Ok(Index { rows, key })
+}
+
+impl<'a, T> CellIndex<'a, T> {
+    /// Identity orders acts within a run but does not enter its paid comparison.
+    pub fn group(&self, row: &'a T) -> CellKey<'a> {
+        (self.key)(row).0
+    }
+}
+
+pub(super) fn compare_cell(account: &mut Account, left: CellKey<'_>, right: CellKey<'_>) -> Result<std::cmp::Ordering, Fault> {
+    for (first, second) in left.0.into_iter().zip(right.0) {
+        let order = compare(account, (first, None), (second, None))?;
+        if !order.is_eq() {
+            return Ok(order);
+        }
+    }
+    compare_leg(account, left.1, right.1)
+}
+
 fn build<'a, T, K: Ord>(
     account: &mut Account,
     rows: &'a [T],
