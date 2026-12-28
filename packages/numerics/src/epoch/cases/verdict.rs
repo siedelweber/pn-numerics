@@ -174,7 +174,7 @@ fn locked_revision() -> &'static str {
         .expect("nrz-cas source in the lock");
     source.trim_end_matches('"').rsplit_once('#').expect("locked Git source").1
 }
-fn receipt(c: &Causes, r: &Receipt, op: Operation) {
+pub(super) fn receipt(c: &Causes, r: &Receipt, op: Operation) {
     assert_eq!(r.operation, op);
     assert_eq!(r.dependency, format!("nrz {}", locked_revision()));
     assert!(r.fresh && r.toolchain.is_none() && !r.implementation.is_empty() && !r.dependency.is_empty());
@@ -474,26 +474,30 @@ fn zero_like(value: &Value) -> Value {
     }
 }
 
-/// Everything that established declarations have compared: both numeraires, the floor and the error limit
-/// (´alg:pnfirst:subject´).
-fn declarations(c: &Causes, evidence: &[Comparison]) {
-    let holds = |left: &Value, relation, right: &Value| {
+/// Everything that established declarations have compared: both numeraires, the floor, the amount of each person in
+/// key order and the error limit (´alg:pnfirst:subject´).
+pub(super) fn declarations(c: &Causes, evidence: &[Comparison]) {
+    let holds = |subject: Option<&Key>, left: &Value, relation, right: &Value| {
         Comparison::Tested(Tested {
-            subject: None,
+            subject: subject.cloned(),
             left: exact(left.clone()),
             relation,
             right: exact(right.clone()),
             verdict: Verdict::Pass,
         })
     };
-    let positive = |u: &Value| holds(u, Relation::Greater, &zero_like(u));
-    let limit = &c.present.representation.limit;
-    let expected = [
+    let positive = |u: &Value| holds(None, u, Relation::Greater, &zero_like(u));
+    let mut expected = vec![
         positive(&c.present.numeraire),
         positive(&c.controller.next_numeraire),
-        holds(&c.controller.floor, Relation::LessEqual, &c.present.wall),
-        holds(&zero_like(limit), Relation::LessEqual, limit),
+        holds(None, &c.controller.floor, Relation::LessEqual, &c.present.wall),
     ];
+    let people: std::collections::BTreeMap<_, _> = c.entering.completed.iter().map(|row| (&row.actor, &row.amount)).collect();
+    for (person, amount) in people {
+        expected.push(holds(Some(person), amount, Relation::GreaterEqual, &zero_like(amount)));
+    }
+    let limit = &c.present.representation.limit;
+    expected.push(holds(None, &zero_like(limit), Relation::LessEqual, limit));
     assert_eq!(evidence, expected, "declarations");
 }
 
@@ -550,7 +554,7 @@ fn attempt_evidence(input: &Record, evidence: &[Comparison]) {
 
 /// Everything that a delivery has compared: both ends of the hold, the error limit and the next policy, which can fail
 /// (´alg:pnfirst:hold´).
-fn delivery_evidence(c: &Causes, admitted: bool, evidence: &[Comparison]) {
+pub(super) fn delivery_evidence(c: &Causes, admitted: bool, evidence: &[Comparison]) {
     let (broad_low, broad_high) = sound::brackets();
     let (low, high) = match c.present.wall.number.0.as_str() {
         "60/703" => ("3/37", "63/703"),

@@ -5,12 +5,20 @@ use super::account::{Limits, Reply, Usage};
 use super::values::*;
 use super::{check, evaluate};
 
+mod amounts;
+mod assessment;
+mod charges;
 mod competing;
 mod declarations;
 mod evidence;
 mod fields;
+mod inputs;
+mod large;
 mod limits;
+mod operands;
 mod priority;
+mod registrations;
+mod replay;
 mod sound;
 mod verdict;
 

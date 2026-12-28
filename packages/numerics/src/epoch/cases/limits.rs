@@ -421,3 +421,84 @@ fn remembered_kind_limit() {
     }
     runs.finish();
 }
+
+/// Claim: A registration pays each whole charge on its own projection.
+/// Evidence: Change just one component at a time (´alg:pnfirst:account´).
+/// ´test:unit:registration-limits´
+#[test]
+fn registration_limits() {
+    let mut runs = Runs::default();
+    for op in [Operation::Evaluate, Operation::Check] {
+        for (name, id) in [("L15", "R"), ("L16", "V3")] {
+            runs.row(&format!("{name} {op:?}"), || {
+                let (c, r) = inputs::input(id);
+                let mut fresh = None;
+                for sample in [id, "V2", id] {
+                    let (input, independent) = inputs::input(sample);
+                    let row = registrations::ROWS.iter().find(|x| x.id == sample).unwrap();
+                    let measure = |limits| match op {
+                        Operation::Evaluate => {
+                            let a = evaluate::run(&input, limits);
+                            registrations::caller(row, &input, &a);
+                            a.receipt.usage
+                        }
+                        Operation::Check => {
+                            let a = check::run(&input, &independent, limits);
+                            registrations::replay_one(row, &input, &a);
+                            a.receipt.usage
+                        }
+                    };
+                    let used = measure(AMPLE);
+                    if sample == id {
+                        assert_eq!(used, *fresh.get_or_insert(used));
+                        assert_eq!(measure(used), used);
+                        for (category, limit) in charges::short(used) {
+                            let (receipt, f) = interrupt(&c, &r, op, limit, category);
+                            exhausted(&f, &receipt, category, limit);
+                        }
+                    }
+                }
+            });
+        }
+    }
+    runs.row("L14 Check", || {
+        let (c, r) = inputs::input("R");
+        let ample = check::run(&c, &r, AMPLE);
+        registrations::replay_one(&registrations::ROWS[0], &c, &ample);
+        let mut low = 0;
+        let mut high = ample.receipt.usage.work;
+        while low + 1 < high {
+            let middle = low + (high - low) / 2;
+            let response = check::run(&c, &r, Limits { work: middle, ..AMPLE });
+            if response
+                .result
+                .findings
+                .last()
+                .is_some_and(|f| f.part > Part::Allocation || (f.part == Part::Allocation && f.subject.is_some()))
+            {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        let limit = Limits { work: high, ..AMPLE };
+        let answer = check::run(&c, &r, limit);
+        let Conclusion::NotEstablished(f) = &answer.result.conclusion else {
+            panic!("{:?}", answer.result)
+        };
+        exhausted(f, &answer.receipt, Work, limit);
+        let FaultKind::ResourceExhausted(event) = f.kind else {
+            unreachable!()
+        };
+        assert_eq!((event.requested, f.place.field, f.place.row), (1, "account", None));
+        assert_eq!(answer.result.reached, Part::Allocation);
+        let (last, prefix) = answer.result.findings.split_last().unwrap();
+        assert_eq!(prefix.len(), 5);
+        assert_eq!(last.state, FindingState::Unresolved);
+        assert_eq!(last.subject, Some(inputs::actor("A")));
+        assert_eq!(last.reason, Some("limit"));
+        assert_eq!(last.place, f.place);
+        assert_eq!(prefix[2..], replay::recovered("R").findings[2..5]);
+    });
+    runs.finish();
+}

@@ -1,0 +1,286 @@
+//! Independent amount, solution and schedule projections (´tab:pnfirst:output´).
+use super::*;
+use Relation::{GreaterEqual, LessEqual};
+use amounts::{Numbers, Person, numbers};
+use inputs::{act, actor, s, t};
+
+pub(super) fn test(who: Option<Key>, a: Value, relation: Relation, b: Value, pass: bool) -> Comparison {
+    Comparison::Tested(Tested {
+        subject: who,
+        left: exact(a),
+        relation,
+        right: exact(b),
+        verdict: if pass { Verdict::Pass } else { Verdict::Fail },
+    })
+}
+pub(super) fn q(n: &str) -> Value {
+    ratio(n, &t())
+}
+fn count(n: &str) -> Value {
+    base::value(Quantity::Count, n, &t(), &t())
+}
+pub(super) fn point(n: &str) -> Support {
+    exact(q(n))
+}
+pub(super) fn amount(unit: &Key, n: &str) -> Value {
+    base::value(Quantity::Amount(unit.clone()), n, &t(), &t())
+}
+fn columns(unit: &Key, [gross, added, debit, balance]: [&str; 4]) -> Columns {
+    let cash = |n| amount(unit, n);
+    Columns {
+        prior_gross: cash("0"),
+        prior_debit: cash("0"),
+        prior_count: count("0"),
+        residual: cash("0"),
+        increment: cash(gross),
+        added: count(added),
+        charge: cash(debit),
+        gross: cash(gross),
+        debit: cash(debit),
+        balance: cash(balance),
+        count: count(added),
+    }
+}
+pub(super) fn unit(id: &str) -> Key {
+    key(7, if matches!(id, "V20" | "V21" | "V27") { "V" } else { "U" })
+}
+pub(super) fn wall(id: &str) -> &'static str {
+    match id {
+        "S13" => "1/12",
+        "W12" => "60/703",
+        _ => "3/37",
+    }
+}
+
+pub(super) fn price(id: &str) -> &'static str {
+    match id {
+        "S4" | "S12" => large::S4_P,
+        "S5" => large::S5_P,
+        "S6" => large::S6_P,
+        "S9" => large::S9_P,
+        "V20" => "3",
+        "V21" => "30",
+        "V23" | "W1" | "W9" | "W10" | "W11" => "6/37",
+        "W12" => "120/703",
+        _ => wall(id),
+    }
+}
+
+fn charges(id: &str, data: &Numbers, u: &Key) -> Vec<Charge> {
+    let mut acts = Vec::new();
+    for &(a, owner, _) in data.stamps {
+        acts.push(Charge {
+            act: act(a),
+            author: actor(owner),
+            price: base::value(Quantity::AmountPerAct(u.clone()), price(id), &t(), &t()),
+        });
+    }
+    if data.stamps.is_empty() {
+        let pairs = match id {
+            "P7" | "J17" => &[("a", "A"), ("b", "B"), ("c", "A")][..],
+            "W10" => &[("a", "A"), ("b", "A"), ("d", "B"), ("e", "C")][..],
+            "W6" => &[("a", "B"), ("b", "AB")][..],
+            "S5" => &[("a", "A")][..],
+            _ => &[("a", "A"), ("b", "B")][..],
+        };
+        for &(a, owner) in pairs {
+            acts.push(Charge {
+                act: act(a),
+                author: actor(owner),
+                price: base::value(Quantity::AmountPerAct(u.clone()), price(id), &t(), &t()),
+            });
+        }
+    }
+    acts
+}
+
+fn solvency(p: &Person, u: &Key, n: &str, pass: bool) -> Personal {
+    Personal {
+        actor: actor(p.who),
+        comparison: test(Some(actor(p.who)), amount(u, p.books[3]), GreaterEqual, amount(u, n), pass),
+    }
+}
+
+pub(super) fn assessment(id: &str) -> Assessment {
+    let data = numbers(id);
+    let u = unit(id);
+    let mut ledger = Ledger {
+        acts: charges(id, &data, &u),
+        authors: vec![],
+        total: columns(&u, data.totals),
+    };
+    let mut balances = vec![];
+    let mut benchmarks = vec![];
+    let mut tests = vec![];
+    for p in &data.people {
+        ledger.authors.push(AuthorColumns {
+            actor: actor(p.who),
+            columns: columns(&u, p.books),
+        });
+        tests.push(solvency(p, &u, "0", p.passes[0]));
+        balances.push(Personal {
+            actor: actor(p.who),
+            comparison: test(
+                Some(actor(p.who)),
+                amount(&u, p.books[3]),
+                GreaterEqual,
+                base::value(Quantity::AmountPerAct(u.clone()), price(id), &t(), &t()),
+                p.passes[1],
+            ),
+        });
+        benchmarks.push(Benchmarks {
+            actor: actor(p.who),
+            payment: amount(&u, p.amounts[0]),
+            wall: amount(&u, p.amounts[1]),
+            door: amount(&u, p.amounts[2]),
+        });
+    }
+    let after = if data.stamps.is_empty() {
+        AfterSolvency::Inapplicable
+    } else {
+        AfterSolvency::Judged(Box::new(admission(id, &data, &u)))
+    };
+    Assessment {
+        ledger,
+        solvency: tests,
+        balances,
+        benchmarks,
+        after,
+        slack: count(data.slack),
+        capacity: test(
+            None,
+            count(data.totals[1]),
+            LessEqual,
+            count(data.capacity),
+            !matches!(id, "P6" | "N4" | "C6" | "C7"),
+        ),
+        policy: test(
+            None,
+            q(wall(id)),
+            LessEqual,
+            q(data.policy),
+            !matches!(id, "N5" | "C6" | "C7" | "C8"),
+        ),
+    }
+}
+
+fn solution(data: &Numbers, u: &Key) -> Solution {
+    let mut cells = vec![];
+    let mut sources = vec![];
+    let mut hulls = vec![];
+    let mut standing = vec![];
+    for &(id, a, _) in data.stamps {
+        cells.push(Cell {
+            act: act(id),
+            author: actor(a),
+            recipient: actor(a),
+            term: q("1"),
+        });
+    }
+    for p in &data.people {
+        let [rate, full, emission, home] = p.standing;
+        let a = actor(p.who);
+        sources.push(Source {
+            actor: a.clone(),
+            rate: q(rate),
+            emission: q(emission),
+            home: q(home),
+        });
+        hulls.push(Hull {
+            actor: a.clone(),
+            least: q(rate),
+            greatest: q(rate),
+        });
+        standing.push(Standing {
+            actor: a,
+            reduced: point(rate),
+            full: exact(amount(u, full)),
+        });
+    }
+    Solution {
+        cells,
+        sources,
+        hulls,
+        standing,
+        width: point("0"),
+        attempts: record(&base()).attempts,
+        rung: q("1"),
+        image: Image::Unique,
+    }
+}
+
+fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
+    let mut safety = vec![];
+    let mut thresholds = vec![];
+    let mut stamps = vec![];
+    let floor = if matches!(id, "N5" | "C7" | "C8") {
+        "3/37"
+    } else {
+        data.policy
+    };
+    for p in &data.people {
+        let compare = |n, pass| test(Some(actor(p.who)), q(p.standing[0]), GreaterEqual, q(n), pass);
+        let wall = compare(wall(id), p.passes[2]);
+        safety.push(Personal {
+            actor: actor(p.who),
+            comparison: wall.clone(),
+        });
+        thresholds.push(Thresholds {
+            actor: actor(p.who),
+            wall,
+            door: compare(floor, p.passes[3]),
+        });
+    }
+    for &(a, owner, n) in data.stamps {
+        stamps.push(Stamp {
+            act: act(a),
+            author: actor(owner),
+            reduced: point(n),
+        });
+    }
+    let [sum, mean, headroom, _] = data.door;
+    Admission {
+        solution: solution(data, u),
+        certificate: test(None, q("0"), LessEqual, q("1"), true),
+        stamps,
+        stamp_sum: q(sum),
+        mean: Some(q(mean)),
+        headroom: q(headroom),
+        safety,
+        thresholds,
+        door: test(
+            None,
+            q(mean),
+            GreaterEqual,
+            q(floor),
+            !matches!(id, "W9" | "J7" | "N8" | "N9" | "C7" | "C8"),
+        ),
+    }
+}
+
+pub(super) fn schedule(id: &str) -> Schedule {
+    let data = numbers(id);
+    let n = match id {
+        "V20" | "V22" => "37",
+        "V21" => "370",
+        "W1" => "3",
+        "W12" => "3/2",
+        _ => "1",
+    };
+    let next = |x| base::value(Quantity::AmountPerAct(unit(id)), x, &s(), &s());
+    let carried = |x| base::value(Quantity::Ratio, x, &s(), &t());
+    Schedule {
+        boundary: s(),
+        numeraire: next(n),
+        wall: carried(wall(id)),
+        price: next(data.next_price),
+        floor: carried("3/37"),
+        policy: if id == "V25" {
+            ratio("3/37", &s())
+        } else {
+            carried(data.policy)
+        },
+        branch: key(7, "hold"),
+        ideal: carried(wall(id)),
+    }
+}
