@@ -224,6 +224,26 @@ fn evaluate_registration_joins() {
     assert_eq!(answer.slack.number.0, "1");
 }
 
+fn width(stop: Fault, who: &str, low: &str, high: &str) {
+    use crate::epoch::fixtures::{key, ratio};
+    let now = empty_causes().frame.current;
+    let end = |n| Support::Exact(Box::new(ratio(n, &now)));
+    assert_eq!(stop.kind, FaultKind::Unsupported);
+    assert_eq!((stop.place, stop.predicate), (place(Epoch, "Epoch.width"), "width"));
+    let witness = stop.witness.unwrap();
+    assert_eq!(witness.within, None);
+    assert_eq!(
+        witness.shown,
+        Shown::Compared(vec![Comparison::Tested(Tested {
+            subject: Some(key(Key::ACTOR, who)),
+            left: end(low),
+            relation: Relation::GreaterEqual,
+            right: end(high),
+            verdict: Verdict::Fail,
+        })])
+    );
+}
+
 /// Claim: A rate reaches its recipient alone and moves either end, and a silent writer retains its own point.
 /// Evidence: Only the middle hull grows on the chain. Closing the ring with C also sending to B tests both ends
 /// of all three hulls (´alg:pnfirst:width´).
@@ -242,7 +262,6 @@ fn evaluate_hop() -> Result<(), Fault> {
         rate: ratio(rate),
         emission: ratio("1"),
     });
-    let loc = place(Epoch, "Epoch.width");
     let links = || [(0, 1), (1, 2)].map(|(from, to)| accounts::Edge { from, to });
     let edges = links();
     let ends = |h: &[super::super::values::Hull]| {
@@ -264,8 +283,7 @@ fn evaluate_hop() -> Result<(), Fault> {
         sources: sources.to_vec(),
     };
     let stop = standing::solve(&mut account, &subject, frozen).unwrap_err();
-    assert_eq!(stop.kind, FaultKind::Unsupported);
-    assert_eq!((stop.place, stop.predicate, stop.witness), (loc, "width", None));
+    width(stop, "B", "1", "2");
     let unchanged = standing::hop(&mut a, &sources, &edges[1..])?;
     assert_eq!(unchanged[1].greatest.number, fraction("1"));
     sources[0].rate = ratio("0");
@@ -481,8 +499,8 @@ fn opinion(c: &Causes, id: &str, profile: &str, x: &str, y: &str) -> Act {
 }
 
 /// Claim: Fold a complete run in identity order and clip just the result (´alg:pnfirst:cells´).
-/// Evidence: Supplied order separates the acts. Clipping partial sums loses one and early routing stops at B. The
-/// second bundle sums to two and minus two and stands before the Registrations.
+/// Evidence: Supplied order separates the acts. Clipping partial sums loses one, and early routing sends the cell
+/// to B. The second bundle sums to two and minus two and stands before the Registrations.
 /// ´claim:pnfirst:evaluate-opinion-fold´
 /// ´test:unit:evaluate-opinion-fold´
 #[test]
@@ -528,10 +546,9 @@ fn evaluate_opinion_fold() {
     assert_eq!(home.solution.cells[0].coordinates, pair(&early, "1", "-1"));
 }
 
-/// Claim: The first cell by its key stops at its first act, after validation, solvency and folding
-/// (´alg:pnfirst:recipient´).
-/// Evidence: Each act alone stays at home. The earlier identity comes last and its author emits zero. With less the
-/// author is overdrawn and no cell is read. Own and absent Profiles, a zero and two negative ends stay at home.
+/// Claim: The recipient survives silence, but only a positive emission changes another hull (´alg:pnfirst:recipient´).
+/// Evidence: Neither act sends alone. The author is successively insolvent, silent and active. A failed gate does
+/// not hide width, and a missing name precedes both. Own and absent Profiles and nonpositive ends stay at home.
 /// ´claim:pnfirst:evaluate-opinion-recipient´
 /// ´test:unit:evaluate-opinion-recipient´
 #[test]
@@ -552,20 +569,36 @@ fn evaluate_opinion_recipient() {
     };
     assert_eq!(answer.after, AfterSolvency::Inapplicable);
     c.entering.completed[1].amount.number = fraction("9/37");
-    let stop = fault(&c);
-    assert_eq!(stop.kind, FaultKind::Unsupported);
-    assert_eq!(
-        (stop.place, stop.predicate),
-        (at(place(Input, "Entering.current.target"), 3), "outward")
-    );
-    assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACTOR, "B"))));
-    // The cell of B would go to A and holds an earlier act. By their keys the cell of A still comes first.
-    let mut both = c.clone();
-    let mut act = opinion(&c, "a0", "PA", "1", "1");
-    act.author = key(Key::ACTOR, "B");
-    act.source = act.author.clone();
-    both.entering.current.push(act);
-    assert_eq!(fault(&both).place.row, Some(3));
+    let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+        panic!("zero balance fails safety")
+    };
+    let AfterSolvency::Judged(silent) = answer.after else {
+        panic!("zero balance is solvent")
+    };
+    let cell = &silent.solution.cells[2];
+    assert_eq!(cell.acts, ["c", "d"].map(|id| key(Key::ACT, id)));
+    assert_eq!(cell.recipient, key(Key::ACTOR, "B"));
+    assert_eq!(cell.coordinates, pair(&c, "1", "1"));
+    assert_eq!(silent.solution.sources[0].emission.number, fraction("0"));
+    assert_eq!(silent.solution.hulls[1].least.number, fraction("1"));
+    assert_eq!(silent.mean.unwrap().number, fraction("1/4"));
+    let mut active = c.clone();
+    active.entering.completed[1].amount.number = fraction("120/37");
+    let Evaluation::Delivered(answer, _, _) = run(&active, limits()).result else {
+        panic!("equal rates")
+    };
+    let AfterSolvency::Judged(one) = answer.after else {
+        panic!("funded")
+    };
+    assert_eq!(one.solution.cells[2].recipient, key(Key::ACTOR, "B"));
+    assert_eq!(one.stamp_sum.number, fraction("4"));
+    active.entering.completed[1].amount.number = fraction("80/37");
+    width(fault(&active), "B", "71/111", "1");
+    active.present.capacity.number = fraction("3");
+    width(fault(&active), "B", "71/111", "1");
+    active.present.capacity.number = fraction("4");
+    active.present.policy.number = fraction("0");
+    width(fault(&active), "B", "71/111", "1");
     c.entering.current[2].mandatory.remove(0);
     assert_eq!(fault(&c).predicate, "missing");
     for (profile, x, y) in [
@@ -626,12 +659,13 @@ fn evaluate_opinion_families() {
 
 /// Claim: A bound applies before cancellation and a sum must fit at every prefix (´tab:pnfirst:stops´).
 /// Evidence: Each bound fails once with its own operands. Reversed supply makes the addend that exhausts the
-/// component the first supplied Opinion, and there polarity stops before the equal reaction.
+/// component the first supplied Opinion, and there polarity stops before the equal reaction. B repeats the sum in
+/// earlier acts, but by their keys the cell of A comes first.
 /// ´claim:pnfirst:evaluate-opinion-bounds´
 /// ´test:unit:evaluate-opinion-bounds´
 #[test]
 fn evaluate_opinion_bounds() {
-    use crate::epoch::fixtures::fraction;
+    use crate::epoch::fixtures::{fraction, key};
     let mut c = writers();
     for (other, x, ends) in [("-1/2", "3/2", ["3/2", "1"]), ("1/2", "-3/2", ["-1", "-3/2"])] {
         c.entering.current.truncate(2);
@@ -667,6 +701,13 @@ fn evaluate_opinion_bounds() {
     c.present.capacity.number = fraction("5");
     let undo = opinion(&c, "e", "PB", &format!("-1/1{zeros}0"), "0");
     c.entering.current.push(undo);
+    for (i, id) in [(2, "a1"), (3, "a0")] {
+        let mut act = c.entering.current[i].clone();
+        act.identity = key(Key::ACT, id);
+        act.author = key(Key::ACTOR, "B");
+        act.source = act.author.clone();
+        c.entering.current.push(act);
+    }
     let mut budget = limits();
     budget.work = 2_000_000_000;
     let stop = fault_with_limits(&c, budget);
@@ -679,4 +720,53 @@ fn evaluate_opinion_bounds() {
             term: None
         }
     );
+}
+
+/// Claim: Positive emissions carry the unchanged rate exactly once (´alg:pnfirst:width´).
+/// Evidence: Swapping A and C makes a second hop visible at the first key. A second sender replaces B’s other end.
+/// In the last epoch the hulls of A and B are both wide. A is named, although B is supplied first and is wider.
+/// ´claim:pnfirst:evaluate-outward-hop´
+/// ´test:unit:evaluate-outward-hop´
+#[test]
+fn evaluate_outward_hop() {
+    use crate::epoch::fixtures::{fraction, key};
+    // Each person has a Registration. The first sends to B, and a second one to B or, if it is B, to the last.
+    let chain = |first: &str, last: &str, second: &str, funds: [&str; 3]| {
+        let mut c = writers();
+        c.present.capacity.number = fraction("5");
+        let mut registration = c.entering.current[1].clone();
+        registration.identity = key(Key::ACT, "e");
+        registration.target = key(Key::PROFILE, "PC");
+        registration.incidence[0].endpoint = registration.target.clone();
+        c.frame.anchors.push(Anchor {
+            actor: registration.author.clone(),
+            profile: registration.target.clone(),
+            registration: registration.identity.clone(),
+        });
+        c.entering.completed.push(c.entering.completed[1].clone());
+        c.entering.current.push(registration);
+        c.frame.anchors.swap(0, 1);
+        for (i, writer, amount) in [(1, first, funds[0]), (0, "B", funds[1]), (2, last, funds[2])] {
+            let actor = key(Key::ACTOR, writer);
+            c.frame.anchors[i].actor = actor.clone();
+            c.entering.completed[i].actor = actor.clone();
+            c.entering.completed[i].amount.number = fraction(amount);
+            c.entering.current[i].author = actor.clone();
+            c.entering.current[i].source = actor;
+        }
+        for (id, actor, profile) in [("c", first, "PB"), ("d", second, if second == "B" { "PC" } else { "PB" })] {
+            let mut act = opinion(&c, id, profile, "1", "1");
+            act.author = key(Key::ACTOR, actor);
+            act.source = act.author.clone();
+            c.entering.current.push(act);
+        }
+        c.entering.current.reverse();
+        fault(&c)
+    };
+    let amounts = ["154/37", "80/37", "40/37"];
+    width(chain("A", "C", "B", amounts), "B", "1", "2");
+    width(chain("C", "A", "B", amounts), "B", "1", "2");
+    width(chain("A", "C", "B", ["9/37", "80/37", "40/37"]), "B", "3/74", "1");
+    width(chain("A", "C", "C", ["80/37", "77/37", "228/37"]), "B", "1", "3");
+    width(chain("C", "A", "B", ["302/37", "154/37", "40/37"]), "A", "1", "2");
 }

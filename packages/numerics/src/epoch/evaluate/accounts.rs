@@ -1,7 +1,6 @@
 //! Whole charges (´alg:pnfirst:books´), then the frozen sources, cells and edges of transport (´alg:pnfirst:cells´).
 use super::super::ordering::{CellKey, cells, compare_cell, sorted};
 use super::super::values::{Act, AuthorColumns, Cell, Charge, Key, Named, Source};
-use super::refusal::key_stop;
 use super::request::{MANDATORY, NAMES};
 use super::{
     Account, CURRENT, Columns, FUNDS, Fault, FaultKind, Input, Ledger, Ordering, Personal, Quantity, Subject, Value, at,
@@ -283,10 +282,8 @@ fn recipient(a: &mut Account, s: &Subject<'_>, (i, act): (usize, &Act), coordina
             return a.keep(&act.author);
         }
     }
-    if let Some((_, anchor)) = s.profiles.find(a, (&act.target, None))?
-        && !a.same(&anchor.actor, &act.author)?
-    {
-        return Err(key_stop(a, loc, "outward", &anchor.actor)?);
+    if let Some((_, anchor)) = s.profiles.find(a, (&act.target, None))? {
+        return a.keep(&anchor.actor);
     }
     a.keep(&act.author)
 }
@@ -329,7 +326,8 @@ pub(super) fn accumulate(a: &mut Account, authors: &[AuthorColumns], cells: &[Ce
     let loc = place(Input, CURRENT);
     let ordered = sorted(a, cells, |cell| (&cell.author, Some(&cell.recipient)))?;
     let actors = sorted(a, authors, |author| (&author.actor, None))?;
-    let mut edges = Vec::<Edge>::new();
+    // One directed pair at most per cell. Pay before reserving even when all recipients are local (´tab:pnfirst:charges´).
+    let mut edges = rows::<Edge>(a, cells.len())?;
     for (_, cell) in ordered.rows() {
         a.visit()?;
         let mut lookup = |key| {
@@ -340,10 +338,21 @@ pub(super) fn accumulate(a: &mut Account, authors: &[AuthorColumns], cells: &[Ce
         };
         let from = lookup(&cell.author)?;
         let to = lookup(&cell.recipient)?;
-        if from != to && edges.last().is_none_or(|edge| (edge.from, edge.to) != (from, to)) {
-            a.row::<Edge>()?;
-            edges.push(Edge { from, to });
+        a.order(1, size_of::<usize>())?;
+        if from == to {
+            continue;
         }
+        if let Some(last) = edges.last() {
+            a.visit()?;
+            a.order(1, size_of::<usize>())?;
+            if last.from == from {
+                a.order(1, size_of::<usize>())?;
+                if last.to == to {
+                    continue;
+                }
+            }
+        }
+        edges.push(Edge { from, to });
     }
     Ok(edges)
 }

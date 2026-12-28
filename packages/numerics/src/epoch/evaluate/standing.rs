@@ -2,8 +2,8 @@
 use super::super::values::{FaultKind, Hull, Source, Standing};
 use super::accounts::{Edge, Frozen};
 use super::{
-    Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Quantity, RangeSupport, Solution, Subject, Support, Value, at,
-    calculate, current, literal, place, producer, rows, zero,
+    Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Quantity, RangeSupport, Relation, Solution, Subject, Support, Value, at,
+    calculate, compared, current, literal, place, producer, rows, zero,
 };
 
 fn order(a: &mut Account, left: &Value, right: &Value) -> Result<std::cmp::Ordering, Fault> {
@@ -53,8 +53,16 @@ pub(super) fn hop(a: &mut Account, sources: &[Source], edges: &[Edge]) -> Result
 
 // A positive diameter anywhere proves positive width without a subtraction (´alg:pnfirst:width´).
 fn singleton(a: &mut Account, hull: &Hull) -> Result<(), Fault> {
-    if !order(a, &hull.least, &hull.greatest)?.is_eq() {
-        return Err(a.fault(FaultKind::Unsupported, place(Epoch, "Epoch.width"), "width"));
+    if order(a, &hull.least, &hull.greatest)?.is_lt() {
+        let stop = a.fault(FaultKind::Unsupported, place(Epoch, "Epoch.width"), "width");
+        return Err(compared(
+            a,
+            stop,
+            Some(&hull.actor),
+            &hull.least,
+            Relation::GreaterEqual,
+            &hull.greatest,
+        )?);
     }
     Ok(())
 }
