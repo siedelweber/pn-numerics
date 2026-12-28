@@ -1,10 +1,11 @@
 //! Controls of Check for order, places, payment and evidence.
 
-use super::{FindingState, Quantity, run};
-use crate::epoch::fixtures::{empty_causes, empty_record, key};
+use super::books::{Books, Column, Units, runs};
+use super::{Causes, Check, Comparison, FindingState, Maps, Quantity, Support, run};
+use crate::epoch::fixtures::{empty_causes, empty_record, key, ratio};
 use crate::epoch::{
     account::Limits,
-    values::{Conclusion, Key, Part},
+    values::{Cell, Conclusion, Detail, Key, Part, Shown},
 };
 
 const AMPLE: Limits = Limits {
@@ -628,4 +629,265 @@ fn reached_findings() {
     assert_eq!(refusal.place.field, "Record.causes.Controller.rules");
     assert_eq!(refusal.place.row, Some(2));
     assert_eq!(association.findings.capacity(), 1);
+}
+
+fn prepared(causes: &Causes) -> (Check, Books, Units<'_>) {
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    check.account.phase(super::Phase::Verification);
+    let maps = Maps::index(&mut check.account, causes).ok().unwrap();
+    let books = check.books(causes, &maps).ok().unwrap();
+    let units = Units {
+        amount: Quantity::Amount(causes.frame.unit.clone()),
+        boundary: &causes.frame.current,
+    };
+    (check, books, units)
+}
+
+fn frozen(causes: &Causes) -> (Check, Units<'_>, Vec<Column>) {
+    let (mut check, books, units) = prepared(causes);
+    check.begin(Part::Allocation, books.ledger.authors.len() + 1).unwrap();
+    let columns = check.freeze(causes, &books, &units).ok().unwrap();
+    (check, units, columns)
+}
+
+/// Claim: Width sees every edge and the middle column and stops before attempts (´alg:pnfirst:width´).
+/// Evidence: In the chain a reversed edge widens A. A second hop widens C, and so does an edge for the cell of weight
+/// zero. Ignoring emission widens B on the second pass. In the ring each of the four edges alone sets one end of a
+/// hull. A lost, merged or weighted edge moves that end, and so does a hull that only grows upwards.
+/// ´claim:pnfirst:one-hop-columns´
+/// ´test:unit:one-hop-columns´
+#[test]
+fn one_hop_columns() {
+    let mut causes = registrations();
+    let mut third = causes.entering.completed[0].clone();
+    third.actor = key(Key::ACTOR, "C");
+    causes.entering.completed.push(third);
+    let mut act = causes.entering.current[0].clone();
+    act.author = key(Key::ACTOR, "C");
+    act.identity = key(Key::ACT, "c");
+    causes.entering.current.push(act);
+    // The second cell from A to B weighs nothing. If the last cell of a pair replaced the first, the edge would be lost.
+    let chain = [(0, "B", "1"), (0, "B", "0"), (0, "C", "0"), (1, "C", "1")];
+    let ring = [(0, "B", "1/2"), (1, "C", "1/2"), (2, "A", "1/2"), (2, "B", "1/2")];
+    for (rates, emission, edges, expected) in [
+        (["2", "1", "1"], "1", chain, [("2", "2"), ("1", "2"), ("1", "1")]),
+        (["0", "1", "1"], "0", chain, [("0", "0"), ("1", "1"), ("1", "1")]),
+        (["1", "2", "3"], "1/2", ring, [("1", "3"), ("1", "3"), ("2", "3")]),
+    ] {
+        let (mut check, units, mut columns) = frozen(&causes);
+        columns[0].source.emission = ratio(emission, units.boundary);
+        for (column, rate) in columns.iter_mut().zip(rates) {
+            column.source.rate = ratio(rate, units.boundary);
+        }
+        for (i, target, term) in edges {
+            let from = &mut columns[i];
+            from.cells.push(Cell {
+                act: key(Key::ACT, target),
+                author: from.source.actor.clone(),
+                recipient: key(Key::ACTOR, target),
+                term: ratio(term, units.boundary),
+            });
+        }
+        let result = check.width(&units, columns);
+        if emission == "0" {
+            assert!(result.is_ok());
+        } else {
+            let Err(stop) = result else { panic!("missed width") };
+            assert_eq!(stop.fault.kind, super::FaultKind::Unsupported);
+            assert!(stop.fault.witness.is_none());
+            assert_eq!(stop.fault.predicate, "width");
+            assert_eq!(stop.fault.place, super::epoch("Epoch.width"));
+            assert!(check.subject.is_none());
+            assert_eq!(check.part, Part::Allocation);
+        }
+        let hulls: Vec<_> = check
+            .findings
+            .iter()
+            .filter_map(|row| match &row.detail {
+                Some(Detail::Allocation(_, source, hull)) => {
+                    assert_eq!(source.home.number.0, "1", "a term that leaves counts at home");
+                    Some((hull.least.number.0.as_str(), hull.greatest.number.0.as_str()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hulls, expected);
+    }
+}
+
+/// Claim: A diagonal adds the actual terms including zero (´alg:pnfirst:cells´).
+/// Evidence: Counting the two cells gives three. Skipping zero loses a cell.
+/// ´claim:pnfirst:diagonal-terms´
+/// ´test:unit:diagonal-terms´
+#[test]
+fn diagonal_terms() {
+    let causes = registrations();
+    let (mut check, units, mut columns) = frozen(&causes);
+    let actor = columns[0].source.actor.clone();
+    for term in ["1/2", "0"] {
+        columns[0].cells.push(Cell {
+            act: key(Key::ACT, term),
+            author: actor.clone(),
+            recipient: actor.clone(),
+            term: ratio(term, units.boundary),
+        });
+    }
+    assert!(check.width(&units, columns).is_ok());
+    let row = check.findings.iter().find(|f| f.part == Part::Allocation).unwrap();
+    let Some(Detail::Allocation(cells, source, _)) = &row.detail else {
+        panic!("missing diagonal");
+    };
+    assert_eq!(cells.len(), 2);
+    assert_eq!(source.home.number.0, "3/2");
+}
+
+/// Claim: Exactly the binding groups Opinions (´alg:pnfirst:cells´).
+/// Evidence: Including identity splits the first pair and dropping any field merges one changed pair.
+/// ´claim:pnfirst:whole-binding´
+/// ´test:unit:whole-binding´
+#[test]
+fn whole_binding() {
+    let mut check = Check::new(AMPLE);
+    let mut left = registrations().entering.current.remove(0);
+    let mut right = left.clone();
+    right.identity = key(Key::ACT, "a");
+    let mut groups = |x, y| runs(&mut check.account, &[x, y]).ok().unwrap();
+    assert_eq!(groups(left.clone(), right.clone()), [(1, 1), (0, 1)]);
+    left.family = key(Key::DECLARATION, "Opinion");
+    right.family = left.family.clone();
+    assert_eq!(groups(left.clone(), right.clone()), [(1, 2)]);
+    // The changed act has the greater identity. With the smaller one it would come first if the key forgot the family,
+    // and as no Opinion it would stand alone all the same.
+    for part in 0..7 {
+        let mut other = left.clone();
+        match part {
+            0 => other.author.bytes.push(1),
+            1 => other.family.bytes.push(1),
+            2 => other.source.bytes.push(1),
+            3 => other.target.bytes.push(1),
+            4 => other.incidence[0].role.bytes.push(1),
+            5 => other.incidence[0].endpoint.bytes.push(1),
+            _ => other.incidence[0].position += 1,
+        }
+        assert_eq!(groups(right.clone(), other).len(), 2, "part {part}");
+    }
+}
+
+/// Claim: The point, the standing and the selected upper end are read (´alg:pnfirst:image´), (´alg:pnfirst:gates´).
+/// Evidence: Recomputing the rate hides the substituted point. With standing 2 put in for A, the own rate would leave
+/// 77/37 in the stamp or the safety and 114/37 at the door. A constant zero changes the left operand.
+/// ´claim:pnfirst:point-and-certificate´
+/// ´test:unit:point-and-certificate´
+#[test]
+fn point_and_certificate() {
+    let causes = registrations();
+    let exact = |number| Support::Exact(Box::new(ratio(number, &causes.frame.current)));
+    let (one, two) = (exact("1"), exact("2"));
+    let (mut check, books, units) = prepared(&causes);
+    let mut points = check.allocation(&causes, &books).ok().unwrap();
+    let mut standing = check.equilibrium(&causes, &books, &points).ok().unwrap();
+    standing[0].reduced = two.clone();
+    let certificate = ratio("1", units.boundary);
+    assert!(check.gates(&causes, &books, &standing, &certificate).is_ok());
+    let [.., safe, _, door] = check.findings.as_slice() else {
+        panic!("missing gates");
+    };
+    let ([Comparison::Tested(rate)], [Comparison::Tested(sum)]) = (safe.evidence.as_slice(), door.evidence.as_slice()) else {
+        panic!("missing comparison");
+    };
+    let Some(Detail::Safety(stamps)) = &safe.detail else {
+        panic!("missing stamps");
+    };
+    assert_eq!([&stamps[0].reduced, &rate.left, &sum.left], [&two, &two, &exact("3")]);
+
+    points[0].number.0 = "1".into();
+    let Err(stop) = check.equilibrium(&causes, &books, &points) else {
+        panic!("accepted another point");
+    };
+    assert_eq!(stop.fault.predicate, "identity");
+
+    let mut record = empty_record(&causes);
+    let Support::Range(range) = &mut record.attempts[0].mc else {
+        panic!("expected range");
+    };
+    range.upper.0 = "1".into();
+    let reply = run(&causes, &record, AMPLE).result;
+    assert!(matches!(reply.conclusion, Conclusion::Valid(..)));
+    let finding = |part| reply.findings.iter().find(|f| f.part == part).unwrap();
+    let Some(Detail::Selected(rung)) = &finding(Part::Attempts).detail else {
+        panic!("missing selection");
+    };
+    assert_eq!(rung.number.0, "1");
+    let [Comparison::Tested(proof)] = finding(Part::Certificate).evidence.as_slice() else {
+        panic!("missing certificate");
+    };
+    assert_eq!((&proof.left, &proof.right), (&one, &one));
+    assert_eq!(
+        (&proof.relation, &proof.verdict),
+        (&super::Relation::LessEqual, &super::Verdict::Pass)
+    );
+}
+
+/// Claim: The first large result names its author and operation (´tab:pnfirst:stops´).
+/// Evidence: A zero balance beside an overflowing quotient exposes premature publication. A denominator that
+/// fits in the rate and not, times three, in the emission exposes a stop without the comparison behind it. With
+/// count two and unit one half the rate fits while doubling its odd denominator for the full value exceeds 4096 bits.
+/// ´claim:pnfirst:large-rate-and-full´
+/// ´test:unit:large-rate-and-full´
+#[test]
+fn large_rate_and_full() {
+    let mut causes = registrations();
+    let (mut check, mut books, _) = prepared(&causes);
+    let rows = &mut books.ledger.authors;
+    rows[0].columns.balance.number.0 = "0".into();
+    rows[1].columns.balance.number.0 = "3".into();
+    causes.present.numeraire.number.0 = format!("1/1{}", "0".repeat(1233));
+    let Err(stop) = check.allocation(&causes, &books) else {
+        panic!("rate fitted");
+    };
+    assert_eq!(check.subject, Some(key(Key::ACTOR, "B")));
+    assert!(check.findings.iter().all(|f| f.part != Part::Allocation));
+    assert_eq!(check.evidence, []);
+    let calculation = |error: super::Refusal| {
+        let proof = error.fault.witness.unwrap();
+        let Shown::Calculation { operation, column, .. } = proof.shown else {
+            panic!("missing operation");
+        };
+        (operation, column)
+    };
+    assert_eq!(calculation(stop), ("divide", Some("rate")));
+
+    let causes = registrations();
+    let (mut check, mut books, _) = prepared(&causes);
+    books.ledger.authors[1].columns.balance.number.0 = format!("1/5{}1", "0".repeat(1231));
+    let Err(stop) = check.allocation(&causes, &books) else {
+        panic!("emission fitted");
+    };
+    assert_eq!(check.subject, Some(key(Key::ACTOR, "B")));
+    let [Comparison::Tested(proof)] = check.evidence.as_slice() else {
+        panic!("expected the one comparison of B");
+    };
+    assert_eq!(proof.subject, check.subject);
+    assert_eq!(proof.verdict, super::Verdict::Fail);
+    assert_eq!(calculation(stop), ("divide", Some("emission")));
+
+    let mut causes = registrations();
+    let mut update = causes.entering.current[1].clone();
+    update.identity = key(Key::ACT, "c");
+    update.act_references.push(key(Key::ACT, "a"));
+    causes.entering.current.push(update);
+    causes.present.numeraire.number.0 = "1/2".into();
+    // Two charges of one half make emission divide by one, isolating the product in equilibrium.
+    let super::PriceForm::Supplied(price) = &mut causes.present.price else {
+        unreachable!()
+    };
+    price.number.0 = "1/2".into();
+    let (mut check, mut books, _) = prepared(&causes);
+    books.ledger.authors[0].columns.balance.number.0 = format!("1/1{}1", "0".repeat(1232));
+    let points = check.allocation(&causes, &books).ok().unwrap();
+    let Err(stop) = check.equilibrium(&causes, &books, &points) else {
+        panic!("full standing fitted");
+    };
+    assert_eq!(calculation(stop), ("multiply", Some("full")));
 }

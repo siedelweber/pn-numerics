@@ -1,10 +1,12 @@
-//! Independent ledger and singleton home columns (´alg:pnfirst:books´).
+//! Independent ledger and incoming columns (´alg:pnfirst:books´).
 
+use super::super::ordering::{self, CellIndex, CellKey};
 use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Source, Stamp, Standing};
 use super::{
-    Account, Causes, Check, Checked, Columns, Fault, FindingState, Fraction, Key, Ledger, Maps, Number, Operand, Part, Place,
-    PriceForm, Quantity, Refusal, Relation, Shown, Support, Value, Witness, at, compare_values, computed, empty_ledger, epoch,
-    exact, field, literal, mistake, number, prove, record, sorted, verifier, zero_columns, zero_like,
+    Account, Act, Causes, Check, Checked, Columns, Comparison, Fault, FaultKind, FindingState, Fraction, Key, Ledger, Maps,
+    Number, Operand, Part, Place, PriceForm, Quantity, Refusal, Relation, Shown, Support, Value, Witness, acts, at,
+    compare_values, computed, empty_ledger, epoch, exact, field, literal, mistake, number, prove, record, sorted, verifier,
+    zero_columns, zero_like,
 };
 use std::fmt::Write;
 
@@ -29,9 +31,9 @@ fn keep_list<T>(account: &mut Account, count: usize) -> Checked<Vec<T>> {
     Ok(Vec::with_capacity(count))
 }
 
-struct Units<'a> {
-    amount: Quantity,
-    boundary: &'a Key,
+pub(super) struct Units<'a> {
+    pub(super) amount: Quantity,
+    pub(super) boundary: &'a Key,
 }
 
 impl Units<'_> {
@@ -184,6 +186,122 @@ fn columns(
     Ok(columns)
 }
 
+// A finding pairs outgoing cells with an incoming hull. Keep the two directions separate so an incoming rate
+// can never become the source of a second hop (´alg:pnfirst:width´).
+pub(super) struct Column {
+    pub(super) source: Source,
+    pub(super) cells: Vec<Cell>,
+    place: Place,
+    evidence: Vec<Comparison>,
+}
+
+fn binding(act: &Act) -> (CellKey<'_>, &Key) {
+    (
+        (
+            [&act.author, &act.family, &act.source, &act.target],
+            acts::leg(&act.incidence[0]),
+        ),
+        &act.identity,
+    )
+}
+
+// A Registration has no parallel partners. The identity orders a run without splitting it (´alg:pnfirst:cells´).
+pub(super) fn runs(account: &mut Account, acts: &[Act]) -> Checked<Vec<(usize, usize)>> {
+    let place = field("Entering.current");
+    for act in acts {
+        account.visit()?;
+        if act.incidence.len() != 1 {
+            return Err(mistake(account, place));
+        }
+    }
+    let index: CellIndex<'_, Act> = ordering::cells(account, acts, binding)?;
+    let mut rest = index.rows();
+    // No more runs than acts.
+    let mut groups = keep_list(account, acts.len())?;
+    while let Some(&(offset, first)) = rest.first() {
+        account.visit()?;
+        let mut size = 1;
+        if account.equal(&first.family.bytes, b"Opinion")? {
+            for (_, next) in &rest[1..] {
+                account.visit()?;
+                if !ordering::compare_cell(account, index.group(first), index.group(next))?.is_eq() {
+                    break;
+                }
+                size += 1;
+            }
+        }
+        groups.push((offset, size));
+        rest = &rest[size..];
+    }
+    Ok(groups)
+}
+
+// The self base is positive even with no cells. The diagonal contributes on emission and retention contributes
+// below full emission, so the home rate always seeds the column (´arg:pnfirst:image´).
+impl Column {
+    fn hull(&self, account: &mut Account, incoming: &[(usize, usize)], columns: &[Column]) -> Checked<Hull> {
+        let place = self.place;
+        let mut least = &self.source.rate;
+        let mut greatest = least;
+        for &(_, origin) in incoming {
+            account.visit()?;
+            let rate = &columns[origin].source.rate;
+            let candidate = number(account, place, rate)?;
+            let low = number(account, place, least)?;
+            let high = number(account, place, greatest)?;
+            if verifier::order(place, &candidate, &low, account)?.is_lt() {
+                least = rate;
+            }
+            if verifier::order(place, &candidate, &high, account)?.is_gt() {
+                greatest = rate;
+            }
+        }
+        Ok(Hull {
+            actor: account.keep(&self.source.actor)?,
+            least: account.keep(least)?,
+            greatest: account.keep(greatest)?,
+        })
+    }
+}
+
+// Return recipient and origin of each positive external contribution, sorted by recipient. A repeated pair leaves
+// extrema unchanged, while combining them here would require a second grouping and lose the individual terms
+// (´alg:pnfirst:cells´). A stop stands at the row of the author whose cells are read (´tab:pnfirst:stops´).
+fn gather(account: &mut Account, units: &Units<'_>, columns: &mut [Column]) -> Checked<Vec<(usize, usize)>> {
+    let actors = sorted(account, columns, |column| (&column.source.actor, None))?;
+    // No more edges than cells.
+    let mut edges = keep_list(account, columns.iter().map(|column| column.cells.len()).sum())?;
+    let mut diagonals = keep_list(account, columns.len())?;
+    let zero = literal(account, epoch("Epoch.width"), "0")?;
+    for (origin, column) in columns.iter().enumerate() {
+        account.visit()?;
+        let place = column.place;
+        let emission = number(account, place, &column.source.emission)?;
+        let sends = verifier::order(place, &emission, &zero, account)?.is_gt();
+        let mut home = number(account, place, &column.source.home)?;
+        for cell in &column.cells {
+            account.visit()?;
+            let term = number(account, place, &cell.term)?;
+            if account.same(&cell.recipient, &column.source.actor)? {
+                home = verifier::sum(place, &home, &term, account).map_err(|f| calculation(account, f, "add", "home", None))?;
+            } else if sends && verifier::order(place, &term, &zero, account)?.is_gt() {
+                let (target, _) = actors
+                    .find(account, (&cell.recipient, None))?
+                    .ok_or_else(|| mistake(account, place))?;
+                edges.push((target, origin));
+            }
+        }
+        diagonals.push(units.ratio(account, home)?);
+    }
+    account.order(edges.len(), size_of::<(usize, usize)>())?;
+    edges.sort_unstable();
+    for (column, home) in columns.iter_mut().zip(diagonals) {
+        account.visit()?;
+        column.source.home = home;
+    }
+    Ok(edges)
+}
+
 impl Check {
     fn person(&mut self, key: &Key) -> Checked {
         self.subject = Some(self.account.keep(key)?);
@@ -226,7 +344,7 @@ impl Check {
                 price: account.keep(&price)?,
             });
         }
-        // Preserve act order in the answer. Reuse a second order for each writer’s charges, cells and stamps.
+        // Preserve act order in the answer. Reuse a second order for each writer’s charges and stamps.
         let grouped = sorted(account, &ledger.acts, |row| (&row.author, Some(&row.act)))?;
         let mut groups = keep_list(account, authors.len())?;
         let mut rest = grouped.rows();
@@ -304,15 +422,48 @@ impl Check {
         Ok(())
     }
 
-    // Rates and emissions, the cells of each person and the hull of each column (´alg:pnfirst:cells´), (´alg:pnfirst:width´).
-    pub(super) fn allocation(&mut self, causes: &Causes, books: &Books) -> Checked {
+    // The cell index points into the supplied list. The groups of charges instead index the ledger (´alg:pnfirst:cells´).
+    pub(super) fn allocation(&mut self, causes: &Causes, books: &Books) -> Checked<Vec<Value>> {
         let authors = &books.ledger.authors;
         self.begin(Part::Allocation, authors.len() + 1)?;
-        let now = &causes.frame.current;
         let units = Units {
             amount: Quantity::Amount(self.account.keep(&causes.frame.unit)?),
-            boundary: now,
+            boundary: &causes.frame.current,
         };
+        let mut columns = self.freeze(causes, books, &units)?;
+        let account = &mut self.account;
+        let mut rest = columns.iter_mut();
+        let mut current = rest.next();
+        for (offset, size) in runs(account, &causes.entering.current)? {
+            account.visit()?;
+            if size != 1 {
+                return Err(mistake(account, field("Entering.current")));
+            }
+            let act = &causes.entering.current[offset];
+            while let Some(column) = &current {
+                account.visit()?;
+                if account.same(&column.source.actor, &act.author)? {
+                    break;
+                }
+                current = rest.next();
+            }
+            let column = current.as_mut().ok_or_else(|| mistake(account, field("Entering.current")))?;
+            let term = literal(account, column.place, "1")?;
+            column.cells.push(Cell {
+                act: account.keep(&act.identity)?,
+                author: account.keep(&act.author)?,
+                recipient: account.keep(&act.author)?,
+                term: units.ratio(account, term)?,
+            });
+        }
+        self.width(&units, columns)
+    }
+
+    // Each comparison waits in its column until the hull is known (´alg:pnfirst:width´). Until the emission stands it
+    // is evidence of the person, so that a stop there still shows it (´conv:pnfirst:witness´).
+    pub(super) fn freeze(&mut self, causes: &Causes, books: &Books, units: &Units<'_>) -> Checked<Vec<Column>> {
+        let authors = &books.ledger.authors;
+        let mut columns = keep_list(&mut self.account, authors.len())?;
         for ((row, &offset), group) in authors.iter().zip(&books.offsets).zip(&books.groups) {
             self.person(&row.actor)?;
             let account = &mut self.account;
@@ -321,11 +472,11 @@ impl Check {
             let count = number(account, place, &row.columns.count)?;
             let balance = number(account, place, &row.columns.balance)?;
             let u = number(account, place, &causes.present.numeraire)?;
-            let p = number(account, place, &books.price)?;
             let scale =
                 verifier::product(place, &u, &count, account).map_err(|f| calculation(account, f, "multiply", "rate", None))?;
             let rate = verifier::quotient(place, &balance, &scale, account)
                 .map_err(|f| calculation(account, f, "divide", "rate", None))?;
+            let p = number(account, place, &books.price)?;
             let paid = verifier::product(place, &p, &count, account)
                 .map_err(|f| calculation(account, f, "multiply", "emission", None))?;
             let expense = units.amount(account, paid)?;
@@ -340,50 +491,77 @@ impl Check {
                     .map_err(|f| calculation(account, f, "divide", "emission", None))?
             };
             let rate = units.ratio(account, rate)?;
-            // The diagonal starts with the self base and gathers the term of each cell that stays at home.
-            let mut home = number(account, place, &causes.standing.self_base)?;
-            let mut cells = keep_list(account, group.len())?;
-            for &offset in group {
-                account.visit()?;
-                let charge = books.charge(account, place, offset)?;
-                let term = literal(account, place, "1")?;
-                home = verifier::sum(place, &home, &term, account).map_err(|f| calculation(account, f, "add", "home", None))?;
-                cells.push(Cell {
-                    act: account.keep(&charge.act)?,
-                    author: account.keep(&row.actor)?,
-                    recipient: account.keep(&row.actor)?,
-                    term: units.ratio(account, term)?,
-                });
-            }
-            account.row::<Source>()?;
             let source = Source {
                 actor: account.keep(&row.actor)?,
-                rate: account.keep(&rate)?,
+                rate,
                 emission: units.ratio(account, emission)?,
-                home: units.ratio(account, home)?,
+                home: account.keep(&causes.standing.self_base)?,
             };
-            account.row::<Hull>()?;
-            let hull = Hull {
-                actor: account.keep(&row.actor)?,
-                least: account.keep(&rate)?,
-                greatest: rate,
-            };
-            self.detail(place, Detail::Allocation(cells, Box::new(source), Box::new(hull)));
+            // An act forms at most one cell.
+            let cells = keep_list(account, group.len())?;
+            columns.push(Column {
+                source,
+                cells,
+                place,
+                evidence: std::mem::take(&mut self.evidence),
+            });
+            self.subject = None;
         }
-        if authors.is_empty() {
-            return self.vacuous(epoch("Epoch.width"), "no authors");
+        Ok(columns)
+    }
+
+    pub(super) fn width(&mut self, units: &Units<'_>, mut columns: Vec<Column>) -> Checked<Vec<Value>> {
+        let account = &mut self.account;
+        if columns.is_empty() {
+            self.vacuous(epoch("Epoch.width"), "no authors")?;
+            return Ok(Vec::new());
         }
-        // Every Registration stays with its author, so one rate reaches each column. All hulls are points and W is zero.
+        let edges = gather(account, units, &mut columns)?;
+        let mut rest = edges.as_slice();
+        let mut hulls = keep_list(account, columns.len())?;
+        let mut points = keep_list(account, columns.len())?;
+        let mut wide = false;
+        for (index, column) in columns.iter().enumerate() {
+            account.visit()?;
+            let size = rest.iter().take_while(|edge| edge.0 == index).count();
+            let (incoming, others) = rest.split_at(size);
+            rest = others;
+            let hull = column.hull(account, incoming, &columns)?;
+            wide |= !account.same(&hull.least, &hull.greatest)?;
+            points.push(account.keep(&hull.least)?);
+            hulls.push(hull);
+        }
+        for (column, hull) in columns.into_iter().zip(hulls) {
+            self.person(&column.source.actor)?;
+            self.evidence = column.evidence;
+            self.account.visit()?;
+            self.account.row::<Source>()?;
+            self.account.row::<Hull>()?;
+            self.detail(
+                column.place,
+                Detail::Allocation(column.cells, Box::new(column.source), Box::new(hull)),
+            );
+        }
+        if wide {
+            return Err(self
+                .account
+                .fault(FaultKind::Unsupported, epoch("Epoch.width"), "width")
+                .into());
+        }
+        let now = units.boundary;
         let width = literal(&mut self.account, epoch("Epoch.width"), "0")?;
         let exact = computed(&mut self.account, now, width)?;
         self.detail(epoch("Epoch.width"), Detail::Width(exact));
-        Ok(())
+        Ok(points)
     }
 
-    // The standing r and ur from balance and count, with B = uHr as the check (´alg:pnfirst:image´).
-    pub(super) fn equilibrium(&mut self, causes: &Causes, books: &Books) -> Checked<Vec<Standing>> {
+    // The standing r and ur from each point, with B = uHr as the check (´alg:pnfirst:image´).
+    pub(super) fn equilibrium(&mut self, causes: &Causes, books: &Books, points: &[Value]) -> Checked<Vec<Standing>> {
         let authors = &books.ledger.authors;
         self.begin(Part::Equilibrium, authors.len().max(1))?;
+        if points.len() != authors.len() {
+            return Err(mistake(&self.account, epoch("Epoch.width")));
+        }
         let mut result = keep_list(&mut self.account, authors.len())?;
         if authors.is_empty() {
             self.vacuous(record("Record.image"), "no authors")?;
@@ -392,32 +570,27 @@ impl Check {
             amount: Quantity::Amount(self.account.keep(&causes.frame.unit)?),
             boundary: &causes.frame.current,
         };
-        for (row, &index) in authors.iter().zip(&books.offsets) {
+        for ((row, &index), reduced) in authors.iter().zip(&books.offsets).zip(points) {
             self.person(&row.actor)?;
             let place = at(field("Entering.F"), index);
             let account = &mut self.account;
             account.visit()?;
-            let balance = number(account, place, &row.columns.balance)?;
+            let rate = number(account, place, reduced)?;
             let count = number(account, place, &row.columns.count)?;
             let unit = number(account, place, &causes.present.numeraire)?;
-            let full = verifier::quotient(place, &balance, &count, account)
-                .map_err(|f| calculation(account, f, "divide", "full", None))?;
-            let rate = verifier::quotient(place, &full, &unit, account)
-                .map_err(|f| calculation(account, f, "divide", "reduced", None))?;
-            let expected = verifier::product(place, &unit, &count, account)
-                .map_err(|f| calculation(account, f, "multiply", "full", None))?;
-            let check = verifier::product(place, &expected, &rate, account)
+            let full =
+                verifier::product(place, &unit, &rate, account).map_err(|f| calculation(account, f, "multiply", "full", None))?;
+            let check = verifier::product(place, &full, &count, account)
                 .map_err(|f| calculation(account, f, "multiply", "full", None))?;
             let recovered = units.amount(account, check)?;
             if !account.same(&row.columns.balance, &recovered)? {
                 let expected = Operand::Value(account.keep(&row.columns.balance)?);
                 return Err(disagreement(account, place, expected, Operand::Value(recovered)));
             }
-            let reduced = units.ratio(account, rate)?;
             let amount = units.amount(account, full)?;
             let value = Standing {
                 actor: account.keep(&row.actor)?,
-                reduced: exact(account, &reduced)?,
+                reduced: exact(account, reduced)?,
                 full: exact(account, &amount)?,
             };
             let detail = Detail::Equilibrium(account.keep(&value)?);

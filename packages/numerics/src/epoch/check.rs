@@ -216,10 +216,10 @@ impl Check {
         self.establish(field("Present.price"));
 
         let recovered = self.books(causes, &maps)?;
-        self.allocation(causes, &recovered)?;
+        let points = self.allocation(causes, &recovered)?;
         self.begin(Part::Attempts, 1)?;
         let certificate = self.attempt(causes, recorded)?;
-        let standing = self.equilibrium(causes, &recovered)?;
+        let standing = self.equilibrium(causes, &recovered, &points)?;
         self.capacity_and_policy(causes, &recovered.ledger)?;
         self.gates(causes, &recovered, &standing, &certificate)?;
         self.begin(Part::Delivery, 1)?;
