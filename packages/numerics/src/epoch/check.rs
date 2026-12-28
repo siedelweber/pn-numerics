@@ -15,6 +15,10 @@ use super::{
     },
 };
 
+mod acts;
+mod books;
+use super::values::{Attempt, Completion, Incidence, Operand, Shown, Within, Witness};
+
 type Checked<T = ()> = Result<T, Refusal>;
 
 struct Refusal {
@@ -63,20 +67,30 @@ fn judge(account: &Account, ok: bool, place: Place, why: &'static str, state: Fi
     ok.then_some(()).ok_or_else(|| invalid(account, place, why, state))
 }
 
-fn require(account: &Account, ok: bool, place: Place, reason: &'static str) -> Checked {
-    judge(account, ok, place, reason, FindingState::Defective)
-}
-
 fn prove(account: &Account, ok: bool, place: Place, reason: &'static str) -> Checked {
     judge(account, ok, place, reason, FindingState::Contradicted)
 }
 
-fn admit(account: &Account, supported: bool, place: Place, reason: &'static str) -> Checked {
-    if supported {
-        Ok(())
-    } else {
-        Err(account.fault(FaultKind::Unsupported, place, reason).into())
-    }
+// Only a mistake of Check itself leads here. It proves nothing against the caller or the record (´tab:pnfirst:stops´).
+fn mistake(account: &Account, place: Place) -> Refusal {
+    account.fault(FaultKind::BackendFailure, place, "identity").into()
+}
+
+// Import has refused every list with more rows than a place can count (´alg:pnfirst:account´).
+fn position(index: usize) -> u32 {
+    u32::try_from(index).expect("offset of an imported row")
+}
+
+fn unsupported(account: &mut Account, place: Place, why: &'static str, choice: Operand) -> Checked {
+    account.row::<Witness>()?;
+    Err(acts::refusal(
+        account,
+        place,
+        why,
+        FindingState::Unresolved,
+        None,
+        Shown::One(choice),
+    ))
 }
 
 // Keep only the first inability in each pass (´rule:pnfirst:competing´).
@@ -88,12 +102,18 @@ impl Pending {
     fn kind(&mut self, account: &mut Account, place: Place, key: &Key, expected: u8) -> Checked {
         account.visit()?;
         if key.tag > Key::EVIDENCE {
-            self.0
-                .get_or_insert_with(|| account.fault(FaultKind::Unsupported, place, "kind"));
+            if self.0.is_none() {
+                account.row::<Witness>()?;
+                let shown = Shown::One(Operand::Key(account.keep(key)?));
+                self.0 = Some(*acts::refusal(account, place, "kind", FindingState::Unresolved, None, shown).fault);
+            }
             return Ok(());
         }
         account.visit()?;
-        require(account, key.tag == expected, place, "kind")
+        if key.tag != expected {
+            return acts::one(account, place, "kind", FindingState::Defective, key);
+        }
+        Ok(())
     }
 
     fn finish(self, account: &Account) -> Checked {
@@ -107,7 +127,10 @@ impl Pending {
 fn edition(account: &mut Account, place: Place, key: &Key, known: &[u8]) -> Checked {
     account.visit()?;
     let listed = key.tag == Key::DECLARATION && account.equal(&key.bytes, known)?;
-    admit(account, listed, place, "edition")
+    if !listed {
+        return acts::one(account, place, "edition", FindingState::Unresolved, key);
+    }
+    Ok(())
 }
 
 // The account reserves the first diagnostic at opening. A stop cannot require another debit
@@ -142,7 +165,8 @@ impl Check {
         account.row::<Finding>()?;
         let maps = Maps::index(account, causes)?;
         let entries = fields(account, causes)?;
-        kinds(account, &entries, recorded, &maps)?;
+        kinds(account, causes, &entries, recorded, &maps)?;
+        acts::forms(account, causes)?;
         names(account, &entries, &maps)?;
         Copied {
             account,
@@ -156,20 +180,15 @@ impl Check {
         declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence)?;
         self.establish(field("Present.price"));
 
-        self.begin(Part::Ledger, 1)?;
-        let ledger = empty_ledger(&mut self.account, &causes.frame)?;
-        self.vacuous(epoch("Ledger"), "no authors")?;
-
-        // With no authors there is no incoming column. The empty maximum is zero by (´alg:pnfirst:width´).
-        self.empty(Part::Allocation, epoch("width"), "no authors")?;
+        let recovered = self.books(causes, &maps)?;
+        self.allocation(causes, &recovered)?;
         self.begin(Part::Attempts, 1)?;
-        self.attempt(causes, recorded)?;
-
-        // Unique has no payload. There is no source identity to establish on either selected rung.
-        self.empty(Part::Equilibrium, record("Record.image"), "no authors")?;
-        self.capacity_and_policy(causes, &ledger)?;
+        let certificate = self.attempt(causes, recorded)?;
+        let standing = self.equilibrium(causes, &recovered)?;
+        self.capacity_and_policy(causes, &recovered.ledger)?;
+        self.gates(causes, &recovered, &standing, &certificate)?;
         self.begin(Part::Delivery, 1)?;
-        self.deliver(causes, ledger)
+        self.deliver(causes, recovered.ledger, standing)
     }
 
     fn new(limits: Limits) -> Self {
@@ -227,6 +246,7 @@ impl Check {
     }
 
     fn stop(&mut self, Refusal { mut fault, state }: Refusal) -> Conclusion {
+        *fault = self.account.at_stop(*fault);
         let finding = self.finding(fault.place, state, Some(fault.predicate));
         finding.detail = fault.witness.take().map(super::values::Detail::Refusal);
         if state == FindingState::Unresolved {
@@ -254,6 +274,10 @@ pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Jud
 
 /// The keyed lists of one side in key order. Each row keeps its supplied position.
 struct Maps<'a> {
+    anchors: Index<'a, super::values::Anchor>,
+    completed: Index<'a, super::values::Completed>,
+    acts: Index<'a, super::values::Act>,
+
     rules: Index<'a, Rule>,
     families: Index<'a, Key>,
     coordinates: Index<'a, Coordinate>,
@@ -267,6 +291,9 @@ impl<'a> Maps<'a> {
     fn index(account: &mut Account, causes: &'a Causes) -> Checked<Self> {
         let profile = &causes.standing;
         Ok(Self {
+            anchors: sorted(account, &causes.frame.anchors, |row| (&row.actor, None))?,
+            completed: sorted(account, &causes.entering.completed, |row| (&row.actor, None))?,
+            acts: sorted(account, &causes.entering.current, |row| (&row.identity, None))?,
             rules: sorted(account, &causes.controller.rules, |row| (&row.name, None))?,
             families: sorted(account, &profile.families, |key| (key, None))?,
             coordinates: sorted(account, &profile.coordinates, |row| (&row.family, Some(&row.name)))?,
@@ -279,6 +306,7 @@ impl<'a> Maps<'a> {
 
     // Asked of the caller alone. In the copy a repeated row is a difference (´dec:pnfirst:order´).
     fn unique(&self, account: &mut Account) -> Checked {
+        acts::unique(account, self)?;
         distinct(account, &self.rules, leaves::rules)?;
         distinct(account, &self.families, leaves::families)?;
         distinct(account, &self.coordinates, leaves::coordinates)?;
@@ -297,7 +325,7 @@ fn distinct<'a, T, const N: usize>(account: &mut Account, rows: &Index<'a, T>, p
         account.visit()?;
         if compare(account, rows.key(pair[0].1), rows.key(pair[1].1))?.is_eq() {
             let place = project(account, pair[1])?[0].place;
-            return Err(invalid(account, place, "duplicate", FindingState::Defective));
+            return acts::repeated(account, place, pair[0].0, pair[1].0, None);
         }
     }
     Ok(())
@@ -314,8 +342,11 @@ enum Expectation<'a> {
 use Expectation::{Allowed, Free, Same};
 
 enum Held<'a> {
-    /// Remove this alternative when admitting acts to expose every unfinished arm.
-    Later,
+    Excluded(&'a Key),
+    Position(u32),
+    Complete(&'a Completion),
+    /// A Key whose kind a listed family fixes, with the family of its act.
+    Conditional(&'a Key, Option<&'a Key>, u8),
     Key(&'a Key, u8, Expectation<'a>),
     Value(&'a Value, Magnitude<'a>, &'a Key, Option<&'static str>),
     Relation(&'a Relation),
@@ -331,10 +362,12 @@ enum Magnitude<'a> {
     Count,
     Ratio,
     Price(&'a Key),
+    Money(&'a Key),
 }
 
 struct Entry<'a> {
     place: Place,
+    leaf: Leaf<'a>,
     held: Held<'a>,
 }
 
@@ -349,31 +382,29 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Metric::Wall => Ratio,
     };
     match leaf.field {
-        Field::Override(_)
-        | Field::AnchorActor(_)
-        | Field::AnchorProfile(_)
-        | Field::AnchorRegistration(_)
-        | Field::PriorAmount(_)
-        | Field::CompletedActor(_)
-        | Field::CompletedAmount(_)
-        | Field::Persistent(_)
-        | Field::New(_)
-        | Field::Prior(_)
-        | Field::ActIdentity(_)
-        | Field::ActAuthor(_)
-        | Field::ActFamily(_)
-        | Field::ActSource(_)
-        | Field::ActTarget(_)
-        | Field::ActCompletion(_)
-        | Field::LegRole(_)
-        | Field::LegEndpoint(_)
-        | Field::LegPosition(_)
-        | Field::MandatoryName(_)
-        | Field::MandatoryValue(_)
-        | Field::ContextualName(_)
-        | Field::ContextualValue(_)
-        | Field::ActReference(_)
-        | Field::ProfileReference(_) => Held::Later,
+        Field::Override(row) => Held::Excluded(&row.name),
+        Field::Prior(row) => Held::Excluded(&row.identity),
+        Field::PriorAmount(row) => Held::Excluded(&row.actor),
+        Field::Persistent(row) | Field::New(row) => Held::Excluded(&row.item),
+        Field::AnchorActor(x) | Field::CompletedActor(x) | Field::ActAuthor(x) => K(x, Key::ACTOR, Free),
+        Field::AnchorProfile(x) | Field::ProfileReference(x) => K(x, Key::PROFILE, Free),
+        Field::AnchorRegistration(x) | Field::ActIdentity(x) | Field::ActReference(x) => K(x, Key::ACT, Free),
+        Field::ActFamily(x) => K(x, decl, Allowed(FAMILIES)),
+        Field::ActSource(x) | Field::ActTarget(x) | Field::LegEndpoint(x) => {
+            let act = leaf.place.row.and_then(|row| causes.entering.current.get(row as usize));
+            let tag = if matches!(leaf.field, Field::ActSource(_)) {
+                Key::ACTOR
+            } else {
+                Key::PROFILE
+            };
+            Held::Conditional(x, act.map(|act| &act.family), tag)
+        }
+        Field::ActCompletion(x) => Held::Complete(x),
+        Field::LegRole(x) => K(x, Key::ROLE, Free),
+        Field::LegPosition(x) => Held::Position(*x),
+        Field::MandatoryName(x) | Field::ContextualName(x) => K(x, decl, Free),
+        Field::CompletedAmount(x) => V(x, Magnitude::Money(&frame.unit), now, None),
+        Field::MandatoryValue(x) | Field::ContextualValue(x) => V(x, Ratio, now, None),
         Field::Granularity(Granularity::Rational)
         | Field::Price(PriceForm::RecoverFromProduct)
         | Field::NextPolicy(NextPolicy::Carry) => Held::Bare,
@@ -433,7 +464,11 @@ fn fields<'a>(account: &mut Account, causes: &'a Causes) -> Checked<Vec<Entry<'a
     let mut entries = Vec::with_capacity(count);
     leaves::walk(account, causes, |_, leaf| {
         let held = answer(causes, &leaf);
-        entries.push(Entry { place: leaf.place, held });
+        entries.push(Entry {
+            place: leaf.place,
+            held,
+            leaf,
+        });
         Ok(())
     })?;
     Ok(entries)
@@ -449,38 +484,49 @@ struct Copied<'a> {
 
 impl<'a> Copied<'a> {
     fn associate(&mut self, own: &Maps<'a>) -> Checked {
-        for (present, field) in [
-            (!self.copy.frame.overrides.is_empty(), "Record.causes.Frame.overrides"),
-            (!self.copy.frame.anchors.is_empty(), "Record.causes.Frame.anchors"),
-            (!self.copy.entering.current.is_empty(), "Record.causes.Entering.current"),
-            (!self.copy.entering.prior.is_empty(), "Record.causes.Entering.prior"),
+        let entering = &self.copy.entering;
+        for (extra, path) in [
             (
-                !self.copy.entering.prior_amounts.is_empty(),
+                self.copy.frame.overrides.first().map(|r| &r.name),
+                "Record.causes.Frame.overrides",
+            ),
+            (entering.prior.first().map(|r| &r.identity), "Record.causes.Entering.prior"),
+            (
+                entering.prior_amounts.first().map(|r| &r.actor),
                 "Record.causes.Entering.prior-amounts",
             ),
-            (!self.copy.entering.completed.is_empty(), "Record.causes.Entering.F"),
             (
-                !self.copy.entering.persistent_settlements.is_empty(),
+                entering.persistent_settlements.first().map(|r| &r.item),
                 "Record.causes.Entering.persistent-settlements",
             ),
             (
-                !self.copy.entering.new_settlements.is_empty(),
+                entering.new_settlements.first().map(|r| &r.item),
                 "Record.causes.Entering.new-settlements",
             ),
         ] {
-            if present {
-                return Err(invalid(
+            if let Some(key) = extra {
+                self.account.row::<Witness>()?;
+                let shown = Shown::Both {
+                    expected: None,
+                    actual: Some(Operand::Key(self.account.keep(key)?)),
+                };
+                return Err(acts::refusal(
                     self.account,
-                    at(record(field), 0),
+                    at(record(path), 0),
                     "binding",
                     FindingState::Contradicted,
+                    None,
+                    shown,
                 ));
             }
         }
         let copy = Maps::index(self.account, self.copy)?;
+        self.paired(&own.anchors, &copy.anchors, leaves::anchors)?;
+        self.paired(&own.completed, &copy.completed, leaves::completed)?;
         let left = leaves::singles(self.account, self.causes)?;
         let right = leaves::singles(self.account, self.copy)?;
         self.bind(&left, &right)?;
+        self.current(&own.acts, &copy.acts)?;
         self.paired(&own.rules, &copy.rules, leaves::rules)?;
         self.paired(&own.families, &copy.families, leaves::families)?;
         self.paired(&own.coordinates, &copy.coordinates, leaves::coordinates)?;
@@ -498,21 +544,22 @@ impl<'a> Copied<'a> {
     fn paired<T, const N: usize>(&mut self, own: &Index<'a, T>, copy: &Index<'a, T>, project: Project<'a, T, N>) -> Checked {
         for step in 0..own.rows().len().max(copy.rows().len()) {
             self.account.visit()?;
-            let alone = match (own.rows().get(step), copy.rows().get(step)) {
+            let (alone, expected) = match (own.rows().get(step), copy.rows().get(step)) {
                 (Some(&left), Some(&right)) => match compare(self.account, own.key(left.1), copy.key(right.1))? {
                     Ordering::Equal => {
                         let (left, right) = (project(self.account, left)?, project(self.account, right)?);
                         self.bind(&left, &right)?;
                         continue;
                     }
-                    Ordering::Less => left,
-                    Ordering::Greater => right,
+                    Ordering::Less => (left, true),
+                    Ordering::Greater => (right, false),
                 },
-                (Some(&row), None) | (None, Some(&row)) => row,
+                (Some(&row), None) => (row, true),
+                (None, Some(&row)) => (row, false),
                 (None, None) => break,
             };
-            let place = project(self.account, alone)?[0].copy;
-            return Err(invalid(self.account, place, "binding", FindingState::Contradicted));
+            let leaf = project(self.account, alone)?;
+            return Err(absent(self.account, self.causes, self.copy, &leaf[0], expected)?);
         }
         Ok(())
     }
@@ -524,24 +571,129 @@ impl<'a> Copied<'a> {
         }
         let shared = own.len().min(copy.len());
         if let Some(alone) = own.get(shared).or(copy.get(shared)) {
-            let place = project(self.account, (shared, alone))?[0].copy;
-            return Err(invalid(self.account, place, "binding", FindingState::Contradicted));
+            let leaf = project(self.account, (shared, alone))?;
+            return Err(absent(self.account, self.causes, self.copy, &leaf[0], own.len() > shared)?);
         }
         Ok(())
     }
 
     fn bind<const N: usize>(&mut self, own: &[Leaf<'a>; N], copy: &[Leaf<'a>; N]) -> Checked {
         for (left, right) in own.iter().zip(copy) {
-            let same = same_operand(self.account, &answer(self.causes, left), &answer(self.copy, right))?;
-            prove(self.account, same, right.copy, "binding")?;
+            if !same_operand(self.account, &answer(self.causes, left), &answer(self.copy, right))? {
+                return Err(difference(self.account, self.causes, self.copy, Some(left), Some(right))?);
+            }
         }
         Ok(())
     }
 }
 
+// The row inside an act to which a leaf belongs, on the side on which the leaf was read.
+enum InnerRow<'a> {
+    Leg(&'a Incidence),
+    Coordinate(&'a Key, &'a Named),
+    Reference(u32, &'a Key),
+}
+
+fn inner_row<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Option<InnerRow<'a>> {
+    let act = causes.entering.current.get(leaf.place.row? as usize)?;
+    let offset = leaf.inner?;
+    let index = offset as usize;
+    Some(match leaf.field {
+        Field::LegRole(_) | Field::LegPosition(_) | Field::LegEndpoint(_) => InnerRow::Leg(act.incidence.get(index)?),
+        Field::MandatoryName(_) | Field::MandatoryValue(_) => InnerRow::Coordinate(&act.family, act.mandatory.get(index)?),
+        Field::ContextualName(_) | Field::ContextualValue(_) => InnerRow::Coordinate(&act.family, act.contextual.get(index)?),
+        Field::ActReference(key) | Field::ProfileReference(key) => InnerRow::Reference(offset, key),
+        _ => return None,
+    })
+}
+
+// Name that row in the evidence. A leaf outside the inner lists has none.
+fn within(account: &mut Account, causes: &Causes, leaf: &Leaf<'_>, place: Place) -> Checked<Option<Within>> {
+    if leaf.inner.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(match inner_row(causes, leaf) {
+        Some(InnerRow::Leg(leg)) => Within::Leg(account.keep(leg)?),
+        Some(InnerRow::Coordinate(family, row)) => Within::Coordinate {
+            family: account.keep(family)?,
+            name: account.keep(&row.name)?,
+        },
+        Some(InnerRow::Reference(offset, key)) => Within::Reference {
+            offset,
+            key: account.keep(key)?,
+        },
+        None => return Err(mistake(account, place)),
+    }))
+}
+
+fn operand(account: &mut Account, causes: &Causes, leaf: &Leaf<'_>) -> Checked<Operand> {
+    Ok(match leaf.field {
+        Field::Price(x) => Operand::PriceForm(account.keep(x)?),
+        Field::NextPolicy(x) => Operand::NextPolicy(account.keep(x)?),
+        Field::Granularity(x) => Operand::Granularity(account.keep(x)?),
+        // `within` already names the key of this row, so show the rest of it.
+        Field::LegRole(_) | Field::MandatoryName(_) | Field::ContextualName(_) => match inner_row(causes, leaf) {
+            Some(InnerRow::Leg(leg)) => Operand::Position(leg.position),
+            Some(InnerRow::Coordinate(_, row)) => Operand::Value(account.keep(&row.value)?),
+            _ => return Err(mistake(account, leaf.copy)),
+        },
+        _ => match answer(causes, leaf) {
+            Held::Key(x, ..) | Held::Conditional(x, ..) | Held::Excluded(x) => Operand::Key(account.keep(x)?),
+            Held::Position(x) => Operand::Position(x),
+            Held::Complete(x) => Operand::Completion(account.keep(x)?),
+            Held::Value(x, ..) => Operand::Value(account.keep(x)?),
+            Held::Relation(x) | Held::Endpoint(x) => Operand::Relation(account.keep(x)?),
+            Held::Metric(x) => Operand::Metric(account.keep(x)?),
+            // Every alternative without content is answered above.
+            Held::Bare => return Err(mistake(account, leaf.copy)),
+        },
+    })
+}
+
+fn absent(account: &mut Account, own: &Causes, copy: &Causes, leaf: &Leaf<'_>, expected: bool) -> Checked<Refusal> {
+    if expected {
+        difference(account, own, copy, Some(leaf), None)
+    } else {
+        difference(account, own, copy, None, Some(leaf))
+    }
+}
+
+fn difference(
+    account: &mut Account,
+    own: &Causes,
+    copy: &Causes,
+    left: Option<&Leaf<'_>>,
+    right: Option<&Leaf<'_>>,
+) -> Checked<Refusal> {
+    account.row::<Witness>()?;
+    let Some(leaf) = right.or(left) else {
+        return Err(mistake(account, record("Record.causes")));
+    };
+    let within = within(account, if right.is_some() { copy } else { own }, leaf, leaf.copy)?;
+    let expected = left.map(|l| operand(account, own, l)).transpose()?;
+    let actual = right.map(|r| operand(account, copy, r)).transpose()?;
+    let mut place = leaf.copy;
+    if (left.is_none() || right.is_none()) && matches!(leaf.field, Field::ActIdentity(_)) {
+        place.field = "Record.causes.Entering.current";
+    }
+    if matches!(within, Some(Within::Leg(_))) {
+        place.field = "Record.causes.Entering.current.incidence";
+    }
+    Ok(acts::refusal(
+        account,
+        place,
+        "binding",
+        FindingState::Contradicted,
+        within,
+        Shown::Both { expected, actual },
+    ))
+}
+
 fn same_operand(account: &mut Account, left: &Held<'_>, right: &Held<'_>) -> Result<bool, Fault> {
     match (left, right) {
-        (Held::Key(x, ..), Held::Key(y, ..)) => account.same(*x, *y),
+        (Held::Complete(x), Held::Complete(y)) => account.same(*x, *y),
+        (Held::Position(x), Held::Position(y)) => account.same(x, y),
+        (Held::Conditional(x, ..), Held::Conditional(y, ..)) | (Held::Key(x, ..), Held::Key(y, ..)) => account.same(*x, *y),
         (Held::Value(x, ..), Held::Value(y, ..)) => account.same(*x, *y),
         (Held::Endpoint(x), Held::Endpoint(y)) | (Held::Relation(x), Held::Relation(y)) => account.same(*x, *y),
         (Held::Metric(x), Held::Metric(y)) => account.same(*x, *y),
@@ -576,17 +728,62 @@ fn value_kinds(
     pending.kind(account, place, vintage, Key::BOUNDARY)
 }
 
+// The witness of a leaf inside an act also names its leg, coordinate or reference (´tab:pnfirst:reasons´).
+fn located(account: &mut Account, causes: &Causes, leaf: &Leaf<'_>, mut error: Refusal) -> Refusal {
+    if let Some(witness) = &mut error.fault.witness {
+        match within(account, causes, leaf, leaf.place) {
+            Ok(row) => witness.within = row,
+            Err(stop) => return stop,
+        }
+    }
+    error
+}
+
 // Step 2 after the import. An unknown kind waits for the repeated keys too (´rule:pnfirst:competing´).
-fn kinds(account: &mut Account, entries: &[Entry<'_>], recorded: &Record, maps: &Maps<'_>) -> Checked {
+fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded: &Record, maps: &Maps<'_>) -> Checked {
     let mut pending = Pending::default();
     for entry in entries {
         account.visit()?;
         let place = entry.place;
-        match &entry.held {
-            Held::Later => admit(account, false, place, "form")?,
-            Held::Key(key, tag, _) => pending.kind(account, place, key, *tag)?,
-            Held::Relation(_) | Held::Endpoint(_) | Held::Metric(_) | Held::Bare => {}
-            Held::Value(source, ..) => value_kinds(&mut pending, account, place, subject(source))?,
+        let first = pending.0.is_none();
+        let result = (|| -> Checked {
+            match &entry.held {
+                Held::Excluded(_) | Held::Position(_) | Held::Relation(_) | Held::Endpoint(_) | Held::Metric(_) | Held::Bare => {}
+                Held::Complete(Completion::Complete(key)) => pending.kind(account, place, key, Key::BOUNDARY)?,
+                Held::Complete(Completion::Incomplete(keys)) => {
+                    for key in keys {
+                        account.visit()?;
+                        pending.kind(account, place, key, Key::ROLE)?;
+                    }
+                }
+                Held::Conditional(key, family, tag) => {
+                    let Some(family) = family else {
+                        return Err(mistake(account, place));
+                    };
+                    // Only a listed family fixes these kinds, and a name is listed as a declaration (´tab:pnfirst:priority´).
+                    let listed = family.tag == Key::DECLARATION
+                        && (account.equal(&family.bytes, b"Registration")? || account.equal(&family.bytes, b"Opinion")?);
+                    if listed {
+                        pending.kind(account, place, key, *tag)?;
+                    }
+                }
+                Held::Key(key, tag, _) => pending.kind(account, place, key, *tag)?,
+                Held::Value(source, ..) => value_kinds(&mut pending, account, place, subject(source))?,
+            }
+            Ok(())
+        })();
+        if let Err(stop) = result {
+            return Err(located(account, causes, &entry.leaf, stop));
+        }
+        if first
+            && entry.leaf.inner.is_some()
+            && let Some(fault) = pending.0.take()
+        {
+            let refusal = located(account, causes, &entry.leaf, fault.into());
+            if refusal.fault.predicate != "kind" {
+                return Err(refusal);
+            }
+            pending.0 = Some(*refusal.fault);
         }
     }
     // Attempts have an early key check, but their numbers can only be judged once width is known.
@@ -612,7 +809,7 @@ fn known(account: &mut Account, key: &Key, choices: &[&str], place: Place) -> Ch
             return Ok(());
         }
     }
-    Err(account.fault(FaultKind::Unsupported, place, "name").into())
+    acts::one(account, place, "name", FindingState::Unresolved, key)
 }
 
 // Remember missing entries but do not decide coverage until every supplied relation is understood.
@@ -629,12 +826,27 @@ fn rules<const N: usize>(
             account.visit()?;
             if account.equal(&row.name.bytes, name.as_bytes())? {
                 let correct = account.same(&row.relation, relation)?;
-                admit(account, correct, at(field(field_name), *index), "relation")?;
+                if !correct {
+                    unsupported(
+                        account,
+                        at(field(field_name), *index),
+                        "relation",
+                        Operand::Relation(row.relation.clone()),
+                    )?;
+                }
                 found = true;
                 break;
             }
         }
-        admit(account, found, at(field(field_name), *index), "name")?;
+        if !found {
+            acts::one(
+                account,
+                at(field(field_name), *index),
+                "name",
+                FindingState::Unresolved,
+                &row.name,
+            )?;
+        }
     }
     for (label, _, name) in table {
         if count(account, rows.iter().map(|(_, r)| &r.name), label.as_bytes())? == 0 {
@@ -649,10 +861,13 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     for entry in entries {
         account.visit()?;
         match &entry.held {
+            Held::Excluded(key) => return acts::one(account, entry.place, "form", FindingState::Unresolved, key),
             Held::Key(key, _, Allowed(choices)) => known(account, key, choices, entry.place)?,
             Held::Endpoint(relation) => {
                 let same = account.same(*relation, &LessEqual)?;
-                admit(account, same, entry.place, "relation")?;
+                if !same {
+                    return unsupported(account, entry.place, "relation", Operand::Relation((*relation).clone()));
+                }
             }
             _ => {}
         }
@@ -685,12 +900,27 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     if let Some(place) = threshold {
         return Err(invalid(account, place, "missing", FindingState::Contradicted));
     }
+    acts::mandatory(account, maps)?;
     for (index, row) in maps.coordinates.rows() {
         account.visit()?;
         let place = at(field("Profile.clips.coordinates"), *index);
         let allowed = account.equal(&row.family.bytes, b"Opinion")?
             && (account.equal(&row.name.bytes, b"polarity")? || account.equal(&row.name.bytes, b"reaction")?);
-        prove(account, allowed, place, "extra")?;
+        if !allowed {
+            account.row::<Witness>()?;
+            let within = Within::Coordinate {
+                family: account.keep(&row.family)?,
+                name: account.keep(&row.name)?,
+            };
+            return Err(acts::refusal(
+                account,
+                place,
+                "extra",
+                FindingState::Contradicted,
+                Some(within),
+                Shown::Row,
+            ));
+        }
     }
     if count(account, maps.families.rows().iter().map(|(_, k)| *k), b"Opinion")? != 0 {
         for (key, absent) in [
@@ -702,6 +932,22 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
         }
     }
     Ok(())
+}
+
+fn key_pair(
+    account: &mut Account,
+    place: Place,
+    reason: &'static str,
+    state: FindingState,
+    expected: &Key,
+    actual: &Key,
+) -> Checked {
+    account.row::<Witness>()?;
+    let shown = Shown::Both {
+        expected: Some(Operand::Key(account.keep(expected)?)),
+        actual: Some(Operand::Key(account.keep(actual)?)),
+    };
+    Err(acts::refusal(account, place, reason, state, None, shown))
 }
 
 fn judge_subject(
@@ -716,16 +962,36 @@ fn judge_subject(
     account.visit()?;
     match (quantity, expected) {
         (Quantity::Count, Magnitude::Count) | (Quantity::Ratio, Magnitude::Ratio) => {}
-        (Quantity::AmountPerAct(unit), Magnitude::Price(wanted)) => {
+        (Quantity::Amount(unit), Magnitude::Money(wanted)) | (Quantity::AmountPerAct(unit), Magnitude::Price(wanted)) => {
             let correct = account.same(unit, wanted)?;
-            judge(account, correct, place, "unit", state)?;
+            if !correct {
+                return key_pair(account, place, "unit", state, wanted, unit);
+            }
         }
-        _ => return Err(invalid(account, place, "quantity", state)),
+        _ => {
+            account.row::<Witness>()?;
+            let wanted = match expected {
+                Magnitude::Count => Quantity::Count,
+                Magnitude::Ratio => Quantity::Ratio,
+                Magnitude::Price(unit) => Quantity::AmountPerAct(account.keep(unit)?),
+                Magnitude::Money(unit) => Quantity::Amount(account.keep(unit)?),
+            };
+            let shown = Shown::Both {
+                expected: Some(Operand::Quantity(wanted)),
+                actual: Some(Operand::Quantity(account.keep(quantity)?)),
+            };
+            return Err(acts::refusal(account, place, "quantity", state, None, shown));
+        }
     }
     let used = account.same(boundary, at)?;
-    judge(account, used, place, "use", state)?;
+    if !used {
+        return key_pair(account, place, "use", state, at, boundary);
+    }
     let declared = account.same(vintage, at)?;
-    judge(account, declared, place, "vintage", state)
+    if !declared {
+        return key_pair(account, place, "vintage", state, at, vintage);
+    }
+    Ok(())
 }
 
 fn spelling(account: &mut Account, place: Place, source: &Value, quantity: Magnitude<'_>) -> Result<(), Fault> {
@@ -758,7 +1024,7 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
         account.visit()?;
         if maps.weights.find(account, (&mass.domain, None))?.is_none() {
             let place = at(field("Profile.masses"), *index);
-            return Err(invalid(account, place, "missing", FindingState::Contradicted));
+            return acts::one(account, place, "missing", FindingState::Contradicted, &mass.domain);
         }
     }
     // The full mass key is already unique. This lookup asks only whether any family uses the domain.
@@ -766,7 +1032,15 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
     for (index, weight) in maps.weights.rows() {
         account.visit()?;
         let used = domains.find(account, (&weight.name, None))?.is_some();
-        prove(account, used, at(field("Profile.weights"), *index), "extra")?;
+        if !used {
+            return acts::one(
+                account,
+                at(field("Profile.weights"), *index),
+                "extra",
+                FindingState::Contradicted,
+                &weight.name,
+            );
+        }
     }
     account.visit()?;
     prove(
@@ -784,6 +1058,13 @@ fn number(account: &mut Account, place: Place, value: &Value) -> Result<Number, 
 fn literal(account: &mut Account, place: Place, text: &'static str) -> Result<Number, Fault> {
     account.text(text.len())?;
     verifier::read(place, &Fraction(text.into()), account)
+}
+
+// Zero in the unit and with the dates of the value that is compared with it.
+fn zero_like(account: &mut Account, place: Place, value: &Value) -> Checked<Value> {
+    account.row::<Value>()?;
+    let zero = literal(account, place, "0")?.into_fraction();
+    Ok(account.value(&value.quantity, &value.boundary, &value.vintage, zero)?)
 }
 
 fn witness(account: &mut Account, evidence: &mut Vec<Comparison>, comparison: Comparison) -> Checked {
@@ -828,6 +1109,7 @@ fn identity(
     supplied: &Value,
     expected: Number,
     reason: &'static str,
+    state: FindingState,
 ) -> Checked {
     let actual = number(account, place, supplied)?;
     let order = verifier::order(place, &actual, &expected, account)?;
@@ -854,13 +1136,12 @@ fn identity(
             verdict: Verdict::Fail,
         }),
     )?;
-    Err(invalid(account, place, reason, FindingState::Contradicted))
+    Err(invalid(account, place, reason, state))
 }
 
 // Exact equality implies zero error in either metric because the numeraire is positive.
 fn zero_error(account: &mut Account, place: Place, limit: &Value) -> Checked<Comparison> {
-    let zero = literal(account, place, "0")?.into_fraction();
-    let measured = account.value(&limit.quantity, &limit.boundary, &limit.vintage, zero)?;
+    let measured = zero_like(account, place, limit)?;
     let (_, comparison) = compare_values(account, place, &measured, Relation::LessEqual, limit)?;
     Ok(comparison)
 }
@@ -872,28 +1153,40 @@ fn declarations(
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
 ) -> Checked {
-    subjects_and_spelling(account, entries)?;
+    subjects_and_spelling(account, causes, entries)?;
     coverage(account, causes, maps)?;
-    bounds_and_identities(account, causes, entries, evidence)?;
+    acts::coverage(account, causes, maps)?;
+    bounds_and_identities(account, causes, maps, entries, evidence)?;
     settings(account, causes, maps, entries)
 }
 
-fn subjects_and_spelling(account: &mut Account, entries: &[Entry<'_>]) -> Checked {
+fn subjects_and_spelling(account: &mut Account, causes: &Causes, entries: &[Entry<'_>]) -> Checked {
     let mut pending = Pending::default();
     // A late misspelling outranks an early unsupported setting (´tab:pnfirst:priority´).
     for entry in entries {
         account.visit()?;
         let place = entry.place;
         if let Held::Value(value, magnitude, at, _) = &entry.held {
-            judge_subject(account, place, subject(value), *magnitude, FindingState::Contradicted, at)?;
+            judge_subject(account, place, subject(value), *magnitude, FindingState::Contradicted, at)
+                .map_err(|error| located(account, causes, &entry.leaf, error))?;
             // Only a supplied number outside the reader's range can wait.
             // Account overflow is also Unsupported (´tab:pnfirst:stops´).
             match spelling(account, place, value, *magnitude) {
                 Ok(()) => {}
                 Err(fault @ Fault { predicate: "size", .. }) if fault.place == place => {
-                    pending.0.get_or_insert(fault);
+                    if pending.0.is_none() {
+                        let error = with_number(account, fault, &value.number)?;
+                        let error = located(account, causes, &entry.leaf, error.into());
+                        if error.fault.predicate != "size" {
+                            return Err(error);
+                        }
+                        pending.0 = Some(*error.fault);
+                    }
                 }
-                Err(fault) => return Err(fault.into()),
+                Err(fault) => {
+                    let error = with_number(account, fault, &value.number)?;
+                    return Err(located(account, causes, &entry.leaf, error.into()));
+                }
             }
         }
     }
@@ -903,6 +1196,7 @@ fn subjects_and_spelling(account: &mut Account, entries: &[Entry<'_>]) -> Checke
 fn bounds_and_identities(
     account: &mut Account,
     causes: &Causes,
+    maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
 ) -> Checked {
@@ -911,7 +1205,9 @@ fn bounds_and_identities(
         account.visit()?;
         if let Held::Key(x, _, Same(expected, reason)) = &entry.held {
             let correct = account.same(*x, *expected)?;
-            prove(account, correct, entry.place, reason)?;
+            if !correct {
+                return key_pair(account, entry.place, reason, FindingState::Contradicted, expected, x);
+            }
         }
     }
     for (place, value) in [
@@ -919,18 +1215,33 @@ fn bounds_and_identities(
         ("Controller.next-representation.limit", &controller.next_representation.limit),
     ] {
         let zero = literal(account, field(place), "0")?;
-        identity(account, evidence, field(place), value, zero, "zero limit")?;
+        identity(
+            account,
+            evidence,
+            field(place),
+            value,
+            zero,
+            "zero limit",
+            FindingState::Contradicted,
+        )?;
     }
     let different = !account.same(&frame.current, &frame.successor)?;
-    prove(account, different, field("Frame.successor"), "successor")?;
+    if !different {
+        return key_pair(
+            account,
+            field("Frame.successor"),
+            "successor",
+            FindingState::Contradicted,
+            &frame.current,
+            &frame.successor,
+        );
+    }
     for (name, value) in [
         ("Present.u", &present.numeraire),
         ("Controller.next-u", &controller.next_numeraire),
     ] {
         let place = field(name);
-        account.row::<Value>()?;
-        let zero = literal(account, place, "0")?.into_fraction();
-        let base = account.value(&value.quantity, &value.boundary, &value.vintage, zero)?;
+        let base = zero_like(account, place, value)?;
         let (positive, comparison) = compare_values(account, place, value, Relation::Greater, &base)?;
         witness(account, evidence, comparison)?;
         prove(account, positive, place, "positive")?;
@@ -943,6 +1254,7 @@ fn bounds_and_identities(
         &controller.floor,
         fixed,
         "floor",
+        FindingState::Contradicted,
     )?;
     let (enough, comparison) = compare_values(
         account,
@@ -953,12 +1265,13 @@ fn bounds_and_identities(
     )?;
     witness(account, evidence, comparison)?;
     prove(account, enough, field("Present.w"), "below floor")?;
+    acts::bindings(account, causes, maps, evidence)?;
     let wall = number(account, field("Present.w"), &present.wall)?;
     let place = field("Present.price");
     let numeraire = number(account, field("Present.u"), &present.numeraire)?;
     let price = verifier::product(place, &wall, &numeraire, account)?;
     if let PriceForm::Supplied(value) = &present.price {
-        identity(account, evidence, place, value, price, "price")?;
+        identity(account, evidence, place, value, price, "price", FindingState::Contradicted)?;
     }
     let comparison = zero_error(account, place, &present.representation.limit)?;
     witness(account, evidence, comparison)?;
@@ -972,7 +1285,10 @@ fn settings(account: &mut Account, causes: &Causes, maps: &Maps<'_>, entries: &[
     ] {
         let domains = count(account, maps.masses.rows().iter().map(|(_, mass)| &mass.family), family)?;
         account.visit()?;
-        admit(account, domains == 1, field(mass), "setting")?;
+        if domains != 1 {
+            // This row has no evidence. The name in brackets says which family it is (´tab:pnfirst:tests´).
+            return Err(account.fault(FaultKind::Unsupported, field(mass), "setting").into());
+        }
     }
     let profile = &causes.standing;
     for (name, size, required) in [
@@ -981,43 +1297,60 @@ fn settings(account: &mut Account, causes: &Causes, maps: &Maps<'_>, entries: &[
         ("Profile.shape", profile.hop_shape.len(), 1),
     ] {
         account.visit()?;
-        admit(account, size == required, field(name), "setting")?;
+        if size != required {
+            return unsupported(account, field(name), "setting", Operand::Length(size));
+        }
     }
     for entry in entries {
         account.visit()?;
         if let Held::Value(value, _, _, Some(setting)) = &entry.held {
             // The complete value pass has already checked the spelling and subject.
             let fits = account.equal(value.number.0.as_bytes(), setting.as_bytes())?;
-            admit(account, fits, entry.place, "setting")?;
+            if !fits {
+                account.row::<Witness>()?;
+                let shown = Shown::One(Operand::Number(account.keep(&value.number)?));
+                return Err(acts::refusal(
+                    account,
+                    entry.place,
+                    "setting",
+                    FindingState::Unresolved,
+                    None,
+                    shown,
+                ));
+            }
         }
     }
     Ok(())
 }
 
 fn empty_ledger(account: &mut Account, frame: &Frame) -> Checked<Ledger> {
-    // Entering has no rows. Both books therefore start at zero and there is no debit.
+    // The total starts with the same eleven zeros as each new author.
     account.row::<Ledger>()?;
-    let amount = Quantity::Amount(account.keep(&frame.unit)?);
-    let mut zero = |quantity: &Quantity| {
-        let zero = literal(account, epoch("Ledger"), "0")?;
-        account.value(quantity, &frame.current, &frame.current, zero.into_fraction())
-    };
     Ok(Ledger {
         acts: Vec::new(),
         authors: Vec::new(),
-        total: Columns {
-            prior_gross: zero(&amount)?,
-            prior_debit: zero(&amount)?,
-            prior_count: zero(&Quantity::Count)?,
-            residual: zero(&amount)?,
-            increment: zero(&amount)?,
-            added: zero(&Quantity::Count)?,
-            charge: zero(&amount)?,
-            gross: zero(&amount)?,
-            debit: zero(&amount)?,
-            balance: zero(&amount)?,
-            count: zero(&Quantity::Count)?,
-        },
+        total: zero_columns(account, frame)?,
+    })
+}
+
+fn zero_columns(account: &mut Account, frame: &Frame) -> Checked<Columns> {
+    let amount = Quantity::Amount(account.keep(&frame.unit)?);
+    let mut zero = |quantity: &Quantity| {
+        let zero = literal(account, epoch("Epoch.Ledger"), "0")?;
+        account.value(quantity, &frame.current, &frame.current, zero.into_fraction())
+    };
+    Ok(Columns {
+        prior_gross: zero(&amount)?,
+        prior_debit: zero(&amount)?,
+        prior_count: zero(&Quantity::Count)?,
+        residual: zero(&amount)?,
+        increment: zero(&amount)?,
+        added: zero(&Quantity::Count)?,
+        charge: zero(&amount)?,
+        gross: zero(&amount)?,
+        debit: zero(&amount)?,
+        balance: zero(&amount)?,
+        count: zero(&Quantity::Count)?,
     })
 }
 
@@ -1033,6 +1366,67 @@ fn computed(account: &mut Account, at: &Key, number: Number) -> Checked<Support>
         at,
         number.into_fraction(),
     )?)))
+}
+
+// Count the attempts before reading their numbers. There has to be exactly one (´alg:pnfirst:attempt´).
+fn only_attempt<'a>(account: &mut Account, recorded: &'a Record, required: &Value) -> Checked<&'a Attempt> {
+    account.visit()?;
+    let (position, why, rung) = match recorded.attempts.as_slice() {
+        [row] => return Ok(row),
+        [] => (0, "missing", required),
+        [_, extra, ..] => (1, "extra", &extra.rung),
+    };
+    account.row::<Witness>()?;
+    let shown = Shown::One(Operand::Value(account.keep(rung)?));
+    let place = at(record("Record.attempts"), position);
+    Err(acts::refusal(account, place, why, FindingState::Defective, None, shown))
+}
+
+// Both ends and the text of the upper one. An end that is too large waits.
+fn read_support<'a>(
+    account: &mut Account,
+    support: &'a Support,
+    place: Place,
+) -> Checked<(Option<Number>, Option<Number>, &'a Fraction, Pending)> {
+    let mut pending = Pending::default();
+    let mut parse = |point: Place, text: &Fraction| -> Checked<Option<Number>> {
+        match verifier::read(point, text, account) {
+            Ok(value) => Ok(Some(value)),
+            Err(fault) if fault.predicate == "size" && fault.place == point => {
+                if pending.0.is_none() {
+                    pending.0 = Some(with_number(account, fault, text)?);
+                }
+                Ok(None)
+            }
+            Err(fault) => Err(with_number(account, fault, text)?.into()),
+        }
+    };
+    let (low, high, end) = match support {
+        Support::Exact(value) => {
+            let point = parse(place, &value.number)?;
+            if let Some(number) = &point {
+                account.text(number.text().len())?;
+            }
+            (point.clone(), point, &value.number)
+        }
+        Support::Range(range) => (
+            parse(at(record("Record.attempts.support.low"), 0), &range.lower)?,
+            parse(at(record("Record.attempts.support.high"), 0), &range.upper)?,
+            &range.upper,
+        ),
+    };
+    Ok((low, high, end, pending))
+}
+
+fn with_number(account: &mut Account, mut fault: Fault, number: &Fraction) -> Result<Fault, Fault> {
+    if matches!(fault.predicate, "size" | "spelling") {
+        account.row::<Witness>()?;
+        fault.witness = Some(Box::new(Witness {
+            within: None,
+            shown: Shown::One(Operand::Number(account.keep(number)?)),
+        }));
+    }
+    Ok(fault)
 }
 
 impl Check {
@@ -1058,39 +1452,25 @@ impl Check {
         Ok(below && above)
     }
 
-    fn attempt(&mut self, causes: &Causes, recorded: &Record) -> Checked {
+    // Read the rung and both ends in one pass, before anything is judged by them. An end that is too large hides
+    // neither a misspelled other end nor a wrong rung (´alg:pnfirst:attempt´).
+    fn read_attempt<'a>(&mut self, row: &'a Attempt, required: &Value, now: &Key) -> Checked<(Number, Number, &'a Fraction)> {
         let account = &mut self.account;
-        let current = &causes.frame.current;
-        let at_row = |name| at(record(name), 0);
-        let place = at_row("Record.attempts.support");
-        account.visit()?;
-        let Some(row) = recorded.attempts.first() else {
-            return Err(invalid(
-                account,
-                at_row("Record.attempts"),
-                "missing",
-                FindingState::Defective,
-            ));
-        };
-        account.visit()?;
-        require(
-            account,
-            recorded.attempts.len() == 1,
-            at(record("Record.attempts"), 1),
-            "extra",
-        )?;
-        let rung = at_row("Record.attempts.rung");
+        let rung = at(record("Record.attempts.rung"), 0);
+        let place = at(record("Record.attempts.support"), 0);
         judge_subject(
             account,
             rung,
             subject(&row.rung),
             Magnitude::Ratio,
             FindingState::Defective,
-            current,
+            now,
         )?;
-        spelling(account, rung, &row.rung, Magnitude::Ratio)?;
-        let full = account.equal(row.rung.number.0.as_bytes(), b"1")?;
-        require(account, full, rung, "rung")?;
+        let readable = match spelling(account, rung, &row.rung, Magnitude::Ratio) {
+            Ok(()) => true,
+            Err(Fault { predicate: "size", .. }) => false,
+            Err(fault) => return Err(with_number(account, fault, &row.rung.number)?.into()),
+        };
 
         judge_subject(
             account,
@@ -1098,32 +1478,80 @@ impl Check {
             support_subject(&row.mc),
             Magnitude::Ratio,
             FindingState::Defective,
-            current,
+            now,
         )?;
-        let (low, high) = match &row.mc {
-            Support::Exact(value) => {
-                verifier::read(place, &value.number, account)?;
-                (&value.number, &value.number)
-            }
-            Support::Range(range) => (&range.lower, &range.upper),
+        let (lower, upper, high, pending) = read_support(account, &row.mc, place)?;
+        if !readable {
+            // A rung that is too large is a wrong one. nrz cannot order it, so both stand there without a relation.
+            account.row::<Witness>()?;
+            let shown = Shown::Both {
+                expected: Some(Operand::Value(account.keep(required)?)),
+                actual: Some(Operand::Value(account.keep(&row.rung)?)),
+            };
+            return Err(acts::refusal(account, rung, "rung", FindingState::Defective, None, shown));
+        }
+        let one = number(account, rung, required)?;
+        identity(
+            account,
+            &mut self.evidence,
+            rung,
+            &row.rung,
+            one,
+            "rung",
+            FindingState::Defective,
+        )?;
+        pending.finish(account)?;
+        // An end that was not read has ended the pass.
+        let (Some(lower), Some(upper)) = (lower, upper) else {
+            return Err(mistake(account, place));
         };
-        let lower = verifier::read(at_row("Record.attempts.support.low"), low, account)?;
-        let upper = verifier::read(at_row("Record.attempts.support.high"), high, account)?;
-        let ordered = verifier::order(place, &lower, &upper, account)?.is_le();
-        require(account, ordered, place, "order")?;
+        Ok((lower, upper, high))
+    }
+
+    // Judge order and containment of the one support, then select the rung. Return the upper end that the certificate
+    // tests, or zero if zero is selected (´alg:pnfirst:gates´).
+    fn attempt(&mut self, causes: &Causes, recorded: &Record) -> Checked<Value> {
+        let current = &causes.frame.current;
+        // The settings have fixed both rungs.
+        let Some(required) = causes.standing.rungs.first() else {
+            return Err(mistake(&self.account, at(record("Record.attempts.rung"), 0)));
+        };
+        let place = at(record("Record.attempts.support"), 0);
+        let row = only_attempt(&mut self.account, recorded, required)?;
+        let (lower, upper, high) = self.read_attempt(row, required, current)?;
+        let account = &mut self.account;
+        if verifier::order(place, &lower, &upper, account)?.is_gt() {
+            let left = computed(account, current, lower)?;
+            let right = computed(account, current, upper)?;
+            self.witness(Comparison::Tested(Tested {
+                subject: None,
+                left,
+                relation: Relation::LessEqual,
+                right,
+                verdict: Verdict::Fail,
+            }))?;
+            return Err(invalid(&self.account, place, "order", FindingState::Defective));
+        }
 
         // Width is zero and the declared gain cap is finite. Thus zero is an independent identity
         // for mC, even when the supplied range is wider (´alg:pnfirst:attempt´).
         let zero = literal(account, place, "0")?;
         let ceiling = literal(account, place, "1")?;
         // Do not silently narrow the supplied range before judging its upper end.
+        let passes = verifier::order(place, &upper, &ceiling, account)?.is_le();
+        let certificate = if passes {
+            account.keep(high)?
+        } else {
+            literal(account, place, "0")?.into_fraction()
+        };
         let contained = self.bounded(place, current, lower, zero, upper)?;
         prove(&self.account, contained, place, "support")?;
         let account = &mut self.account;
-        let upper = verifier::read(place, high, account)?;
-        let passes = verifier::order(place, &upper, &ceiling, account)?.is_le();
         let right = computed(account, current, ceiling)?;
-        let supplied = account.keep(&row.mc)?;
+        let supplied = match &row.mc {
+            Support::Exact(value) => exact(account, value)?,
+            Support::Range(range) => Support::Range(Box::new(account.copy(range.as_ref())?)),
+        };
         let selection = Comparison::Tested(Tested {
             subject: None,
             left: supplied,
@@ -1141,41 +1569,25 @@ impl Check {
         };
         let finding = self.finding(place, FindingState::Established, None);
         finding.detail = Some(super::values::Detail::Selected(selected));
-        Ok(())
+        Ok(self.account.value(&Quantity::Ratio, current, current, certificate)?)
     }
 
     fn capacity_and_policy(&mut self, causes: &Causes, ledger: &Ledger) -> Checked {
-        self.begin(Part::Capacity, 1)?;
         let present = &causes.present;
-        let place = field("Present.K");
-        let (pass, evidence) = compare_values(
-            &mut self.account,
-            place,
-            &ledger.total.count,
-            Relation::LessEqual,
-            &present.capacity,
-        )?;
-        self.witness(evidence)?;
-        prove(&self.account, pass, place, "capacity")?;
-        self.establish(place);
-
-        self.begin(Part::Policy, 1)?;
-        let place = field("Present.d");
-        let (pass, evidence) = compare_values(&mut self.account, place, &present.wall, Relation::LessEqual, &present.policy)?;
-        self.witness(evidence)?;
-        prove(&self.account, pass, place, "policy")?;
-        self.establish(place);
-
-        // The entire required prefix and unique image were established above. There are no stamps.
-        self.empty(Part::Certificate, epoch("certificate"), "no acts")?;
-        self.begin(Part::Safety, 1)?;
-        self.finding(epoch("safety"), FindingState::Inapplicable, Some("no acts"));
-
-        // There is no mean. Both the recovered stamp sum and k times the threshold vanish.
-        self.empty(Part::Door, epoch("door"), "no acts")
+        // Capacity binds the new acts k, not the cumulative count H.
+        let k = &ledger.total.added;
+        for (part, place, left, right, reason) in [
+            (Part::Capacity, field("Present.K"), k, &present.capacity, "capacity"),
+            (Part::Policy, field("Present.d"), &present.wall, &present.policy, "policy"),
+        ] {
+            self.begin(part, 1)?;
+            self.gate(place, left, Relation::LessEqual, right, reason)?;
+            self.establish(place);
+        }
+        Ok(())
     }
 
-    fn deliver(&mut self, causes: &Causes, ledger: Ledger) -> Checked<Conclusion> {
+    fn deliver(&mut self, causes: &Causes, ledger: Ledger, standing: Vec<super::values::Standing>) -> Checked<Conclusion> {
         let controller = &causes.controller;
         let wall_input = &causes.present.wall;
         let next = &causes.frame.successor;
@@ -1191,7 +1603,9 @@ impl Check {
         let upper = verifier::product(place, &wall, &high, account)?;
         let floor = number(account, place, &controller.floor)?;
         let inside = self.bounded(place, now, lower, floor, upper)?;
-        admit(&self.account, inside, place, "hold")?;
+        if !inside {
+            return Err(self.account.fault(FaultKind::Unsupported, place, "hold").into());
+        }
 
         let account = &mut self.account;
         let delivery = field("Controller.next-u");
@@ -1240,18 +1654,18 @@ impl Check {
             },
             ideal: scheduled,
         };
-        self.establish(epoch("Schedule"));
-        Ok(Conclusion::Valid(Box::new(ledger), Vec::new(), Box::new(schedule)))
+        self.establish(epoch("Epoch.Schedule"));
+        Ok(Conclusion::Valid(Box::new(ledger), standing, Box::new(schedule)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{FindingState, Quantity, run};
-    use crate::epoch::fixtures::{empty_causes, empty_record};
+    use crate::epoch::fixtures::{empty_causes, empty_record, key};
     use crate::epoch::{
         account::Limits,
-        values::{Conclusion, Part},
+        values::{Conclusion, Key, Part},
     };
 
     const AMPLE: Limits = Limits {
@@ -1269,7 +1683,7 @@ mod tests {
     fn binding_covers_every_field() {
         let mut budget = super::Account::new(super::Operation::Check, AMPLE);
         assert_eq!(
-            super::same_operand(&mut budget, &super::Held::Later, &super::Held::Later),
+            super::same_operand(&mut budget, &super::Held::Position(0), &super::Held::Position(1)),
             Ok(false)
         );
         let causes = empty_causes();
@@ -1337,6 +1751,212 @@ mod tests {
         let profile = &mut shifted.causes.standing;
         profile.hop_shape.insert(0, profile.depth_masses.remove(0));
         check(&shifted, "Record.causes.Profile.depth-masses", Some(0));
+    }
+
+    /// B and A register, in this order (´tab:pnfirst:controls´).
+    fn registrations() -> super::Causes {
+        use crate::epoch::{
+            fixtures::value,
+            values::{Act, Anchor, Completed, Completion, Incidence},
+        };
+        let mut causes = empty_causes();
+        let now = &causes.frame.current;
+        for (person, id, gross) in [("B", "b", "40/37"), ("A", "a", "80/37")] {
+            let actor = key(Key::ACTOR, person);
+            let profile = key(Key::PROFILE, person);
+            let registration = key(Key::ACT, id);
+            let amount = value(Quantity::Amount(causes.frame.unit.clone()), gross, now, now);
+            causes.frame.anchors.push(Anchor {
+                actor: actor.clone(),
+                profile: profile.clone(),
+                registration: registration.clone(),
+            });
+            causes.entering.completed.push(Completed {
+                actor: actor.clone(),
+                amount,
+            });
+            causes.entering.current.push(Act {
+                identity: registration,
+                author: actor.clone(),
+                family: key(Key::DECLARATION, "Registration"),
+                source: actor,
+                target: profile.clone(),
+                incidence: vec![Incidence {
+                    role: key(Key::ROLE, "Binary"),
+                    endpoint: profile,
+                    position: 0,
+                }],
+                mandatory: vec![],
+                contextual: vec![],
+                act_references: vec![],
+                profile_references: vec![],
+                completion: Completion::Complete(now.clone()),
+            });
+        }
+        causes
+    }
+
+    /// Claim: Check fills every paid finding for two people, including the author of an update.
+    /// Evidence: Reversing the rows and updating A distinguishes author order from act order and counts from people.
+    /// ´claim:pnfirst:paid-registration-findings´
+    /// ´test:unit:paid-registration-findings´
+    #[test]
+    fn paid_registration_findings() {
+        let mut causes = registrations();
+        let mut change = causes.entering.current[1].clone();
+        change.identity = key(Key::ACT, "c");
+        change.act_references.push(key(Key::ACT, "a"));
+        causes.entering.current.insert(0, change);
+        let mut record = empty_record(&causes);
+        record.causes.entering.current.reverse();
+        let reply = run(&causes, &record, AMPLE).result;
+        let Conclusion::Valid(ledger, standing, _) = reply.conclusion else {
+            panic!("{:?}", reply.findings.last())
+        };
+        assert_eq!(reply.findings.len(), reply.findings.capacity());
+        assert_eq!(reply.findings.len(), 18);
+        assert_eq!(ledger.authors[0].columns.balance.number.0, "2");
+        assert_eq!(ledger.authors[1].columns.balance.number.0, "1");
+        assert_eq!(standing[0].actor, key(Key::ACTOR, "A"));
+
+        // The leg is missing from the copy of the update. Its witness comes from row zero,
+        // but the update itself is last in the supplied copy.
+        record.causes.entering.current[2].incidence[0].position = 1;
+        let refusal = run(&causes, &record, AMPLE).result;
+        let last = refusal.findings.last().unwrap();
+        assert_eq!(last.place.row, Some(2));
+        let Some(crate::epoch::values::Detail::Refusal(proof)) = &last.detail else {
+            panic!("missing leg evidence")
+        };
+        assert_eq!(
+            proof.within,
+            Some(super::Within::Leg(causes.entering.current[0].incidence[0].clone()))
+        );
+    }
+
+    /// Claim: The anchors are settled before F, and only a listed family fixes the kinds inside its act
+    /// (´alg:pnfirst:coverage´), (´tab:pnfirst:priority´).
+    /// Evidence: An anchor for nobody stands beside a missing row of F. A source of the wrong kind stands in an
+    /// act whose family has an unknown kind but a listed name. Testing it would turn an inability into a defect.
+    /// ´claim:pnfirst:registration-refusal-order´
+    /// ´test:unit:registration-refusal-order´
+    #[test]
+    fn registration_refusal_order() {
+        let last = |causes: &super::Causes, state, reason, field, row| {
+            let result = run(causes, &empty_record(causes), AMPLE).result;
+            let finding = result.findings.last().unwrap();
+            assert_eq!(finding.state, state);
+            assert_eq!(finding.reason, Some(reason));
+            assert_eq!(finding.place.field, field);
+            assert_eq!(finding.place.row, row);
+        };
+        let mut uncovered = registrations();
+        uncovered.entering.completed.remove(0);
+        last(&uncovered, FindingState::Contradicted, "missing", "Entering.F", None);
+        let mut nobody = uncovered.frame.anchors[0].clone();
+        nobody.actor = key(Key::ACTOR, "C");
+        uncovered.frame.anchors.push(nobody);
+        last(&uncovered, FindingState::Contradicted, "extra", "Frame.anchors", Some(2));
+
+        let mut unknown = registrations();
+        unknown.entering.current[0].family.tag = 9;
+        unknown.entering.current[0].source.tag = Key::PROFILE;
+        let family = "Entering.current.family";
+        last(&unknown, FindingState::Unresolved, "kind", family, Some(0));
+    }
+
+    /// Claim: A row that Check has found before and finds no longer blames nobody (´tab:pnfirst:stops´).
+    /// Evidence: The bindings run without the coverage that precedes them. An anchor without its act and an act
+    /// without the anchor of its author each give an inability at the field that they serve.
+    /// ´claim:pnfirst:lost-row-blames-nobody´
+    /// ´test:unit:lost-row-blames-nobody´
+    #[test]
+    fn lost_row_blames_nobody() {
+        use super::{Account, FaultKind, Maps, Operation, acts};
+        let lost = |causes: &super::Causes| {
+            let mut account = Account::new(Operation::Check, AMPLE);
+            let Ok(maps) = Maps::index(&mut account, causes) else {
+                panic!("the lists were not ordered");
+            };
+            let Err(refusal) = acts::bindings(&mut account, causes, &maps, &mut Vec::new()) else {
+                panic!("the lost row was not noticed");
+            };
+            assert_eq!(refusal.state, FindingState::Unresolved);
+            assert_eq!(refusal.fault.kind, FaultKind::BackendFailure);
+            assert_eq!(refusal.fault.predicate, "identity");
+            (refusal.fault.place.field, refusal.fault.place.row)
+        };
+        let mut causes = registrations();
+        causes.entering.current.remove(0);
+        assert_eq!(lost(&causes), ("Frame.anchors", Some(0)));
+        let mut causes = registrations();
+        causes.frame.anchors.remove(0);
+        assert_eq!(lost(&causes), ("Entering.current.target", Some(0)));
+    }
+
+    /// Claim: A valid answer shows for each person that the completed amount is not below zero (´alg:pnfirst:finish´).
+    /// Evidence: The finding of the declarations names two people in key order, each in one comparison. A negative
+    /// amount of the second leaves the passed test of the first beside the one that fails.
+    /// ´claim:pnfirst:completed-amounts-shown´
+    /// ´test:unit:completed-amounts-shown´
+    #[test]
+    fn completed_amounts_shown() {
+        use super::{Comparison, Verdict};
+        let shown = |causes: &super::Causes| {
+            let findings = run(causes, &empty_record(causes), AMPLE).result.findings;
+            let declared = findings.iter().find(|row| row.part == Part::Declarations).unwrap();
+            let mut people = Vec::new();
+            for comparison in &declared.evidence {
+                if let Comparison::Tested(test) = comparison
+                    && let Some(person) = &test.subject
+                {
+                    people.push((person.clone(), test.verdict.clone()));
+                }
+            }
+            people
+        };
+        let (a, b) = (key(Key::ACTOR, "A"), key(Key::ACTOR, "B"));
+        let mut causes = registrations();
+        assert_eq!(shown(&causes), [(a.clone(), Verdict::Pass), (b.clone(), Verdict::Pass)]);
+        causes.entering.completed[0].amount.number.0 = "-1".into();
+        assert_eq!(shown(&causes), [(a, Verdict::Pass), (b, Verdict::Fail)]);
+    }
+
+    /// Claim: A wrong rung shows the relation that fails, and one that is too large shows only both rungs
+    /// (´conv:pnfirst:comparisons´), (´alg:pnfirst:attempt´).
+    /// Evidence: Two fails to be at most one. An oversized rung stands beside an oversized lower end, which waits.
+    /// ´claim:pnfirst:wrong-rung-evidence´
+    /// ´test:unit:wrong-rung-evidence´
+    #[test]
+    fn wrong_rung_evidence() {
+        use super::{Comparison, Relation, Support, Verdict};
+        use crate::epoch::values::{Detail, Shown};
+        let causes = empty_causes();
+        let mut record = empty_record(&causes);
+        record.attempts[0].rung.number.0 = "2".into();
+        let wrong = run(&causes, &record, AMPLE).result;
+        let last = wrong.findings.last().unwrap();
+        assert_eq!((last.state, last.reason), (FindingState::Defective, Some("rung")));
+        let [Comparison::Tested(test)] = last.evidence.as_slice() else {
+            panic!("expected the failed relation");
+        };
+        assert_eq!((&test.relation, &test.verdict), (&Relation::LessEqual, &Verdict::Fail));
+        assert!(last.detail.is_none());
+
+        let large = "9".repeat(2471);
+        record.attempts[0].rung.number.0.clone_from(&large);
+        let Support::Range(range) = &mut record.attempts[0].mc else {
+            panic!("expected a range");
+        };
+        range.lower.0 = large;
+        let wrong = run(&causes, &record, AMPLE).result;
+        let last = wrong.findings.last().unwrap();
+        assert_eq!((last.state, last.reason), (FindingState::Defective, Some("rung")));
+        assert_eq!(last.evidence, []);
+        let Some(Detail::Refusal(proof)) = &last.detail else {
+            panic!("expected both rungs");
+        };
+        assert!(matches!(proof.shown, Shown::Both { .. }));
     }
 
     /// Claim: An empty epoch recovers the held price and preserves the held wall's vintage.
@@ -1514,8 +2134,9 @@ mod tests {
     }
 
     /// Claim: A count above capacity contradicts the gate (´alg:pnfirst:gates´).
-    /// Evidence: Inject a count just beyond the empty fixture's capacity. Treating a failed
-    /// comparison as malformed evidence changes its state even when the verdict is still Fail.
+    /// Evidence: Inject a number of new acts just beyond the empty fixture's capacity. Reading the
+    /// cumulative count instead admits it. Treating a failed comparison as malformed evidence
+    /// changes its state even when the verdict is still Fail.
     /// ´claim:pnfirst:capacity-contradiction´
     /// ´test:unit:capacity-contradiction´
     #[test]
@@ -1526,7 +2147,7 @@ mod tests {
         let Ok(mut ledger) = super::empty_ledger(&mut check.account, &causes.frame) else {
             panic!("empty ledger refused");
         };
-        ledger.total.count.number.0 = "5".into();
+        ledger.total.added.number.0 = "5".into();
         let Err(refusal) = check.capacity_and_policy(&causes, &ledger) else {
             panic!("five acts admitted to four places");
         };
@@ -1560,7 +2181,7 @@ mod tests {
             assert!(check.witness(test).is_ok());
             check.establish(place);
         }
-        check.establish(super::epoch("Ledger"));
+        check.establish(super::epoch("Epoch.Ledger"));
         assert_eq!(check.findings.len(), check.findings.capacity());
         let [first, second, total] = check.findings.as_slice() else {
             panic!("expected two authors followed by the total");
