@@ -1,11 +1,11 @@
-//! The rows S1 to S17, whose numbers become too large for nrz (´req:pnfirst:reserve´).
+//! The rows S1 to S17 and H-P25, whose numbers become too large for nrz (´req:pnfirst:reserve´).
 //! Every name begins with its row. U is the numeraire, P the price, F an amount, B a balance, R a rate, D a debit or
 //! the policy, and KF the number of acts times the threshold of the door.
 use super::amounts::{Numbers, Person};
 
 const OPEN: [&str; 4] = [""; 4];
 
-fn person(who: &'static str, books: [&'static str; 4], standing: [&'static str; 3]) -> Person {
+pub(super) fn person(who: &'static str, books: [&'static str; 4], standing: [&'static str; 3]) -> Person {
     Person {
         who,
         books,
@@ -15,8 +15,14 @@ fn person(who: &'static str, books: [&'static str; 4], standing: [&'static str; 
     }
 }
 
+/// A person whose balance is below pH, so that nothing is emitted.
+pub(super) fn without_emission(mut person: Person) -> Person {
+    person.passes = [true, false, false, false];
+    person
+}
+
 // What a row does not reach stays empty, and what only Evaluate shows as well, because it stops in all of them.
-fn reached(
+pub(super) fn reached(
     people: Vec<Person>,
     totals: [&'static str; 4],
     stamps: &'static [(&'static str, &'static str, &'static str)],
@@ -93,6 +99,16 @@ pub(super) fn columns(id: &str) -> Numbers {
                 S13_D,
             )
         },
+        // A pays twice. B still stops at the same denominator of 37u (´alg:pnfirst:width´).
+        "H-P25" => reached(
+            vec![
+                person("A", [P25_A, "2", P25_A, "0"], [""; 3]),
+                person("B", [S5_F, "1", S5_P, S5_B], [""; 3]),
+            ],
+            [P25_F, "3", P25_D, S5_B],
+            &[("a", "A", ""), ("b", "B", ""), ("c", "A", "")],
+            "3/37",
+        ),
         "S14" => reached(
             vec![
                 person("A", [S5_P, "1", S5_P, "0"], [""; 3]),
@@ -110,8 +126,8 @@ pub(super) fn columns(id: &str) -> Numbers {
         ),
         "S16" => reached(
             vec![
-                person("A", [S16_FA, "1", "9/4", S16_BA], [""; 3]),
-                person("B", [S16_FB, "1", "9/4", S16_BB], [""; 3]),
+                without_emission(person("A", [S16_FA, "1", "9/4", S16_BA], [""; 3])),
+                without_emission(person("B", [S16_FB, "1", "9/4", S16_BB], [""; 3])),
             ],
             [S16_F, "2", "9/2", S16_B],
             &[("a", "A", ""), ("b", "B", "")],
@@ -189,6 +205,7 @@ macro_rules! zeros {
         concat!(zeros!(600), zeros!(630))
     };
 }
+pub(super) use zeros;
 
 // 2 + 1/(10^1232 + 1), the amount of B, in S7 that of A.
 pub(super) const S1_FB: &str = concat!("2", zeros!(1230), "03/1", zeros!(1230), "01");
@@ -511,3 +528,8 @@ const S17_BA: &str = concat!("5/6", zeros!(1230), "28");
 const S17_F: &str = concat!("675", zeros!(1200), "000000000000000000000000000033/15", zeros!(1230), "7");
 // The total of the balances, 3/2n.
 const S17_B: &str = concat!("3/3", zeros!(1230), "14");
+
+// With x = 10^1230 these numerators are 240x+6, 536x+43 and 360x+9.
+pub(super) const P25_A: &str = concat!("24", zeros!(1230), "6/37");
+const P25_F: &str = concat!("536", zeros!(1200), "000000000000000000000000000043/37");
+const P25_D: &str = concat!("36", zeros!(1230), "9/37");

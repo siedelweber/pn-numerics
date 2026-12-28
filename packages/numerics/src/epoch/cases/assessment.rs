@@ -55,7 +55,7 @@ pub(super) fn wall(id: &str) -> &'static str {
 pub(super) fn price(id: &str) -> &'static str {
     match id {
         "S4" | "S12" => large::S4_P,
-        "S5" | "S14" => large::S5_P,
+        "H-P25" | "S5" | "S14" => large::S5_P,
         "S15" => large::S15_P,
         "S16" | "S17" => "9/4",
         "S6" => large::S6_P,
@@ -79,6 +79,7 @@ fn charges(id: &str, data: &Numbers, u: &Key) -> Vec<Charge> {
     }
     if data.stamps.is_empty() {
         let pairs = match id {
+            "H-P18" => &[("a", "A"), ("b", "B"), ("c", "A"), ("d", "A")][..],
             "P7" | "J17" => &[("a", "A"), ("b", "B"), ("c", "A")][..],
             "W10" => &[("a", "A"), ("b", "A"), ("d", "B"), ("e", "C")][..],
             "W6" => &[("a", "B"), ("b", "AB")][..],
@@ -166,19 +167,21 @@ pub(super) fn assessment(id: &str) -> Assessment {
     }
 }
 
-fn solution(data: &Numbers, u: &Key) -> Solution {
-    let mut cells = vec![];
+fn solution(id: &str, data: &Numbers, u: &Key) -> Solution {
     let mut sources = vec![];
     let mut hulls = vec![];
     let mut standing = vec![];
-    for &(id, a, _) in data.stamps {
-        cells.push(Cell {
-            author: actor(a),
-            acts: vec![act(id)],
-            recipient: actor(a),
-            coordinates: vec![],
-        });
-    }
+    let cells = opinion_cells::cells(id).unwrap_or_else(|| {
+        data.stamps
+            .iter()
+            .map(|&(id, a, _)| Cell {
+                author: actor(a),
+                acts: vec![act(id)],
+                recipient: actor(a),
+                coordinates: vec![],
+            })
+            .collect()
+    });
     for p in &data.people {
         let [rate, full, emission] = p.standing;
         let a = actor(p.who);
@@ -241,7 +244,7 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
     }
     let [sum, mean, headroom, _] = data.door;
     Admission {
-        solution: solution(data, u),
+        solution: solution(id, data, u),
         certificate: test(None, q("0"), LessEqual, q("1"), true),
         stamps,
         stamp_sum: q(sum),

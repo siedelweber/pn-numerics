@@ -108,7 +108,6 @@ fn keys(id: &str, i: u32) -> Option<Shown> {
         "D05" | "U10" | "D34" | "U5" | "A4" => One(K(actor("A"))),
         "C15" | "C16" | "D35" | "A1" | "A2" => One(K(actor("C"))),
         "A5" => One(K(act("a"))),
-        "U1" | "U2" => One(K(key(7, "Opinion"))),
         "U6" | "U7" => One(K(key(4, "i"))),
         "U8" => One(K(key(7, "w"))),
         "X2" => pair(act("a"), act("b")),
@@ -305,7 +304,7 @@ pub(super) fn field(id: &str, mode: &str, w: &Witness) {
         }
         "I18" => (7, "note"),
         "I21" => (7, "polarity"),
-        "I22" | "I23" => {
+        "I22" | "I23" | "I32" => {
             coordinate_value(id, mode, w);
             return;
         }
@@ -433,7 +432,11 @@ fn form(id: &str, mode: &str, w: &Witness) {
 
 fn coordinate_value(id: &str, mode: &str, w: &Witness) {
     let books = id == "I22";
-    let original = if books { "40/37" } else { "2" };
+    let original = match id {
+        "I22" => "40/37",
+        "I32" => "-1/2",
+        _ => "2",
+    };
     let expected = if books { gross(original) } else { V(ratio(original, &t())) };
     let Operand::Value(mut supplied) = expected.clone() else {
         unreachable!()
@@ -460,7 +463,14 @@ fn coordinate_value(id: &str, mode: &str, w: &Witness) {
         "size" | "spelling" => One(Number(supplied.number)),
         _ => both(expected, V(supplied)),
     };
-    assert_eq!(w.within, if books { None } else { Some(coordinate("note")) });
+    assert_eq!(
+        w.within,
+        match id {
+            "I22" => None,
+            "I32" => Some(super::opinion_evidence::coordinate("reaction")),
+            _ => Some(coordinate("note")),
+        }
+    );
     assert_eq!(w.shown, shown, "{id} {mode}");
 }
 

@@ -181,6 +181,18 @@ fn registration_charges() {
     let mut runs = Runs::default();
     for op in [Operation::Evaluate, Operation::Check] {
         imports(&mut runs, op);
+        runs.row(&format!("H1 import {op:?}"), || {
+            let (c, _) = inputs::input("H1");
+            let mut account = fresh(op);
+            projections(&c, &mut account);
+            let bytes = 2 * size_of::<Anchor>()
+                + 2 * size_of::<Completed>()
+                + 3 * size_of::<Act>()
+                + 3 * size_of::<Incidence>()
+                + 2 * size_of::<Named>()
+                + 4 * size_of::<Key>();
+            assert_eq!(account.usage(), usage(1359, bytes as u64 + 127, 77));
+        });
         tariff(&mut runs, op);
     }
     maps(&mut runs);

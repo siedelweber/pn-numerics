@@ -429,13 +429,13 @@ fn remembered_kind_limit() {
 fn registration_limits() {
     let mut runs = Runs::default();
     for op in [Operation::Evaluate, Operation::Check] {
-        for (name, id) in [("L15", "R"), ("L16", "V3")] {
+        for (name, id) in [("L15", "R"), ("L16", "V3"), ("L20", "H8")] {
             runs.row(&format!("{name} {op:?}"), || {
                 let (c, r) = inputs::input(id);
                 let mut fresh = None;
                 for sample in [id, "V2", id] {
                     let (input, independent) = inputs::input(sample);
-                    let row = registrations::ROWS.iter().find(|x| x.id == sample).unwrap();
+                    let row = registrations::named(sample);
                     let measure = |limits| match op {
                         Operation::Evaluate => {
                             let a = evaluate::run(&input, limits);

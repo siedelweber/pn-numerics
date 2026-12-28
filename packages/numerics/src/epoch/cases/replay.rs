@@ -41,7 +41,7 @@ fn offset(id: &str, a: &Key) -> u32 {
         "V12" => &["C", "B", "A"][..],
         "W12" => &["B", "C", "A"][..],
         "W1" | "V19" | "W9" | "W10" | "W11" => &["C", "A", "B"][..],
-        "V13" | "V17" | "J17" | "S16" | "S17" => &["B", "A"][..],
+        "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "F26" => &["B", "A"][..],
         "W6" => &["B", "AB"][..],
         _ => &["A", "B", "C"][..],
     };
@@ -183,7 +183,7 @@ pub(super) fn barrier() -> Barrier {
 
 fn finish(id: &str, mut j: Judgment) -> Judgment {
     let (part, subject, reason) = match id {
-        "N1" | "S8" | "N3" | "P7" | "J17" | "C6" => (Ledger, Some(actor("A")), "solvency"),
+        "H-P18" | "N1" | "S8" | "N3" | "P7" | "J17" | "C6" => (Ledger, Some(actor("A")), "solvency"),
         "W10" => (Ledger, Some(actor("C")), "solvency"),
         "N2" => (Ledger, Some(actor("B")), "solvency"),
         "W6" => (Ledger, Some(actor("AB")), "solvency"),

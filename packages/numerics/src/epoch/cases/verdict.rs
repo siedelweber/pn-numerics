@@ -477,6 +477,10 @@ fn zero_like(value: &Value) -> Value {
 /// Everything that established declarations have compared: both numeraires, the floor, the amount of each person in
 /// key order and the error limit (´alg:pnfirst:subject´).
 pub(super) fn declarations(c: &Causes, evidence: &[Comparison]) {
+    assert_eq!(evidence, declaration_evidence(c), "declarations");
+}
+
+pub(super) fn declaration_evidence(c: &Causes) -> Vec<Comparison> {
     let holds = |subject: Option<&Key>, left: &Value, relation, right: &Value| {
         Comparison::Tested(Tested {
             subject: subject.cloned(),
@@ -498,7 +502,7 @@ pub(super) fn declarations(c: &Causes, evidence: &[Comparison]) {
     }
     let limit = &c.present.representation.limit;
     expected.push(holds(None, &zero_like(limit), Relation::LessEqual, limit));
-    assert_eq!(evidence, expected, "declarations");
+    expected
 }
 
 fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {

@@ -13,16 +13,16 @@ pub(super) fn actor(name: &str) -> Key {
 pub(super) fn act(name: &str) -> Key {
     key(3, name)
 }
-fn profile(name: &str) -> Key {
+pub(super) fn profile(name: &str) -> Key {
     key(2, name)
 }
-fn name(n: &str) -> Key {
+pub(super) fn name(n: &str) -> Key {
     key(7, n)
 }
 fn amount(unit: &str, n: &str) -> Value {
     base::value(Quantity::Amount(name(unit)), n, &t(), &t())
 }
-fn gross(a: &str, n: &str) -> Completed {
+pub(super) fn gross(a: &str, n: &str) -> Completed {
     Completed {
         actor: actor(a),
         amount: amount("U", n),
@@ -35,14 +35,14 @@ fn anchor(a: &str, p: &str, id: &str) -> Anchor {
         registration: act(id),
     }
 }
-fn leg(p: &str, position: u32) -> Incidence {
+pub(super) fn leg(p: &str, position: u32) -> Incidence {
     Incidence {
         role: key(6, "Binary"),
         endpoint: profile(p),
         position,
     }
 }
-fn registration(id: &str, a: &str, p: &str) -> Act {
+pub(super) fn registration(id: &str, a: &str, p: &str) -> Act {
     Act {
         identity: act(id),
         author: actor(a),
@@ -57,7 +57,7 @@ fn registration(id: &str, a: &str, p: &str) -> Act {
         completion: Completion::Complete(t()),
     }
 }
-fn note(n: &str, x: &str) -> Named {
+pub(super) fn note(n: &str, x: &str) -> Named {
     Named {
         name: name(n),
         value: ratio(x, &t()),
@@ -132,7 +132,7 @@ fn profiles(c: &mut Causes, names: &[&str]) {
         c.entering.current[i].incidence[0].endpoint = profile(p);
     }
 }
-fn identities(c: &mut Causes, names: &[&str]) {
+pub(super) fn identities(c: &mut Causes, names: &[&str]) {
     for (i, &id) in names.iter().enumerate() {
         c.frame.anchors[i].registration = act(id);
         c.entering.current[i].identity = act(id);
@@ -164,7 +164,7 @@ fn parent(id: &str) -> &'static str {
         "S4" | "S5" | "S15" => "V1",
         "S11" => "S1",
         "S12" => "S4",
-        _ => "R",
+        _ => opinion_inputs::parent(id),
     }
 }
 fn edit(id: &str, c: &mut Causes) {
@@ -861,7 +861,7 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
             c.entering.current[0].family = key(9, "Registration");
             c.entering.current[0].source = profile("PA");
         }
-        _ => (),
+        _ => opinion_inputs::edit(id, c),
     }
 }
 
@@ -999,10 +999,10 @@ fn sides_from_x6(id: &str, c: &mut Causes, r: &mut Record) {
         "X22" => {
             r.causes.entering.current[0].act_references = vec![act("z"), act("b")];
         }
-        _ => sides_from_x23(id, r),
+        _ => sides_from_x23(id, c, r),
     }
 }
-fn sides_from_x23(id: &str, r: &mut Record) {
+fn sides_from_x23(id: &str, c: &mut Causes, r: &mut Record) {
     match id {
         "X23" => {
             r.attempts.clear();
@@ -1049,7 +1049,7 @@ fn sides_from_x23(id: &str, r: &mut Record) {
             r.causes.entering.completed.reverse();
             r.causes.entering.completed[0].amount.number = fraction("1");
         }
-        _ => (),
+        _ => opinion_inputs::sides(id, c, r),
     }
 }
 
@@ -1062,15 +1062,18 @@ pub(super) fn indexed(i: usize, mode: &str) -> (Causes, Record) {
         26 => "U5",
         27 => "U6",
         28 => "U7",
+        29..=32 => "H11",
         _ => "R",
     };
-    let (mut c, _) = input(source);
+    let (mut c, mut r) = input(source);
     if matches!(i, 18..=20 | 23) {
         c.entering.current[1].contextual.push(note("note", "2"));
     }
-    let mut r = record(&c);
+    if i < 29 {
+        r = record(&c);
+    }
     if mode.starts_with("copy") {
-        if i >= 24 {
+        if (24..=28).contains(&i) {
             r.causes = c.clone();
             c = input("R").0;
         } else {
@@ -1078,13 +1081,17 @@ pub(super) fn indexed(i: usize, mode: &str) -> (Causes, Record) {
         }
     } else {
         change(i, mode, &mut c);
-        r.causes = c.clone();
+        if i >= 29 {
+            change(i, mode, &mut r.causes);
+        } else {
+            r.causes = c.clone();
+        }
     }
     (c, r)
 }
 fn change(i: usize, mode: &str, c: &mut Causes) {
     let entering = &mut c.entering;
-    if i >= 24 {
+    if (24..=28).contains(&i) {
         forms(i, mode, c);
         return;
     }
@@ -1092,9 +1099,11 @@ fn change(i: usize, mode: &str, c: &mut Causes) {
     let second = &mut rest[0];
     let completed = &mut entering.completed[1];
     match i {
-        22 | 23 => {
+        22 | 23 | 32 => {
             let v = if i == 22 {
                 &mut completed.amount
+            } else if i == 32 {
+                &mut rest[2].mandatory[1].value
             } else {
                 &mut second.contextual[0].value
             };
@@ -1143,6 +1152,9 @@ fn change(i: usize, mode: &str, c: &mut Causes) {
                 19 => &mut second.contextual[0].value.boundary,
                 20 => &mut second.contextual[0].value.vintage,
                 21 => &mut second.mandatory[0].name,
+                29 => &mut rest[2].mandatory[1].name,
+                30 => &mut rest[2].mandatory[1].value.boundary,
+                31 => &mut rest[2].mandatory[1].value.vintage,
                 _ => unreachable!(),
             };
             match mode {
