@@ -79,16 +79,21 @@ fn allowed(id: &str) -> Vec<Witness> {
         "H-X4" => return vec![polarity(values(Some("1"), Some("0"))), reaction(values(Some("0"), Some("1")))],
         // An act or an anchor as a whole.
         "F5" => bare(Shown::Positions(2, 3)),
+        "Q24" => bare(Shown::Positions(0, 3)),
         "F18" => bare(One(K(act("c")))),
+        "H-P1" => bare(One(K(actor("B")))),
         "H-P8" => bare(keys(actor("A"), actor("B"))),
+        "Q37" => bare(keys(actor("B"), actor("A"))),
         "H-P23" => bare(One(K(name("Other")))),
+        // The attempt with rung one that is missing.
+        "H-P10" => bare(One(V(ratio("1", &t())))),
         // A leg or a reference.
         "F16" => Witness { within: Some(Within::Leg(leg("PA", 0))), shown: One(K(profile("PB"))) },
         "H-P2" => Witness { within: Some(Within::Leg(Incidence { role: key(6, "Other"), ..leg("PB", 0) })), shown: Row },
         "H-P26" => Witness { within: Some(Within::Reference { offset: 2, key: act("z") }), shown: Row },
         // A coordinate.
         "F1" | "F21" => polarity(Row),
-        "F2" | "F32" | "U2" | "H-P3" | "H-P21" => reaction(Row),
+        "F2" | "F32" | "U2" | "H-P3" | "H-P21" | "Q26" | "Q27" | "Q28" | "Q29" => reaction(Row),
         "F3" => Witness { within: Some(coordinate("Other")), shown: Row },
         "F4" => polarity(Shown::Positions(0, 2)),
         "F6" | "H-P7" | "H-P24" => polarity(range("3/2", "1")),
@@ -105,6 +110,7 @@ fn allowed(id: &str) -> Vec<Witness> {
         "F22" => misnamed(8, "polarity"),
         "F23" => misnamed(9, "reaction"),
         // The caller beside the copy.
+        "Q22" => reaction(values(Some("0"), Some("1"))),
         "H-P22" => reaction(values(Some("1"), Some("0"))),
         "H-X1" => reaction(values(Some("0"), Some("-1/2"))),
         "H-X2" => reaction(values(Some("1/3"), None)),
@@ -113,12 +119,10 @@ fn allowed(id: &str) -> Vec<Witness> {
         "H-X6" => reaction(values(None, Some("0"))),
         "H-X7" => reaction(Both { expected: Some(V(ratio("0", &t()))), actual: Some(V(base::value(Quantity::Ratio, "0", &t(), &s()))) }),
         "H-X9" => polarity(values(Some("3/2"), Some("1"))),
-        // The recipient of a cell, and a calculation that became too large.
-        "U1" | "H-P1" | "F24" | "F25" | "F33" | "H-P9" | "H-P10" | "H-P14" | "H-P16" => bare(One(K(actor("B")))),
-        "F26" => bare(One(K(actor("A")))),
-        "F27" | "F29" | "H-P11" | "H-P12" | "H-P15" => bare(calculation("add", "polarity")),
+        // A calculation that became too large.
+        "Q23" | "Q34" | "Q35" | "H-P14" | "H-P16" | "F27" | "F29" | "H-P11" | "H-P12" | "H-P15" => bare(calculation("add", "polarity")),
         "F28" | "H-P13" | "H-P17" => bare(calculation("add", "reaction")),
-        "H-P25" => bare(calculation("divide", "rate")),
+        "Q36" | "H-P25" => bare(calculation("divide", "rate")),
         _ => return vec![],
     };
     vec![one]

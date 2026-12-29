@@ -1,4 +1,4 @@
-//! The rows S1 to S17 and H-P25, whose numbers become too large for nrz (´req:pnfirst:reserve´).
+//! The rows S1 to S17, H-P25 and Q36, whose numbers become too large for nrz (´req:pnfirst:reserve´).
 //! Every name begins with its row. U is the numeraire, P the price, F an amount, B a balance, R a rate, D a debit or
 //! the policy, and KF the number of acts times the threshold of the door.
 use super::amounts::{Numbers, Person};
@@ -16,7 +16,7 @@ pub(super) fn person(who: &'static str, books: [&'static str; 4], standing: [&'s
 }
 
 /// A person whose balance is below pH, so that nothing is emitted.
-pub(super) fn without_emission(mut person: Person) -> Person {
+fn without_emission(mut person: Person) -> Person {
     person.passes = [true, false, false, false];
     person
 }
@@ -99,10 +99,10 @@ pub(super) fn columns(id: &str) -> Numbers {
                 S13_D,
             )
         },
-        // A pays twice. B still stops at the same denominator of 37u (´alg:pnfirst:width´).
+        "Q36" => q36(),
         "H-P25" => reached(
             vec![
-                person("A", [P25_A, "2", P25_A, "0"], [""; 3]),
+                without_emission(person("A", [P25_A, "2", P25_A, "0"], [""; 3])),
                 person("B", [S5_F, "1", S5_P, S5_B], [""; 3]),
             ],
             [P25_F, "3", P25_D, S5_B],
@@ -111,7 +111,7 @@ pub(super) fn columns(id: &str) -> Numbers {
         ),
         "S14" => reached(
             vec![
-                person("A", [S5_P, "1", S5_P, "0"], [""; 3]),
+                without_emission(person("A", [S5_P, "1", S5_P, "0"], [""; 3])),
                 person("B", [S5_F, "1", S5_P, S5_B], [""; 3]),
             ],
             [S14_F, "2", S14_D, S5_B],
@@ -533,3 +533,21 @@ const S17_B: &str = concat!("3/3", zeros!(1230), "14");
 pub(super) const P25_A: &str = concat!("24", zeros!(1230), "6/37");
 const P25_F: &str = concat!("536", zeros!(1200), "000000000000000000000000000043/37");
 const P25_D: &str = concat!("36", zeros!(1230), "9/37");
+
+// With the same x the amount of A, 3p, is 360x+9 over 37. The totals of amounts and debits are 656x+46 and 480x+12.
+pub(super) const Q36_A: &str = concat!("36", zeros!(1230), "9/37");
+const Q36_F: &str = concat!("656", zeros!(1200), "000000000000000000000000000046/37");
+const Q36_D: &str = concat!("480", zeros!(1200), "000000000000000000000000000012/37");
+
+// A pays three times. B still stops at the same denominator of 37u (´alg:pnfirst:width´).
+fn q36() -> Numbers {
+    reached(
+        vec![
+            without_emission(person("A", [Q36_A, "3", Q36_A, "0"], [""; 3])),
+            person("B", [S5_F, "1", S5_P, S5_B], [""; 3]),
+        ],
+        [Q36_F, "4", Q36_D, S5_B],
+        &[("a", "A", ""), ("b", "B", ""), ("c", "A", ""), ("d", "A", "")],
+        "3/37",
+    )
+}

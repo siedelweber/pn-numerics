@@ -27,8 +27,8 @@ pub(super) struct Numbers {
 
 pub(super) fn numbers(id: &str) -> Numbers {
     match id {
-        "H-P25" | "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S9" | "S10" | "S11" | "S12" | "S13" | "S14" | "S15" | "S16"
-        | "S17" => super::large::columns(id),
+        "Q36" | "H-P25" | "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S9" | "S10" | "S11" | "S12" | "S13" | "S14" | "S15"
+        | "S16" | "S17" => super::large::columns(id),
         "R" | "V29" => table_r(),
         "V1" => table_v1(),
         "V2" => table_v2(),

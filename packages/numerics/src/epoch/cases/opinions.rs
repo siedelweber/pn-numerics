@@ -80,22 +80,14 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("F22", "M2", "M2", "Entering.current.mandatory", &[Some(2)], "(8,polarity)", "kind"),
     // F23 · H1 · c.mandatory reaction.name = (9,reaction)
     Row::new("F23", "U2", "U2", "Entering.current.mandatory", &[Some(2)], "(9,reaction)", "kind"),
-    // F32 · F24 · d.mandatory - reaction
+    // F32 · Q10 · d.mandatory - reaction
     Row::new("F32", "C3", "C3", "Entering.current.mandatory", &[Some(0)], "Opinion reaction", "missing"),
-    // F24 · R · +c A→PB(1,0); +d A→PB(0,1); order acts = d,b,a,c; order anchors = B,A
-    Row::new("F24", "Out", "Out H(A)", "Entering.current.target", &[Some(3)], "B", "outward"),
-    // F25 · F24 · F A = 9/37
-    Row::new("F25", "Out", "Out H(A)", "Entering.current.target", &[Some(3)], "B", "outward"),
-    // F26 · R · +c B→PA(1/2,1/3); F B = 6/37; order F = B,A
-    Row::new("F26", "Out", "Out H(B)", "Entering.current.target", &[Some(2)], "A", "outward"),
     // F27 · R · +c A→PB({1/10^632},0); +d A→PB({1/(10^632+1)},0)
     Row::new("F27", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(3)], "add polarity", "size"),
     // F28 · R · +c A→PB(0,{1/10^632}); +d A→PB(0,{1/(10^632+1)}); order acts = d,b,a,c
     Row::new("F28", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(0)], "add reaction", "size"),
     // F29 · R · +c B→PA({1/10^632},0); +d B→PA({1/(10^632+1)},0)
     Row::new("F29", "Size", "Size H(B)", "Entering.current.mandatory", &[Some(3)], "add polarity", "size"),
-    // F33 · F24 · order acts = b,a,d,c; d.y = 1/100
-    Row::new("F33", "Out", "Out H(A)", "Entering.current.target", &[Some(3)], "B", "outward"),
     // P1 · U2 · c.target = (1,B)
     Row::new("H-P1", "M2", "M2", "Entering.current.target", &[Some(2)], "(1,B)", "kind"),
     // P2 · U2 · c.role = Other
@@ -110,24 +102,16 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("H-P6", "C3", "C3", "Entering.current.mandatory", &[Some(2), Some(2)], "Opinion polarity or Opinion reaction", "missing"),
     // P7 · H1 · c.x = 3/2; +d A→PB(-1/2,0)
     Row::new("H-P7", "C4", "C4", "Entering.current.mandatory", &[Some(2)], "Opinion polarity 3/2 ≤ 1", "range"),
-    // P8 · U1 · c.source = B
+    // P8 · Q1 · c.source = B
     Row::new("H-P8", "C4", "C4", "Entering.current.source", &[Some(2)], "A versus B", "source"),
-    // P9 · U1 · K = 2
-    Row::new("H-P9", "Out", "Out H(A)", "Entering.current.target", &[Some(2)], "B", "outward"),
-    // P10 · U1 · record: attempts = []
-    Row::new("H-P10", "Out", "Out H(A)", "Entering.current.target", &[Some(2)], "B", "outward"),
     // P11 · F27 · +e A→PB({-1/10^632},0); K = 5; order acts = e,c,a,b,d
     Row::new("H-P11", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(4)], "add polarity", "size"),
     // P12 · F27 · c.y = {1/10^632}; d.y = {1/(10^632+1)}; order c.mandatory = reaction,polarity; order d.mandatory = reaction,polarity
     Row::new("H-P12", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(3)], "add polarity", "size"),
     // P13 · F27 · c.y = {1/10^632}; d.y = {1/(10^632+1)}; d.x = 0; +e A→PB({1/(10^632+1)},0); K = 5
     Row::new("H-P13", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(3)], "add reaction", "size"),
-    // P14 · F27 · c.target = PC; c.endpoint = PC; d.target = PC; d.endpoint = PC; +e A→PB(1,1); K = 5
-    Row::new("H-P14", "Out", "Out H(A)", "Entering.current.target", &[Some(4)], "B", "outward"),
     // P15 · F27 · c.target = P0; c.endpoint = P0; d.target = P0; d.endpoint = P0; +e A→PB(1,1); K = 5
     Row::new("H-P15", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(3)], "add polarity", "size"),
-    // P16 · F29 · +e A→PB(1,1); K = 5; order F = B,A
-    Row::new("H-P16", "Out", "Out H(A)", "Entering.current.target", &[Some(4)], "B", "outward"),
     // P17 · F27 · c.x = 1; c.y = {1/10^632}; d.x = 1; d.y = {1/(10^632+1)}
     Row::new("H-P17", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(3)], "add reaction", "size"),
     // P18 · F27 · F A = 8/37
@@ -138,9 +122,7 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("H-P20", "U4", "U4", "Entering.current.mandatory", &[Some(2), Some(2)], "Opinion polarity, 1234 bytes or Opinion reaction, 2471 bytes", "size"),
     // P21 · U2 · copy: c.mandatory + reaction 1
     Row::new("H-P21", "C3", "C3", "Entering.current.mandatory", &[Some(2)], "Opinion reaction", "missing"),
-    // P22 · U1 · copy: c.y = 0
-    Row::new("H-P22", "as U1", "Bind", "Record.causes.Entering.current.mandatory", &[Some(2)], "Opinion reaction V(1) versus V(0)", "binding"),
-    // P23 · U1 · c.family = Other
+    // P23 · Q1 · c.family = Other
     Row::new("H-P23", "U3", "U3", "Entering.current.family", &[Some(2)], "Other", "name"),
     // P24 · F27 · c.x = 3/2; d.x = -1/2; c.y = {1/10^632}; d.y = {1/(10^632+1)}; order acts = d,b,a,c
     Row::new("H-P24", "C4", "C4", "Entering.current.mandatory", &[Some(3)], "Opinion polarity 3/2 ≤ 1", "range"),
@@ -168,19 +150,10 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("H-X9", "as F6", "Bind", "Record.causes.Entering.current.mandatory", &[Some(2)], "Opinion polarity V(3/2) versus V(1)", "binding"),
 ];
 
-/// Claim: Both calls report folded cells in act order and refuse outward allocation.
+/// Claim: Both calls report folded cells in act order and keep the author of a cell.
 /// Evidence: Compare ledger, allocation, findings and delivered records (´alg:pnfirst:cells´).
 /// ´test:unit:opinions´
 #[test]
 fn opinions() {
-    let mut runs = Runs::default();
-    for row in ROWS {
-        runs.row(row.id, || {
-            let (c, r) = inputs::input(row.id);
-            let mut calls = Runs::default();
-            registrations::pair_row(&mut calls, row, &c, &r);
-            calls.finish();
-        });
-    }
-    runs.finish();
+    registrations::every(ROWS);
 }

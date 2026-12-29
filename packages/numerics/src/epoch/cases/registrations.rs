@@ -39,7 +39,7 @@ impl Row {
             "M2" | "U2" | "C3" | "U3" | "Bind" => Association,
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
-            "Out H(A)" | "Out H(B)" | "Size H(A)" | "Size H(B)" => Allocation,
+            "Width H(W)" | "Size H(A)" | "Size H(B)" => Allocation,
             "Size E(A)" => Equilibrium,
             "MT" | "CT" => Attempts,
             "K" => Capacity,
@@ -287,14 +287,11 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("J12", "C4", "C4", "Entering.current.incidence", &[Some(0)], "(Binary,PA,0)", "missing"),
     // R · a.legs + (Binary,PB,0)
     Row::new("J18", "C4", "C4", "Entering.current.incidence", &[Some(0)], "(Binary,PB,0)", "extra"),
-    // R · acts + c A→PB; c.family = Opinion; c.mandatory + polarity 1; c.mandatory + reaction 1; c.acts = [a,b];
-    // c.profiles = [PA,PB]
-    Row::new("U1", "Out", "Out H(A)", "Entering.current.target", &[Some(2)], "B", "outward"),
-    // U1 · c.mandatory - reaction
+    // Q1 · c.mandatory - reaction
     Row::new("U2", "C3", "C3", "Entering.current.mandatory", &[Some(2)], "Opinion reaction", "missing"),
-    // U1 · c.target = (1,B)
+    // Q1 · c.target = (1,B)
     Row::new("U9", "M2", "M2", "Entering.current.target", &[Some(2)], "(1,B)", "kind"),
-    // U1 · c.endpoint = (1,A)
+    // Q1 · c.endpoint = (1,A)
     Row::new("U10", "M2", "M2", "Entering.current.incidence.endpoint", &[Some(2)], "(1,A) in (Binary,(1,A),0)", "kind"),
     // R · a.family = Other; a.target = (4,i)
     Row::new("U3", "U3", "U3", "Entering.current.family", &[Some(0)], "Other", "name"),
@@ -569,6 +566,11 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
         operands::field(id, row.operand, w);
         return;
     }
+    if row.word == "width" {
+        let shown = Shown::Compared(vec![outward::comparison(row)]);
+        assert_eq!(*w, Witness { within: None, shown }, "{id}");
+        return;
+    }
     if opinion_evidence::matches(id, w) || operands::compare(id, place, w) {
         return;
     }
@@ -618,13 +620,14 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &super::super::account::Recei
         j.conclusion
     );
     let (last, previous) = j.findings.split_last().expect("deciding finding");
-    if row.eval == "Out" || row.check.starts_with('U') || row.check.starts_with("Size") {
+    if row.check.starts_with('U') || row.check.starts_with("Size") || row.word == "width" {
         let Conclusion::NotEstablished(f) = &j.conclusion else {
             panic!("expected unresolved {j:?}")
         };
         assert_eq!(f.kind, FaultKind::Unsupported);
-        if row.eval == "Out" {
+        if row.word == "width" {
             assert_eq!(f.cause, Cause::Input);
+            assert_eq!(f.phase, super::super::account::Phase::Verification);
         }
         assert_eq!(f.operation, Operation::Check);
         assert_eq!(f.phase, r.phase);
@@ -666,7 +669,7 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
             ]
         );
         before = &[];
-    } else if row.word == "range" || matches!(row.id, "D37" | "D43") {
+    } else if matches!(row.word, "range" | "width") || matches!(row.id, "D37" | "D43") {
         // Check lists the failed comparison as evidence. Only a range has a witness beside it, which names the
         // coordinate (´conv:pnfirst:witness´).
         let (failed, others) = last.evidence.split_last().expect("failed comparison");
@@ -680,20 +683,24 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
     } else {
         problem(row, row.id, last.part, last.place, last.reason.unwrap(), detail);
     }
-    // The answer of a row names the person at whom it stops.
-    let who = row.check.split_once('(').map(|(_, rest)| rest.trim_end_matches(')'));
+    // The answer of a row names the person at whom it stops. H(W) is the closing finding and has nobody.
+    let who = row
+        .check
+        .split_once('(')
+        .map(|(_, rest)| rest.trim_end_matches(')'))
+        .filter(|who| *who != "W");
     assert_eq!(last.subject, who.map(inputs::actor), "{} deciding subject", row.id);
     // Beside its reason the finding keeps what it had decided before (´conv:pnfirst:witness´).
     match row.part() {
         // The comparison with pH decides the emission even if it fails.
-        Allocation if row.operand != "divide rate" => {
+        Allocation if who.is_some() && row.operand != "divide rate" => {
             let people = amounts::numbers(row.id).people;
             let source = people.iter().find(|p| who == Some(p.who)).expect("the author");
             let emission = replay::emission(row.id, source, source.passes[1]);
             assert_eq!(before, [emission], "{} keeps", row.id);
         }
         // At a rate nothing of this person is decided yet, and what was decided for others belongs to their own
-        // findings (´alg:pnfirst:width´).
+        // findings, also at a width (´alg:pnfirst:width´).
         Association | Allocation => assert!(before.is_empty(), "{} {before:?}", row.id),
         // The declarations are compared in one order, so a refusal keeps the beginning of the whole list.
         Declarations => {
@@ -714,20 +721,21 @@ fn established(row: &Row) -> Vec<Finding> {
         findings.truncate(usize::from(row.part() == Declarations));
         return findings;
     }
+    let base = row.eval.strip_prefix("as ").unwrap_or(row.id);
     let mut findings = match row.check {
-        "Size O" | "Size E(A)" => replay::before_stop(row.id),
-        "Size L(B)" | "Size L" | "Out H(A)" | "Out H(B)" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
+        "Size O" | "Size E(A)" | "Width H(W)" => replay::before_stop(base),
+        "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
-        "CT" => recovered("V6").findings,
+        "MT" | "CT" => recovered(base).findings,
         _ => recovered("R").findings,
     };
     findings.retain(|f| {
         if f.part != row.part() {
             return f.part < row.part();
         }
-        // The total of S2 stops after both persons, the balance of B after A.
+        // The total of S2 and a width stop after every person, the balance of B after A.
         match row.check {
-            "Size L" => f.subject.is_some(),
+            "Size L" | "Width H(W)" => f.subject.is_some(),
             "Size L(B)" => f.subject == Some(inputs::actor("A")),
             _ => false,
         }
@@ -769,11 +777,12 @@ fn compare_answer(id: &str, c: &Causes, result: &Evaluation) {
 
 fn answer(id: &str, c: &Causes) -> Evaluation {
     let a = Box::new(assessment::assessment(id));
-    match id {
-        "N10" => Evaluation::Undelivered(a, replay::barrier()),
-        "W9" | "W10" | "N1" | "N2" | "N3" | "N4" | "N5" | "N6" | "N7" | "N8" | "N9" | "N11" | "N12" | "P6" | "P7" | "J7"
-        | "H-P18" | "J17" | "C6" | "C7" | "C8" | "W6" => Evaluation::Rejected(a),
-        _ => Evaluation::Delivered(a, Box::new(assessment::schedule(id)), Box::new(record(c))),
+    if id == "N10" {
+        Evaluation::Undelivered(a, replay::barrier())
+    } else if named(if id == "L17" { "P1" } else { id }).eval.starts_with("rejects") {
+        Evaluation::Rejected(a)
+    } else {
+        Evaluation::Delivered(a, Box::new(assessment::schedule(id)), Box::new(record(c)))
     }
 }
 
@@ -781,6 +790,7 @@ fn answer(id: &str, c: &Causes) -> Evaluation {
 pub(super) fn named(id: &str) -> &'static Row {
     ROWS.iter()
         .chain(opinions::ROWS)
+        .chain(outward::ROWS)
         .find(|row| row.id == id)
         .expect("a row of either table")
 }
@@ -807,7 +817,7 @@ pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
 
 pub(super) fn replay_one(row: &Row, c: &Causes, reply: &Reply<Judgment>) {
     verdict::receipt(c, &reply.receipt, Operation::Check);
-    if matches!(row.check, "OK" | "Barrier") || row.eval.starts_with("rejects") || row.id == "S8" {
+    if matches!(row.check, "OK" | "Barrier") || row.eval.starts_with("rejects") || matches!(row.id, "Q21" | "S8") {
         compare_check(if row.id == "L17" { "P1" } else { row.id }, c, &reply.result);
     } else {
         refusal(row, c, &reply.result, &reply.receipt);
@@ -830,13 +840,10 @@ pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
     }
 }
 
-/// Claim: Both calls bind the supplied acts before recovering the books.
-/// Evidence: Separate caller, record and handoff answers (´tab:pnfirst:controls´).
-/// ´test:unit:registrations´
-#[test]
-fn registrations() {
+/// Makes both calls for each row and compares them with it. A row that fails does not hide the next one.
+pub(super) fn every(rows: &[Row]) {
     let mut runs = Runs::default();
-    for row in ROWS {
+    for row in rows {
         runs.row(row.id, || {
             let (c, r) = input(row.id);
             let mut calls = Runs::default();
@@ -845,6 +852,14 @@ fn registrations() {
         });
     }
     runs.finish();
+}
+
+/// Claim: Both calls bind the supplied acts before recovering the books.
+/// Evidence: Separate caller, record and handoff answers (´tab:pnfirst:controls´).
+/// ´test:unit:registrations´
+#[test]
+fn registrations() {
+    every(ROWS);
 }
 fn variants(i: usize) -> &'static [(&'static str, &'static str, &'static str)] {
     match i {
@@ -938,6 +953,9 @@ const DISPLAYS: &[Change<Assessment>] = &[
     ("H11 coordinates", "H11", |a| {
         judged(a).solution.cells[2].coordinates.swap(0, 1);
     }),
+    ("Q1 recipient", "Q1", |a| {
+        judged(a).solution.cells[2].recipient = inputs::actor("A");
+    }),
 ];
 
 const FINDINGS: &[Change<Judgment>] = &[
@@ -951,6 +969,13 @@ const FINDINGS: &[Change<Judgment>] = &[
             panic!("no cells of A")
         };
         cells[1].recipient = inputs::actor("B");
+    }),
+    // Evaluate and the closing finding name B, so only the finding of C can show the hull of C.
+    ("Q12 hull", "Q12", |j| {
+        let Some(Detail::Allocation(_, _, hull)) = &mut j.findings[8].detail else {
+            panic!("no hull of C")
+        };
+        hull.greatest = assessment::q("2");
     }),
 ];
 
@@ -978,11 +1003,11 @@ fn answer_comparisons() {
     for &(name, id, change) in FINDINGS {
         runs.row(name, || {
             let (c, r) = input(id);
-            let mut found = check::run(&c, &r, AMPLE).result;
-            compare_check(id, &c, &found);
-            change(&mut found);
+            let mut found = check::run(&c, &r, AMPLE);
+            replay_one(named(id), &c, &found);
+            change(&mut found.result);
             assert!(
-                std::panic::catch_unwind(|| compare_check(id, &c, &found)).is_err(),
+                std::panic::catch_unwind(|| replay_one(named(id), &c, &found)).is_err(),
                 "not noticed"
             );
         });

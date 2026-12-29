@@ -16,7 +16,7 @@ pub(super) fn test(who: Option<Key>, a: Value, relation: Relation, b: Value, pas
 pub(super) fn q(n: &str) -> Value {
     ratio(n, &t())
 }
-fn count(n: &str) -> Value {
+pub(super) fn count(n: &str) -> Value {
     base::value(Quantity::Count, n, &t(), &t())
 }
 pub(super) fn point(n: &str) -> Support {
@@ -55,14 +55,14 @@ pub(super) fn wall(id: &str) -> &'static str {
 pub(super) fn price(id: &str) -> &'static str {
     match id {
         "S4" | "S12" => large::S4_P,
-        "H-P25" | "S5" | "S14" => large::S5_P,
+        "Q36" | "H-P25" | "S5" | "S14" => large::S5_P,
         "S15" => large::S15_P,
         "S16" | "S17" => "9/4",
         "S6" => large::S6_P,
         "S9" => large::S9_P,
         "V20" => "3",
         "V21" => "30",
-        "V23" | "W1" | "W9" | "W10" | "W11" => "6/37",
+        "Q31" | "V23" | "W1" | "W9" | "W10" | "W11" => "6/37",
         "W12" => "120/703",
         _ => wall(id),
     }
@@ -79,7 +79,7 @@ fn charges(id: &str, data: &Numbers, u: &Key) -> Vec<Charge> {
     }
     if data.stamps.is_empty() {
         let pairs = match id {
-            "H-P18" => &[("a", "A"), ("b", "B"), ("c", "A"), ("d", "A")][..],
+            "Q21" | "H-P18" => &[("a", "A"), ("b", "B"), ("c", "A"), ("d", "A")][..],
             "P7" | "J17" => &[("a", "A"), ("b", "B"), ("c", "A")][..],
             "W10" => &[("a", "A"), ("b", "A"), ("d", "B"), ("e", "C")][..],
             "W6" => &[("a", "B"), ("b", "AB")][..],
@@ -155,7 +155,7 @@ pub(super) fn assessment(id: &str) -> Assessment {
             count(data.totals[1]),
             LessEqual,
             count(data.capacity),
-            !matches!(id, "P6" | "N4" | "C6" | "C7"),
+            !matches!(id, "H-P9" | "P6" | "N4" | "C6" | "C7"),
         ),
         policy: test(
             None,
@@ -190,10 +190,11 @@ fn solution(id: &str, data: &Numbers, u: &Key) -> Solution {
             rate: q(rate),
             emission: q(emission),
         });
+        let [least, greatest] = outward_books::ends(id, p.who, rate);
         hulls.push(Hull {
             actor: a.clone(),
-            least: q(rate),
-            greatest: q(rate),
+            least: q(least),
+            greatest: q(greatest),
         });
         standing.push(Standing {
             actor: a,
@@ -257,7 +258,7 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
             q(mean),
             GreaterEqual,
             q(floor),
-            !matches!(id, "W9" | "J7" | "N8" | "N9" | "C7" | "C8"),
+            !matches!(id, "Q5" | "Q6" | "Q8" | "W9" | "J7" | "N8" | "N9" | "C7" | "C8"),
         ),
     }
 }

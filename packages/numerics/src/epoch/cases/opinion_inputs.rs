@@ -3,7 +3,7 @@ use super::*;
 use inputs::{act, actor, identities, name, note, profile, registration, s};
 use large::zeros;
 
-fn opinion(c: &mut Causes, id: &str, author: &str, target: &str, polarity: &str, reaction: &str) {
+pub(super) fn opinion(c: &mut Causes, id: &str, author: &str, target: &str, polarity: &str, reaction: &str) {
     let mut row = registration(id, author, target);
     row.family = name("Opinion");
     row.mandatory = vec![note("polarity", polarity), note("reaction", reaction)];
@@ -12,11 +12,11 @@ fn opinion(c: &mut Causes, id: &str, author: &str, target: &str, polarity: &str,
     c.entering.current.push(row);
 }
 
-fn member<'a>(c: &'a mut Causes, id: &str) -> &'a mut Act {
+pub(super) fn member<'a>(c: &'a mut Causes, id: &str) -> &'a mut Act {
     c.entering.current.iter_mut().find(|row| row.identity == act(id)).unwrap()
 }
 
-fn order(c: &mut Causes, ids: &[&str]) {
+pub(super) fn order(c: &mut Causes, ids: &[&str]) {
     assert_eq!(ids.len(), c.entering.current.len());
     c.entering.current = ids.iter().map(|id| member(c, id).clone()).collect();
 }
@@ -25,14 +25,13 @@ fn order(c: &mut Causes, ids: &[&str]) {
 pub(super) fn parent(id: &str) -> &'static str {
     match id {
         "F1" | "F2" | "F3" | "F4" | "F5" | "F6" | "F7" | "F8" | "F9" | "F10" | "F11" | "F12" | "F13" | "F14" | "F15" | "F16" | "F18" | "F20" | "F21" | "F22" | "F23" | "H-P4" | "H-P5" | "H-P6" | "H-P7" | "H-P19" | "H-P20" | "H-P26" | "H-P27" | "H-X1" | "H-X3" | "H-X4" | "H-X6" | "H-X7" | "H-X9" => "H1",
-        "F32" | "F25" | "F33" => "F24",
+        "F32" => "Q10",
         "H-P1" | "H-P2" | "H-P3" | "H-P21" => "U2",
-        "H-P8" | "H-P9" | "H-P10" | "H-P22" | "H-P23" => "U1",
-        "H-P11" | "H-P12" | "H-P13" | "H-P14" | "H-P15" | "H-P17" | "H-P18" | "H-P24" => "F27",
-        "H-P16" => "F29",
+        "H-P8" | "H-P23" => "Q1",
+        "H-P11" | "H-P12" | "H-P13" | "H-P15" | "H-P17" | "H-P18" | "H-P24" => "F27",
         "H-P25" => "S14",
         "H-X2" | "H-X5" => "H11",
-        _ => "R",
+        _ => outward_inputs::parent(id),
     }
 }
 
@@ -44,9 +43,7 @@ pub(super) fn sides(id: &str, c: &mut Causes, r: &mut Record) {
             member(&mut r.causes, "d").profile_references = vec![profile("PB"), profile("PA")];
         }
         "H16" => member(&mut r.causes, "d").mandatory.reverse(),
-        "H-P10" => r.attempts.clear(),
         "H-P21" => member(&mut r.causes, "c").mandatory.push(note("reaction", "1")),
-        "H-P22" => member(&mut r.causes, "c").mandatory[1].value.number = fraction("0"),
         "H-X1" => member(&mut r.causes, "c").mandatory[1].value.number = fraction("-1/2"),
         "H-X2" => drop(member(&mut r.causes, "d").mandatory.remove(1)),
         "H-X3" => member(&mut r.causes, "c").mandatory[0].value.number = fraction("3/2"),
@@ -61,7 +58,7 @@ pub(super) fn sides(id: &str, c: &mut Causes, r: &mut Record) {
         "H-X6" => member(&mut r.causes, "c").contextual.push(note("reaction", "0")),
         "H-X7" => member(&mut r.causes, "c").mandatory[1].value.vintage = s(),
         "H-X9" => member(c, "c").mandatory[0].value.number = fraction("3/2"),
-        _ => {}
+        _ => outward_inputs::sides(id, r),
     }
 }
 
@@ -196,18 +193,6 @@ fn fault(id: &str, c: &mut Causes) {
         "F22" => member(c, "c").mandatory[0].name = key(8, "polarity"),
         "F23" => member(c, "c").mandatory[1].name = key(9, "reaction"),
         "F32" => drop(member(c, "d").mandatory.remove(1)),
-        "F24" => {
-            opinion(c, "c", "A", "PB", "1", "0");
-            opinion(c, "d", "A", "PB", "0", "1");
-            order(c, &["d", "b", "a", "c"]);
-            c.frame.anchors.reverse();
-        }
-        "F25" => c.entering.completed[0].amount.number = fraction("9/37"),
-        "F26" => {
-            opinion(c, "c", "B", "PA", "1/2", "1/3");
-            c.entering.completed[1].amount.number = fraction("6/37");
-            c.entering.completed.reverse();
-        }
         "F27" => {
             opinion(c, "c", "A", "PB", SMALL, "0");
             opinion(c, "d", "A", "PB", NEIGHBOR, "0");
@@ -220,10 +205,6 @@ fn fault(id: &str, c: &mut Causes) {
         "F29" => {
             opinion(c, "c", "B", "PA", SMALL, "0");
             opinion(c, "d", "B", "PA", NEIGHBOR, "0");
-        }
-        "F33" => {
-            order(c, &["b", "a", "d", "c"]);
-            member(c, "d").mandatory[1].value.number = fraction("1/100");
         }
         _ => competition(id, c),
     }
@@ -324,7 +305,7 @@ fn competition(id: &str, c: &mut Causes) {
             drop(member(c, "c").mandatory.remove(1));
             member(c, "c").mandatory.push(note("Other", "0"));
         }
-        _ => {}
+        _ => outward_inputs::edit(id, c),
     }
 }
 
@@ -370,6 +351,6 @@ const NEG_HALF_STEP: &str = concat!("-", half_step!());
 
 // 10^632 and its successor have no common factor. Each has 2100 bits, but the sum of 1/10^632 and
 // 1/(10^632 + 1) needs a denominator of 4199 (´req:pnfirst:reserve´).
-const SMALL: &str = concat!("1/1", zeros!(600), "00000000000000000000000000000000");
+pub(super) const SMALL: &str = concat!("1/1", zeros!(600), "00000000000000000000000000000000");
 const NEG_SMALL: &str = concat!("-1/1", zeros!(600), "00000000000000000000000000000000");
-const NEIGHBOR: &str = concat!("1/1", zeros!(600), "00000000000000000000000000000001");
+pub(super) const NEIGHBOR: &str = concat!("1/1", zeros!(600), "00000000000000000000000000000001");

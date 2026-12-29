@@ -38,10 +38,14 @@ fn offset(id: &str, a: &Key) -> u32 {
     let order = match id {
         "S13" => &["A", "B", "C", "D", "E"][..],
         "V2" => &["B"][..],
-        "V12" => &["C", "B", "A"][..],
-        "W12" => &["B", "C", "A"][..],
+        "Q3" => &["D", "C", "B", "A"][..],
+        "V12" | "Q14" | "Q16" | "Q33" => &["C", "B", "A"][..],
+        "W12" | "Q15" | "Q17" | "Q38" => &["B", "C", "A"][..],
         "W1" | "V19" | "W9" | "W10" | "W11" => &["C", "A", "B"][..],
-        "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "F26" => &["B", "A"][..],
+        "Q18" => &["B", "A", "C"][..],
+        "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "Q2" | "Q4" | "Q7" | "Q8" | "Q23" | "Q31" | "Q34" => {
+            &["B", "A"][..]
+        }
         "W6" => &["B", "AB"][..],
         _ => &["A", "B", "C"][..],
     };
@@ -94,7 +98,8 @@ fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
     for ((source, hull), p) in sol.sources.iter().zip(&sol.hulls).zip(&data.people) {
         let cells = sol.cells.iter().filter(|x| x.author == source.actor).cloned().collect();
         let d = Detail::Allocation(cells, Box::new(source.clone()), Box::new(hull.clone()));
-        let proof = emission(id, p, p.passes[1]);
+        // The emission is full where the balance reaches pH, and nowhere else.
+        let proof = emission(id, p, p.standing[2] == "1");
         findings.push(person(id, Allocation, &source.actor, d, vec![proof]));
     }
     findings.push(closed(Allocation, "Epoch.width", Some(Detail::Width(point("0"))), vec![]));
@@ -162,7 +167,7 @@ fn gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
         q(d.door[0]),
         Relation::GreaterEqual,
         q(d.door[3]),
-        !matches!(id, "J7" | "N9" | "W9"),
+        !matches!(id, "Q5" | "Q6" | "Q8" | "J7" | "N9" | "W9"),
     );
     findings.push(closed(Door, "Epoch.door", None, vec![door]));
     findings.push(closed(Delivery, "Epoch.Schedule", None, vec![]));
@@ -183,15 +188,15 @@ pub(super) fn barrier() -> Barrier {
 
 fn finish(id: &str, mut j: Judgment) -> Judgment {
     let (part, subject, reason) = match id {
-        "H-P18" | "N1" | "S8" | "N3" | "P7" | "J17" | "C6" => (Ledger, Some(actor("A")), "solvency"),
+        "Q21" | "H-P18" | "N1" | "S8" | "N3" | "P7" | "J17" | "C6" => (Ledger, Some(actor("A")), "solvency"),
         "W10" => (Ledger, Some(actor("C")), "solvency"),
         "N2" => (Ledger, Some(actor("B")), "solvency"),
         "W6" => (Ledger, Some(actor("AB")), "solvency"),
-        "P6" | "N4" | "C7" => (Capacity, None, "capacity"),
+        "H-P9" | "P6" | "N4" | "C7" => (Capacity, None, "capacity"),
         "N5" | "C8" => (Policy, None, "policy"),
-        "N6" | "N8" | "N12" => (Safety, Some(actor("A")), "safety"),
+        "Q5" | "Q6" | "Q8" | "N6" | "N8" | "N12" => (Safety, Some(actor("A")), "safety"),
         "W9" => (Safety, Some(actor("C")), "safety"),
-        "N7" | "N11" => (Safety, Some(actor("B")), "safety"),
+        "Q7" | "N7" | "N11" => (Safety, Some(actor("B")), "safety"),
         "N9" | "J7" => (Door, None, "door"),
         "N10" => (Delivery, None, "next policy"),
         _ => return j,
@@ -217,6 +222,10 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
     if part == Delivery {
         last.place = place("Controller.policy", None);
         j.conclusion = Conclusion::Undelivered(barrier());
+    }
+    // A row of 3c states the failed comparison as well.
+    if let Some(row) = outward::ROWS.iter().find(|row| row.id == id) {
+        assert_eq!(last.evidence, [outward::comparison(row)], "{id}");
     }
     j
 }

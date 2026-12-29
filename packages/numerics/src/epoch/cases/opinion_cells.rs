@@ -2,7 +2,7 @@
 use super::*;
 use inputs::{act, actor, note};
 
-fn cell(who: &str, members: &[&str], recipient: &str, xy: Option<(&str, &str)>) -> Cell {
+pub(super) fn cell(who: &str, members: &[&str], recipient: &str, xy: Option<(&str, &str)>) -> Cell {
     let coordinates = match xy {
         Some((x, y)) => vec![note("polarity", x), note("reaction", y)],
         None => vec![],
@@ -26,6 +26,7 @@ fn beside(members: &[&str], polarity: &str, reaction: &str) -> Vec<Cell> {
 
 pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
     Some(match id {
+        "H-P9" => return cells("Q1"),
         "H1" => beside(&["c"], "1", "0"),
         "H2" => beside(&["c", "d"], "0", "1"),
         "H3" => beside(&["c"], "-1", "-1/2"),
@@ -61,6 +62,6 @@ pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
             cell("A", &["c"], "A", Some(("1", "0"))),
             cell("A", &["d"], "A", None),
         ],
-        _ => return None,
+        _ => return outward_cells::cells(id),
     })
 }

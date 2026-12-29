@@ -1,0 +1,118 @@
+//! Outward Opinions (´alg:pnfirst:width´).
+use super::*;
+use registrations::Row;
+
+#[rustfmt::skip]
+pub(super) const ROWS: &[Row] = &[
+    // R · +c A→PB(1,1)
+    Row::new("Q1", "OK", "OK", "", &[None], "–", ""),
+    // Q1 · order acts = c,b,a; order F = B,A; order anchors = B,A; order c.mandatory = reaction,polarity; c.acts = [b,a]; c.profiles = [PB,PA]
+    Row::new("Q2", "OK", "OK", "", &[None], "–", ""),
+    // R · acts + c C→PC; acts + d D→PD; anchors + C→PC,c; anchors + D→PD,d; +e A→PB(1/2,1); +f A→PC(1,1/3); +g B→PC(1,1); +h A→PD(-1,1); F A = 160/37; F B = 80/37; F + C 40/37; F + D 77/37; K = 8; order acts = h,g,f,e,d,c,b,a; order F = D,C,B,A; order anchors = B,A,D,C
+    Row::new("Q3", "OK", "OK", "", &[None], "–", ""),
+    // R · +c A→PB(1,1); +d A→PB(1,0); +e A→PB(-1,1); d.acts = [a]; e.acts = [a,b,c]; F A = 160/37; K = 5; order acts = e,d,b,a,c; order F = B,A
+    Row::new("Q4", "OK", "OK", "", &[None], "–", ""),
+    // Q1 · rename profiles PA→PB, PB→PA; c.x = 1/2; u = 2; p = 6/37; F A = 160/37; F B = 80/37; order acts = b,c,a; order F = B,A; copy: order acts = a,b,c; copy: order F = A,B; copy: order anchors = B,A; copy: order c.mandatory = reaction,polarity
+    Row::new("Q31", "OK", "OK", "", &[None], "–", ""),
+    // Q1 · F A = 6/37
+    Row::new("Q5", "rejects S(A), O", "S(A)", "Present.w", &[None], "A: 0 ≥ 3/37", "safety"),
+    // Q10 · F A = 9/37
+    Row::new("Q6", "rejects S(A), O", "S(A)", "Present.w", &[None], "A: 0 ≥ 3/37", "safety"),
+    // R · +c B→PA(1/2,1/3); F B = 6/37; order F = B,A
+    Row::new("Q7", "rejects S(B)", "S(B)", "Present.w", &[None], "B: 0 ≥ 3/37", "safety"),
+    // Q2 · F A = 9/37; F B = 9/74; copy: order acts = a,b,c; copy: order F = A,B; copy: order anchors = A,B; copy: c.acts = [a,b]; copy: c.profiles = [PA,PB]; copy: order c.mandatory = polarity,reaction
+    Row::new("Q8", "rejects S(A), S(B), O", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
+    // Q1 · F B = 3/37
+    Row::new("Q9", "Width", "Width H(W)", "Epoch.width", &[None], "B: 0 ≥ 1", "width"),
+    // R · +c A→PB(1,0); +d A→PB(0,1); order acts = d,b,a,c; order anchors = B,A
+    Row::new("Q10", "Width", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    // Q10 · order acts = b,a,d,c; d.y = 1/100
+    Row::new("Q11", "Width", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    // R · acts + c C→PC; anchors + C→PC,c; +d A→PB(1,1); +e B→PC(1,1); F A = 154/37; F B = 80/37; F + C 40/37; K = 5
+    Row::new("Q12", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 2", "width"),
+    // Q12 · F A = 9/37
+    Row::new("Q13", "Width", "Width H(W)", "Epoch.width", &[None], "B: 3/74 ≥ 1", "width"),
+    // Q12 · rename actors A→C, C→A
+    Row::new("Q14", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 2", "width"),
+    // Q12 · e.source = C; e.author = C; e.target = PB; e.endpoint = PB; F A = 80/37; F B = 77/37; F C = 228/37; order acts = e,d,c,b,a; order F = B,C,A; order anchors = C,A,B
+    Row::new("Q15", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 3", "width"),
+    // Q12 · e.source = A; e.author = A; F A = 120/37; F B = 77/37; F C = 114/37; order acts = e,d,c,b,a; order F = C,B,A; order anchors = B,C,A
+    Row::new("Q16", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 2", "width"),
+    // Q16 · rename actors B→C, C→B
+    Row::new("Q17", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 3", "width"),
+    // Q12 · +f C→PA(1,1); F A = 80/37; F B = 154/37; F C = 228/37; K = 6; order acts = f,e,d,c,b,a; order F = B,A,C; order anchors = C,B,A
+    Row::new("Q18", "Width", "Width H(W)", "Epoch.width", &[None], "A: 1 ≥ 3", "width"),
+    // Q14 · F B = 154/37; F C = 302/37
+    Row::new("Q33", "Width", "Width H(W)", "Epoch.width", &[None], "A: 1 ≥ 2", "width"),
+    // Q15 · F B = 114/37; F C = 154/37
+    Row::new("Q38", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 3", "width"),
+    // Q10 · K = 3
+    Row::new("Q19", "as Q10", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    // Q10 · d = 1/20
+    Row::new("Q20", "as Q10", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    // Q10 · record: attempts = []
+    Row::new("Q30", "as Q10", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    // Q10 · F A = 8/37
+    Row::new("Q21", "as H-P18", "L(A)", "Entering.F", &[Some(0)], "A: -1/37 ≥ 0", "solvency"),
+    // Q10 · copy: order acts = b,c,d,a; copy: c.y = 1
+    Row::new("Q22", "as Q10", "Bind", "Record.causes.Entering.current.mandatory", &[Some(1)], "Opinion reaction V(0) versus V(1)", "binding"),
+    // Q10 · +e B→PA({1/10^632},0); +f B→PA({1/(10^632+1)},0); K = 6; order acts = f,d,e,b,a,c; order F = B,A; order anchors = A,B
+    Row::new("Q23", "Size", "Size H(B)", "Entering.current.mandatory", &[Some(0)], "add polarity", "size"),
+    // Q2 · acts + c
+    Row::new("Q24", "M2", "M2", "Entering.current", &[Some(0), Some(3)], "c at 0,3", "duplicate"),
+    // Q19 · d.mandatory - reaction
+    Row::new("Q26", "C3", "C3", "Entering.current.mandatory", &[Some(0)], "Opinion reaction", "missing"),
+    // Q20 · d.mandatory - reaction
+    Row::new("Q27", "C3", "C3", "Entering.current.mandatory", &[Some(0)], "Opinion reaction", "missing"),
+    // Q6 · d.mandatory - reaction
+    Row::new("Q28", "C3", "C3", "Entering.current.mandatory", &[Some(0)], "Opinion reaction", "missing"),
+    // Q21 · d.mandatory - reaction
+    Row::new("Q29", "C3", "C3", "Entering.current.mandatory", &[Some(0)], "Opinion reaction", "missing"),
+    // F29 · +e A→PB({1/10^632},0); +f A→PB({1/(10^632+1)},0); order F = B,A
+    Row::new("Q34", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(5)], "add polarity", "size"),
+    // F27 · c.target = PC; c.endpoint = PC; d.target = PC; d.endpoint = PC; +e A→PB({1/10^632},0); +f A→PB({1/(10^632+1)},0); K = 6
+    Row::new("Q35", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(5)], "add polarity", "size"),
+    // S14 · F A = {9*(4*10^1231+1)/37}; +c A→PB({1/10^632},0); +d A→PB({1/(10^632+1)},0)
+    Row::new("Q36", "Size", "Size H(B)", "Entering.F", &[Some(1)], "divide rate", "size"),
+    // F27 · b.source = A
+    Row::new("Q37", "C4", "C4", "Entering.current.source", &[Some(1)], "B versus A", "source"),
+    // Q1 · K = 2
+    Row::new("H-P9", "rejects K", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
+    // Q1 · record: attempts = []
+    Row::new("H-P10", "as Q1", "MT", "Record.attempts", &[Some(0)], "1", "missing"),
+    // F27 · c.target = PC; c.endpoint = PC; d.target = PC; d.endpoint = PC; +e A→PB(1,1); K = 5
+    Row::new("H-P14", "Size", "Size H(A)", "Entering.current.mandatory", &[Some(3)], "add polarity", "size"),
+    // F29 · +e A→PB(1,1); K = 5; order F = B,A
+    Row::new("H-P16", "Size", "Size H(B)", "Entering.current.mandatory", &[Some(3)], "add polarity", "size"),
+    // Q1 · copy: c.y = 0
+    Row::new("H-P22", "as Q1", "Bind", "Record.causes.Entering.current.mandatory", &[Some(2)], "Opinion reaction V(1) versus V(0)", "binding"),
+];
+
+/// The failed comparison that a row states as text, such as *B: 1 ≥ 2* or *3 ≤ 2*.
+pub(super) fn comparison(row: &Row) -> Comparison {
+    use assessment::{amount, count, q, test, unit};
+    let (who, pair) = match row.operand.split_once(": ") {
+        Some((who, pair)) => (Some(inputs::actor(who)), pair),
+        None => (None, row.operand),
+    };
+    let (relation, sign) = if who.is_some() {
+        (Relation::GreaterEqual, " ≥ ")
+    } else {
+        (Relation::LessEqual, " ≤ ")
+    };
+    let (left, right) = pair.split_once(sign).unwrap();
+    let value = |n| match row.word {
+        "capacity" => count(n),
+        "solvency" => amount(&unit(row.id), n),
+        _ => q(n),
+    };
+    test(who, value(left), relation, value(right), false)
+}
+
+/// Claim: Both calls use one hop, and Check closes the finding of every person before a width refuses.
+/// Evidence: Compare both answers and every finding with the literal rows (´alg:pnfirst:width´).
+/// ´test:unit:outward´
+#[test]
+fn outward() {
+    registrations::every(ROWS);
+}

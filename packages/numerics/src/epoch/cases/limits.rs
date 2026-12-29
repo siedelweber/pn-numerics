@@ -8,7 +8,7 @@ fn usage(read: u64, storage: u64, work: u64) -> Usage {
     Usage { read, storage, work }
 }
 
-fn exhausted(f: &Fault, r: &Receipt, category: Category, limits: Limits) {
+pub(super) fn exhausted(f: &Fault, r: &Receipt, category: Category, limits: Limits) {
     let FaultKind::ResourceExhausted(event) = f.kind else {
         panic!("{f:?}")
     };
@@ -429,8 +429,8 @@ fn remembered_kind_limit() {
 fn registration_limits() {
     let mut runs = Runs::default();
     for op in [Operation::Evaluate, Operation::Check] {
-        for (name, id) in [("L15", "R"), ("L16", "V3"), ("L20", "H8")] {
-            runs.row(&format!("{name} {op:?}"), || {
+        for (name, id) in [("L15", "R"), ("L16", "V3"), ("L20", "H8"), ("L21", "Q3"), ("L21", "Q12")] {
+            runs.row(&format!("{name} {id} {op:?}"), || {
                 let (c, r) = inputs::input(id);
                 let mut fresh = None;
                 for sample in [id, "V2", id] {
@@ -461,44 +461,5 @@ fn registration_limits() {
             });
         }
     }
-    runs.row("L14 Check", || {
-        let (c, r) = inputs::input("R");
-        let ample = check::run(&c, &r, AMPLE);
-        registrations::replay_one(&registrations::ROWS[0], &c, &ample);
-        let mut low = 0;
-        let mut high = ample.receipt.usage.work;
-        while low + 1 < high {
-            let middle = low + (high - low) / 2;
-            let response = check::run(&c, &r, Limits { work: middle, ..AMPLE });
-            if response
-                .result
-                .findings
-                .last()
-                .is_some_and(|f| f.part > Part::Allocation || (f.part == Part::Allocation && f.subject.is_some()))
-            {
-                high = middle;
-            } else {
-                low = middle;
-            }
-        }
-        let limit = Limits { work: high, ..AMPLE };
-        let answer = check::run(&c, &r, limit);
-        let Conclusion::NotEstablished(f) = &answer.result.conclusion else {
-            panic!("{:?}", answer.result)
-        };
-        exhausted(f, &answer.receipt, Work, limit);
-        let FaultKind::ResourceExhausted(event) = f.kind else {
-            unreachable!()
-        };
-        assert_eq!((event.requested, f.place.field, f.place.row), (1, "account", None));
-        assert_eq!(answer.result.reached, Part::Allocation);
-        let (last, prefix) = answer.result.findings.split_last().unwrap();
-        assert_eq!(prefix.len(), 5);
-        assert_eq!(last.state, FindingState::Unresolved);
-        assert_eq!(last.subject, Some(inputs::actor("A")));
-        assert_eq!(last.reason, Some("limit"));
-        assert_eq!(last.place, f.place);
-        assert_eq!(prefix[2..], replay::recovered("R").findings[2..5]);
-    });
     runs.finish();
 }

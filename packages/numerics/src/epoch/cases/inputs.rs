@@ -28,7 +28,7 @@ pub(super) fn gross(a: &str, n: &str) -> Completed {
         amount: amount("U", n),
     }
 }
-fn anchor(a: &str, p: &str, id: &str) -> Anchor {
+pub(super) fn anchor(a: &str, p: &str, id: &str) -> Anchor {
     Anchor {
         actor: actor(a),
         profile: profile(p),
@@ -81,7 +81,7 @@ fn previous() -> PriorAmounts {
     }
 }
 
-fn actors(c: &mut Causes, names: &[&str]) {
+pub(super) fn actors(c: &mut Causes, names: &[&str]) {
     for (i, &a) in names.iter().enumerate() {
         c.frame.anchors[i].actor = actor(a);
         c.entering.completed[i].actor = actor(a);
@@ -125,7 +125,7 @@ pub(super) fn input(id: &str) -> (Causes, Record) {
     (c, r)
 }
 
-fn profiles(c: &mut Causes, names: &[&str]) {
+pub(super) fn profiles(c: &mut Causes, names: &[&str]) {
     for (i, &p) in names.iter().enumerate() {
         c.frame.anchors[i].profile = profile(p);
         c.entering.current[i].target = profile(p);
@@ -154,7 +154,7 @@ fn parent(id: &str) -> &'static str {
         "C6" => "N1",
         "C7" | "C8" => "N8",
         "D39" | "D43" | "D44" | "X20" => "V20",
-        "U2" | "U9" | "U10" => "U1",
+        "U2" | "U9" | "U10" => "Q1",
         "A2" => "A1",
         "W3" | "W2" => "W1",
         "X23" => "N4",
@@ -560,14 +560,6 @@ fn edit_from_d45(id: &str, c: &mut Causes) {
         }
         "J18" => {
             c.entering.current[0].incidence.push(leg("PB", 0));
-        }
-        "U1" => {
-            c.entering.current.push(registration("c", "A", "PB"));
-            c.entering.current[2].family = key(7, "Opinion");
-            c.entering.current[2].mandatory.push(note("polarity", "1"));
-            c.entering.current[2].mandatory.push(note("reaction", "1"));
-            c.entering.current[2].act_references = vec![act("a"), act("b")];
-            c.entering.current[2].profile_references = vec![profile("PA"), profile("PB")];
         }
         "U9" => {
             c.entering.current[2].target = actor("B");
