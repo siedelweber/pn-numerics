@@ -36,13 +36,13 @@ impl Row {
     }
     pub(super) fn part(&self) -> Part {
         match self.check {
-            "OK" | "Target" | "Barrier" | "Size N" => Delivery,
+            "OK" | "Target" | "Barrier" | "Open" | "Size N" => Delivery,
             "M2" | "U2" | "C3" | "U3" | "Bind" => Association,
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
             "Size H(A)" | "Size H(B)" => Allocation,
             "Trial" | "Root" | "Size E(A)" | "Size E(B)" => Equilibrium,
-            "MT" | "CT" | "Size T" => Attempts,
+            "MT" | "XT" | "CT" | "Size T" => Attempts,
             "K" => Capacity,
             "P" => Policy,
             "S(A)" | "S(B)" | "S(C)" => Safety,
@@ -55,9 +55,9 @@ impl Row {
         let (_, who) = self.check.strip_suffix(')')?.split_once('(')?;
         Some(inputs::actor(who))
     }
-    /// Whether Check ends at a gate that fails or at the barrier behind all of them.
+    /// Whether Check ends at a gate that fails or at a barrier behind all of them.
     pub(super) fn fails(&self) -> bool {
-        matches!(self.check, "K" | "P" | "O" | "Barrier") || self.check.starts_with("L(") || self.check.starts_with("S(")
+        matches!(self.check, "K" | "P" | "O" | "Barrier" | "Open") || self.check.starts_with("L(") || self.check.starts_with("S(")
     }
     pub(super) fn accepts(&self, p: Place) {
         let projection = if self.field.starts_with("Epoch.") {
@@ -650,7 +650,7 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
         assert_eq!(last.state, FindingState::Unresolved);
     } else {
         assert_eq!(j.conclusion, Conclusion::Invalid);
-        let state = if matches!(row.check, "M2" | "M4" | "MT") {
+        let state = if matches!(row.check, "M2" | "M4" | "MT" | "XT") {
             FindingState::Defective
         } else {
             FindingState::Contradicted
@@ -701,9 +701,9 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
             assert_eq!(before, [emission], "{} keeps", row.id);
         }
         // At a rate nothing of this person is decided yet, and what was decided for others belongs to their own
-        // findings. A stop at the attempt, in the hop or before the next price compares nothing at all.
+        // findings. Stops within the attempt and hop precede their comparisons. Delivery keeps the probes already paid.
         Association | Allocation | Attempts | Equilibrium => assert!(before.is_empty(), "{} {before:?}", row.id),
-        Delivery if row.check == "Target" => assert!(before.is_empty(), "{} {before:?}", row.id),
+        Delivery if row.check == "Target" => assert_eq!(before, replay::evidence(row.id)),
         // The declarations are compared in one order, so a refusal keeps the beginning of the whole list.
         Declarations => {
             let whole = verdict::declaration_evidence(c);
@@ -728,7 +728,7 @@ fn established(row: &Row) -> Vec<Finding> {
         "Size O" | "Size E(A)" => replay::before_stop(base),
         "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
-        "MT" | "CT" | "Target" | "Trial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
+        "MT" | "XT" | "CT" | "Target" | "Trial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
         _ => recovered("R").findings,
     };
     findings.retain(|f| {
@@ -751,7 +751,7 @@ pub(super) fn compare_prefix(c: &Causes, found: &[Finding], expected: &[Finding]
         // What these two parts compare follows from the causes. Everything else stands in the expected finding.
         match f.part {
             Declarations => verdict::declarations(c, &f.evidence),
-            Delivery => verdict::delivery_evidence(c, f.state == FindingState::Established, &f.evidence),
+            Delivery if w.evidence.is_empty() => verdict::delivery_evidence(c, f.state == FindingState::Established, &f.evidence),
             _ => assert_eq!(f.evidence, w.evidence, "{:?} {:?}", w.part, w.subject),
         }
         let rest = Finding {
@@ -769,7 +769,7 @@ fn compare_check(id: &str, c: &Causes, j: &Judgment) {
         "{id} expected {:?}, found {:?}",
         want.reached, j.conclusion
     );
-    assert_eq!(j.conclusion, want.conclusion, "conclusion");
+    assert_eq!(j.conclusion, want.conclusion, "{id} conclusion");
     compare_prefix(c, &j.findings, &want.findings);
 }
 
@@ -779,12 +779,21 @@ fn compare_answer(id: &str, c: &Causes, result: &Evaluation) {
 
 fn answer(id: &str, c: &Causes) -> Evaluation {
     let a = Box::new(assessment::assessment(id));
-    if id == "N10" {
-        Evaluation::Undelivered(a, replay::barrier())
-    } else if named(if id == "L17" { "P1" } else { id }).eval.starts_with("rejects") {
-        Evaluation::Rejected(a)
-    } else {
-        Evaluation::Delivered(a, Box::new(assessment::schedule(id)), Box::new(record(c)))
+    match named(if id == "L17" { "P1" } else { id }).eval {
+        "Barrier" => Evaluation::Undelivered(a, replay::barrier(id)),
+        "Open" => {
+            let evidence = replay::contact(id, Operation::Evaluate);
+            let predicate = "branch";
+            Evaluation::Undelivered(a, Barrier { predicate, evidence })
+        }
+        refused if refused.starts_with("rejects") => Evaluation::Rejected(a),
+        _ => {
+            let mut proof = record(c);
+            if let Some(s) = write::fresh(id, Operation::Evaluate) {
+                proof.attempts[0].mc = s;
+            }
+            Evaluation::Delivered(a, Box::new(assessment::schedule(id)), Box::new(proof))
+        }
     }
 }
 
@@ -805,12 +814,15 @@ pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
     } else {
         row
     };
-    if matches!(expected.eval, "OK" | "Barrier") || expected.eval.starts_with("rejects") {
+    if matches!(expected.eval, "OK" | "Barrier" | "Open") || expected.eval.starts_with("rejects") {
         compare_answer(expected.id, c, &reply.result);
     } else {
         let Evaluation::Stopped(f, diagnostics) = &reply.result else {
             panic!("expected {} {}, got {:?}", expected.eval, expected.word, reply.result)
         };
+        // Behind this stop Check can go on, and then the row names the end of Check.
+        let trial = Row::new(expected.id, "Trial", "Trial", "Epoch.trial", &[None], "–", "trial");
+        let expected = if expected.eval == "Trial" { &trial } else { expected };
         fault(expected, f, &reply.receipt);
         assert!(diagnostics.is_empty() || !write::open(expected.id), "{diagnostics:?}");
         for d in diagnostics {
@@ -830,17 +842,27 @@ pub(super) fn replay_one(row: &Row, c: &Causes, reply: &Reply<Judgment>) {
 
 pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
     let id = row.id;
-    let e = evaluate::run(c, write_limits::room(id, Operation::Evaluate));
     let room = write_limits::room(id, Operation::Check);
-    runs.row(&format!("{id} Evaluate"), || caller(row, c, &e));
     runs.row(&format!("{id} Check"), || replay_one(row, c, &check::run(c, r, room)));
+    if row.eval == "–" {
+        return;
+    }
+    let e = evaluate::run(c, write_limits::room(id, Operation::Evaluate));
+    runs.row(&format!("{id} Evaluate"), || caller(row, c, &e));
     if let Evaluation::Delivered(_, _, out) = &e.result {
         runs.row(&format!("{id} Check handoff"), || {
-            let reply = check::run(c, out, AMPLE);
+            let reply = check::run(c, out, room);
             verdict::receipt(c, &reply.receipt, Operation::Check);
             let delivered = row.eval.strip_prefix("as ").unwrap_or(id);
             let handoff = if matches!(delivered, "V26" | "V29") { "R" } else { delivered };
-            compare_check(handoff, c, &reply.result);
+            let mut want = recovered(handoff);
+            if write::open(handoff) {
+                let attempt = want.findings.iter_mut().find(|f| f.part == Attempts).unwrap();
+                attempt.evidence = replay::published(handoff);
+            }
+            assert_eq!(reply.result.reached, want.reached);
+            assert_eq!(reply.result.conclusion, want.conclusion);
+            compare_prefix(c, &reply.result.findings, &want.findings);
         });
     }
 }
@@ -975,7 +997,7 @@ const FINDINGS: &[Change<Judgment>] = &[
         };
         cells[1].recipient = inputs::actor("B");
     }),
-    // Evaluate shows no hull at its stop and the width is that of B, so only the finding of C can show the hull of C.
+    // Changing the upper end for C leaves the width of B and the schedule intact. Check must still bind the hull of C.
     ("Q12 hull", "Q12", |j| {
         let Some(Detail::Allocation(_, _, hull)) = &mut j.findings[8].detail else {
             panic!("no hull of C")

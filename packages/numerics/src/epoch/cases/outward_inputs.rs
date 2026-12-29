@@ -5,8 +5,9 @@ use opinion_inputs::{NEIGHBOR, SMALL, member, opinion, order};
 
 pub(super) fn parent(id: &str) -> &'static str {
     match id {
+        _ if write::terms(id).is_some() => "Q1",
         "Q2" | "Q5" | "Q9" | "Q31" | "H-P9" | "H-P10" | "H-P22" | "Straddle" | "SettledStraddle" | "HalfEmission"
-        | "TrialFirst" | "TargetFirst" | "BigFull" => "Q1",
+        | "TrialFirst" | "BigFull" => "Q1",
         "LargeUnit" | "BigWall" => "Straddle",
         "TrialRoot" | "WideSupport" | "NoAttempt" => "TrialFirst",
         "RootFirst" | "SilentRoot" => "Q11",
@@ -63,6 +64,7 @@ pub(super) fn sides(id: &str, r: &mut Record) {
     sound::range(r, lower, upper);
     let c = &mut r.causes;
     match id {
+        "Twice" => evidence::repeat(r),
         "Q8" => reverse_maps(c),
         "Q22" => {
             order(c, &["b", "c", "d", "a"]);
@@ -81,6 +83,22 @@ pub(super) fn sides(id: &str, r: &mut Record) {
 }
 
 pub(super) fn edit(id: &str, c: &mut Causes) {
+    if let Some([wall, price, u, next, policy, _]) = write::terms(id) {
+        let data = write_books::numbers(id);
+        first_and_second(c, data.people[0].books[0], data.people[1].books[0]);
+        c.present.wall.number = fraction(wall);
+        supplied(c).number = fraction(price);
+        c.present.numeraire.number = fraction(u);
+        c.controller.next_numeraire.number = fraction(next);
+        c.present.policy.number = fraction(data.policy);
+        if !policy.is_empty() {
+            declarations::announce(c, policy, Quantity::Ratio);
+        }
+        if id.starts_with("Metric") {
+            sound::wall_metric(&mut c.controller.next_representation);
+        }
+        return;
+    }
     match id {
         "Q1" => opinion(c, "c", "A", "PB", "1", "1"),
         "Q2" => reverse_maps(c),
@@ -302,11 +320,6 @@ fn verdicts(id: &str, c: &mut Causes) {
             c.present.capacity.number = fraction("2");
         }
         "TrialRoot" => member(c, "c").mandatory[1].value.number = fraction("1/100"),
-        "TargetFirst" => {
-            c.present.wall.number = fraction("1/10");
-            supplied(c).number = fraction("1/10");
-            first_and_second(c, "11/5", "3/5");
-        }
         // Their numbers are too long to spell out and stand only in `write_books`.
         "BigFull" | "BigWall" => {
             let books = write_books::numbers(id);

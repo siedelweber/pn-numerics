@@ -638,7 +638,12 @@ fn evaluate_opinion_recipient() {
     assert_eq!(one.solution.cells[2].recipient, key(Key::ACTOR, "B"));
     assert_eq!(one.stamp_sum.number, fraction("4"));
     active.entering.completed[1].amount.number = fraction("80/37");
-    assert!(matches!(run(&active, wide()).result, Evaluation::Delivered(..)));
+    // Rates 1 and 2/3 give width 1/3. Gain at 33/370 exceeds 6/5 (´calc:pnwidth:prices´).
+    let Evaluation::Delivered(_, next, _) = run(&active, wide()).result else {
+        panic!("opinion on B")
+    };
+    assert_eq!(next.branch.bytes, b"cap");
+    assert_eq!(next.wall.number, fraction("33/370"));
     let verified = |c: &Causes| {
         let reply = run(c, wide());
         assert!(matches!(reply.result, Evaluation::Rejected(_)));
@@ -908,10 +913,21 @@ fn evaluate_scores() -> Result<(), Fault> {
     Ok(())
 }
 
-/// Claim: Certification binds every field by itself, even where the others hide the change (´conv:pnwidth:schedule´).
-/// Evidence: At floor contact changing just the branch preserves the pair. A changed wall must fail before
-/// the product, and an altered price number at the product (´verif:pnwidth:lead´). A numeraire changed together with
-/// its price keeps the product, a lower floor still lies below the wall, and no inequality reads a vintage.
+/// The refusal of a copy whose branch and dated wall ought to be those of `expected`.
+pub(in crate::epoch) fn certify_copy(c: &Causes, expected: &Schedule, copy: &Schedule) -> Fault {
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let subject = prepare(&mut a, c).unwrap();
+    let proof = Proof {
+        branch: expected.branch.clone(),
+        wall: expected.wall.clone(),
+        hold: expected.branch.bytes == b"hold",
+    };
+    a.phase(Phase::Verification);
+    certify(&mut a, &subject, &proof, copy).unwrap_err()
+}
+
+/// Claim: Certification binds the declared numeraire and floor even when the arithmetic still works (´conv:pnwidth:schedule´).
+/// Evidence: Doubling both the unit and the price preserves the product. A lowered floor still passes the inequality.
 /// ´claim:pnwidth:evaluate-schedule´
 /// ´test:unit:evaluate-schedule´
 #[test]
@@ -943,33 +959,12 @@ fn evaluate_schedule() -> Result<(), Fault> {
         );
     };
     let mut changed = valid.clone();
-    changed.boundary = c.frame.current.clone();
-    reject(&changed, "Epoch.schedule");
-    let mut changed = valid.clone();
-    changed.branch = key(Key::DECLARATION, "cap");
-    reject(&changed, "Epoch.schedule");
-    let mut changed = valid.clone();
-    changed.ideal.number = fraction("10/111");
-    reject(&changed, "Epoch.schedule");
-    let mut changed = valid.clone();
-    changed.wall.number = fraction("10/111");
-    reject(&changed, "Epoch.schedule");
-    let mut changed = valid.clone();
     changed.numeraire.number = fraction("2");
     changed.price.number = fraction("6/37");
     reject(&changed, "Epoch.schedule");
     let mut changed = valid.clone();
     changed.floor.number = fraction("1/20");
     reject(&changed, "Epoch.schedule");
-    let mut changed = valid.clone();
-    changed.price.vintage = c.frame.current.clone();
-    reject(&changed, "Epoch.schedule");
-    let mut changed = valid.clone();
-    changed.policy.vintage = c.frame.successor.clone();
-    reject(&changed, "Epoch.schedule");
-    let mut changed = valid;
-    changed.price.number = fraction("1");
-    reject(&changed, "Epoch.schedule.price");
     Ok(())
 }
 
@@ -1016,7 +1011,7 @@ fn evaluate_schedule_bounds() -> Result<(), Fault> {
 }
 
 /// Claim: On hold only a wrong boundary or wall earns the hold diagnosis (´conv:pnwidth:schedule´).
-/// Evidence: Changing the wall vintage preserves its number. The same change on the ideal has a different reason.
+/// Evidence: `OldHold` changes the wall vintage. Here the same change on the ideal has a different reason.
 /// ´claim:pnwidth:evaluate-hold-copy´
 /// ´test:unit:evaluate-hold-copy´
 #[test]
@@ -1034,17 +1029,6 @@ fn evaluate_hold_copy() -> Result<(), Fault> {
     let valid = schedule(&mut a, &subject, &proof)?;
     a.phase(Phase::Verification);
     assert!(certify(&mut a, &subject, &proof, &valid)?);
-    let mut changed = valid.clone();
-    changed.wall.vintage = c.frame.successor.clone();
-    let stop = certify(&mut a, &subject, &proof, &changed).unwrap_err();
-    assert_eq!(stop.predicate, "hold");
-    assert_eq!(
-        stop.witness.unwrap().shown,
-        Shown::Both {
-            expected: Some(Operand::Value(proof.wall.clone())),
-            actual: Some(Operand::Value(changed.wall)),
-        }
-    );
     let mut changed = valid;
     changed.ideal.vintage = c.frame.successor.clone();
     let stop = certify(&mut a, &subject, &proof, &changed).unwrap_err();

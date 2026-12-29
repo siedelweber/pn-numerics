@@ -1,4 +1,4 @@
-//! Evaluate and Check for the empty epoch. They share the values, the account, the list of leaves and the paid ordering.
+//! Evaluate and Check through one hop. They share the values, the account, the list of leaves and the paid ordering.
 //! Each has its own exact arithmetic.
 //!
 //! Each offers its choice at a positive width alone, so that one case can ask both (´alg:pnwidth:probe´):

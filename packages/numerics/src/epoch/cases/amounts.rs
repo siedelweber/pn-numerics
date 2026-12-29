@@ -94,7 +94,25 @@ pub(super) fn numbers(id: &str) -> Numbers {
         "C7" => table_c7(),
         "C8" => table_c8(),
         "W6" => table_w6(),
+        _ if id.starts_with('Q') && super::write::open(id) => outward_cap(super::opinion_books::numbers(id)),
         _ => super::opinion_books::numbers(id),
+    }
+}
+
+/// An outward row at an open hull. With p=3/37 and d=1/2 the benchmarks of a person follow from the count of acts, where the
+/// row does not give its own, and every price that is delivered is the same cap (´calc:pnwidth:prices´).
+fn outward_cap(mut data: Numbers) -> Numbers {
+    for person in data.people.iter_mut().filter(|person| person.amounts == [""; 3]) {
+        person.amounts = match person.books[1] {
+            "1" => ["3/37", "6/37", "43/74"],
+            "2" => ["6/37", "12/37", "43/37"],
+            "3" => ["9/37", "18/37", "129/74"],
+            count => panic!("no benchmarks for {count} acts"),
+        };
+    }
+    Numbers {
+        next_price: "33/370",
+        ..data
     }
 }
 

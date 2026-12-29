@@ -189,7 +189,7 @@ fn effective(boundary: u64, wall: &str, nu: &Value, policy: &Value) -> Result<Ef
 }
 
 // Mean and headroom, or the gate that refuses. Each author has the range that the closed support has found, or at an open
-// hull the literal point that the anchor recovers.
+// hull the point written by hand that the anchor recovers.
 fn gates(id: &str, reference: &OrdinaryPrepared, now: &Effective) -> Result<[(String, String); 2], GateError> {
     let recovered = write::open(id).then(|| amounts::numbers(id));
     let sequence: Vec<_> = reference.view.ledger.debits.keys().cloned().collect();
@@ -242,27 +242,78 @@ fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: 
     assert_eq!(gates(id, reference, &now), expected);
 }
 
-// Asked only where every range of the reference is a point, so its width is zero. The closed controller then reads the
-// previous wall, the deadband and its fixed floor. All other declarations are those of its own fixture.
-fn successor(causes: &Causes, reference: &OrdinaryPrepared) -> Result<Effective, ScheduleError> {
+// The closed controller takes the width by hand and the previous wall from the closed ledger. Its two caps meet at 1/10
+// (´calc:pnwidth:prices´).
+fn controller(id: &str, causes: &Causes, reference: &OrdinaryPrepared) -> crate::evidence::controller::Attempt {
     use crate::tests::preparation::controller as fixture;
     let rules = &causes.controller;
     assert_eq!(rules.floor.number.0, "3/37");
     let mut question = fixture::input();
-    question.width = "0".into();
+    question.width = write::width(id).into();
+    question.cumulative_tilt = "1".into();
+    // At W=1/10 the target is 4, with both ends of the bracket below the floor. At the widths without an arm the target
+    // lies between 1/5 and 20/13, or the floor is used directly.
+    let (low, high, stop, reductions) = match question.width.as_str() {
+        "1/10" => ("1/32", "1/16", "1/16", 7),
+        // Sharp straddles the band edge at 80 bits. The old code must prove strict signs at both ends of a bracket inside
+        // the band. The high end is H - 2⁻⁹² (´verif:pnwidth:overlap´).
+        _ if id == "Sharp" => (
+            "1/12",
+            "77990222474978957318644825927/916075629071181403425351925760",
+            "1/32",
+            5,
+        ),
+        "8/31" => ("1/16", "1/8", "1/8192", 5),
+        _ => ("1/16", "1", "1/1024", 5),
+    };
+    question.bracket.lower = low.into();
+    question.bracket.upper = high.into();
+    question.stopping_width = stop.into();
     question.previous = reference.last_price.wall().exact().into();
     question.deadband.clone_from(&rules.deadband.number.0);
+    question.absolute_cap = "1/100".into();
+    question.relative_cap = "1/10".into();
     question.delivery = crate::evidence::controller::Delivery::ExactRational;
-    let reply = crate::preparation::controller::evaluate(&fixture::policy(64), &question, None).unwrap();
-    let attempt = reply.record.attempts.last().unwrap();
+    let mut policy = fixture::policy(if id == "Sharp" { 96 } else { 16 });
+    let bounds = policy.enclosure.as_mut().unwrap();
+    bounds.refinement.reduction_ceiling = reductions;
+    if question.width == "1/10" || id == "Sharp" {
+        bounds.refinement.term_ceiling = 256;
+        bounds.refinement.grid_ceiling = 256;
+        bounds.operation.work = 10_000_000_000;
+        bounds.store.work = bounds.operation.work;
+        question.maximum_work = bounds.operation.work;
+        policy.maximum_work = bounds.operation.work;
+    }
+    crate::preparation::controller::evaluate(&policy, &question, None)
+        .unwrap_or_else(|e| panic!("{id} {e:?}"))
+        .record
+        .attempts
+        .pop()
+        .unwrap()
+}
+
+fn successor(id: &str, causes: &Causes, reference: &OrdinaryPrepared) -> Result<(Effective, &'static str), ScheduleError> {
+    use crate::evidence::controller::Relation::Above;
+    let rules = &causes.controller;
+    let attempt = controller(id, causes, reference);
+    let path = attempt.branches.expect("a decided proposal");
+    let branch = if path.deadband != Above {
+        "hold"
+    } else if path.floor != Above && path.absolute_cap != Above && path.relative_cap != Above {
+        "floor"
+    } else {
+        "cap"
+    };
     let policy = match &rules.next_policy {
         NextPolicy::Carry => &causes.present.policy,
         NextPolicy::Announced(policy) => policy,
     };
-    effective(2, attempt.delivered.as_ref().unwrap(), &rules.next_numeraire, policy)
+    effective(2, attempt.delivered.as_ref().unwrap(), &rules.next_numeraire, policy).map(|p| (p, branch))
 }
 
-fn hold(next: &Schedule, successor: &Effective) {
+fn price_pair(next: &Schedule, (successor, branch): &(Effective, &'static str)) {
+    assert_eq!(next.branch.bytes, branch.as_bytes());
     let nu = successor.numeraire.amount();
     assert_eq!(cash(&next.numeraire), (nu.exact(), nu.unit()));
     assert_eq!(cash(&next.price), (successor.charge.as_str(), nu.unit()));
@@ -282,13 +333,60 @@ fn unpaid(address: &str, evaluation: &Evaluation, judgment: &Judgment) {
     assert_eq!((last.part, last.subject.as_ref().map(text)), (Part::Ledger, Some(address)));
 }
 
+// At an open hull the answers by hand stand for the calls. `first_verdicts` and `outward` compare them with both calls in
+// every field, and to ask again would cost each gain once more and show nothing else.
+fn at_open_hull(id: &str, causes: &Causes, reference: &OrdinaryPrepared, now: Result<Effective, ScheduleError>) {
+    use crate::evidence::controller::Stage;
+    let row = registrations::named(id);
+    Answer::checked(&replay::recovered(id)).agree(reference);
+    // Behind `trial` and `root` neither call shows a standing.
+    if !matches!(row.check, "Trial" | "Root") {
+        judged(id, &assessment::assessment(id), reference, now);
+    }
+    match row.check {
+        "OK" => price_pair(&assessment::schedule(id), &successor(id, causes, reference).unwrap()),
+        "Barrier" => refused(id, causes, reference),
+        // The closed controller encloses the inverse or the overlap and delivers neither as an exact number.
+        "Target" => {
+            let path = controller(id, causes, reference);
+            assert!(path.delivered.is_none());
+            assert_eq!(path.stopped_at, Some(Stage::Delivery));
+            let step = path.branches.unwrap();
+            assert_eq!(step.ideal, step.proposal);
+        }
+        "Open" => {
+            let path = controller(id, causes, reference);
+            assert!(path.delivered.is_none());
+            assert_eq!(path.stopped_at, Some(Stage::Deadband));
+        }
+        _ => {}
+    }
+}
+
+fn refused(id: &str, causes: &Causes, reference: &OrdinaryPrepared) {
+    let next = successor(id, causes, reference);
+    assert!(matches!(next, Err(ScheduleError::ScheduleValidity)), "{next:?}");
+}
+
 fn compare(id: &str) {
     let (causes, record) = inputs::input(id);
-    let evaluation = evaluate::run(&causes, AMPLE).result;
-    let judgment = check::run(&causes, &record, AMPLE).result;
     let mut numeric = context();
     let question = project(&causes, &mut numeric);
-    let reference = match compile_ordinary(&question, &mut numeric, bounds(), u64::MAX) {
+    let reference = compile_ordinary(&question, &mut numeric, bounds(), u64::MAX);
+    let present = &causes.present;
+    if let Ok(reference) = &reference {
+        let open = reference.view.support.ranges.values().any(|range| range.width != "0");
+        assert_eq!(open, write::open(id), "{id}");
+        if open {
+            let now = effective(1, reference.last_price.wall().exact(), &present.numeraire, &present.policy);
+            at_open_hull(id, &causes, reference, now);
+            return;
+        }
+    }
+
+    let evaluation = evaluate::run(&causes, AMPLE).result;
+    let judgment = check::run(&causes, &record, AMPLE).result;
+    let reference = match reference {
         Ok(reference) => reference,
         Err(CompileError::Ledger(LedgerError::InsufficientBalance { address, boundary: 1 })) => {
             unpaid(&address, &evaluation, &judgment);
@@ -302,36 +400,27 @@ fn compare(id: &str) {
         }
     };
     Answer::checked(&judgment).agree(&reference);
-    let present = &causes.present;
     let now = effective(1, reference.last_price.wall().exact(), &present.numeraire, &present.policy);
-    let open = reference.view.support.ranges.values().any(|range| range.width != "0");
-    assert_eq!(open, write::open(id), "{id}");
-    match (&evaluation, &judgment.conclusion, open) {
-        // The closed code knows none of these stops. It has agreed with everything in front of them.
-        (Evaluation::Stopped(fault, _), Conclusion::NotEstablished(stop), true) => {
-            let word = registrations::named(id).word;
-            assert_eq!((fault.predicate, stop.predicate), (word, word));
-        }
+    match (&evaluation, &judgment.conclusion) {
         // Evaluate has no room for a number that Check does not show. In S3 it is the headroom of 4206 bits, too long for the
         // closed gates as well. In S4 and S10 it is only a benchmark, and the closed gates pass (´alg:pnfirst:views´).
-        (Evaluation::Stopped(fault, _), Conclusion::Valid(_, _, next), false) => {
+        (Evaluation::Stopped(fault, _), Conclusion::Valid(_, _, next)) => {
             assert_eq!(fault.predicate, "size");
             let found = gates(id, &reference, &now.unwrap());
             let long = matches!(found, Err(GateError::Arithmetic(_)));
             assert_eq!((found.is_ok(), long), (id != "S3", id == "S3"), "{found:?}");
-            hold(next, &successor(&causes, &reference).unwrap());
+            price_pair(next, &successor(id, &causes, &reference).unwrap());
         }
-        (Evaluation::Rejected(assessment), Conclusion::Invalid, _) => judged(id, assessment, &reference, now),
-        (Evaluation::Undelivered(assessment, _), Conclusion::Undelivered(_), false) => {
+        (Evaluation::Rejected(assessment), Conclusion::Invalid) => judged(id, assessment, &reference, now),
+        (Evaluation::Undelivered(assessment, _), Conclusion::Undelivered(_)) => {
             judged(id, assessment, &reference, now);
-            let refused = successor(&causes, &reference);
-            assert!(matches!(refused, Err(ScheduleError::ScheduleValidity)), "{refused:?}");
+            refused(id, &causes, &reference);
         }
-        (Evaluation::Delivered(assessment, schedule, _), Conclusion::Valid(_, _, next), false) => {
+        (Evaluation::Delivered(assessment, schedule, _), Conclusion::Valid(_, _, next)) => {
             judged(id, assessment, &reference, now);
-            let successor = successor(&causes, &reference).unwrap();
-            hold(schedule, &successor);
-            hold(next, &successor);
+            let successor = successor(id, &causes, &reference).unwrap();
+            price_pair(schedule, &successor);
+            price_pair(next, &successor);
         }
         other => panic!("{other:?}"),
     }
@@ -339,8 +428,9 @@ fn compare(id: &str) {
 
 /// Claim: On the empty epoch and on every row that Check accepts, that a gate refuses or that stops behind its fence, each
 /// call by itself agrees with the closed calculation (´verif:pnfirst:reference´).
-/// Evidence: Acts, prices, columns, folded cells, recipients, positive entries, rates, emission, hulls, refusals and the held
-/// schedule are compared as text with the replies of the closed code. Rows with the Evaluate answer of another row are left out.
+/// Evidence: Acts, prices, columns, folded cells, recipients, positive entries, rates, emission, hulls, refusals, the branch
+/// and the next price are compared as text with the replies of the closed code. At an open hull these are the answers by hand,
+/// which other tests compare with both calls. Rows with the Evaluate answer of another row are left out.
 /// ´test:unit:reference-common´
 #[test]
 fn reference_common() {
@@ -348,7 +438,7 @@ fn reference_common() {
     runs.row("B", || compare("B"));
     let rows = registrations::ROWS.iter().chain(opinions::ROWS);
     for row in rows.chain(outward::ROWS).chain(write::ROWS) {
-        let answered = matches!(row.eval, "OK" | "Target" | "Trial" | "Root" | "Barrier");
+        let answered = matches!(row.eval, "OK" | "Target" | "Trial" | "Root" | "Barrier" | "Open");
         if answered || row.eval.starts_with("rejects") || (row.eval, row.check) == ("Size", "OK") {
             runs.row(row.id, || compare(row.id));
         }

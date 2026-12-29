@@ -2,7 +2,7 @@
 use super::amounts::{Numbers, Person};
 use super::large::{person, reached};
 use super::opinion_books::{self, home_b};
-use super::write_books;
+use super::{write, write_books};
 
 #[rustfmt::skip]
 pub(super) fn numbers(id: &str) -> Numbers {
@@ -71,11 +71,11 @@ pub(super) fn numbers(id: &str) -> Numbers {
     }
 }
 
-// Evaluate shows only its stop in Q9 and in the rows of `network` other than Q13, so what is its own stays empty there.
+// The benchmarks that Q9 and the rows of `network` leave out are filled in by `amounts`.
 #[rustfmt::skip]
 fn wide(id: &str) -> Numbers {
     match id {
-        "Q9" => Numbers { door: ["12/5", "", "", "3/2"], ..reached(
+        "Q9" => Numbers { slack: "1", door: ["12/5", "4/5", "9/10", "3/2"], ..reached(
             vec![
                 person("A", ["80/37", "2", "6/37", "2"], ["1", "1", "1"]),
                 Person { passes: [true, false, true, false], ..person("B", ["3/37", "1", "3/37", "0"], ["0", "2/5", "0"]) },
@@ -108,7 +108,7 @@ fn wide(id: &str) -> Numbers {
 #[rustfmt::skip]
 fn network(id: &str) -> Numbers {
     match id {
-        "Q12" => Numbers { capacity: "5", door: ["23/3", "", "", "5/2"], ..reached(
+        "Q12" => Numbers { slack: "0", capacity: "5", door: ["23/3", "23/15", "31/6", "5/2"], ..reached(
             vec![
                 person("A", ["154/37", "2", "6/37", "4"], ["2", "2", "1"]),
                 person("B", ["80/37", "2", "6/37", "2"], ["1", "4/3", "1"]),
@@ -127,7 +127,7 @@ fn network(id: &str) -> Numbers {
             stamps: &[("a", "A", "3/74"), ("b", "B", "299/370"), ("c", "C", "1"), ("d", "A", "3/74"), ("e", "B", "299/370")],
             door: ["499/185", "499/925", "73/370", "5/2"], capacity: "5", policy: "1/2", next_price: "3/37",
         },
-        "Q14" => Numbers { capacity: "5", door: ["23/3", "", "", "5/2"], ..reached(
+        "Q14" => Numbers { slack: "0", capacity: "5", door: ["23/3", "23/15", "31/6", "5/2"], ..reached(
             vec![
                 person("A", ["40/37", "1", "3/37", "1"], ["1", "1", "1"]),
                 person("B", ["80/37", "2", "6/37", "2"], ["1", "4/3", "1"]),
@@ -136,7 +136,7 @@ fn network(id: &str) -> Numbers {
             ["274/37", "5", "15/37", "7"],
             &[("a", "C", "2"), ("b", "B", "4/3"), ("c", "A", "1"), ("d", "C", "2"), ("e", "B", "4/3")], "1/2",
         ) },
-        "Q15" => Numbers { capacity: "5", door: ["10", "", "", "5/2"], ..reached(
+        "Q15" => Numbers { slack: "0", capacity: "5", door: ["10", "2", "15/2", "5/2"], ..reached(
             vec![
                 person("A", ["80/37", "2", "6/37", "2"], ["1", "1", "1"]),
                 person("B", ["77/37", "1", "3/37", "2"], ["2", "2", "1"]),
@@ -145,7 +145,7 @@ fn network(id: &str) -> Numbers {
             ["385/37", "5", "15/37", "10"],
             &[("a", "A", "1"), ("b", "B", "2"), ("c", "C", "3"), ("d", "A", "1"), ("e", "C", "3")], "1/2",
         ) },
-        "Q16" => Numbers { capacity: "5", door: ["47/7", "", "", "5/2"], ..reached(
+        "Q16" => Numbers { slack: "0", capacity: "5", door: ["47/7", "47/35", "59/14", "5/2"], ..reached(
             vec![
                 person("A", ["120/37", "3", "9/37", "3"], ["1", "1", "1"]),
                 person("B", ["77/37", "1", "3/37", "2"], ["2", "11/7", "1"]),
@@ -154,7 +154,7 @@ fn network(id: &str) -> Numbers {
             ["311/37", "5", "15/37", "8"],
             &[("a", "A", "1"), ("b", "B", "11/7"), ("c", "C", "15/7"), ("d", "A", "1"), ("e", "A", "1")], "1/2",
         ) },
-        "Q17" => Numbers { capacity: "5", door: ["47/7", "", "", "5/2"], ..reached(
+        "Q17" => Numbers { slack: "0", capacity: "5", door: ["47/7", "47/35", "59/14", "5/2"], ..reached(
             vec![
                 person("A", ["120/37", "3", "9/37", "3"], ["1", "1", "1"]),
                 person("B", ["114/37", "1", "3/37", "3"], ["3", "15/7", "1"]),
@@ -163,7 +163,7 @@ fn network(id: &str) -> Numbers {
             ["311/37", "5", "15/37", "8"],
             &[("a", "A", "1"), ("b", "C", "11/7"), ("c", "B", "15/7"), ("d", "A", "1"), ("e", "A", "1")], "1/2",
         ) },
-        "Q18" => Numbers { capacity: "6", door: ["12", "", "", "3"], ..reached(
+        "Q18" => Numbers { slack: "0", capacity: "6", door: ["12", "2", "9", "3"], ..reached(
             vec![
                 person("A", ["80/37", "2", "6/37", "2"], ["1", "5/3", "1"]),
                 person("B", ["154/37", "2", "6/37", "4"], ["2", "5/3", "1"]),
@@ -172,7 +172,7 @@ fn network(id: &str) -> Numbers {
             ["462/37", "6", "18/37", "12"],
             &[("a", "A", "5/3"), ("b", "B", "5/3"), ("c", "C", "8/3"), ("d", "A", "5/3"), ("e", "B", "5/3"), ("f", "C", "8/3")], "1/2",
         ) },
-        "Q33" => Numbers { capacity: "5", door: ["221/15", "", "", "5/2"], ..reached(
+        "Q33" => Numbers { slack: "0", capacity: "5", door: ["221/15", "221/75", "367/30", "5/2"], ..reached(
             vec![
                 person("A", ["40/37", "1", "3/37", "1"], ["1", "7/5", "1"]),
                 person("B", ["154/37", "2", "6/37", "4"], ["2", "8/3", "1"]),
@@ -181,7 +181,7 @@ fn network(id: &str) -> Numbers {
             ["496/37", "5", "15/37", "13"],
             &[("a", "C", "4"), ("b", "B", "8/3"), ("c", "A", "7/5"), ("d", "C", "4"), ("e", "B", "8/3")], "1/2",
         ) },
-        "Q38" => Numbers { capacity: "5", door: ["57/7", "", "", "5/2"], ..reached(
+        "Q38" => Numbers { slack: "0", capacity: "5", door: ["57/7", "57/35", "79/14", "5/2"], ..reached(
             vec![
                 person("A", ["80/37", "2", "6/37", "2"], ["1", "1", "1"]),
                 person("B", ["114/37", "1", "3/37", "3"], ["3", "15/7", "1"]),
@@ -190,7 +190,7 @@ fn network(id: &str) -> Numbers {
             ["348/37", "5", "15/37", "9"],
             &[("a", "A", "1"), ("b", "B", "15/7"), ("c", "C", "2"), ("d", "A", "1"), ("e", "C", "2")], "1/2",
         ) },
-        "Q39" => Numbers { capacity: "5", door: ["43/7", "", "", "5/2"], ..reached(
+        "Q39" => Numbers { slack: "0", capacity: "5", door: ["43/7", "43/35", "51/14", "5/2"], ..reached(
             vec![
                 person("A", ["120/37", "3", "9/37", "3"], ["1", "1", "1"]),
                 person("B", ["40/37", "1", "3/37", "1"], ["1", "1", "1"]),
@@ -230,6 +230,7 @@ fn stopped(id: &str) -> Numbers {
 #[rustfmt::skip]
 pub(super) fn ends(id: &str, who: &str, rate: &'static str) -> [&'static str; 2] {
     match (id, who) {
+        (_, "B") if write::terms(id).is_some() => [rate, "1"],
         ("Q9", "B") => ["0", "1"],
         ("Q10" | "Q11" | "Q19" | "Q20" | "RootFirst", "B") => ["71/111", "1"],
         ("Q12" | "Q14" | "Q16" | "Q18", "B") | ("Q17", "C") | ("Q33", "A") | ("ThreeHulls", "A" | "C") => ["1", "2"],
@@ -240,7 +241,6 @@ pub(super) fn ends(id: &str, who: &str, rate: &'static str) -> [&'static str; 2]
         ("Straddle" | "LargeUnit" | "BigWall", "B") => ["1/10", "3/5"],
         ("SettledStraddle", "B") => ["203882/274125", "1"],
         ("TrialFirst" | "TrialRoot" | "WideSupport", "B") => ["9/10", "1"],
-        ("TargetFirst", "B") => ["1/2", "1"],
         ("BigFull", "B") => ["1", write_books::numbers(id).people[0].standing[0]],
         _ => [rate, rate],
     }

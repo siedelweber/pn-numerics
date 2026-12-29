@@ -422,6 +422,51 @@ fn remembered_kind_limit() {
     runs.finish();
 }
 
+/// Claim: Each calculation of the next price stops at its own place and keeps the comparisons before it
+/// (´tab:pnwidth:delivery´).
+/// Evidence: Check on the empty epoch, each time with one unit of work less than its last stop has spent, until the stop
+/// lies before Delivery.
+/// ´test:unit:delivery-places´
+#[test]
+fn delivery_places() {
+    let c = base();
+    let r = record(&c);
+    let whole = check::run(&c, &r, AMPLE);
+    verify_check(&c, &r, delivered(), &whole);
+    let shown = &whole.result.findings.last().expect("Delivery").evidence;
+    let mut spent = whole.receipt.usage.work;
+    let mut places = Vec::new();
+    loop {
+        let limits = Limits {
+            work: spent - 1,
+            ..AMPLE
+        };
+        let reply = check::run(&c, &r, limits);
+        let Conclusion::NotEstablished(fault) = reply.result.conclusion else {
+            panic!("paid with {limits:?}")
+        };
+        exhausted(&fault, &reply.receipt, Work, limits);
+        if reply.result.reached != Part::Delivery {
+            break;
+        }
+        let paid = &reply.result.findings.last().expect("the unpaid finding").evidence;
+        assert!(shown.starts_with(paid), "{paid:?}");
+        let stop = (fault.place.field, paid.len());
+        if fault.cause == Cause::Nrz && places.last() != Some(&stop) {
+            places.push(stop);
+        }
+        spent = reply.receipt.usage.work;
+    }
+    let expected = [
+        ("Present.d", 3),
+        ("Controller.next-representation.limit", 2),
+        ("Controller.next-u", 2),
+        ("Present.w", 1),
+        ("Present.w", 0),
+    ];
+    assert_eq!(places, expected);
+}
+
 /// Claim: A registration pays each whole charge on its own projection.
 /// Evidence: Change just one component at a time (´alg:pnfirst:account´).
 /// ´test:unit:registration-limits´
@@ -429,7 +474,7 @@ fn remembered_kind_limit() {
 fn registration_limits() {
     let mut runs = Runs::default();
     for op in [Operation::Evaluate, Operation::Check] {
-        for (name, id) in [("L15", "R"), ("L16", "V3"), ("L20", "H8"), ("L21", "Q3"), ("L21", "Q12")] {
+        for (name, id) in [("L15", "R"), ("L16", "V3"), ("L20", "H8"), ("L21", "Q3")] {
             runs.row(&format!("{name} {id} {op:?}"), || {
                 let (c, r) = inputs::input(id);
                 let mut fresh = None;

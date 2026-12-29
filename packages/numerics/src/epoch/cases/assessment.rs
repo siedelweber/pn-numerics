@@ -45,16 +45,21 @@ pub(super) fn unit(id: &str) -> Key {
     key(7, if matches!(id, "V20" | "V21" | "V27") { "V" } else { "U" })
 }
 pub(super) fn wall(id: &str) -> &'static str {
+    if let Some(row) = write::terms(id) {
+        return row[0];
+    }
     match id {
         "S13" => "1/12",
         "W12" => "60/703",
-        "TargetFirst" => "1/10",
         "BigFull" | "BigWall" => numbers(id).policy,
         _ => "3/37",
     }
 }
 
 pub(super) fn price(id: &str) -> &'static str {
+    if let Some(row) = write::terms(id) {
+        return row[1];
+    }
     match id {
         "S4" | "S12" => large::S4_P,
         "Q36" | "H-P25" | "S5" | "S14" => large::S5_P,
@@ -257,27 +262,43 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
 
 pub(super) fn schedule(id: &str) -> Schedule {
     let data = numbers(id);
-    let n = match id {
-        "V20" | "V22" => "37",
-        "V21" => "370",
-        "W1" => "3",
-        "W12" => "3/2",
-        _ => "1",
+    let id = write::base_id(id);
+    let (n, announced) = match id {
+        "V20" | "V22" => ("37", ""),
+        "V21" => ("370", ""),
+        "W1" => ("3", ""),
+        "W12" => ("3/2", ""),
+        "V25" => ("1", "3/37"),
+        "N10" => ("1", "1/20"),
+        _ => write::terms(id).map_or(("1", ""), |[_, _, _, next, policy, _]| (next, policy)),
     };
     let next = |x| base::value(Quantity::AmountPerAct(unit(id)), x, &s(), &s());
     let carried = |x| base::value(Quantity::Ratio, x, &s(), &t());
+    let (branch, ideal) = match id {
+        "Lead" | "Three" | "Equal" | "Announce" | "Carry" => ("cap", "451/5000"),
+        "Near" | "Touch" | "Reach" => ("floor", "3/37"),
+        "ZeroByTenth" => ("cap", "171/2000"),
+        "ZeroByHundredth" | "Short" => ("cap", "49/100"),
+        "Double" => ("cap", "21/100"),
+        "Down" | "Twice" => ("cap", "9/100"),
+        "TargetFirst" => ("cap", "11/100"),
+        _ if write::open(id) && id.starts_with('Q') => ("cap", "33/370"),
+        _ => ("hold", wall(id)),
+    };
+    // Only a hold keeps the date of the wall and of the floor (´alg:pnwidth:schedule´).
+    let changed = |v| if branch == "hold" { carried(v) } else { ratio(v, &s()) };
     Schedule {
         boundary: s(),
         numeraire: next(n),
-        wall: carried(wall(id)),
+        wall: changed(ideal),
         price: next(data.next_price),
-        floor: carried("3/37"),
-        policy: if id == "V25" {
-            ratio("3/37", &s())
-        } else {
+        floor: changed("3/37"),
+        policy: if announced.is_empty() {
             carried(data.policy)
+        } else {
+            ratio(announced, &s())
         },
-        branch: key(7, "hold"),
-        ideal: carried(wall(id)),
+        branch: key(7, branch),
+        ideal: changed(ideal),
     }
 }

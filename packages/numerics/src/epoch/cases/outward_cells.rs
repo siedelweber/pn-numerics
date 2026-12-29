@@ -3,9 +3,9 @@ use super::{opinion_cells::cell, *};
 
 #[rustfmt::skip]
 pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
-    Some(match id {
+    Some(match write::terms(id).map_or(id, |_| "Q1") {
         "Q1" | "Q2" | "Q5" | "Q8" | "Q9" | "Straddle" | "SettledStraddle" | "HalfEmission" | "LargeUnit" | "TrialFirst" | "WideSupport"
-        | "TargetFirst" | "BigFull" | "BigWall" => vec![
+        | "BigFull" | "BigWall" => vec![
             cell("A", &["a"], "A", None),
             cell("B", &["b"], "B", None),
             cell("A", &["c"], "B", Some(("1", "1"))),

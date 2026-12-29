@@ -1,5 +1,6 @@
 //! Pure declaration and support changes (´ex:pncase:empty´).
 use super::*;
+use assessment::{q, test};
 
 pub(super) fn set_price(c: &mut Causes, n: &str) {
     c.present.wall.number = fraction(n);
@@ -14,7 +15,7 @@ fn new_domain(c: &mut Causes) {
     });
 }
 
-fn wall_metric(r: &mut Representation) {
+pub(super) fn wall_metric(r: &mut Representation) {
     r.metric = Metric::Wall;
     r.limit.quantity = Quantity::Ratio;
 }
@@ -177,6 +178,18 @@ fn cases_sound() {
     next.controller.next_numeraire.number = wide_denominator();
     let fail = expect("Controller.next-u", None, Why::HoldSize);
     matched(&mut trials, "N27", &next, fail);
+    // At w = 125·2⁴⁰⁸⁹ the lower edge 475·2⁴⁰⁸⁷ has 4096 bits and the upper one 525·2⁴⁰⁸⁷ has 4097. The test of the lower
+    // edge is paid before the upper one is formed (´alg:pnwidth:show´).
+    let wall = base::multiple(125, 4089);
+    set_price(&mut c, &wall);
+    c.present.policy.number = fraction(&wall);
+    matched(&mut trials, "SecondEdge", &c, stopped);
+    trials.row("SecondEdge shown", || {
+        let findings = check::run(&c, &record(&c), AMPLE).result.findings;
+        let lower = q(&base::doubled("475", 4087));
+        let paid = test(None, lower, Relation::LessEqual, q("3/37"), false);
+        assert_eq!(findings.last().expect("Delivery").evidence, [paid]);
+    });
     trials.finish();
 }
 

@@ -23,31 +23,31 @@ pub(super) const ROWS: &[Row] = &[
     // Q2 · F A = 9/37; F B = 9/74; copy: order acts = a,b,c; copy: order F = A,B; copy: order anchors = A,B; copy: c.acts = [a,b]; copy: c.profiles = [PA,PB]; copy: order c.mandatory = polarity,reaction
     Row::new("Q8", "rejects S(A), S(B), O", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
     // Q1 · F B = 3/37
-    Row::new("Q9", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q9", "OK", "OK", "", &[None], "–", ""),
     // R · +c A→PB(1,0); +d A→PB(0,1); order acts = d,b,a,c; order anchors = B,A
-    Row::new("Q10", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q10", "OK", "OK", "", &[None], "–", ""),
     // Q10 · order acts = b,a,d,c; d.y = 1/100
     Row::new("Q11", "Root", "Root", "Epoch.anchor", &[None], "A", "root"),
     // R · acts + c C→PC; anchors + C→PC,c; +d A→PB(1,1); +e B→PC(1,1); F A = 154/37; F B = 80/37; F + C 40/37; K = 5
-    Row::new("Q12", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q12", "OK", "OK", "", &[None], "–", ""),
     // Q12 · F A = 9/37
     Row::new("Q13", "rejects S(A)", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
     // Q12 · rename actors A→C, C→A
-    Row::new("Q14", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q14", "OK", "OK", "", &[None], "–", ""),
     // Q12 · e.source = C; e.author = C; e.target = PB; e.endpoint = PB; F A = 80/37; F B = 77/37; F C = 228/37; order acts = e,d,c,b,a; order F = B,C,A; order anchors = C,A,B
-    Row::new("Q15", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q15", "OK", "OK", "", &[None], "–", ""),
     // Q12 · e.source = A; e.author = A; F A = 120/37; F B = 77/37; F C = 114/37; order acts = e,d,c,b,a; order F = C,B,A; order anchors = B,C,A
-    Row::new("Q16", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q16", "OK", "OK", "", &[None], "–", ""),
     // Q16 · rename actors B→C, C→B
-    Row::new("Q17", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q17", "OK", "OK", "", &[None], "–", ""),
     // Q12 · +f C→PA(1,1); F A = 80/37; F B = 154/37; F C = 228/37; K = 6; order acts = f,e,d,c,b,a; order F = B,A,C; order anchors = C,B,A
-    Row::new("Q18", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q18", "OK", "OK", "", &[None], "–", ""),
     // Q14 · F B = 154/37; F C = 302/37
-    Row::new("Q33", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q33", "OK", "OK", "", &[None], "–", ""),
     // Q15 · F B = 114/37; F C = 154/37
-    Row::new("Q38", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q38", "OK", "OK", "", &[None], "–", ""),
     // Q16 · F B = 40/37
-    Row::new("Q39", "Target", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("Q39", "OK", "OK", "", &[None], "–", ""),
     // Q10 · K = 3
     Row::new("Q19", "rejects K", "K", "Present.K", &[None], "4 ≤ 3", "capacity"),
     // Q10 · d = 1/20
@@ -113,8 +113,7 @@ pub(super) fn comparison(row: &Row) -> Comparison {
     test(who, value(left), relation, value(right), false)
 }
 
-/// Claim: Both calls use one hop. An open hull leads through the exact anchor to a refusal or to the stop before the next
-/// price, and Check establishes every finding on the way.
+/// Claim: Both calls use one hop. After the exact anchor and the gates a passing open row delivers the capped price.
 /// Evidence: Compare both answers and every finding with the literal rows (´tab:pnwidth:cases´) (´alg:pnwidth:cases´).
 /// ´test:unit:outward´
 #[test]

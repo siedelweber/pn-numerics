@@ -2,9 +2,9 @@
 use super::*;
 use Part::*;
 use assessment::{assessment, point, q, schedule, test};
-use inputs::{actor, t};
+use inputs::actor;
 
-fn place(field: &'static str, row: Option<u32>) -> Place {
+pub(super) fn place(field: &'static str, row: Option<u32>) -> Place {
     let projection = if field.starts_with("Record.") {
         Projection::Record
     } else if field.starts_with("Epoch.") {
@@ -109,7 +109,21 @@ fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
 /// The supplied support around the range that Check finds itself. The support alone chooses the rung, not the range
 /// inside it (´alg:pnwidth:verdict´).
 pub(super) fn attempt(id: &str) -> Finding {
-    let [lower, upper] = write::support(id);
+    let ends = write::support(id);
+    let except = |row: &str| if id == row { Verdict::Fail } else { Verdict::Pass };
+    let (fence, rung) = match ends[1] {
+        "0" | "1" => (Verdict::Pass, "1"),
+        "8" => (Verdict::Fail, "0"),
+        _ => (Verdict::Indecisive, "0"),
+    };
+    let evidence = supported(id, ends, [except("X24"), except("Q10-Zero"), fence]);
+    let mut attempt = closed(Attempts, "Record.attempts.support", Some(Detail::Selected(q(rung))), evidence);
+    attempt.place.row = Some(0);
+    attempt
+}
+
+/// Both ends of a support against the range that Check finds, and the support against one.
+fn supported(id: &str, [lower, upper]: [&str; 2], [above, below, fence]: [Verdict; 3]) -> Vec<Comparison> {
     let found = write::fresh(id, Operation::Check).unwrap_or_else(|| point("0"));
     let compare = |left, right, verdict| {
         Comparison::Tested(Tested {
@@ -120,20 +134,20 @@ pub(super) fn attempt(id: &str) -> Finding {
             verdict,
         })
     };
-    let except = |row: &str| if id == row { Verdict::Fail } else { Verdict::Pass };
-    let (fence, rung) = match upper {
-        "0" | "1" => (Verdict::Pass, "1"),
-        "8" => (Verdict::Fail, "0"),
-        _ => (Verdict::Indecisive, "0"),
-    };
-    let evidence = vec![
-        compare(point(lower), found.clone(), except("X24")),
-        compare(found, point(upper), except("Q10-Zero")),
+    vec![
+        compare(point(lower), found.clone(), above),
+        compare(found, point(upper), below),
         compare(write::range(lower, upper), point("1"), fence),
-    ];
-    let mut attempt = closed(Attempts, "Record.attempts.support", Some(Detail::Selected(q(rung))), evidence);
-    attempt.place.row = Some(0);
-    attempt
+    ]
+}
+
+/// The same for the record that Evaluate delivers at an open hull. Its own range lies above one.
+pub(super) fn published(id: &str) -> Vec<Comparison> {
+    use Verdict::{Fail, Pass};
+    let Some(Support::Range(own)) = write::fresh(id, Operation::Evaluate) else {
+        panic!("{id} has no range")
+    };
+    supported(id, [&own.lower.0, &own.upper.0], [Pass, Pass, Fail])
 }
 
 fn equilibrium(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
@@ -167,19 +181,15 @@ fn gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
     let d = amounts::numbers(id);
     let door = test(None, q(d.door[0]), Relation::GreaterEqual, q(d.door[3]), d.door_holds());
     findings.push(closed(Door, "Epoch.door", None, vec![door]));
-    findings.push(closed(Delivery, "Epoch.Schedule", None, vec![]));
+    let compared = if branch_row(id) { evidence(id) } else { vec![] };
+    findings.push(closed(Delivery, "Epoch.Schedule", None, compared));
 }
 
-pub(super) fn barrier() -> Barrier {
+/// What stands in the way of a price repeats the last comparison.
+pub(super) fn barrier(id: &str) -> Barrier {
     Barrier {
-        predicate: "next policy",
-        evidence: test(
-            None,
-            base::value(Quantity::Ratio, "3/37", &inputs::s(), &t()),
-            Relation::LessEqual,
-            ratio("1/20", &inputs::s()),
-            false,
-        ),
+        predicate: registrations::named(id).word,
+        evidence: evidence(id).pop().expect("a comparison"),
     }
 }
 
@@ -198,7 +208,11 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
     j.findings.truncate(i + 1);
     let last = &mut j.findings[i];
     last.reason = Some(row.word);
-    last.state = FindingState::Contradicted;
+    last.state = if row.check == "Open" {
+        FindingState::Unresolved
+    } else {
+        FindingState::Contradicted
+    };
     last.detail = None;
     j.reached = part;
     j.conclusion = Conclusion::Invalid;
@@ -208,7 +222,7 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
     }
     row.accepts(last.place);
     if part == Delivery {
-        j.conclusion = Conclusion::Undelivered(barrier());
+        j.conclusion = Conclusion::Undelivered(barrier(id));
     } else {
         assert_eq!(last.evidence, [outward::comparison(row)], "{id}");
     }
@@ -256,4 +270,123 @@ pub(super) fn before_stop(id: &str) -> Vec<Finding> {
         personal_gates(id, &a, b, &mut findings);
     }
     findings
+}
+
+// The gain at a wall lies between this multiple of 1/2⁴⁸ and the next, calculated by hand (´calc:pnwidth:gain´).
+fn gain(x: &str, relation: Relation, target: &str, verdict: Verdict) -> Comparison {
+    let i = match x {
+        "3/37" => 439_385_151_548_358,
+        "1653/20000" => 431_019_776_824_252,
+        "63/740" => 418_392_394_530_265,
+        "861/10000" => 413_683_692_590_055,
+        "33/370" => 399_284_218_375_577,
+        "9/100" => 395_666_383_012_360,
+        "451/5000" => 394_783_843_989_988,
+        "1827/20000" => 389_783_181_556_825,
+        "19/200" => 374_702_119_064_883,
+        "21/200" => 338_678_443_070_610,
+        "21/100" => 164_992_533_714_777,
+        "19/40" => 64_367_411_870_319,
+        "21/40" => 56_684_481_866_136,
+        "11/100" => 323_084_180_763_809,
+        _ => panic!("gain at {x}"),
+    };
+    probe(x, write::cell(i, 48), relation, target, verdict)
+}
+
+fn probe(wall: &str, range: Support, relation: Relation, target: &str, verdict: Verdict) -> Comparison {
+    let Support::Range(left) = range else { unreachable!() };
+    Comparison::Gain(Box::new(GainComparison {
+        wall: q(wall),
+        left: *left,
+        relation,
+        right: q(target),
+        verdict,
+    }))
+}
+
+/// The gain at H against a target inside the last range of a call (´verif:pnwidth:overlap´).
+pub(super) fn contact(id: &str, op: Operation) -> Comparison {
+    let target = match id {
+        "Sharp" => "3593963302805239736749619/2417851639229258349412352",
+        "Open144" => "66296921257152162856580254805021263191420645/44601490397061246283071436545296723011960832",
+        _ => unreachable!(),
+    };
+    let pair = match op {
+        Operation::Evaluate => write::range(
+            "1796981651402619868374809/1208925819614629174706176",
+            "898490825701309934187405/604462909807314587353088",
+        ),
+        Operation::Check => write::range(
+            "16574230314288040714145063701255315797855161/11150372599265311570767859136324180752990208",
+            "33148460628576081428290127402510631595710323/22300745198530623141535718272648361505980416",
+        ),
+    };
+    let verdict = if id == "Sharp" && op == Operation::Check {
+        Verdict::Pass
+    } else {
+        Verdict::Indecisive
+    };
+    probe("63/740", pair, Relation::LessEqual, target, verdict)
+}
+
+/// Rows whose comparisons in Delivery stand in `evidence`. The others hold at zero width, where `verdict` expects them.
+fn branch_row(id: &str) -> bool {
+    write::terms(id).is_some() || write::open(id) && registrations::named(id).check == "OK"
+}
+
+/// Everything that Check compares in Delivery, in order: the branch, the error limit and the next policy
+/// (´alg:pnwidth:show´). A row that stops at the choice ends with its last test.
+pub(super) fn evidence(id: &str) -> Vec<Comparison> {
+    use Relation::{GreaterEqual as Ge, LessEqual as Le};
+    use Verdict::{Fail, Pass};
+    let le = |x, y, pass| test(None, q(x), Le, q(y), pass);
+    let from_above =
+        |low, high, capped, reaches| vec![le(low, "3/37", false), le("3/37", high, true), le(capped, "3/37", reaches)];
+    let outward_cap = |target| {
+        vec![
+            gain("63/740", Le, target, Fail),
+            le("3/370", "3/740", false),
+            gain("33/370", Ge, target, Pass),
+        ]
+    };
+    #[rustfmt::skip]
+    let mut list = match write::base_id(id) {
+        "Q9" | "Q12" | "Q14" => outward_cap("2/5"),
+        "Q10" => outward_cap("111/100"),
+        "Q15" | "Q16" | "Q17" | "Q18" | "Q33" | "Q38" | "Q39" => outward_cap("1/5"),
+        "Lead" | "Three" | "Equal" | "Announce" | "Carry" => vec![gain("861/10000", Le, "4/5", Fail), le("41/5000", "41/10000", false), gain("451/5000", Ge, "4/5", Pass)],
+        "HoldNew" | "LowHold" | "HoldLow" => vec![gain("63/740", Le, "20/13", Pass), le("57/740", "3/37", true)],
+        "Edge" | "EdgeEqual" | "EdgeLow" => vec![le("3/37", "3/37", true), le("3/37", "63/703", true)],
+        "Near" => from_above("61/740", "1281/14060", "549/7030", true),
+        "Touch" => from_above("19/222", "7/74", "3/37", true),
+        "Double" => vec![gain("21/100", Le, "4/7", Fail), le("1/100", "1/100", true)],
+        "Band" => vec![gain("21/200", Le, "5/4", Pass), le("19/200", "3/37", false), gain("19/200", Ge, "5/4", Pass)],
+        "Down" => vec![gain("21/200", Le, "4", Pass), le("19/200", "3/37", false), gain("19/200", Ge, "4", Fail), le("1/100", "1/200", false), le("9/100", "3/37", false), gain("9/100", Le, "4", Pass)],
+        "Short" => vec![gain("21/40", Le, "4", Pass), le("19/40", "3/37", false), gain("19/40", Ge, "4", Fail), le("1/100", "1/40", true)],
+        "Reach" => vec![gain("1827/20000", Le, "4", Pass), le("1653/20000", "3/37", false), gain("1653/20000", Ge, "4", Fail), le("87/10000", "87/20000", false), le("783/10000", "3/37", true), gain("3/37", Le, "4", Pass)],
+        "UpInverse" => vec![gain("63/740", Le, "40/27", Fail), le("3/370", "3/740", false), gain("33/370", Ge, "40/27", Fail)],
+        "DownInverse" => vec![gain("21/200", Le, "27/20", Pass), le("19/200", "3/37", false), gain("19/200", Ge, "27/20", Fail), le("1/100", "1/200", false), le("9/100", "3/37", false), gain("9/100", Le, "27/20", Fail)],
+        "FloorInverse" => vec![gain("1827/20000", Le, "31/20", Pass), le("1653/20000", "3/37", false), gain("1653/20000", Ge, "31/20", Fail), le("87/10000", "87/20000", false), le("783/10000", "3/37", true), gain("3/37", Le, "31/20", Fail)],
+        "ZeroByTenth" => from_above("361/4000", "399/4000", "171/2000", false),
+        "ZeroByHundredth" => from_above("19/40", "21/40", "49/100", false),
+        "TargetFirst" => vec![gain("21/200", Le, "4/5", Fail), le("1/100", "1/200", false), gain("11/100", Ge, "4/5", Pass)],
+        "Sharp" => vec![contact(id, Operation::Check), le("57/740", "3/37", true)],
+        "Open144" => vec![contact(id, Operation::Check)],
+        "Twice" => from_above("19/200", "21/200", "9/100", false),
+        _ => vec![],
+    };
+    let check = registrations::named(id).check;
+    if matches!(check, "Target" | "Open") {
+        return list;
+    }
+    let limit = if id.starts_with("Metric") {
+        ratio("0", &inputs::s())
+    } else {
+        base::value(Quantity::AmountPerAct(assessment::unit(id)), "0", &inputs::s(), &inputs::s())
+    };
+    list.push(test(None, limit.clone(), Relation::LessEqual, limit, true));
+    let next = schedule(id);
+    list.push(test(None, next.wall, Relation::LessEqual, next.policy, check != "Barrier"));
+    list
 }

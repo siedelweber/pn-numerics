@@ -44,7 +44,6 @@ pub(super) enum Why {
     Use,
     Vintage,
     NextPolicy,
-    Hold,
     Gate,
     Repeated,
     Absent,
@@ -97,8 +96,7 @@ pub(super) const fn expect(field: &'static str, row: Option<u32>, why: Why) -> E
         Why::Surplus => (Class::Malformed, Part::Declarations, "extra"), // (´alg:pnfirst:subject´)
         Why::Use => (Class::Malformed, Part::Declarations, "use"), // (´def:pnfirst:subjects´)
         Why::Vintage => (Class::Malformed, Part::Declarations, "vintage"), // (´def:pnfirst:subjects´)
-        Why::NextPolicy => (Class::Impossible, Part::Delivery, "next policy"), // (´alg:pnfirst:hold´)
-        Why::Hold => (Class::Unsupported, Part::Delivery, "hold"), // (´alg:pnfirst:hold´)
+        Why::NextPolicy => (Class::Impossible, Part::Delivery, "next policy"), // (´tab:pnwidth:price´)
         Why::Gate => (Class::Policy, Part::Policy, "policy"), // (´alg:pnfirst:gates´)
         Why::Repeated => (Class::Defective, Part::Attempts, "extra"), // (´alg:pnfirst:attempt´)
         Why::Absent => (Class::Defective, Part::Attempts, "missing"), // (´alg:pnfirst:attempt´)
@@ -218,7 +216,8 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
     assert_eq!(f.spent, r.usage);
     assert_eq!(f.child_work, r.child_work);
 }
-// A partial list may be empty (´tab:pnfirst:output´). Only reached parts can supply diagnostics.
+// Only reached parts can leave diagnostics (´tab:pnfirst:output´). The choice itself always stops with none
+// (´tab:pnwidth:delivery´).
 fn diagnostics_at_stop(e: Expect, f: &Fault, diagnostics: &[Finding]) {
     for d in diagnostics {
         assert!(
@@ -397,7 +396,8 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
                 }
             }
             evidence.extend_from_slice(&f.evidence);
-            if f.state == FindingState::Established {
+            // Delivery has a complete literal list below. A failed band edge can establish a step.
+            if part != Delivery && f.state == FindingState::Established {
                 for item in &f.evidence {
                     if let Comparison::Tested(test) = item {
                         assert_ne!(test.verdict, Verdict::Fail, "{part:?}");
@@ -418,20 +418,6 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
             match e.class {
                 Class::Unsupported => {
                     assert_eq!(last.state, FindingState::Unresolved);
-                    if e.reason == "hold" {
-                        let lhs = match input.causes.present.wall.number.0.as_str() {
-                            "1/10" => "19/200",
-                            "61/703" => "61/740",
-                            n => panic!("unexpected hold {n}"),
-                        };
-                        let current = &input.causes.frame.current;
-                        let mut miss = passed(exact(ratio(lhs, current)), exact(ratio("3/37", current)));
-                        let Comparison::Tested(proof) = &mut miss else {
-                            unreachable!()
-                        };
-                        proof.verdict = Verdict::Fail;
-                        assert!(evidence.contains(&miss), "missing failed lower bracket");
-                    }
                 }
                 Class::Policy => assert!(evidence.contains(&policy_test(&input.causes, false))),
                 Class::Impossible => {
@@ -549,11 +535,13 @@ fn attempt_evidence(input: &Record, evidence: &[Comparison]) {
     assert!(evidence.contains(&passed(q("0"), q(&high.0))));
 }
 
-/// Everything that a delivery has compared: both ends of the hold, the error limit and the next policy, which can fail
-/// (´alg:pnfirst:hold´).
+/// At zero width a failed edge selects a step. Require every comparison in order, including the final policy
+/// (´alg:pnwidth:show´).
 pub(super) fn delivery_evidence(c: &Causes, admitted: bool, evidence: &[Comparison]) {
     let (broad_low, broad_high) = sound::brackets();
     let (low, high) = match c.present.wall.number.0.as_str() {
+        "1/10" => return assert_eq!(evidence, replay::evidence("Twice")),
+        "61/703" => return assert_eq!(evidence, replay::evidence("Near")),
         "60/703" => ("3/37", "63/703"),
         n if n == sound::wide_wall() => (broad_low.as_str(), broad_high.as_str()),
         _ => ("57/740", "63/740"),
@@ -729,14 +717,17 @@ fn compare_delivery(c: &Causes, ledger: &Ledger, schedule: &Schedule) {
             },
         }
     );
-    let carried = |n: &str| base::value(Quantity::Ratio, n, next, current);
-    let here = |n: &str| base::value(Quantity::AmountPerAct(c.frame.unit.clone()), n, next, next);
-    let (price, wall) = match c.present.wall.number.0.as_str() {
-        "60/703" => ("60/703", "60/703"),
-        n if n == sound::wide_wall() => (n, n),
-        _ if c.controller.next_numeraire.number.0 == "2" => ("6/37", "3/37"),
-        _ => ("3/37", "3/37"),
+    let (branch, price, wall) = match c.present.wall.number.0.as_str() {
+        "1/10" => ("cap", "9/100", "9/100"),
+        "61/703" => ("floor", "3/37", "3/37"),
+        "60/703" => ("hold", "60/703", "60/703"),
+        n if n == sound::wide_wall() => ("hold", n, n),
+        _ if c.controller.next_numeraire.number.0 == "2" => ("hold", "6/37", "3/37"),
+        _ => ("hold", "3/37", "3/37"),
     };
+    let carried = |n: &str| base::value(Quantity::Ratio, n, next, current);
+    let dated = |n: &str| if branch == "hold" { carried(n) } else { ratio(n, next) };
+    let here = |n: &str| base::value(Quantity::AmountPerAct(c.frame.unit.clone()), n, next, next);
     let policy = match &c.controller.next_policy {
         NextPolicy::Carry => carried(&c.present.policy.number.0),
         NextPolicy::Announced(v) => v.clone(),
@@ -746,12 +737,12 @@ fn compare_delivery(c: &Causes, ledger: &Ledger, schedule: &Schedule) {
         Schedule {
             boundary: next.clone(),
             numeraire: c.controller.next_numeraire.clone(),
-            wall: carried(wall),
+            wall: dated(wall),
             price: here(price),
-            floor: carried("3/37"),
+            floor: dated("3/37"),
             policy,
-            branch: key(7, "hold"),
-            ideal: carried(wall)
+            branch: key(7, branch),
+            ideal: dated(wall)
         }
     );
 }

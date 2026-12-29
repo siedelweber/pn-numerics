@@ -86,7 +86,7 @@ fn allowed(id: &str) -> Vec<Witness> {
         "Q37" => bare(keys(actor("B"), actor("A"))),
         "H-P23" => bare(One(K(name("Other")))),
         // The attempt with rung one that is missing.
-        "H-P10" | "Q30" | "NoAttempt" => bare(One(V(ratio("1", &t())))),
+        "H-P10" | "Q30" | "NoAttempt" | "Twice" => bare(One(V(ratio("1", &t())))),
         // The author of the first weight that has no rational root.
         "Q11" | "RootFirst" => bare(One(K(actor("A")))),
         // A leg or a reference.

@@ -110,7 +110,6 @@ fn cases_priority() {
 }
 
 pub(super) const BARRIER: Expect = expect("", None, Why::NextPolicy);
-const HOLD: Expect = expect("Present.w", None, Why::Hold);
 const REJECT: Expect = expect("Present.d", None, Why::Gate);
 const EXTRA: Expect = expect("Record.attempts", Some(1), Why::Repeated);
 
@@ -129,13 +128,13 @@ fn cases_gates() {
     let mut runs = Runs::default();
     for (id, wall, policy, announce, duplicate, first, second) in [
         ("G1", "3/37", "1/2", true, false, BARRIER, BARRIER),
-        ("G2", "1/10", "1/2", false, false, HOLD, HOLD),
+        ("G2", "1/10", "1/2", false, false, delivered(), delivered()),
         ("G3", "3/37", "1/20", false, false, REJECT, REJECT),
         ("G4", "1/10", "3/37", false, false, REJECT, REJECT),
-        ("G5", "1/10", "1/2", false, true, HOLD, EXTRA),
+        ("G5", "1/10", "1/2", false, true, delivered(), EXTRA),
         ("G6", "1/10", "3/37", false, true, REJECT, EXTRA),
         ("G7", "3/37", "1/20", true, false, REJECT, REJECT),
-        ("G8", "61/703", "1/2", false, false, HOLD, HOLD),
+        ("G8", "61/703", "1/2", false, false, delivered(), delivered()),
     ] {
         let mut c = if announce { announcement() } else { base() };
         sound::set_price(&mut c, wall);
