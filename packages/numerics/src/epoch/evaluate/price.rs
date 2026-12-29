@@ -1,0 +1,212 @@
+//! The next wall at a positive width after a failed fence: hold, cap or the stop at an inverse (´alg:pnwidth:probe´).
+
+use std::cmp::Ordering;
+
+use super::super::values::{Choice, FaultKind, GainComparison, Pair};
+use super::fence::{PRECISIONS, outward};
+use super::producer::{Number, gain, order, product, quotient, read, sum};
+use super::{
+    Account, Comparison, Epoch, Fault, Fraction, Input, Key, Place, Quantity, RangeSupport, Relation, Value, Verdict, literal,
+    place,
+};
+
+const WALL: Place = place(Input, "Present.w");
+
+/// One round of one test. For ≤ the upper end proves a pass and the lower one a failure, for ≥ the other way round.
+/// Equality passes at the end that proves a pass and shows nothing at the other (´alg:pnwidth:compare´).
+/// `None` asks for the next b. At b=80 a missing pair stops and an overlap is the answer (´tab:pnwidth:delivery´).
+pub(in crate::epoch) fn compare(
+    a: &mut Account,
+    pair: Option<&Pair>,
+    relation: &Relation,
+    target: &Number,
+    b: u32,
+) -> Result<Option<Verdict>, Fault> {
+    let Some(pair) = pair else {
+        if b == 80 {
+            return Err(a.fault(
+                FaultKind::PrecisionExhausted(96),
+                place(Epoch, "Epoch.expression"),
+                "precision",
+            ));
+        }
+        return Ok(None);
+    };
+    let low = read(WALL, &pair.lower, a)?;
+    let high = read(WALL, &pair.upper, a)?;
+    if order(WALL, &low, &high, a)?.is_gt() {
+        return Err(a.fault(FaultKind::BackendFailure, WALL, "identity"));
+    }
+    // The test fails on the side of T named `beyond`.
+    let (for_pass, for_fail, beyond) = match relation {
+        Relation::LessEqual => (high, low, Ordering::Greater),
+        Relation::GreaterEqual => (low, high, Ordering::Less),
+        _ => return Err(a.fault(FaultKind::BackendFailure, WALL, "identity")),
+    };
+    if order(WALL, &for_pass, target, a)? != beyond {
+        return Ok(Some(Verdict::Pass));
+    }
+    if order(WALL, &for_fail, target, a)? == beyond {
+        return Ok(Some(Verdict::Fail));
+    }
+    Ok((b == 80).then_some(Verdict::Indecisive))
+}
+
+// Round the gain alone and finish the lower end first (´alg:pnwidth:compare´).
+fn rounded(a: &mut Account, ends: &Pair, step: &'static str) -> Result<Pair, Fault> {
+    let step = literal(a, WALL, step)?;
+    let low = read(WALL, &ends.lower, a)?;
+    let lower = outward(a, WALL, &low, &step, false)?.into_fraction();
+    let high = read(WALL, &ends.upper, a)?;
+    let upper = outward(a, WALL, &high, &step, true)?.into_fraction();
+    Ok(Pair { lower, upper })
+}
+
+// Only an open branch needs its dated comparison in Evaluate (´tab:pnwidth:delivery´).
+fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Number, wall: &Value) -> Result<ChoiceProbe, Fault> {
+    for (b, step) in PRECISIONS {
+        a.visit()?;
+        let pair = gain(x, b + 16, a)?.map(|ends| rounded(a, &ends, step)).transpose()?;
+        match compare(a, pair.as_ref(), &relation, target, b)? {
+            None => {}
+            Some(Verdict::Pass) => return Ok(ChoiceProbe::Pass),
+            Some(Verdict::Fail) => return Ok(ChoiceProbe::Fail),
+            Some(Verdict::Indecisive) => {
+                let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, "identity"))?;
+                let now = &wall.boundary;
+                a.row::<GainComparison>()?;
+                a.text(x.text().len())?;
+                let point = Fraction(x.text().into());
+                a.text(target.text().len())?;
+                let threshold = Fraction(target.text().into());
+                return Ok(ChoiceProbe::Open(Comparison::Gain(Box::new(GainComparison {
+                    wall: a.value(&Quantity::Ratio, now, now, point)?,
+                    left: RangeSupport {
+                        quantity: Quantity::Ratio,
+                        boundary: a.keep(now)?,
+                        vintage: a.keep(now)?,
+                        lower: ends.lower,
+                        upper: ends.upper,
+                    },
+                    relation,
+                    right: a.value(&Quantity::Ratio, now, now, threshold)?,
+                    verdict: Verdict::Indecisive,
+                }))));
+            }
+        }
+    }
+    Err(a.fault(FaultKind::BackendFailure, WALL, "identity"))
+}
+
+enum ChoiceProbe {
+    Pass,
+    Fail,
+    Open(Comparison),
+}
+
+fn chosen(a: &mut Account, name: &[u8], ideal: Fraction) -> Result<Choice, Fault> {
+    a.text(name.len())?;
+    Ok(Choice::Chosen {
+        branch: Key {
+            tag: Key::DECLARATION,
+            bytes: name.to_vec(),
+        },
+        ideal,
+    })
+}
+
+/// Only for a W and wall at which the fence has failed. The target then lies above L, so a pass at H proves the hold
+/// and no row from the lower edge down is asked (´arg:pnwidth:upper´). At any other W a hold could be wrong.
+/// Once H fails, D ≤ w/20 proves the cap without a second gain. Both step caps count from the old wall
+/// (´tab:pnwidth:probe´).
+pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) -> Result<Choice, Fault> {
+    let width = read(WALL, width, a)?;
+    let target = quotient(WALL, &literal(a, WALL, "2/5")?, &width, a)?;
+    let w = read(WALL, &wall.number, a)?;
+    let h = product(WALL, &w, &literal(a, WALL, "21/20")?, a)?;
+    match probe(a, &h, Relation::LessEqual, &target, wall)? {
+        ChoiceProbe::Open(test) => return Ok(Choice::Undecided(test)),
+        ChoiceProbe::Pass => {
+            let ideal = a.keep(&wall.number)?;
+            return chosen(a, b"hold", ideal);
+        }
+        ChoiceProbe::Fail => {}
+    }
+    let absolute = literal(a, WALL, "1/100")?;
+    let relative = product(WALL, &w, &literal(a, WALL, "1/10")?, a)?;
+    let step = if order(WALL, &absolute, &relative, a)?.is_le() {
+        absolute
+    } else {
+        relative
+    };
+    let edge = product(WALL, &w, &literal(a, WALL, "1/20")?, a)?;
+    let clipped = order(WALL, &step, &edge, a)?.is_le();
+    let cap = sum(WALL, &w, &step, a)?;
+    if !clipped {
+        match probe(a, &cap, Relation::GreaterEqual, &target, wall)? {
+            ChoiceProbe::Open(test) => return Ok(Choice::Undecided(test)),
+            ChoiceProbe::Fail => return Err(a.fault(FaultKind::Unsupported, WALL, "target")),
+            ChoiceProbe::Pass => {}
+        }
+    }
+    chosen(a, b"cap", cap.into_fraction())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::epoch::account::{Phase, Usage};
+    use crate::epoch::values::Operation;
+
+    fn open() -> Account {
+        let limits = Usage {
+            storage: 1 << 20,
+            work: 1_000_000_000,
+            ..Usage::default()
+        };
+        let mut a = Account::new(Operation::Evaluate, limits);
+        a.phase(Phase::Production);
+        a
+    }
+
+    fn pair(low: &str, high: &str) -> Pair {
+        Pair {
+            lower: Fraction(low.into()),
+            upper: Fraction(high.into()),
+        }
+    }
+
+    /// Claim: Only gain goes to the grid, with zero retained and each exact point fixed.
+    /// Evidence: At spacing 1/4, 7/5 lies between 5/4 and 3/2. Nearest rounding loses the low end,
+    /// and adding a step unconditionally moves the exact high end. These supplied ends test no gain law.
+    /// (´alg:pnwidth:compare´) (´alg:pninside:precision´) ´claim:pnwidth:producer-gain-grid´
+    /// ´test:unit:price-gain-grid´
+    #[test]
+    fn price_gain_grid() {
+        for (ends, expected) in [
+            (pair("-1/8", "1/8"), pair("0", "1/4")),
+            (pair("7/5", "3/2"), pair("5/4", "3/2")),
+            (pair("1/2", "5/8"), pair("1/2", "3/4")),
+        ] {
+            assert_eq!(rounded(&mut open(), &ends, "1/4").unwrap(), expected);
+        }
+    }
+
+    /// Claim: A gain that cannot be right stops at the wall, neither as a verdict nor at the fence.
+    /// Evidence: Without the comparison of its ends [2,0] would pass both tests at one. The rounding shared with the
+    /// fence refuses an upper end below zero and would name `Epoch.fence` if it kept a place of its own. Real gains
+    /// are ordered and positive, so only supplied ends show either.
+    /// (´alg:pnwidth:adjacent´) (´tab:pnwidth:delivery´) ´claim:pnwidth:producer-impossible-gain´
+    /// ´test:unit:price-impossible-gain´
+    #[test]
+    fn price_impossible_gain() {
+        let mut a = open();
+        let target = literal(&mut a, WALL, "1").unwrap();
+        for relation in [Relation::LessEqual, Relation::GreaterEqual] {
+            let inverted = compare(&mut a, Some(&pair("2", "0")), &relation, &target, 32).unwrap_err();
+            assert_eq!(inverted, a.fault(FaultKind::BackendFailure, WALL, "identity"));
+        }
+        let negative = rounded(&mut a, &pair("-1/2", "-1/4"), "1/4").unwrap_err();
+        assert_eq!(negative, a.fault(FaultKind::BackendFailure, WALL, "identity"));
+    }
+}

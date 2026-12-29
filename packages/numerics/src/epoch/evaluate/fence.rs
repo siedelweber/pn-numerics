@@ -9,7 +9,7 @@ use super::{Account, Epoch, Fault, Place, Verdict, literal, place, producer};
 pub(super) const FENCE: Place = place(Epoch, "Epoch.fence");
 
 /// Each b with the step 2⁻ᵇ of its grid (´tab:pnwidth:settings´).
-const PRECISIONS: [(u32, &str); 3] = [
+pub(super) const PRECISIONS: [(u32, &str); 3] = [
     (32, "1/4294967296"),
     (48, "1/281474976710656"),
     (80, "1/1208925819614629174706176"),
@@ -48,42 +48,43 @@ fn rounded(a: &mut Account, factor: &Number, ends: &Pair, step: &'static str) ->
     let high = product(FENCE, factor, &producer::read(FENCE, &ends.upper, a)?, a)?;
     let step = literal(a, FENCE, step)?;
     Ok(Pair {
-        lower: outward(a, &low, &step, false)?.into_fraction(),
-        upper: outward(a, &high, &step, true)?.into_fraction(),
+        lower: outward(a, FENCE, &low, &step, false)?.into_fraction(),
+        upper: outward(a, FENCE, &high, &step, true)?.into_fraction(),
     })
 }
 
 // The initial gap and every doubled gap are powers of two. Halving therefore reaches the grid exactly.
 // Each proposal costs a search operation, and each doubling or halving uses paid exact arithmetic with
-// no separate integer shift (´req:pnwidth:cost´), (´alg:pnwidth:adjacent´).
-fn outward(a: &mut Account, x: &Number, step: &Number, upper: bool) -> Result<Number, Fault> {
-    let mut lo = literal(a, FENCE, "0")?;
-    match order(FENCE, x, &lo, a)? {
-        Less if upper => return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity")),
+// no separate integer shift (´req:pnwidth:cost´), (´alg:pnwidth:adjacent´). A stop stands at the place of the caller,
+// here the fence and for a gain comparison the wall (´tab:pnwidth:stops´), (´tab:pnwidth:delivery´).
+pub(super) fn outward(a: &mut Account, at: Place, x: &Number, step: &Number, upper: bool) -> Result<Number, Fault> {
+    let mut lo = literal(a, at, "0")?;
+    match order(at, x, &lo, a)? {
+        Less if upper => return Err(a.fault(FaultKind::BackendFailure, at, "identity")),
         Less | Equal => return Ok(lo),
         Greater => {}
     }
-    let mut hi = literal(a, FENCE, "1")?;
-    let two = literal(a, FENCE, "2")?;
+    let mut hi = literal(a, at, "1")?;
+    let two = literal(a, at, "2")?;
     loop {
         a.visit()?;
-        match order(FENCE, x, &hi, a)? {
+        match order(at, x, &hi, a)? {
             Equal => return Ok(hi),
             Less => break,
-            Greater => hi = product(FENCE, &hi, &two, a)?,
+            Greater => hi = product(at, &hi, &two, a)?,
         }
     }
     loop {
-        let gap = difference(FENCE, &hi, &lo, a)?;
-        match order(FENCE, &gap, step, a)? {
-            Less => return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity")),
+        let gap = difference(at, &hi, &lo, a)?;
+        match order(at, &gap, step, a)? {
+            Less => return Err(a.fault(FaultKind::BackendFailure, at, "identity")),
             Equal => return Ok(if upper { hi } else { lo }),
             Greater => {}
         }
         a.visit()?;
-        let half = quotient(FENCE, &gap, &two, a)?;
-        let mid = sum(FENCE, &lo, &half, a)?;
-        match order(FENCE, x, &mid, a)? {
+        let half = quotient(at, &gap, &two, a)?;
+        let mid = sum(at, &lo, &half, a)?;
+        match order(at, x, &mid, a)? {
             Less => hi = mid,
             Equal => return Ok(mid),
             Greater => lo = mid,

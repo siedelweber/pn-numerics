@@ -1,9 +1,12 @@
 //! Evaluate through one hop: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
-//! The subject is established in request.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs.
+//! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
+//! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The choice of
+//! the next wall stands in price.rs, and the entry does not call it yet.
 
 mod accounts;
 pub(super) mod fence;
 mod gates;
+pub(super) mod price;
 mod refusal;
 mod request;
 pub(super) mod standing;
@@ -20,6 +23,9 @@ use super::values::{
     Relation, Schedule, Shown, Solution, Support, Tested, Value, Verdict,
 };
 use gates::{at_most, displays, gates, minimum};
+// Justified: the independent cases call this before delivery joins the entry.
+#[allow(unused_imports)]
+pub(super) use price::choose;
 use refusal::{both, calculate, compared, evidence, show, unequal};
 use request::{Subject, prepare};
 
