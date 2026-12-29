@@ -25,6 +25,14 @@ use nrz_cas::{
 pub(crate) struct Number(String);
 
 impl Number {
+    /// A paid copy of digits that this route has read or calculated before, such as a standing or a count. `read` would
+    /// send them through an ordinary loan again (´alg:pnwidth:door-cost´). Nothing is tested here, so supplied text still
+    /// goes through `read`.
+    pub(in crate::epoch) fn paid(text: &str, account: &mut Account) -> Result<Self, Fault> {
+        account.text(text.len())?;
+        Ok(Self(text.into()))
+    }
+
     pub fn text(&self) -> &str {
         &self.0
     }

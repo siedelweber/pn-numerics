@@ -1,7 +1,8 @@
 //! The one attempt at positive width, from W and the wall to its pair and verdict (´alg:pnwidth:reserve´).
 
-use std::cmp::Ordering::{Equal, Greater, Less};
+use std::cmp::Ordering::{self, Equal, Greater, Less};
 
+use super::super::arithmetic::Permit;
 use super::super::values::{FaultKind, Pair};
 use super::producer::{Number, difference, gain, order, product, quotient, sum};
 use super::{Account, Epoch, Fault, Place, Verdict, literal, place, producer};
@@ -53,41 +54,99 @@ fn rounded(a: &mut Account, factor: &Number, ends: &Pair, step: &'static str) ->
     })
 }
 
-// The initial gap and every doubled gap are powers of two. Halving therefore reaches the grid exactly.
-// Each proposal costs a search operation, and each doubling or halving uses paid exact arithmetic with
-// no separate integer shift (´req:pnwidth:cost´), (´alg:pnwidth:adjacent´). A stop stands at the place of the caller,
-// here the fence and for a gain comparison the wall (´tab:pnwidth:stops´), (´tab:pnwidth:delivery´).
+// Under the ordinary limits. A stop stands at the place of the caller, here the fence and for a gain comparison the wall
+// (´tab:pnwidth:stops´), (´tab:pnwidth:delivery´).
 pub(super) fn outward(a: &mut Account, at: Place, x: &Number, step: &Number, upper: bool) -> Result<Number, Fault> {
-    let mut lo = literal(a, at, "0")?;
-    match order(at, x, &lo, a)? {
-        Less if upper => return Err(a.fault(FaultKind::BackendFailure, at, "identity")),
-        Less | Equal => return Ok(lo),
-        Greater => {}
-    }
-    let mut hi = literal(a, at, "1")?;
-    let two = literal(a, at, "2")?;
-    loop {
-        a.visit()?;
-        match order(at, x, &hi, a)? {
-            Equal => return Ok(hi),
-            Less => break,
-            Greater => hi = product(at, &hi, &two, a)?,
+    Calls { at, permit: None }.outward(a, x, step, upper)
+}
+
+/// The exact calls of one calculation, all at one place. A permit gives every one of them the limits of the door, so
+/// what both stamp sums or both searches share cannot mix the two kinds (´alg:pnwidth:door-cost´).
+#[derive(Clone, Copy)]
+pub(super) struct Calls<'a> {
+    pub at: Place,
+    pub permit: Option<&'a Permit>,
+}
+
+impl Calls<'_> {
+    pub(super) fn literal(&self, a: &mut Account, text: &'static str) -> Result<Number, Fault> {
+        match self.permit {
+            Some(_) => Number::paid(text, a),
+            None => literal(a, self.at, text),
         }
     }
-    loop {
-        let gap = difference(at, &hi, &lo, a)?;
-        match order(at, &gap, step, a)? {
-            Less => return Err(a.fault(FaultKind::BackendFailure, at, "identity")),
-            Equal => return Ok(if upper { hi } else { lo }),
+
+    pub(super) fn product(&self, x: &Number, y: &Number, a: &mut Account) -> Result<Number, Fault> {
+        match self.permit {
+            Some(permit) => producer::wide_product(self.at, x, y, permit, a),
+            None => product(self.at, x, y, a),
+        }
+    }
+
+    fn difference(&self, x: &Number, y: &Number, a: &mut Account) -> Result<Number, Fault> {
+        match self.permit {
+            Some(permit) => producer::wide_difference(self.at, x, y, permit, a),
+            None => difference(self.at, x, y, a),
+        }
+    }
+
+    fn quotient(&self, x: &Number, y: &Number, a: &mut Account) -> Result<Number, Fault> {
+        match self.permit {
+            Some(permit) => producer::wide_quotient(self.at, x, y, permit, a),
+            None => quotient(self.at, x, y, a),
+        }
+    }
+
+    pub(super) fn sum(&self, x: &Number, y: &Number, a: &mut Account) -> Result<Number, Fault> {
+        match self.permit {
+            Some(permit) => producer::wide_sum(self.at, x, y, permit, a),
+            None => sum(self.at, x, y, a),
+        }
+    }
+
+    pub(super) fn order(&self, x: &Number, y: &Number, a: &mut Account) -> Result<Ordering, Fault> {
+        match self.permit {
+            Some(permit) => producer::wide_order(self.at, x, y, permit, a),
+            None => order(self.at, x, y, a),
+        }
+    }
+
+    // The first gap is a power of two, so halving reaches the grid exactly. Each proposal costs a search operation, and
+    // each doubling or halving uses paid exact arithmetic with no separate integer shift (´req:pnwidth:cost´),
+    // (´alg:pnwidth:adjacent´). Half a gap is also the next gap, so the difference could go. That would change what the
+    // fence spends for the same answer and belongs in a change of its own.
+    pub(super) fn outward(&self, a: &mut Account, x: &Number, step: &Number, upper: bool) -> Result<Number, Fault> {
+        let mut lo = self.literal(a, "0")?;
+        match self.order(x, &lo, a)? {
+            Less if upper => return Err(a.fault(FaultKind::BackendFailure, self.at, "identity")),
+            Less | Equal => return Ok(lo),
             Greater => {}
         }
-        a.visit()?;
-        let half = quotient(at, &gap, &two, a)?;
-        let mid = sum(at, &lo, &half, a)?;
-        match order(at, x, &mid, a)? {
-            Less => hi = mid,
-            Equal => return Ok(mid),
-            Greater => lo = mid,
+        let mut hi = self.literal(a, "1")?;
+        let two = self.literal(a, "2")?;
+        loop {
+            a.visit()?;
+            match self.order(x, &hi, a)? {
+                Equal => return Ok(hi),
+                Less => break,
+                Greater => hi = self.product(&hi, &two, a)?,
+            }
+        }
+        loop {
+            let gap = self.difference(&hi, &lo, a)?;
+            match self.order(&gap, step, a)? {
+                Less => return Err(a.fault(FaultKind::BackendFailure, self.at, "identity")),
+                Equal => return Ok(if upper { hi } else { lo }),
+                Greater => {}
+            }
+            a.visit()?;
+            let half = self.quotient(&gap, &two, a)?;
+            let mid = self.sum(&lo, &half, a)?;
+            match self.order(x, &mid, a)? {
+                Less => hi = mid,
+                Equal => return Ok(mid),
+                Greater => lo = mid,
+            }
         }
     }
 }
@@ -122,6 +181,7 @@ pub(in crate::epoch) fn choose(a: &mut Account, pair: &Pair, b: u32) -> Result<O
 mod tests {
     use super::*;
     use crate::epoch::account::{Phase, Usage};
+    use crate::epoch::fixtures::power;
     use crate::epoch::values::{Category, Cause, Exhausted, Fraction, Operation};
 
     fn open(storage: u64) -> Account {
@@ -196,6 +256,40 @@ mod tests {
                 "{scale} times [{left},{right}]"
             );
         }
+    }
+
+    /// Claim: A permit reaches every exact call of the search and the sort, and without one all keep the ordinary limits.
+    /// Evidence: 2⁴⁰⁹⁶ is one bit too long for an ordinary component. With 2 beside it the four results differ, so an
+    /// exchanged operation shows as well. No small sum could show a call that forgot the permit. Products that are sorted
+    /// fit both limits, and the search on 2⁻¹²⁸ outgrows the ordinary ones only for a stamp of about 2³⁹⁶⁸ or more.
+    /// (´alg:pnwidth:door-cost´) ´claim:pnwidth:producer-permit-reach´
+    /// ´test:unit:permit-reaches-every-call´
+    #[test]
+    fn permit_reaches_every_call() {
+        let mut a = open(1 << 21);
+        let paid = producer::reserve_wide(&mut a).unwrap();
+        let large = Number::paid(&power(4096), &mut a).unwrap();
+        let two = literal(&mut a, FENCE, "2").unwrap();
+        let mut ask = |permit| {
+            let calls = Calls { at: FENCE, permit };
+            let results = [
+                calls.product(&large, &two, &mut a),
+                calls.quotient(&large, &two, &mut a),
+                calls.difference(&large, &two, &mut a),
+                calls.sum(&large, &two, &mut a),
+            ];
+            let texts = results.map(|result| match result {
+                Ok(number) => number.text().to_owned(),
+                Err(fault) => fault.predicate.to_owned(),
+            });
+            let order = calls.order(&large, &two, &mut a).map_err(|fault| fault.predicate);
+            (texts, order)
+        };
+        // 2⁴⁰⁹⁶ ends in 6.
+        let ending = |digit: u8| format!("{}{digit}", &power(4096)[..1233]);
+        let wide = [power(4097), power(4095), ending(4), ending(8)];
+        assert_eq!(ask(Some(&paid)), (wide, Ok(Greater)));
+        assert_eq!(ask(None), (["size"; 4].map(str::to_owned), Err("size")));
     }
 
     /// Claim: An inverted pair or an upper end below zero is a mistake of this call and never a verdict.

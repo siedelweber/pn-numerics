@@ -11,6 +11,7 @@ use super::super::values::{
     Admission, Benchmarks, Comparison, Fault, FaultKind, Key, Ledger, Personal, Place, Quantity, Relation, Solution, Stamp,
     Support, Thresholds, Value, Verdict,
 };
+use super::fence::Calls;
 use super::refusal::{calculate, evidence, tell};
 use super::{CURRENT, Epoch, FUNDS, Subject, current, literal, rows};
 
@@ -87,13 +88,13 @@ fn point<'a>(a: &Account, support: &'a Support) -> Result<&'a Value, Fault> {
     }
 }
 
-struct Term<'a> {
-    actor: &'a Key,
-    product: producer::Number,
+pub(super) struct Term<'a> {
+    pub(super) actor: &'a Key,
+    pub(super) product: producer::Number,
 }
 
-fn term_order(a: &mut Account, left: &Term<'_>, right: &Term<'_>, loc: Place) -> Result<Ordering, Fault> {
-    match producer::order(loc, &left.product, &right.product, a)? {
+fn term_order(a: &mut Account, left: &Term<'_>, right: &Term<'_>, calls: Calls<'_>) -> Result<Ordering, Fault> {
+    match calls.order(&left.product, &right.product, a)? {
         Ordering::Equal => ordering::compare(a, (left.actor, None), (right.actor, None)),
         order => Ok(order),
     }
@@ -101,14 +102,14 @@ fn term_order(a: &mut Account, left: &Term<'_>, right: &Term<'_>, loc: Place) ->
 
 // Exact comparisons can stop the call. Keep a max heap so each comparison can return its own fault. Inserting each
 // term into an ordered list would be shorter, but moves a number of rows that grows with the square and is not paid.
-fn sift(a: &mut Account, terms: &mut [Term<'_>], mut root: usize, loc: Place) -> Result<(), Fault> {
+fn sift(a: &mut Account, terms: &mut [Term<'_>], mut root: usize, calls: Calls<'_>) -> Result<(), Fault> {
     while root < terms.len() / 2 {
         a.visit()?;
         let mut child = 2 * root + 1;
-        if child + 1 < terms.len() && term_order(a, &terms[child], &terms[child + 1], loc)? == Ordering::Less {
+        if child + 1 < terms.len() && term_order(a, &terms[child], &terms[child + 1], calls)? == Ordering::Less {
             child += 1;
         }
-        if term_order(a, &terms[root], &terms[child], loc)? != Ordering::Less {
+        if term_order(a, &terms[root], &terms[child], calls)? != Ordering::Less {
             break;
         }
         terms.swap(root, child);
@@ -118,7 +119,7 @@ fn sift(a: &mut Account, terms: &mut [Term<'_>], mut root: usize, loc: Place) ->
 }
 
 // Weight first, then add by product and break ties by Actor key (´alg:pninside:stamp-size´).
-fn stamp_sum(a: &mut Account, terms: &mut [Term<'_>], loc: Place) -> Result<producer::Number, Fault> {
+pub(super) fn sort_terms(a: &mut Account, terms: &mut [Term<'_>], calls: Calls<'_>) -> Result<(), Fault> {
     let mut longest = 0;
     for term in terms.iter() {
         a.visit()?;
@@ -126,12 +127,17 @@ fn stamp_sum(a: &mut Account, terms: &mut [Term<'_>], loc: Place) -> Result<prod
     }
     a.order(terms.len(), longest)?;
     for root in (0..terms.len() / 2).rev() {
-        sift(a, terms, root, loc)?;
+        sift(a, terms, root, calls)?;
     }
     for end in (1..terms.len()).rev() {
         terms.swap(0, end);
-        sift(a, &mut terms[..end], 0, loc)?;
+        sift(a, &mut terms[..end], 0, calls)?;
     }
+    Ok(())
+}
+
+fn stamp_sum(a: &mut Account, terms: &mut [Term<'_>], loc: Place) -> Result<producer::Number, Fault> {
+    sort_terms(a, terms, Calls { at: loc, permit: None })?;
     let mut sum = literal(a, loc, "0")?;
     for term in terms {
         a.visit()?;
