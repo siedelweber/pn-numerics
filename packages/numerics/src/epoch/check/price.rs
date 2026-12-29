@@ -62,6 +62,19 @@ fn distance(account: &mut Account, w: &Number) -> Checked<Number> {
 impl Check {
     /// The fence has paid the scratch. Only the deciding round enters the finding (´alg:pnwidth:show´).
     fn probe(&mut self, now: &Key, wall: &Number, relation: Relation, target: &Number) -> Checked<Verdict> {
+        let (verdict, comparison) = self.gain_test(now, wall, relation, target)?;
+        self.witness(Comparison::Gain(comparison))?;
+        Ok(verdict)
+    }
+
+    /// The caller pays for its row when it lists the test or retains a cut (´conv:pnwidth:cuts´).
+    pub(super) fn gain_test(
+        &mut self,
+        now: &Key,
+        wall: &Number,
+        relation: Relation,
+        target: &Number,
+    ) -> Checked<(Verdict, Box<GainComparison>)> {
         let place = field("Present.w");
         let account = &mut self.account;
         for (bits, step) in [
@@ -98,14 +111,14 @@ impl Check {
             };
             account.text(target.text().len())?;
             let right = account.value(&Quantity::Ratio, now, now, target.clone().into_fraction())?;
-            self.witness(Comparison::Gain(Box::new(GainComparison {
+            let comparison = Box::new(GainComparison {
                 wall,
                 left,
                 relation,
                 right,
                 verdict: verdict.clone(),
-            })))?;
-            return Ok(verdict);
+            });
+            return Ok((verdict, comparison));
         }
         Err(mistake(account, place))
     }

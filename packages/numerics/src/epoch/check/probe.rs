@@ -1,6 +1,8 @@
 //! The one way for a case into the fence of Check (´verif:pnwidth:fence´), into its choice of the next wall
-//! (´alg:pnwidth:probe´) and into its stamp sum (´verif:pnwidth:side´). The state of Check is private to this module.
+//! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), and into its stamp sum (´verif:pnwidth:side´).
+//! The state of Check is private to this module.
 use super::super::arithmetic::Permit;
+use super::super::grid::{Cuts, Halving, Search};
 use super::super::values::Choice;
 use super::{
     Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Relation,
@@ -61,6 +63,11 @@ fn decide<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>) 
 /// The account is open already, and the scratch of (´alg:pnwidth:reserve´) is not charged here.
 pub(in crate::epoch) fn choose(account: Account, width: &Fraction, wall: &Value) -> Decision<Choice> {
     decide(account, |check| check.choose(width, wall))
+}
+
+/// Search evidence travels with the answer alone (´conv:pnwidth:cuts´).
+pub(in crate::epoch) fn halve(account: Account, question: &Halving<'_>) -> Decision<Search<(Fraction, Cuts)>> {
+    decide(account, |check| check.halve(question))
 }
 
 /// The ends and exact target are read already. No wall is needed for contacts (´alg:pnwidth:compare´), and without one
