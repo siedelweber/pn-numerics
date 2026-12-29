@@ -1,0 +1,285 @@
+//! Check's own choice of the ideal next wall at a positive width (´alg:pnwidth:probe´).
+
+use super::super::arithmetic::verifier::{difference, gain, order, product, quotient, read, sum};
+use super::super::values::{Choice, GainComparison, RangeSupport};
+use super::acts::declared;
+use super::fence::outward;
+use super::{
+    Account, Check, Checked, Comparison, FaultKind, Fraction, Key, Number, Quantity, Relation, Tested, Value, Verdict, computed,
+    epoch, field, literal, mistake, number,
+};
+use Relation::{GreaterEqual, LessEqual};
+
+/// Only a proof against the entire rounded pair can end refinement early (´alg:pnwidth:compare´).
+pub(in crate::epoch) fn compare(
+    account: &mut Account,
+    pair: Option<(&Number, &Number)>,
+    relation: &Relation,
+    target: &Number,
+    bits: u32,
+) -> Checked<Option<Verdict>> {
+    let place = field("Present.w");
+    let Some((a, c)) = pair else {
+        if bits < 144 {
+            return Ok(None);
+        }
+        return Err(account
+            .fault(FaultKind::PrecisionExhausted(160), epoch("Epoch.expression"), "precision")
+            .into());
+    };
+    if order(place, a, c, account)?.is_gt() {
+        return Err(mistake(account, place));
+    }
+    let lower = order(place, a, target, account)?;
+    let upper = order(place, c, target, account)?;
+    let (passes, fails) = match relation {
+        LessEqual => (upper.is_le(), lower.is_gt()),
+        GreaterEqual => (lower.is_ge(), upper.is_lt()),
+        Relation::Less | Relation::Greater => return Err(mistake(account, place)),
+    };
+    if passes {
+        Ok(Some(Verdict::Pass))
+    } else if fails {
+        Ok(Some(Verdict::Fail))
+    } else {
+        Ok((bits == 144).then_some(Verdict::Indecisive))
+    }
+}
+
+impl Check {
+    /// The fence has paid the scratch. Only the deciding round enters the finding (´alg:pnwidth:show´).
+    fn probe(&mut self, now: &Key, wall: &Number, relation: Relation, target: &Number) -> Checked<Verdict> {
+        let place = field("Present.w");
+        let account = &mut self.account;
+        for (bits, step) in [
+            (48, "1/281474976710656"),
+            (80, "1/1208925819614629174706176"),
+            (144, "1/22300745198530623141535718272648361505980416"),
+        ] {
+            account.visit()?;
+            let rounded = if let Some(pair) = gain(wall, bits + 16, account)? {
+                let lower = read(place, &pair.lower, account)?;
+                let upper = read(place, &pair.upper, account)?;
+                let step = literal(account, place, step)?;
+                let a = outward(account, place, &lower, &step, false)?;
+                let c = outward(account, place, &upper, &step, true)?;
+                Some((a, c))
+            } else {
+                None
+            };
+            let ends = rounded.as_ref().map(|(a, c)| (a, c));
+            let verdict = compare(account, ends, &relation, target, bits)?;
+            // A missing pair never has a verdict.
+            let (Some(verdict), Some((a, c))) = (verdict, rounded) else {
+                continue;
+            };
+            account.row::<GainComparison>()?;
+            account.text(wall.text().len())?;
+            let wall = account.value(&Quantity::Ratio, now, now, wall.clone().into_fraction())?;
+            let left = RangeSupport {
+                quantity: Quantity::Ratio,
+                boundary: account.keep(now)?,
+                vintage: account.keep(now)?,
+                lower: a.into_fraction(),
+                upper: c.into_fraction(),
+            };
+            account.text(target.text().len())?;
+            let right = account.value(&Quantity::Ratio, now, now, target.clone().into_fraction())?;
+            self.witness(Comparison::Gain(Box::new(GainComparison {
+                wall,
+                left,
+                relation,
+                right,
+                verdict: verdict.clone(),
+            })))?;
+            return Ok(verdict);
+        }
+        Err(mistake(account, place))
+    }
+
+    fn at_most(&mut self, now: &Key, a: &Number, b: &Number) -> Checked<bool> {
+        let account = &mut self.account;
+        let passes = order(field("Present.w"), a, b, account)?.is_le();
+        account.text(a.text().len())?;
+        let left = computed(account, now, a.clone())?;
+        account.text(b.text().len())?;
+        let right = computed(account, now, b.clone())?;
+        let verdict = if passes { Verdict::Pass } else { Verdict::Fail };
+        self.witness(Comparison::Tested(Tested {
+            subject: None,
+            left,
+            relation: LessEqual,
+            right,
+            verdict,
+        }))?;
+        Ok(passes)
+    }
+
+    /// Follow (´tab:pnwidth:probe´) from H. A supplied support can select zero although the fence holds, so nothing is
+    /// known about the side of the target and each edge needs its own proof (´alg:pnwidth:probe´).
+    pub(in crate::epoch) fn choose(&mut self, width: &Fraction, wall: &Value) -> Checked<Choice> {
+        let place = field("Present.w");
+        let now = &wall.boundary;
+        let account = &mut self.account;
+        let w = number(account, place, wall)?;
+        let width = read(place, width, account)?;
+        let scale = literal(account, place, "5/2")?;
+        let denominator = product(place, &width, &scale, account)?;
+        let one = literal(account, place, "1")?;
+        let target = quotient(place, &one, &denominator, account)?;
+        let high = literal(account, place, "21/20")?;
+        let upper = product(place, &w, &high, account)?;
+        // Only a step down can end at the floor. Without one the step goes up.
+        let floor = match self.probe(now, &upper, LessEqual, &target)? {
+            Verdict::Indecisive => return self.undecided(),
+            Verdict::Fail => None,
+            Verdict::Pass => {
+                let account = &mut self.account;
+                let low = literal(account, place, "19/20")?;
+                let lower = product(place, &w, &low, account)?;
+                let minimum = literal(account, place, "3/37")?;
+                if self.at_most(now, &lower, &minimum)? {
+                    return self.chosen("hold", w);
+                }
+                match self.probe(now, &lower, GreaterEqual, &target)? {
+                    Verdict::Pass => return self.chosen("hold", w),
+                    Verdict::Indecisive => return self.undecided(),
+                    Verdict::Fail => Some(minimum),
+                }
+            }
+        };
+        let account = &mut self.account;
+        let ten = literal(account, place, "10")?;
+        let relative = quotient(place, &w, &ten, account)?;
+        let absolute = literal(account, place, "1/100")?;
+        let step = if order(place, &relative, &absolute, account)?.is_le() {
+            relative
+        } else {
+            absolute
+        };
+        let twenty = literal(account, place, "20")?;
+        let half_band = quotient(place, &w, &twenty, account)?;
+        // The target lies strictly beyond the edge, so a step that ends no later than the edge needs no gain.
+        let clipped = self.at_most(now, &step, &half_band)?;
+        let account = &mut self.account;
+        let cap = if floor.is_none() {
+            sum(place, &w, &step, account)?
+        } else {
+            difference(place, &w, &step, account)?
+        };
+        if clipped {
+            return self.chosen("cap", cap);
+        }
+        let (branch, ideal, relation) = if let Some(minimum) = floor {
+            if self.at_most(now, &cap, &minimum)? {
+                ("floor", minimum, LessEqual)
+            } else {
+                ("cap", cap, LessEqual)
+            }
+        } else {
+            ("cap", cap, GreaterEqual)
+        };
+        match self.probe(now, &ideal, relation, &target)? {
+            Verdict::Pass => self.chosen(branch, ideal),
+            Verdict::Indecisive => self.undecided(),
+            Verdict::Fail => Err(self.account.fault(FaultKind::Unsupported, place, "target").into()),
+        }
+    }
+
+    fn chosen(&mut self, name: &str, ideal: Number) -> Checked<Choice> {
+        Ok(Choice::Chosen {
+            branch: declared(&mut self.account, name)?,
+            ideal: ideal.into_fraction(),
+        })
+    }
+
+    fn undecided(&mut self) -> Checked<Choice> {
+        let Some(last) = self.evidence.last() else {
+            return Err(mistake(&self.account, field("Present.w")));
+        };
+        Ok(Choice::Undecided(self.account.copy(last)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::epoch::account::{Limits, Phase};
+    use crate::epoch::fixtures::{key, value};
+
+    const MIDPOINT: &str = "66296921257152162856580254805021263191420645/44601490397061246283071436545296723011960832";
+
+    fn opened(storage: u64) -> Check {
+        let mut check = Check::new(Limits {
+            read: u64::MAX,
+            storage,
+            work: u64::MAX,
+        });
+        check.account.open().unwrap();
+        check.account.phase(Phase::Verification);
+        check
+    }
+
+    fn last_cell(check: &mut Check, now: &Key) -> Checked<Verdict> {
+        let place = field("Present.w");
+        let wall = literal(&mut check.account, place, "63/740")?;
+        let target = literal(&mut check.account, place, MIDPOINT)?;
+        check.probe(now, &wall, LessEqual, &target)
+    }
+
+    /// Claim: Only the last rounded pair is shown, and the comparison and its copy are each paid (´alg:pnwidth:show´).
+    /// Evidence: The midpoint of the last cell at H in (´verif:pnwidth:overlap´) survives all three rounds.
+    /// A premature answer shows a wider pair. A free copy would succeed even a byte short. The copy pays for the whole
+    /// comparison in one walk. The comparison itself owes as much without its two ends, which were paid when they were
+    /// rounded. With exactly this amount missing, all calculations are still paid and nothing is shown.
+    /// ´claim:pnwidth:gain-copy´
+    /// ´test:unit:gain-copy´
+    #[test]
+    fn gain_copy() {
+        let now = key(Key::BOUNDARY, "today");
+        let mut check = opened(u64::MAX);
+        let Ok(verdict) = last_cell(&mut check, &now) else {
+            panic!("the final cell at H stopped");
+        };
+        assert_eq!(verdict, Verdict::Indecisive);
+        let [Comparison::Gain(row)] = check.evidence.as_slice() else {
+            panic!("expected just the last comparison, got {:?}", check.evidence);
+        };
+        assert_eq!(row.wall, value(Quantity::Ratio, "63/740", &now, &now));
+        assert_eq!(row.right, value(Quantity::Ratio, MIDPOINT, &now, &now));
+        assert_eq!(
+            row.left.lower.0,
+            "16574230314288040714145063701255315797855161/11150372599265311570767859136324180752990208"
+        );
+        assert_eq!(
+            row.left.upper.0,
+            "33148460628576081428290127402510631595710323/22300745198530623141535718272648361505980416"
+        );
+        let ends = (row.left.lower.0.len() + row.left.upper.0.len()) as u64;
+
+        let before = check.account.usage();
+        let Ok(Choice::Undecided(copy)) = check.undecided() else {
+            panic!("the comparison was lost");
+        };
+        assert_eq!(check.evidence, [copy]);
+        let after = check.account.usage();
+        assert_eq!(after.work - before.work, 1);
+        let copied = after.storage - before.storage;
+
+        let calculated = before.storage - (copied - ends);
+        let mut unpaid = opened(calculated);
+        let Err(stop) = last_cell(&mut unpaid, &now) else {
+            panic!("the comparison was not paid in full");
+        };
+        assert_eq!((stop.fault.predicate, stop.fault.spent.storage), ("limit", calculated));
+        assert_eq!(unpaid.evidence, []);
+
+        let mut short = opened(copied - 1 + 131_072);
+        short.evidence = check.evidence;
+        let Err(stop) = short.undecided() else {
+            panic!("one byte short paid for a second gain");
+        };
+        assert_eq!(stop.fault.predicate, "limit");
+        assert_eq!(short.evidence.len(), 1);
+    }
+}

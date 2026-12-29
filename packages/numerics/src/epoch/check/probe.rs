@@ -1,5 +1,10 @@
-//! The one way for a case into the fence of Check, whose state is private to this module (´verif:pnwidth:fence´).
-use super::{Account, Attempt, Check, Conclusion, Finding, Limits, Number, Part, Reply};
+//! The one way for a case into the fence of Check (´verif:pnwidth:fence´) and into its choice of the next wall
+//! (´alg:pnwidth:probe´). The state of Check is private to this module.
+use super::super::values::Choice;
+use super::{
+    Account, Attempt, Check, Checked, Comparison, Conclusion, Finding, Fraction, Limits, Number, Part, Relation, Reply, Value,
+    Verdict,
+};
 
 /// W and the wall, or both ends of a pair that is rounded already and their b.
 pub(in crate::epoch) enum Question {
@@ -24,4 +29,39 @@ pub(in crate::epoch) fn ask(account: Account, question: Question, row: &Attempt,
     .map_err(|refusal| check.stop(refusal));
     assert!(check.evidence.is_empty(), "a comparison is left for a later finding");
     check.account.reply((check.findings, result))
+}
+
+/// The visited comparisons in order, at a stop those already paid (´conv:pnfirst:witness´), and beside them the result.
+pub(in crate::epoch) type Decision<T> = Reply<(Vec<Comparison>, Result<T, Conclusion>)>;
+
+fn decide<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>) -> Decision<T> {
+    let mut check = Check {
+        account,
+        part: Part::Delivery,
+        ..Check::new(Limits::default())
+    };
+    let result = question(&mut check);
+    // A stop moves the comparisons into its finding, so they are taken first.
+    let evidence = std::mem::take(&mut check.evidence);
+    let result = result.map_err(|refusal| check.stop(refusal));
+    check.account.reply((evidence, result))
+}
+
+/// The account is open already, and the scratch of (´alg:pnwidth:reserve´) is not charged here.
+pub(in crate::epoch) fn choose(account: Account, width: &Fraction, wall: &Value) -> Decision<Choice> {
+    decide(account, |check| check.choose(width, wall))
+}
+
+/// The ends and exact target are read already. No wall is needed for contacts (´alg:pnwidth:compare´), and without one
+/// there is no comparison to show.
+pub(in crate::epoch) fn compare(
+    account: Account,
+    pair: Option<(&Number, &Number)>,
+    relation: &Relation,
+    target: &Number,
+    bits: u32,
+) -> Decision<Option<Verdict>> {
+    decide(account, |check| {
+        super::price::compare(&mut check.account, pair, relation, target, bits)
+    })
 }

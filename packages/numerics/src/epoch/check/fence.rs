@@ -16,8 +16,7 @@ fn fence() -> Place {
 /// Both points are multiples of their gap, which starts at a power of two. Strict comparisons keep the end between
 /// them, so a gap of one step proves them adjacent.
 /// Only the exact calls shift values, so their loans pay for the shifts (´req:pnwidth:cost´).
-fn outward(account: &mut Account, end: &Number, step: &Number, up: bool) -> Checked<Number> {
-    let place = fence();
+pub(super) fn outward(account: &mut Account, place: Place, end: &Number, step: &Number, up: bool) -> Checked<Number> {
     let mut low = literal(account, place, "0")?;
     if order(place, end, &low, account)?.is_le() {
         return Ok(low);
@@ -77,8 +76,8 @@ impl Check {
             let low = product(place, &lower, &factor, account)?;
             let high = product(place, &upper, &factor, account)?;
             let step = literal(account, place, step)?;
-            let a = outward(account, &low, &step, false)?;
-            let c = outward(account, &high, &step, true)?;
+            let a = outward(account, place, &low, &step, false)?;
+            let c = outward(account, place, &high, &step, true)?;
             if order(place, &a, &c, account)?.is_gt() {
                 return Err(mistake(account, place));
             }
@@ -210,7 +209,7 @@ mod tests {
         ] {
             let number = literal(account, fence(), text).unwrap();
             for (above, expected) in [(false, down), (true, up)] {
-                let Ok(result) = outward(account, &number, &step, above) else {
+                let Ok(result) = outward(account, fence(), &number, &step, above) else {
                     panic!("rounding stopped for {text}");
                 };
                 assert_eq!(result.text(), expected, "end {text}, upward {above}");
@@ -218,7 +217,7 @@ mod tests {
         }
         let end = literal(account, fence(), "10/3").unwrap();
         let between = literal(account, fence(), "1/3").unwrap();
-        let Err(refusal) = outward(account, &end, &between, false) else {
+        let Err(refusal) = outward(account, fence(), &end, &between, false) else {
             panic!("a gap of 1/4 passed for a step of 1/3");
         };
         assert_eq!(refusal.fault.predicate, "identity");
