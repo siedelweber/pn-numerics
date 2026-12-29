@@ -770,3 +770,74 @@ fn evaluate_outward_hop() {
     width(chain("A", "C", "C", ["80/37", "77/37", "228/37"]), "B", "1", "3");
     width(chain("C", "A", "B", ["302/37", "154/37", "40/37"]), "A", "1", "2");
 }
+
+/// Claim: Each occupied pair takes one slot even when its cells are separated by a different destination.
+/// Evidence: Inspect the row before normalization (´alg:pnwidth:masses´). Splitting a pair across slots gives the
+/// same final fractions but fails the row check. A zero beside a fraction must leave no slot (´alg:pnwidth:weight´).
+/// ´claim:pnwidth:evaluate-scores´
+/// ´test:unit:evaluate-scores´
+#[test]
+fn evaluate_scores() -> Result<(), Fault> {
+    use super::super::values::{Cell, Hull, Source};
+    use crate::epoch::fixtures::{key, ratio};
+    let c = empty_causes();
+    let now = &c.frame.current;
+    let actor = |name| key(Key::ACTOR, name);
+    let sources = ["A", "B", "C"].map(|name| Source {
+        actor: actor(name),
+        rate: ratio("1", now),
+        emission: ratio("1", now),
+    });
+    let hulls = sources.each_ref().map(|s| Hull {
+        actor: s.actor.clone(),
+        least: s.rate.clone(),
+        greatest: s.rate.clone(),
+    });
+    let people = sources
+        .iter()
+        .zip(&hulls)
+        .enumerate()
+        .map(|(funding, (source, hull))| standing::FrozenRow {
+            funding,
+            balance: &source.rate,
+            count: &source.rate,
+            source,
+            hull,
+        })
+        .collect::<Vec<_>>();
+    let cell = |id, from, to, x, y| Cell {
+        author: actor(from),
+        acts: vec![key(Key::ACT, id)],
+        recipient: actor(to),
+        coordinates: pair(&c, x, y),
+    };
+    let cells = [
+        cell("a", "B", "C", "1", "1"),
+        cell("b", "A", "A", "1/2", "0"),
+        cell("c", "B", "B", "-1", "-1"),
+        cell("d", "B", "C", "1", "1"),
+        cell("e", "C", "C", "0", "1/2"),
+    ];
+    let mut a = Account::new(Operation::Evaluate, limits());
+    a.open()?;
+    assert_eq!(
+        standing::scores(&mut a, &people, &cells)?,
+        [vec![(0, 1)], vec![(1, 2), (2, 2)], vec![(2, 1)]]
+    );
+
+    // Equal rates hide a wrong transfer from either support. Read both incoming channels before the entry
+    // discards them (´req:pnwidth:hop´).
+    let one = literal(&mut a, place(Epoch, "Epoch.anchor"), "1")?;
+    let amount = Quantity::Amount(c.frame.unit.clone());
+    let arrivals = standing::anchor(&mut a, now, &amount, &one, &people, &cells)?;
+    assert_eq!(arrivals.len(), 3);
+    for ((arrival, source), expected) in arrivals.iter().zip(&sources).zip(["1", "1/2", "3/2"]) {
+        assert_eq!(arrival.amount.0, expected);
+        assert_eq!(arrival.count.0, expected);
+        assert_eq!(arrival.standing.actor, source.actor);
+        assert_eq!(arrival.standing.reduced, Support::Exact(Box::new(source.rate.clone())));
+        let full = crate::epoch::fixtures::value(amount.clone(), "1", now, now);
+        assert_eq!(arrival.standing.full, Support::Exact(Box::new(full)));
+    }
+    Ok(())
+}
