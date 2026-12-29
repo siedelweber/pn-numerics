@@ -6,13 +6,17 @@ use super::{lend, lend_question};
 use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
-    values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Place, Projection, Quantity, Question, Value},
+    values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Pair, Place, Projection, Quantity, Question, Value},
 };
 use nrz_cas::{
-    Cas, Fault as NrzFault, FaultKind as NrzCause, Handle, Rational, Reference,
+    Cas, Fault as NrzFault, FaultKind as NrzCause, Handle, Location, Rational, Reference,
     domain::{AmbientDomain, ContextDraft, HeaderDraft, RegionDraft, RegionExpr},
-    enclosure::{CoordinateBound, EnclosureGoal, EnclosureRequest, Interval, RefinementPolicy},
+    enclosure::{
+        CoordinateBound, EnclosureCertificate, EnclosureGoal, EnclosureLaw, EnclosureOutcome, EnclosureReport, EnclosureRequest,
+        Interval, RefinementPolicy, UndecidedReason,
+    },
     limits::{Budget, BudgetKind},
+    proof::LemmaSchema,
     syntax::{AtomicSort, Branch, Declaration, Draft, Environment, ExpressionDraft, Field, Operator, Sort},
 };
 
@@ -155,11 +159,14 @@ const EXPRESSION: Place = Place {
     row: None,
 };
 
-/// A fault of nrz or a mistake of this half.
+/// A fault of nrz, a mistake of this half, a stop that nrz names without a fault, or no answer at the last precision.
 #[derive(Debug)]
 pub(super) enum Stop {
     Nrz(NrzFault),
     Identity,
+    Interrupted,
+    Unsupported,
+    Precision,
 }
 
 impl From<NrzFault> for Stop {
@@ -199,6 +206,12 @@ pub(super) fn admit<T>(
     loan.answer.map_err(|stop| match stop {
         Stop::Nrz(fault) => failure(EXPRESSION, account, fault, loan.used),
         Stop::Identity => identity(account),
+        Stop::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, "nrz refusal"),
+        Stop::Unsupported => Fault {
+            cause: Cause::Nrz,
+            ..account.fault(FaultKind::Unsupported, EXPRESSION, "nrz refusal")
+        },
+        Stop::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, "precision"),
     })
 }
 
@@ -316,6 +329,130 @@ fn translate(
     term(cas, header, operator, operands, budget)
 }
 
+/// Both ends leave the store together. If their one debit is refused, neither is kept (´alg:pnfirst:questions´).
+pub(super) fn ask(question: &Question, account: &mut Account) -> Result<(Pair, Option<bool>), Fault> {
+    let (ends, holds) = admit(question, account, |cas, request, policies, budget| {
+        for policy in policies {
+            let result = cas.enclose(request, *policy, budget, &mut |_| false);
+            if let Some(answer) = read_report(question, request, policy, result, budget)? {
+                return Ok(answer);
+            }
+        }
+        Err(Stop::Precision)
+    })?;
+    account.text(ends.lower.0.len() + ends.upper.0.len())?;
+    Ok((ends, holds))
+}
+
+/// Read the rows of (´tab:pnfirst:round´) from top to bottom. No answer calls for the next precision.
+pub(super) fn read_report(
+    question: &Question,
+    request: &EnclosureRequest,
+    policy: &RefinementPolicy,
+    result: Result<EnclosureReport, NrzFault>,
+    budget: &mut Budget,
+) -> Result<Option<(Pair, Option<bool>)>, Stop> {
+    use EnclosureOutcome::{Bound, Exhausted, Interrupted, Proved, Refuted, Undecided, Unsupported};
+    let report = result?;
+    if let Some(fault) = report.resource_fault {
+        return Err(Stop::Nrz(fault));
+    }
+    let checked = match (report.outcome, report.checked) {
+        (Interrupted, _) => return Err(Stop::Interrupted),
+        (Unsupported, _) => return Err(Stop::Unsupported),
+        (Undecided(UndecidedReason::DomainBoundary), None) => return Ok(None),
+        (Exhausted, _) | (_, None) => return Err(Stop::Identity),
+        (Bound | Proved | Refuted | Undecided(_), Some(checked)) => checked,
+    };
+    if checked.request() != request || report.completed_rounds != 1 {
+        return Err(Stop::Identity);
+    }
+    let interval = checked.interval();
+    let tolerance = Rational::parse(&format!("1/{}", 1_u128 << policy.precision), budget)?;
+    let narrow = interval.width(budget)?.compare(&tolerance, budget)?.is_le();
+    if report.precision_met != narrow {
+        return Err(Stop::Identity);
+    }
+    if !judge_certificate(question, policy, checked.certificate(), checked.formal_schemas(), budget)? {
+        return Err(Stop::Identity);
+    }
+    let holds = match &request.goal {
+        EnclosureGoal::Width if narrow => None,
+        EnclosureGoal::Width => return Ok(None),
+        EnclosureGoal::LessThan(threshold) => {
+            if interval.upper().compare(threshold, budget)?.is_lt() {
+                Some(true)
+            } else if interval.lower().compare(threshold, budget)?.is_ge() {
+                Some(false)
+            } else {
+                return Ok(None);
+            }
+        }
+        EnclosureGoal::AtMost(_) | EnclosureGoal::Equal(_) => return Err(Stop::Identity),
+    };
+    let ends = Pair {
+        lower: Fraction(interval.lower().exact_string(budget)?),
+        upper: Fraction(interval.upper().exact_string(budget)?),
+    };
+    Ok(Some((ends, holds)))
+}
+
+/// The names between the first schema and the last are not compared (´tab:pnfirst:round´).
+pub(super) fn judge_certificate(
+    question: &Question,
+    policy: &RefinementPolicy,
+    certificate: &EnclosureCertificate,
+    schemas: &[LemmaSchema],
+    budget: &mut Budget,
+) -> Result<bool, Stop> {
+    let (law, name) = target_law(question, budget)?;
+    Ok(certificate.grid <= policy.grid_ceiling
+        && certificate.presentation == policy.precision + 2
+        && certificate.version == 1
+        && certificate.law == law
+        && schemas.iter().all(|schema| schema.version == 1)
+        && schemas.first().is_some_and(|schema| schema.name == LAWS[0].1)
+        && schemas.last().is_some_and(|schema| schema.name == name))
+}
+
+/// The rows of (´tab:pnextract:law-reach´) that a question can reach, in the same order.
+const LAWS: [(EnclosureLaw, &str); 7] = [
+    (EnclosureLaw::RationalInclusion, "enclosure.rational-inclusion"),
+    (EnclosureLaw::RootGrid, "enclosure.root-grid"),
+    (EnclosureLaw::LogAtanh, "enclosure.log-atanh"),
+    (EnclosureLaw::ExpTaylor, "enclosure.exp-taylor"),
+    (EnclosureLaw::SigmoidCompose, "enclosure.sigmoid-compose"),
+    (EnclosureLaw::TanhCompose, "enclosure.tanh-compose"),
+    (EnclosureLaw::PositivePower, "enclosure.positive-power"),
+];
+
+/// The law follows from the rows as asked. nrz has already compared its certificate with the admitted terms, so
+/// those would confirm a wrong translation too. The rank of a node is the lowest row of `LAWS` at or below it.
+/// A node that the target does not reach leaves the last rank alone (´tab:pnextract:law-reach´).
+fn target_law(question: &Question, budget: &mut Budget) -> Result<(EnclosureLaw, &'static str), Stop> {
+    let mut ranks: Vec<usize> = Vec::new();
+    for node in &question.nodes {
+        budget.work(1, Location::new("law of a question"))?;
+        let below = |index: u32| ranks.get(index as usize).copied().ok_or(Stop::Identity);
+        let rank = match node {
+            Node::Literal(_) | Node::Variable(_) => 0,
+            Node::Add(row) => below(row.left)?.max(below(row.right)?),
+            Node::Subtract(row) => below(row.minuend)?.max(below(row.subtrahend)?),
+            Node::Multiply(row) => below(row.left)?.max(below(row.right)?),
+            Node::Divide(row) => below(row.dividend)?.max(below(row.divisor)?),
+            Node::Negate(x) => below(*x)?,
+            Node::SquareRoot(x) => below(*x)?.max(1),
+            Node::Logarithm(x) => below(*x)?.max(2),
+            Node::Exponential(x) => below(*x)?.max(3),
+            Node::Sigmoid(x) => below(*x)?.max(4),
+            Node::Tanh(x) => below(*x)?.max(5),
+            Node::PositivePower(row) => below(row.base)?.max(6),
+        };
+        ranks.push(rank);
+    }
+    ranks.pop().map(|rank| LAWS[rank]).ok_or(Stop::Identity)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,5 +495,39 @@ mod tests {
             })),
             context
         );
+    }
+
+    /// Claim: Only the nodes at or below the target choose the law (´tab:pnextract:law-reach´), and two equal ends are
+    /// both paid (´alg:pnfirst:questions´).
+    /// Evidence: The target negates ln 1. Its own row alone would ask for rational inclusion, and the unused power for
+    /// the law of a power. Either would end the question. The answer is zero at both ends and costs two bytes.
+    /// ´claim:pnfirst:reachable-check-law´
+    /// ´test:unit:reachable-check-law´
+    #[test]
+    fn reachable_check_law() {
+        let mut account = Account::new(
+            Operation::Check,
+            Usage {
+                work: 10_000_000,
+                storage: 2,
+                ..Usage::default()
+            },
+        );
+        let question = Question {
+            pairs: vec![],
+            nodes: vec![
+                Node::Literal(Fraction("1".into())),
+                Node::PositivePower(Power {
+                    base: 0,
+                    exponent: Fraction("2".into()),
+                }),
+                Node::Logarithm(0),
+                Node::Negate(2),
+            ],
+            goal: Goal::Width,
+        };
+        let (ends, holds) = ask(&question, &mut account).unwrap();
+        assert_eq!((ends.lower.0.as_str(), ends.upper.0.as_str(), holds), ("0", "0", None));
+        assert_eq!(account.usage().storage, 2);
     }
 }
