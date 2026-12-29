@@ -2,7 +2,7 @@
 //! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), and into its stamp sum (´verif:pnwidth:side´).
 //! The state of Check is private to this module.
 use super::super::arithmetic::Permit;
-use super::super::grid::{Cuts, Halving, Search};
+use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::Choice;
 use super::{
     Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Relation,
@@ -68,6 +68,11 @@ pub(in crate::epoch) fn choose(account: Account, width: &Fraction, wall: &Value)
 /// Search evidence travels with the answer alone (´conv:pnwidth:cuts´).
 pub(in crate::epoch) fn halve(account: Account, question: &Halving<'_>) -> Decision<Search<(Fraction, Cuts)>> {
     decide(account, |check| check.halve(question))
+}
+
+/// Keep the signed index beside the delivered pair for (´verif:pnwidth:grid´).
+pub(in crate::epoch) fn select(account: Account, question: &Selection<'_>) -> Decision<Search<(Winner, Cuts)>> {
+    decide(account, |check| check.select(question))
 }
 
 /// The ends and exact target are read already. No wall is needed for contacts (´alg:pnwidth:compare´), and without one

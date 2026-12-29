@@ -47,8 +47,7 @@ pub(in crate::epoch) fn compare(
 }
 
 /// D, the lesser of both step caps at the current wall (´alg:pnwidth:price´).
-fn distance(account: &mut Account, w: &Number) -> Checked<Number> {
-    let place = field("Present.w");
+pub(super) fn distance(account: &mut Account, place: Place, w: &Number) -> Checked<Number> {
     let ten = literal(account, place, "10")?;
     let relative = quotient(place, w, &ten, account)?;
     let absolute = literal(account, place, "1/100")?;
@@ -161,7 +160,7 @@ impl Check {
         }
         // The declarations have shown F ≤ w, so outside the band the target lies below it.
         let account = &mut self.account;
-        let step = distance(account, &w)?;
+        let step = distance(account, place, &w)?;
         let cap = difference(place, &w, &step, account)?;
         if self.at_most(now, &cap, &minimum)? {
             self.chosen("floor", minimum)
@@ -204,7 +203,7 @@ impl Check {
             }
         };
         let account = &mut self.account;
-        let step = distance(account, &w)?;
+        let step = distance(account, place, &w)?;
         let twenty = literal(account, place, "20")?;
         let half_band = quotient(place, &w, &twenty, account)?;
         // The target lies strictly beyond the edge, so a step that ends no later than the edge needs no gain.
