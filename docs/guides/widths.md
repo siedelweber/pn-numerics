@@ -109,6 +109,77 @@
 |First row with both balances and u equal to 2⁴⁰⁹⁵|r=(1/2,4/5), then `size` on B’s full standing at `Entering.F`|Dividing by u only after the shares, or placing this stop in the hop|
 |First row with A’s H replaced by zero, separately with B’s hull replaced by [1,1]|`identity` in each|Dividing before checking the count or clipping a wrong result|
 
+## The first verdict · `sec:pnwidth:verdict`
+
+**Procedure (Close Allocation)** · `alg:pnwidth:join` In 1c keep the four steps, ledger, solvency and frozen hulls of (`tab:pnfirst:priority`) and (`alg:pnfirst:width`). Replace the `width` refusal. Finish all hulls. For equal ends use width zero, otherwise subtract least from greatest. Take the maximum W, zero for no authors. Check keeps the personal findings and closes Allocation with exact W at `Epoch.width`, without a comparison. In Check begin the closing step after all personal findings, then calculate the differences in Actor order. Keep (`dec:pnfirst:hop`) for earlier stops. At W=0 keep the whole singleton route, even on a foreign straddle. Everything below concerns W>0.
+
+**Procedure (Before the first gain)** · `alg:pnwidth:reserve` Check first requires the one attempt of (`alg:pnfirst:attempt`), including its competing errors, both subjects and ordered ends. Treat an exact support as two equal ends. Only then form the factor. On both routes use the established reference cap (`fact:pnderiv:reference`) and multiply W by the exact 5/2, since S=1 and m=5/4. Reserve 16,777,216 storage bytes in one debit after the factor and before the first gain, including its argument calculations (`req:pnwidth:cost`). Charge production in Evaluate and verification in Check. If refused, report the storage limit, prior spend and full increment at `account`, cause Limit, with no attempt evidence. Keep the reservation for the call, destroy each child before the next and never charge the reservation again. No gain means no reservation. The store limit does not pay for scratch. Pay the question rows, texts, visits and work separately (`alg:pnwidth:term`). Public use waits for the storage bound.
+
+**Procedure (Enclose the product)** · `alg:pnwidth:product` Each route asks its own half at the current wall with g=b+16 (`rule:pnwidth:gain`). On insufficient gain advance without a pair. Otherwise multiply both returned ends by the exact factor, lower first. Only then round the lower down and upper up to multiples of 2⁻ᵇ. For an endpoint x prove the proposed multiple by equality or strict bracketing between adjacent multiples using exact calls (`alg:pninside:precision`). Use zero for a negative lower bound. Charge shifts and all proposals, including discarded ones (`req:pnwidth:cost`). Pay one visit before each precision tried, after reserving scratch and in addition to the question’s charges. No fault advances the sequence.
+
+**Procedure (Find adjacent multiples)** · `alg:pnwidth:adjacent` For the fence take zero exactly. For a positive end start with [0,1] and double the upper bound until it reaches the end. Bisect at the lower bound plus half the gap until the gap is 2⁻ᵇ. On equality at any grid point keep it and stop. Otherwise the two last points give the strict bracket (`dec:pninside:exact`). Each route uses its own exact operations. A temporary too large ends the call. A wrong adjacency or an inverted result is an internal `identity` failure.
+
+**Procedure (Choose in Evaluate)** · `alg:pnwidth:choose` Try b=32,48,80. For the rounded pair [l,h] take the first applicable row (`alg:pninside:fence`). Keep just the completing pair as a Range even for equal ends, in the sole attempt at rung one. The rung and support are current ratios. This same attempt goes in the record when delivery exists. No zero attempt and no earlier range enter the answer.
+
+**Table (Producer decision)** · `tab:pnwidth:choose`
+
+|Condition|Verdict on this rung|Selection|
+|---------|--------------------|---------|
+|h ≤ 1|Pass|One|
+|l > 1|Fail|Zero|
+|Otherwise h−l ≤ 2⁻³²|Indecisive|Zero|
+|Otherwise, or insufficient gain|None|Next precision or stop|
+
+**Procedure (Containment in Check)** · `alg:pnwidth:contain` Try b=48,80,144. Against the supplied [L,U] compare L ≤ [a,c] and [a,c] ≤ U in that order, using the whole fresh rounded product [a,c] in both. Use exact operands for L and U and a Range for [a,c], all current ratios without a person. The first passes for L ≤ a and fails for L > c. The second passes for c ≤ U and fails for a > U. All other comparisons are indecisive (`dec:pninside:support`). Judge both even on exclusion, and both before paying for either as evidence. Never combine ends of different rounds. Only the round that decides shows its two comparisons, or the final overlap on `precision`. So a stop after an undecided round shows none, and neither does a missing pair at the last precision. Pay for the two in order, then for the third of (`rule:pnwidth:published`). A refused payment keeps those already paid for (`conv:pnfirst:witness`). The exact calls of all three comparisons and the finding that they decide stand at `Record.attempts.support`, position zero. An unresolved finding stands at the place of its stop (`tab:pnwidth:stops`).
+
+**Table (Attempt finding)** · `tab:pnwidth:contain`
+
+|Result|Finding and next step|
+|------|---------------------|
+|Either comparison fails|Contradicted, `support`, invalid, no threshold or selection|
+|Neither fails and one is indecisive, even at contact|Next precision, after the last one unresolved at `Epoch.fence`|
+|Both pass and U ≤ 1|Established, supplied support ≤ 1 passes, select one|
+|Both pass and L > 1|Established, supplied support ≤ 1 fails, select zero|
+|Both pass and L ≤ 1 < U|Established, supplied support ≤ 1 indecisive, select zero|
+
+**Rule (Keep the published decision)** · `rule:pnwidth:published` Append the third comparison with the original support and exact one only on containment. Keep the selected rung in that finding even on a later stop (`alg:pnfirst:finish`). Never apply the producer’s width goal to a record. In 1c omit the optional remark (`dec:pniface:remark`). The fresh comparisons already show any sharper bound. Check never asks for a sharper verdict.
+
+**Procedure (Reach the gates)** · `alg:pnwidth:verdict` A positive selection needs a trial and stops here. At zero, use (`alg:pnwidth:hop`). Evaluate checks the outgoing attempt against its bound product, the selection and Unique standing against the completed hop, including order and subjects (`req:pninside:certify`). It charges these checks to verification and its other work here to production (`alg:pnfirst:account`). Check keeps the frozen cells and hulls available through Equilibrium and establishes each exact standing in Actor order. Finish the hop before issuing any personal findings. On a hop fault give only the unresolved finding in this part. Name no person for work on the whole map. For a full standing fault pay for and name that Actor, keeping the funding position. The key on `root` is a witness, never the subject. While copying a completed standing follow (`conv:pnfirst:witness`) for its person. Neither call replaces ledger counts or balances with incoming masses.
+
+**Procedure (Report the write)** · `alg:pnwidth:write` Use (`alg:pnfirst:gates`) and (`alg:pnfirst:views`) with certificate 0 ≤ 1. Stamp each current act with its author’s recovered r. Sum nᵢrᵢ using current counts and (`alg:pninside:stamp-size`), still with ordinary size stops. Evaluate may compute the ledger displays, capacity and policy before the fence (`expl:pnfirst:width`). A display fault then stops it. A negative comparison never skips the fence or anchor. Evaluate finishes the whole assessment even on failed capacity or policy. Check stops at the first defeat. The following rows apply after solvency, in the order of (`tab:pnfirst:findings`).
+
+**Table (A write at zero tilt)** · `tab:pnwidth:write`
+
+|Part|Evaluate on rejection|Check through the deciding finding|
+|----|---------------------|----------------------------------|
+|Through Allocation|Ledger, solvency, balance comparisons, benchmarks, cells, sources, hulls and W|Association, declarations and price, ledger and Allocation as in (`tab:pnfirst:findings`) with exact W|
+|Attempt and Equilibrium|Solution with the attempt, selection zero, Unique and exact r and ur|Attempt (`tab:pnwidth:contain`), then standing per person|
+|Capacity, Policy, Certificate|k ≤ K, slack K−k, w ≤ d, 0 ≤ 1|Same comparisons, no slack|
+|Individual safety|Stamps in act order, r ≥ w and both personal thresholds|r ≥ w in Actor order, stamps by act in each established finding|
+|Door, f=max(w,d)|Sum, mean, sum−kf and mean ≥ f|Sum ≥ kf|
+|Defeated gate|Rejected with Assessment only, no Schedule or Record|Invalid, contradicted at the failing place of (`tab:pnfirst:tests`), failed comparison, remaining persons and parts unvisited|
+|All gates passed|Stop before a price in 1c|Delivery unresolved in 1c|
+
+**Rule (How far a stop reaches)** · `rule:pnwidth:stop` An operational stop preempts any incomplete assessment. Evaluate returns only the fault and receipt, with no findings. Check keeps the established prefix and ends not established with the fault and one unresolved finding in the current part, naming the unvisited suffix (`dec:pniface:stop`). A proved defect or contradiction ends Check before later work. No stopped or rejected call releases state. Keep (`conv:pnfirst:witness`) and the receipt of (`alg:pnfirst:account`) on every exit.
+
+**Convention (Places in the continuation)** · `conv:pnwidth:stops` Use these places at the steps above. At each precision gain precedes the products and rounding. No row, person, witness or comparison on a new stop unless stated. A payment outside a loan always stops at `account` under (`alg:pnfirst:account`), including the scratch debit. Keep the originating part. Spent work in a loan retains its calculation’s place and cause Nrz (`tab:pnfirst:stops`).
+
+**Table (Stops before delivery)** · `tab:pnwidth:stops`
+
+|Calculation|Check part|Fault and evidence|
+|-----------|----------|------------------|
+|Difference or maximum for W|Allocation closing finding|Exact calls at `Epoch.width`, Unsupported `size` with Nrz for excessive size|
+|Attempt form before gain|Attempt|Defects give invalid. Keep priority and evidence (`alg:pnfirst:attempt`)|
+|Factor, multiplication, rounding, grid comparisons or Evaluate’s choice|Attempt|Exact calls at `Epoch.fence`, Unsupported `size` for excessive size, BackendFailure `identity` for a bad bracket, both Nrz|
+|Gain argument or question|Attempt|`Present.w` or `Epoch.expression` respectively (`alg:pnwidth:gain`), (`tab:pnwidth:answer`)|
+|Insufficient gain at the last b|Attempt|ResourceExhausted, `precision` at `Epoch.expression`, Limit, last g (96 for Evaluate, 160 for Check), no requested debit|
+|Rounded product still unresolved at the last b|Attempt|Same at `Epoch.fence` with final overlap evidence in Check (`alg:pnwidth:contain`)|
+|Comparisons with the supplied support|Attempt|Exact calls at `Record.attempts.support`, position zero, otherwise as in (`tab:pnfirst:stops`)|
+|Selected one before portion four|Equilibrium|Unsupported, `trial` at `Epoch.trial`, Input|
+|Exact hop|Equilibrium|As in (`tab:pnwidth:anchor-stops`), including the author as witness only for `root`. A personal finding only for full standing at the author’s funding row|
+|Outgoing mismatch in Evaluate|—|BackendFailure, `identity` at `Epoch.fence` for the attempt or selection, `Epoch.anchor` for recovery, Nrz|
+|Passed gates before 1d, thereafter only the interior inverse until portion three|Delivery|Unsupported, `target` at `Present.w`, Input, before any delivery comparison in 1c|
+
 ## Grid, anchor and delivery · `sec:pnwidth:grid`
 
 **Procedure (Make two scalar paths)** · `alg:pnwidth:scalar` First run (`verif:pninside:binding`) and the private controls of (`verif:pninside:exchange`). Challenge the entries in 1d (`tab:pnwidth:controls`). In each half independently build closed requests from exact rational arguments. Use (`alg:pnwidth:activation`) for activation. Use (`alg:pnwidth:gain`) for gain at positive s after establishing (`lem:pnderiv:wall-cap`). Require (`req:pninside:answer`) and (`req:pninside:completion`) for every fresh answer. Verify the precision flag at g before snapping to b, which may widen the interval beyond one grid step. If the range is insufficient, ask anew at the next b (`alg:pnwidth:once`). Use the actual support. A child fault ends the route. Represent completed scalar evidence by the ordered subject, working precision, checked rational pair and verified premises. Keep certificates only through the checks of their round. A divisor whose range still reaches zero leads to the next b only if the route asked for that divisor in a question of its own (`alg:pninside:precision`). Inside a closed term nrz refuses the division, and that ends the route (`tab:pnfirst:round`). If the sequence ends before a required calculation completes, report ResourceExhausted with `precision` as in (`tab:pnfirst:stops`). The limit is the last g, 96 in Evaluate and 160 in Check. This differs from a spent allowance of the caller (`dec:pninside:classify`).
@@ -159,13 +230,60 @@
 
 ## Controls and portions · `sec:pnwidth:portions`
 
-**Table (Run in order)** · `tab:pnwidth:controls` Keep earlier cases and replace a temporary stop when its continuation arrives. Apply (`tab:pnfirst:reference`) and (`verif:pnfirst:order`) to both routes, tariffs included. Portion one keeps the one hop, shape, rungs and exact rational delivery of (`goal:pnfirst:scope`). Its first two pieces run side by side under the unchanged entries (`alg:pnfirst:width`). The verdict needs both and the storage bound (`req:pnwidth:cost`). Ordinary size stops still apply to the door (`alg:pnfirst:gates`). Sizes are estimated lines of code plus controls (`tab:pnfirst:portions`), together 2,260–4,040 for portion one. Keep the reference (`proposal:pnplan:comparison`).
+**Calculation (Fence at the door failure)** · `calc:pnwidth:verdict` In (`ex:pncase:straddle`) multiply the gain cell of (`calc:pnwidth:gain`) by 5/4. Even allowing four presentation steps on either side, the product lies strictly between 8380606680 and 8380606681 in units of 2⁻³². Evaluate must give those two multiples. In units of 2⁻⁴⁸ the same series puts the true product between 549231439435448.32 and 549231439435448.34. Check’s gain error contributes at most (5/4)·2⁻¹⁶ in those units. Its first rounded ends are therefore 549231439435448 and 549231439435449 times 2⁻⁴⁸.
+
+**Verification (The fence alone)** · `verif:pnwidth:fence` Before changing either entry, exercise (`alg:pnwidth:product`) through selection on each route. Supply W, the wall and, for Check, the attempted support. Use real gain answers. Exercise exact contacts separately at the comparison that consumes the rounded ends. Those controls establish no attainability claim about gain.
+
+**Table (Fence controls)** · `tab:pnwidth:fence`
+
+|Inputs|Expected observation|Mistake exposed|
+|------|--------------------|---------------|
+|W=1/2, w=3/37, Check given [0,4], then the producer pair of (`calc:pnwidth:verdict`)|Exact ends there, Check selects zero first on Indecisive, then on Fail|Rounding gain first or judging a sharper range|
+|Same, supplied [0,1] then [2,3]|`support` with Pass, Fail then Fail, Pass. No selection|One-sided containment or treating exclusion as inability|
+|Same W and w, supplied [0,(2·549231439435448+1)/2⁴⁹]|Overlap at 48, containment at 80 since the upper end is halfway through the first cell (`calc:pnwidth:verdict`). One reservation, no comparisons from 48|Giving up at the first contact or keeping stale evidence|
+|W=1/10, w=3/37, supplied [0,1] then [0,4]|Gain below 2 (`calc:pnwidth:gain`), product below 1/2. Evaluate selects one. Check selects one then zero|Replacing a published straddle by a pass|
+|W=2⁶⁹/5, w=2³⁵ (`calc:pninside:fence`)|Evaluate advances twice then passes at 80, one reservation|Stopping on gain precision or charging scratch three times|
+|W=2¹⁶⁵/5, w=2⁹⁰, supplied [0,1]|On completed gains both exhaust at `Epoch.fence`. Gain is positive and below (13/6)·2⁻¹⁸⁰ (`ex:pncase:straddle`), so even the finest presentation with step 2⁻¹⁶² spans zero to at least one step. The factor 2¹⁶⁴ gives [0,4] or wider. Check shows Pass and Indecisive.|Taking overlap for refutation or descending on exhaustion|
+|Producer comparison alone at b=32 with step t=2⁻³², [1−t,1], [1,1+t], [1−t,1+t]|One, zero, advance respectively. At the final level [1−t,1+t] gives `precision` 96|Strict pass, strict width goal or descent before completion|
+|Last precision alone, insufficient result as for the variable on [0,5h] in (`tab:pnwidth:once`)|`precision` at `Epoch.expression` with 96 or 160, no pair|Treating a missing pair as overlap|
+|W=2⁴⁰⁹⁵, w=3/37, ordered support, no room for scratch|Factor 5·2⁴⁰⁹⁴ too large, `size` at `Epoch.fence` before reservation|Charging before the factor|
+|Reader comparison alone with fresh [1,2], published [1,2], [0,1], [2,3] separately|Containment, then contact on each side. Both contacts at the last level give `precision` 160|Refuting at equality|
+
+**Verification (Join the entries)** · `verif:pnwidth:verdict` Run (`tab:pnwidth:write`) on the rows below. Supply the complete matching copy, one attempt at rung one and Unique unless varied. For (`ex:pncase:straddle`) require the producer pair of (`calc:pnwidth:verdict`) in the assessment. Give Check [0,4]. Stamps 3/5, 3/10 and 3/5 give 3/2, mean 1/2 and headroom −3/10. Check ends at `Present.d` with 3/2 ≥ 9/5 contradicted. In (`def:pncase:inputs`) with A gross 9/37 give Check [5/4,8]. The half emission of (`tab:pnwidth:hop`) gives sum 249/296 and mean 83/296. Evaluate fails safety and door. Check stops at A’s 3/74 ≥ 3/37.
+
+**Procedure (Continue the outward cases)** · `alg:pnwidth:cases` Keep the inputs, ledger and hull expectations of the outward cases in (`tab:pnfirst:controls`). For the sixteen former width stops give Check [5/4,8] in place of [0,0], except that Q30 still lacks the row. Here 40/111 ≤ W ≤ 2 and 1.56 < G < 1.57 by (`calc:pnwidth:gain`), so 5WG/2 lies strictly inside those ends. Keep [0,0] separately on Q10 for `support`. Q22 still fails association in Check and follows Q10 in Evaluate. Read standings in Actor order. Means are hand checks of the stamps, visible only in a completed assessment. A stop in both columns means stopped in Evaluate and not established in Check.
+
+**Table (Outward cases in 1c)** · `tab:pnwidth:cases`
+
+|Case|W|Reduced standing|Mean|Evaluate|Check|
+|----|-|----------------|----|--------|-----|
+|Q9|1|1, 2/5|4/5|target|target|
+|Q10|40/111|71/111, 91/111|76/111|target|target|
+|Q11|40/111|—|—|root, A|root, A|
+|Q12|1|2, 4/3, 1|23/15|target|target|
+|Q13|71/74|3/74, 299/370, 1|499/925|reject safety A|invalid safety A|
+|Q14|1|1, 4/3, 2|23/15|target|target|
+|Q15|2|1, 2, 3|2|target|target|
+|Q16|2|1, 11/7, 15/7|47/35|target|target|
+|Q17|2|1, 15/7, 11/7|47/35|target|target|
+|Q18|2|5/3, 5/3, 8/3|2|target|target|
+|Q19|40/111|71/111, 91/111|76/111|reject capacity|invalid, 4 ≤ 3|
+|Q20|40/111|71/111, 91/111|76/111|reject policy|invalid, 3/37 ≤ 1/20|
+|Q30|40/111|as Q10 in Evaluate|76/111|target|invalid, missing|
+|Q33|2|7/5, 8/3, 4|221/75|target|target|
+|Q38|2|1, 15/7, 2|57/35|target|target|
+|Q39|2|1, 1, 15/7|43/35|target|target|
+
+**Verification (Order and payment)** · `verif:pnwidth:order` On (`ex:pncase:door`) use [0,1] and capacity two. Both stop at `trial` before capacity. With [0,4] Check reaches capacity since zero tilt gives (1,47/50) (`cex:pncase:width`). Delete the attempt for `missing` even with too little storage for scratch. On (`ex:pncase:straddle`) leave one byte less than the reservation after each route’s own prefix. A first run with half the reservation as its whole storage limit stops at the same debit and shows that prefix as its spend. Require `limit`, 16,777,216 storage requested, none of it spent, no gain work. At ample storage repeat with the work used and one less for each call. Require the same rejection or invalid judgment at equality and inability on the short run. Never compare the two bills. Exchange A and C as in Q12 and Q14 to check direction and ordering.
+
+**Table (Run in order)** · `tab:pnwidth:controls` Keep earlier cases and replace a temporary stop when its continuation arrives. Apply (`tab:pnfirst:reference`) and (`verif:pnfirst:order`) to both routes, tariffs included. Portion one keeps the one hop, shape, rungs and exact rational delivery of (`goal:pnfirst:scope`). Its first two pieces run side by side under the unchanged entries (`alg:pnfirst:width`). The verdict needs both and the storage bound (`req:pnwidth:cost`). Ordinary size stops still apply to the door (`alg:pnfirst:gates`). Sizes are estimated lines of code plus controls (`tab:pnfirst:portions`), together 2,550–4,600 for portion one. Keep the reference (`proposal:pnplan:comparison`).
 
 |Portion|Independent expectation|Mistake exposed|
 |-------|-----------------------|---------------|
 |1a. Gain, 200–360 + 180–330|One round (`verif:pnwidth:once`) and gain (`verif:pnwidth:gain`)|Wrong precision, function or fault|
 |1b. Exact anchor, 220–370 + 300–550|One exact hop at zero tilt (`verif:pnwidth:hop`)|Lost retention or exchanged channels|
-|1c. Verdict, 320–560 + 500–900|In (`ex:pncase:straddle`) give Check [0,4]. Selection zero without another row, standing (3/5,3/10), failed door at mean 1/2 (`ex:pncase:anchor`). In (`def:pncase:inputs`) with A gross 9/37, failed safety of A. One renaming and each call’s sufficient work and one less.|Replacing published bounds, treating exhaustion as descent or testing the wrong gate|
+|1c. Fence, 150–300 + 220–380|Private selection and containment (`verif:pnwidth:fence`)|Premature descent or substitution|
+|1c continued. Verdict, 220–390 + 520–950|Both calls (`verif:pnwidth:verdict`), (`tab:pnwidth:cases`), (`verif:pnwidth:order`)|Keeping the width stop, losing a gate or paying twice|
 |1d. Next price, 240–420 + 300–550|Hold, floor and capped step. In (`ex:pncase:grid`) with exact delivery, failed first attempt, standing (1,7/10), mean 9/10, next (451/5000,451/2500). Exchange difference operands in one translation at a time on this epoch (`verif:pninside:exchange`).|Using the selected strength for control or one half for both calls|
 |2. Door and arithmetic, 900–1,500|Call only the door of each route, because the ledger totals of a whole epoch with these rates would stop first (`cav:pninside:totals`). For 64 distinct primes between 2⁷⁰ and 2⁷¹ give it one stamp 1+1/q each. The reduced denominator contains every prime by reduction modulo q. At f=1 require a pass. Pair each with 1−1/q and require indecision at one on crossing, since every grid projection is strict. An exact small pair alone passes at equality. Repeat after permuting writers and with one unit short.|Rounding only at zero, treating a stop as uncertainty or replacing a rounded equality|
 |3. Grid, 1,000–1,800|With B gross 3001/3700 in (`def:pncase:inputs`) require gates passed without delivery in exact rational mode (`ex:pncase:inverse`). Repeat the transformations of (`verif:pncase:relations`) and limits of (`tab:pnfirst:controls`) on the extended calls. In (`ex:pncase:grid`) deliver on the grid and require (9/100,9/50). Apply the rest of (`verif:pncase:pair`) and (`ex:pncase:inverse`) including the 316/3700 price, found without a witness row. Require a defect on an extra binding witness at decoding (`verif:pniface:decoder`) or once expressible. Shift the grid origin up by 400 quanta and shift allowed indices down by 400. Require index −84 and the same price. In (`ex:pncase:grid`) declare instead a grid of walls from zero with quantum and limit 1/250 and require (11/125,22/125). Read as prices it would give 9/50. With equal rates and w=87/1000 require the floor step (3/37,6/37), and 41/250 on the grid of quantum 1/500. On that grid give the selection alone the exact ideal prices 7/40 for w=41/500 and 187/1000 for w=1/10 with u′=2. Require 87/500 and 47/250.|Using the selected exponent for control, rounding before a branch, trying a second price, missing the floor or always breaking ties downward|
@@ -175,7 +293,5 @@
 |5. Depth and tails, 1,200–2,000|At zero tilt use rows (1/5,4/5),(0,1), unit emission and all mass at the last hop. With initial counts (1,1) and rates (1,2), after h hops the counts are (x,2−x) and reduced amounts (x,3−x), x=5⁻ʰ. Require inclusion and positive first lower count at h=2,64,128 in outward controls. Use these as isolated transport controls.|Feeding the mixture back, dropping a zero-mass depth, a fixed grid erasing the divisor or retrying after exhaustion|
 |5 continued|Extend (`ex:pncase:grid`) with h unit exponents and all depth mass at h. Every positive attempt fails since its product is h times the old one. A retains fraction x=(2/3)ʰ of its emitted mass. Require standing supports containing 1 and (5/2−2x)/(3−2x), passing door and the same capped price. Use h=2,128 and 1,400. At the last depth 3ʰ needs over 2,047 bits, so require ZeroAnchor. Check each record and interrupt the outward restart separately.|Propagating the mixture, ignoring the cumulative exponent, leaking an exact prefix or skipping the independent image proof|
 |5 continued|For successive powers 1,2/3,2/3,1/2,0 on 1/8 require inclusion of 1/8,1/4,1/4,√(1/8),1. Count one power for the repeated exponent and one activation for distinct subwall inputs. Change point, precision and call. Compare small maps to explicit rational products under relabelling and joint scaling (`ex:pncase:grid`).|Dyadic-only dispatch, stale reuse, renaming or unit-sensitive precision|
-
-**Open Question (Verdict and delivery)** · `open:pnwidth:join` Numerical design and verification settle these questions before 1c. Does Evaluate publish the fence after multiplying and rounding to b? Does Check put its own range in place of zero in the two containment comparisons and leave the third on the published support (`alg:pnfirst:attempt`)? If containment is still open after b=144, does Check answer `precision` with limit 160 and leave Attempt unresolved? At which place does a call name its last precision when the range of the gain is there but does not decide? What follows when a rung passes at a positive width, which needs the Trial of portion four? Unsupported with `trial` at `Epoch.trial` would fit. In which part and with which person does Check show a stop of the exact anchor? Do both calls stop after passed gates as Unsupported at `Present.w` with `target` until 1d, and from then on only for the interior inverse until portion three (`ex:pncase:inverse`)?
 
 **Requirement (Before reliance)** · `req:pnwidth:finish` Record measured child bounds and combined results under (`proposal:pnplan:procedure`). Check both directions of error by spoiling only one route at a time. Leave larger stress cases, wider input families and release evidence in (`proposal:pnplan:two-calls`). A green portion alone admits no switch.
