@@ -23,6 +23,22 @@ pub(crate) fn value(quantity: Quantity, n: &str, b: &Key, v: &Key) -> Value {
 pub(crate) fn ratio(n: &str, b: &Key) -> Value {
     value(Quantity::Ratio, n, b, b)
 }
+/// 2ⁿ in decimal digits, doubled by hand and not by a program under test.
+pub(crate) fn power(n: u32) -> String {
+    let mut digits = vec![1_u8];
+    for _ in 0..n {
+        let mut carry = 0;
+        for digit in &mut digits {
+            let twice = 2 * *digit + carry;
+            *digit = twice % 10;
+            carry = twice / 10;
+        }
+        if carry > 0 {
+            digits.push(carry);
+        }
+    }
+    digits.iter().rev().map(|digit| char::from(b'0' + digit)).collect()
+}
 fn rule(name: &str, relation: Relation) -> Rule {
     Rule {
         name: key(7, name),

@@ -9,6 +9,15 @@ pub(super) fn ask(half: Operation, question: &Question, account: &mut Account) -
     }
 }
 
+/// A width question gives both ends or nothing, and never a comparison (´tab:pnwidth:answer´).
+pub(super) fn ask_width(half: Operation, question: &Question, precision: u32, account: &mut Account) -> Result<Reading, Fault> {
+    let ends = match half {
+        Operation::Evaluate => producer::ask_width(question, precision, account),
+        Operation::Check => verifier::ask_width(question, precision, account),
+    }?;
+    Ok(ends.map(|pair| (pair, None)))
+}
+
 /// The report reader ends inside admission. For a decisive report the control
 /// therefore owes the same joint text debit that ask makes after its loan.
 pub(super) fn admit(half: Operation, row: &Row, account: &mut Account) -> Result<Reading, Fault> {

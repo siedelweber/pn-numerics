@@ -2,12 +2,14 @@
 //! Only the account and loan are common to both calculations.
 
 mod adapters;
+mod gain;
 mod reports;
 mod requests;
 mod rows;
 
 use crate::epoch::{
     account::{Account, Receipt, Usage},
+    leaves::place,
     values::*,
 };
 use nrz_cas::{
@@ -21,11 +23,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 type Answer = (Pair, Option<bool>);
 type Reading = Option<Answer>;
 
-/// The request alone, the whole half, one changed report or one entry of `rows::CHANGES`.
+/// The request alone, the whole half, one width at this precision, one changed report or one entry of `rows::CHANGES`.
 #[derive(Clone, Copy, Debug)]
 enum Entry {
     Q,
     H,
+    W(u32),
     R(reports::Change),
     C(&'static str),
 }
@@ -38,7 +41,8 @@ enum Expect {
     Box,
     Negative,
     Equal,
-    Edge,
+    /// Both ends exactly, without a comparison.
+    Ends(&'static str, &'static str),
     Next,
     Certificate(bool),
     Identity,
@@ -113,8 +117,8 @@ fn check_answer(expect: Expect, (ends, holds): &Answer) {
             ascending(&["2", h]);
             Some(false)
         }
-        Edge => {
-            assert_eq!((l, h), ("1", "65537/65536"));
+        Ends(lower, upper) => {
+            assert_eq!((l, h), (lower, upper));
             None
         }
         _ => panic!("unexpected answer {ends:?} {holds:?}"),
@@ -122,8 +126,23 @@ fn check_answer(expect: Expect, (ends, holds): &Answer) {
     assert_eq!(*holds, truth, "comparison");
 }
 
-/// One comparison covers the whole stop, so that no field can differ unseen. The half builds the
-/// question itself, hence only a limit of the caller or of the plan is not nrz's (´alg:pnfirst:admission-stop´).
+/// One comparison covers the whole stop, so that no field can differ unseen. No stop here shows evidence.
+fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: &'static str, cause: Cause) -> Fault {
+    Fault {
+        witness: None,
+        kind,
+        operation: receipt.operation,
+        place,
+        predicate,
+        phase: receipt.phase,
+        cause,
+        spent: receipt.usage,
+        child_work: receipt.child_work,
+    }
+}
+
+/// The half builds the question itself, hence only a limit of the caller or of the plan is not nrz's
+/// (´alg:pnfirst:admission-stop´).
 fn check_fault(row: &Row, f: &Fault, receipt: &Receipt) {
     use Expect::*;
     use FaultKind::{BackendFailure, PrecisionExhausted, ResourceExhausted};
@@ -157,22 +176,7 @@ fn check_fault(row: &Row, f: &Fault, receipt: &Receipt) {
         Precision => ("Epoch.expression", Cause::Limit),
         _ => ("Epoch.expression", Cause::Nrz),
     };
-    let expected = Fault {
-        witness: None,
-        kind,
-        operation: receipt.operation,
-        place: Place {
-            projection: Projection::Epoch,
-            field,
-            row: None,
-        },
-        predicate,
-        phase: receipt.phase,
-        cause,
-        spent: receipt.usage,
-        child_work: receipt.child_work,
-    };
-    assert_eq!(*f, expected);
+    assert_eq!(*f, stop(receipt, kind, place(Projection::Epoch, field), predicate, cause));
 }
 
 /// The opening costs one unit of work and 131,072 bytes, and the row's allowance begins after it.
@@ -190,6 +194,7 @@ fn run(half: Operation, row: &Row) -> u64 {
     account.open().unwrap();
     let result = match row.entry {
         Entry::H => adapters::ask(half, &row.question, &mut account).map(Some),
+        Entry::W(precision) => adapters::ask_width(half, &row.question, precision, &mut account),
         _ => adapters::admit(half, row, &mut account),
     };
     let receipt = account.reply(()).receipt;

@@ -391,7 +391,7 @@ pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<
 }
 
 /// The two occurrences of 1−t² share a link. The last product scales all three terms (´alg:pnwidth:term´).
-fn gain_term(one: Number, p: Number, slope: Number, account: &mut Account) -> Result<Question, Fault> {
+pub(super) fn gain_term(one: Number, p: Number, slope: Number, account: &mut Account) -> Result<Question, Fault> {
     use crate::epoch::values::{Difference, Product, Quotient, Sum};
     use Node::{Add, Divide, Literal, Logarithm, Multiply, Sigmoid, Subtract, Tanh};
 

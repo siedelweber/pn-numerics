@@ -1,7 +1,7 @@
 //! Literal inputs and independent results (´tab:pnfirst:controls´).
 use super::{
     AMPLE,
-    Entry::{self, C, H, Q, R},
+    Entry::{self, C, H, Q, R, W},
     Expect::{self, *},
     Row,
     reports::Change::*,
@@ -117,6 +117,7 @@ pub(super) fn table() -> Vec<Row> {
         comparisons(),
         changed_reports(),
         question_stops(),
+        single_questions(),
     ]
     .into_iter()
     .flatten()
@@ -214,7 +215,7 @@ fn comparisons() -> Vec<Row> {
         // Whole ends stay exact at the pin. The later widths below depend on its outward grid.
         row("LessEqual", H, difference(["2", "3"], X), 5, Equal),
         row("LessLater", H, third, 1, Contains(["1/3"; 2], AT_64, Some(false))),
-        row("WidthEdge", H, edge(), 2, Edge),
+        row("WidthEdge", H, edge(), 2, Ends("1", "65537/65536")),
         row("WidthOver", H, over, 2, Precision),
         row("WidthLater", H, square, 6, Contains(["65539/196608"; 2], AT_32, None)),
         // At the pin the square first separates at 32 here, and never in MissLast.
@@ -297,4 +298,34 @@ fn question_stops() -> Vec<Row> {
         row("StopRun", R(interrupted), difference(X, Y), 5, Interrupted),
         row("StopEmpty", R(Outcome(Bound, Exhausted)), two(div(0, 1)), 3, Identity),
     ]
+}
+
+/// One precision and no second try (´tab:pnwidth:once´). For h=1/2^(g+2) the two variables end at 4h, which is still
+/// narrow enough, and at 5h.
+fn single_questions() -> Vec<Row> {
+    let one = || q([lit("1")]);
+    let hidden = q([lit("1/68719476736"), mul(0, 0), Logarithm(1)]);
+    let mut rows = vec![
+        row("ForeignGoal", W(64), less(one(), "2"), 0, Identity).left(0),
+        row("OldRound", W(16), one(), 0, Identity).left(0),
+        row("DeepRoot", W(160), q([lit("9"), SquareRoot(0)]), 2, Ends("3", "3")),
+        row("HiddenPositive", W(48), hidden, 3, Next),
+        row("EmptyPurse", W(64), one(), 0, Visits(1)).left(0),
+        row("SingleByte", W(64), one(), 1, Storage),
+    ];
+    for (g, enough, wide) in [
+        (48, "1/281474976710656", "5/1125899906842624"),
+        (64, "1/18446744073709551616", "5/73786976294838206464"),
+        (96, "1/79228162514264337593543950336", "5/316912650057057350374175801344"),
+        (
+            160,
+            "1/1461501637330902918203684832716283019655932542976",
+            "5/5846006549323611672814739330865132078623730171904",
+        ),
+    ] {
+        let variable = |upper| boxed([["0", upper]], [Variable(0)]);
+        rows.push(row("Edge", W(g), variable(enough), 2, Ends("0", enough)));
+        rows.push(row("Beyond", W(g), variable(wide), 2, Next));
+    }
+    rows
 }

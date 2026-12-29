@@ -534,7 +534,7 @@ pub(crate) fn ask_width(question: &Question, precision: u32, account: &mut Accou
 
 /// The two fractions are already paid. Move them into the literals and charge only the five new
 /// texts beside the rows (´alg:pnwidth:term´), (´tab:pnfirst:charges´).
-fn gain_term(p: Number, derivative: Number, account: &mut Account) -> Result<Question, Fault> {
+pub(super) fn gain_term(p: Number, derivative: Number, account: &mut Account) -> Result<Question, Fault> {
     use crate::epoch::values::{Difference, Product, Quotient, Sum};
     const ROWS: usize = 27;
 

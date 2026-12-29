@@ -135,7 +135,7 @@ pub(super) fn exercise<S>(
             let accepted = certificate(change, cas, request, loan, judge)?;
             assert_eq!(Expect::Certificate(accepted), row.expect);
         }
-        Entry::H => unreachable!(),
+        Entry::H | Entry::W(_) => unreachable!(),
     }
     Ok(None)
 }
