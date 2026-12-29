@@ -344,6 +344,109 @@ pub(super) fn ask(question: &Question, account: &mut Account) -> Result<(Pair, O
     Ok((ends, holds))
 }
 
+/// Both entry points reject a wrong precision before even the first debit (´alg:pnwidth:once´).
+fn check_precision(precision: u32, account: &Account) -> Result<(), Fault> {
+    match precision {
+        48 | 64 | 96 | 160 => Ok(()),
+        _ => Err(identity(account)),
+    }
+}
+
+/// One round leaves the decision to refine with the route (´alg:pnwidth:answer´).
+pub(crate) fn ask_width(question: &Question, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    check_precision(precision, account)?;
+    if !matches!(question.goal, Goal::Width) {
+        return Err(identity(account));
+    }
+    let answer = admit(question, account, |cas, request, policies, budget| {
+        let policy = RefinementPolicy {
+            precision,
+            ..policies[0]
+        };
+        let result = cas.enclose(request, policy, budget, &mut |_| false);
+        Ok(read_report(question, request, &policy, result, budget)?.map(|(ends, _)| ends))
+    })?;
+    if let Some(ends) = &answer {
+        account.text(ends.lower.0.len() + ends.upper.0.len())?;
+    }
+    Ok(answer)
+}
+
+/// The numbers at the wall come first, so one that is too large stops before the question is paid (´alg:pnwidth:gain´).
+pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    const WALL: Place = Place {
+        projection: Projection::Causes,
+        field: "Present.w",
+        row: None,
+    };
+    check_precision(precision, account)?;
+    account.text("1".len())?;
+    let one = Number("1".into());
+    let d = sum(WALL, &one, s, account)?;
+    let p = quotient(WALL, s, &d, account)?;
+    let square = product(WALL, &d, &d, account)?;
+    let slope = quotient(WALL, &one, &square, account)?;
+    let question = gain_term(one, p, slope, account)?;
+    ask_width(&question, precision, account)
+}
+
+/// The two occurrences of 1−t² share a link. The last product scales all three terms (´alg:pnwidth:term´).
+fn gain_term(one: Number, p: Number, slope: Number, account: &mut Account) -> Result<Question, Fault> {
+    use crate::epoch::values::{Difference, Product, Quotient, Sum};
+    use Node::{Add, Divide, Literal, Logarithm, Multiply, Sigmoid, Subtract, Tanh};
+
+    let times = |left, right| Multiply(Product { left, right });
+    let over = |dividend, divisor| Divide(Quotient { dividend, divisor });
+    let minus = |minuend, subtrahend| Subtract(Difference { minuend, subtrahend });
+    account.row::<Question>()?;
+    // The three numbers moved in are paid, so only 2, 4, 8 and 1/400 are new texts (´tab:pnfirst:charges´).
+    account.text("248".len() + "1/400".len())?;
+    let mut nodes = Vec::new();
+    let mut push = |node: Node| -> Result<u32, Fault> {
+        account.row::<Node>()?;
+        let index = u32::try_from(nodes.len()).map_err(|_| identity(account))?;
+        // Doubling the list would request rows that nobody has paid (´dec:pnfirst:charges´).
+        nodes.reserve_exact(1);
+        nodes.push(node);
+        Ok(index)
+    };
+    let one = push(Literal(one.into_fraction()))?;
+    let p = push(Literal(p.into_fraction()))?;
+    let slope = push(Literal(slope.into_fraction()))?;
+    let two = push(Literal(Fraction("2".into())))?;
+    let four = push(Literal(Fraction("4".into())))?;
+    let eight = push(Literal(Fraction("8".into())))?;
+    let bleed = push(Literal(Fraction("1/400".into())))?;
+    let log = push(Logarithm(two))?;
+    let beta = push(times(two, log))?;
+    let argument = push(times(beta, p))?;
+    let z = push(Sigmoid(argument))?;
+    let t = push(Tanh(p))?;
+    let square = push(times(t, t))?;
+    let remaining = push(minus(one, z))?;
+    let derivative = push(minus(one, square))?;
+    let first_top = push(times(beta, remaining))?;
+    let first = push(over(first_top, four))?;
+    let second_bottom = push(times(eight, t))?;
+    let second = push(over(derivative, second_bottom))?;
+    let bleed_t = push(times(bleed, t))?;
+    let kept = push(minus(one, bleed_t))?;
+    let last_top = push(times(bleed, derivative))?;
+    let last_bottom = push(times(eight, kept))?;
+    let last = push(over(last_top, last_bottom))?;
+    let total = push(Add(Sum {
+        left: first,
+        right: second,
+    }))?;
+    let net = push(minus(total, last))?;
+    push(times(slope, net))?;
+    Ok(Question {
+        pairs: vec![],
+        nodes,
+        goal: Goal::Width,
+    })
+}
+
 /// Read the rows of (´tab:pnfirst:round´) from top to bottom. No answer calls for the next precision.
 pub(super) fn read_report(
     question: &Question,
@@ -368,7 +471,11 @@ pub(super) fn read_report(
         return Err(Stop::Identity);
     }
     let interval = checked.interval();
-    let tolerance = Rational::parse(&format!("1/{}", 1_u128 << policy.precision), budget)?;
+    // The finest denominator is 2^160, beyond a u128 (´req:pnwidth:width´).
+    let tolerance = match policy.precision {
+        160 => Rational::parse("1/1461501637330902918203684832716283019655932542976", budget)?,
+        bits => Rational::parse(&format!("1/{}", 1_u128 << bits), budget)?,
+    };
     let narrow = interval.width(budget)?.compare(&tolerance, budget)?.is_le();
     if report.precision_met != narrow {
         return Err(Stop::Identity);
@@ -460,6 +567,36 @@ mod tests {
         account::Usage,
         values::{Operation, Power},
     };
+
+    /// Claim: A gain pays once for each row and text that it makes, and a number that moves on costs nothing more
+    /// (´alg:pnwidth:term´).
+    /// Evidence: The five numbers at each wall are written out by hand, and their lengths differ between the walls.
+    /// Four more literals and both ends complete the texts. Beside the work of nrz there is one unit for the question
+    /// and two for each of the 27 nodes, once when it is built and once before it is admitted.
+    /// ´claim:pnwidth:check-gain-moves-paid-text´
+    /// ´test:unit:check-gain-moves-paid-text´
+    #[test]
+    fn check_gain_moves_paid_text() {
+        for (s, numbers) in [
+            ("3/37", ["1", "40/37", "3/40", "1600/1369", "1369/1600"]),
+            ("41/500", ["1", "541/500", "41/541", "292681/250000", "250000/292681"]),
+        ] {
+            let limits = Usage {
+                storage: 1 << 20,
+                work: 1 << 40,
+                read: 0,
+            };
+            let mut account = Account::new(Operation::Check, limits);
+            let ends = gain(&Number(s.into()), 48, &mut account).unwrap().unwrap();
+            let texts = numbers.concat() + "2481/400" + &ends.lower.0 + &ends.upper.0;
+            let receipt = account.reply(()).receipt;
+            assert_eq!(
+                receipt.usage.storage,
+                (size_of::<Question>() + 27 * size_of::<Node>() + texts.len()) as u64
+            );
+            assert_eq!(receipt.usage.work - receipt.child_work, 55);
+        }
+    }
 
     /// Claim: A missing base stops the question before its exponent spends anything (´alg:pnfirst:admission-stop´).
     /// Evidence: A negation of itself inserts nothing, so it fixes what the context alone costs. A root and a power of
