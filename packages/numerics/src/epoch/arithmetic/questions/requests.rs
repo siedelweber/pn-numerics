@@ -151,6 +151,7 @@ pub(super) fn inspect(row: &Row, cas: &mut Cas, request: &EnclosureRequest, plan
         &Limits {
             work,
             arithmetic_steps: work,
+            integer_exponent: 4096,
             component_bits: 4096,
             intermediate_bits: 8192,
             literal_bytes: 2470,

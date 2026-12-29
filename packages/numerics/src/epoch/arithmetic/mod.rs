@@ -1,9 +1,13 @@
 //! Each half supplies its operation and reads its own result (´dec:pninside:arithmetic´).
 //!
-//! For a question both halves offer the same two functions, so that one control can run on either.
+//! For a question both halves offer the same four functions, so that one control can run on either.
 //!
 //! ```text
 //! pub(super) fn ask(question: &Question, account: &mut Account) -> Result<(Pair, Option<bool>), Fault>
+//!
+//! pub(crate) fn ask_width(question: &Question, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault>
+//!
+//! pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault>
 //!
 //! pub(super) fn admit<T>(
 //!     question: &Question,
@@ -12,18 +16,31 @@
 //! ) -> Result<T, Fault>
 //! ```
 //!
-//! `ask` gives back both ends and, for a comparison, whether it holds.
+//! `ask` tries up to three precisions. It gives back both ends and, for a comparison, whether it holds.
 //!
-//! `inside` runs once, when the request is complete and the loan still open, because nothing of nrz outlives
-//! a loan (´req:pnfirst:reserve´). There a control looks at box, operations, goal and policies, and there the
-//! policies are tried one after the other (´alg:pnfirst:questions´). `Stop` is a type of the half, as visible
-//! as `admit`. It holds a fault of nrz or names a stop of the half's own.
+//! `ask_width` asks for the width at one precision, so that a route sees the range before it pays for a finer
+//! one (´alg:pnwidth:once´). `gain` builds the question for the gain at the wall `s`
+//! (´arg:pnderiv:gain-formula´) and asks it through `ask_width`. Each half accepts the precisions of both
+//! routes, and any other stops either function before the first payment. A range that is missing or too wide
+//! is no stop, and both give `None` for it (´tab:pnwidth:answer´). The routes call these two, so they are as
+//! visible as the exact calls.
+//!
+//! `s` has been read and found positive before. `Number` is a type of the half, so a case keeps `s` as a
+//! fraction, and each half reads it with its own `read` on another account. The case then sees only what
+//! `gain` spends.
+//!
+//! In `admit` the function `inside` runs once, when the request is complete and the loan still open, because
+//! nothing of nrz outlives a loan (´req:pnfirst:reserve´). There a control looks at box, operations, goal and
+//! policies, and there `ask` tries the policies one after the other (´alg:pnfirst:questions´). `ask_width`
+//! leaves them aside and brings the one policy of its precision, so that `admit` keeps the form that the cases
+//! use. `Stop` is a type of the half, as visible as `admit`. It holds a fault of nrz or names a stop of the
+//! half's own.
 //!
 //! Each half reads with two more functions of its own (´alg:pnfirst:questions´). `read_report` takes what nrz
 //! gave back at one precision, a report or a fault. It ends in an answer, a stop or the call for the next
-//! precision. `judge_certificate` says whether a certificate and its schemas fit the question and the policy.
-//! A report is read while the account is lent. So `read_report` returns `Stop`, and a control calls it inside
-//! `admit`, which turns that stop into a `Fault`.
+//! precision, which `ask_width` gives back as `None`. `judge_certificate` says whether a certificate and its
+//! schemas fit the question and the policy. A report is read while the account is lent. So `read_report`
+//! returns `Stop`, and a control calls it inside `admit`, which turns that stop into a `Fault`.
 //!
 //! The exact form of these two stays with each half. One case can still run on both if they are as visible as
 //! `admit` and ask for nothing that a control lacks there, such as handles that the half keeps to itself.
@@ -51,6 +68,8 @@ fn lend<T>(account: &mut Account, call: impl FnOnce(&mut Budget) -> Result<T, Nr
 
 /// The store takes the limits of the budget, because nrz applies the smaller of the two.
 /// Nobody pays for its memory yet (´dec:pnfirst:finite´).
+/// A root needs an exponent of twice its grid. At the finest precision that is more than the default of 256
+/// (´tab:pnwidth:settings´).
 fn lend_question<T, E: From<NrzFault>>(
     account: &mut Account,
     call: impl FnOnce(&mut Cas, &mut Budget) -> Result<T, E>,
@@ -58,6 +77,7 @@ fn lend_question<T, E: From<NrzFault>>(
     let work = account.remaining_work();
     let limits = Limits {
         arithmetic_steps: work,
+        integer_exponent: 4096,
         output_bytes: 16 * 1024 * 1024,
         ..exact_limits(work)
     };
@@ -164,6 +184,7 @@ mod tests {
         lent.answer.unwrap();
         let question = Limits {
             arithmetic_steps: 19,
+            integer_exponent: 4096,
             output_bytes: 16_777_216,
             ..exact
         };
