@@ -26,7 +26,7 @@ fn numeraire(identity: &str) -> crate::exact::value::units::Numeraire {
     numeric.numeraire(identity, &amount).unwrap()
 }
 
-fn parameter_causes() -> inputs::ParameterCauses {
+pub(crate) fn parameter_causes() -> inputs::ParameterCauses {
     // These literals transcribe the source capture (´fact:pnepoch:measured-d1´).
     let edition = ("numeric".into(), "constants".into(), 1);
     let nu = numeraire("nu");

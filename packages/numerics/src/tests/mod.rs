@@ -1,9 +1,9 @@
 //! Controls for the private core.
 //! (´tab:pnextract:controls´)
 
-mod epoch;
+pub(crate) mod epoch;
 mod legacy;
 mod mappings;
-mod preparation;
+pub(crate) mod preparation;
 mod primitive;
 mod versioned;

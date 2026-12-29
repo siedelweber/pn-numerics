@@ -3,7 +3,7 @@
 
 mod bounded;
 mod cap;
-mod controller;
+pub(crate) mod controller;
 mod corpus;
 mod epoch;
 mod exact;

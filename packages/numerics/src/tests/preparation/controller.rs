@@ -18,7 +18,7 @@ fn published(key: &str) -> String {
     super::fixtures::published(key).to_owned()
 }
 
-fn input() -> Inputs {
+pub(crate) fn input() -> Inputs {
     Inputs {
         width: published("fixture.wall.width"),
         empty_live_domain: false,
@@ -44,7 +44,7 @@ fn input() -> Inputs {
         },
     }
 }
-fn policy(precision: u32) -> Procedure {
+pub(crate) fn policy(precision: u32) -> Procedure {
     let mut p = verification_policy();
     p.precision = Precision::AbsoluteWidthBits(vec![precision]);
     let e = p.enclosure.as_mut().unwrap();
