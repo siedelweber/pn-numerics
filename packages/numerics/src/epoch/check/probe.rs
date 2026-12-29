@@ -1,10 +1,21 @@
-//! The one way for a case into the fence of Check (´verif:pnwidth:fence´) and into its choice of the next wall
-//! (´alg:pnwidth:probe´). The state of Check is private to this module.
+//! The one way for a case into the fence of Check (´verif:pnwidth:fence´), into its choice of the next wall
+//! (´alg:pnwidth:probe´) and into its stamp sum (´verif:pnwidth:side´). The state of Check is private to this module.
+use super::super::arithmetic::Permit;
 use super::super::values::Choice;
 use super::{
-    Account, Attempt, Check, Checked, Comparison, Conclusion, Finding, Fraction, Limits, Number, Part, Relation, Reply, Value,
-    Verdict,
+    Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Relation,
+    Reply, Support, Value, Verdict, door,
 };
+
+/// Read the fault before the entry turns it into a finding (´alg:pnwidth:door-stop´).
+pub(in crate::epoch) fn sum_ends(
+    account: &mut Account,
+    permit: &Permit,
+    rows: &[(&Key, &Support, &Value)],
+    k: &Value,
+) -> Result<(Number, Number), Fault> {
+    door::sum_ends(account, permit, rows, k).map_err(|stop| *stop.fault)
+}
 
 /// W and the wall, or both ends of a pair that is rounded already and their b.
 pub(in crate::epoch) enum Question {

@@ -1,7 +1,8 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
 //! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
-//! fence.rs, the choice of the next wall in price.rs and all that is calculated for persons in books.rs.
+//! fence.rs, the choice of the next wall in price.rs, both ends of the stamp sum in door.rs and all that is calculated
+//! for persons in books.rs.
 
 use super::{
     account::{Account, Limits, Phase, Reply},
@@ -20,6 +21,7 @@ use copy::{Copied, within};
 mod acts;
 pub(super) mod books;
 mod copy;
+mod door;
 mod fence;
 pub(super) mod price;
 #[cfg(test)]

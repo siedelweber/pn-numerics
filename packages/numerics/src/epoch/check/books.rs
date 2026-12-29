@@ -24,7 +24,7 @@ impl Books {
     }
 }
 
-fn keep_list<T>(account: &mut Account, count: usize) -> Checked<Vec<T>> {
+pub(super) fn keep_list<T>(account: &mut Account, count: usize) -> Checked<Vec<T>> {
     for _ in 0..count {
         account.row::<T>()?;
     }
@@ -821,7 +821,6 @@ impl Check {
 }
 
 // Current counts weight the recovered standing. It is exact on both routes, so lower and upper side are one.
-// The authors start in Actor key order. The merge takes the left product on a tie (´alg:pninside:stamp-size´).
 fn stamp_sum(account: &mut Account, books: &Books, standing: &[Standing]) -> Checked<Number> {
     let place = field("Entering.current");
     let mut products = keep_list(account, standing.len())?;
@@ -836,8 +835,25 @@ fn stamp_sum(account: &mut Account, books: &Books, standing: &[Standing]) -> Che
             .map_err(|f| calculation(account, f, "multiply", "stamp-sum", Some(&person.actor)))?;
         products.push((product, &person.actor));
     }
+    let order = by_product(account, &products, |account, x, y| verifier::order(place, x, y, account))?;
+    let mut total = literal(account, place, "0")?;
+    for (product, actor) in order {
+        account.visit()?;
+        total = verifier::sum(place, &total, product, account)
+            .map_err(|f| calculation(account, f, "add", "stamp-sum", Some(actor)))?;
+    }
+    Ok(total)
+}
+
+/// Both stamp sums sort here, each with its own exact order. The rows arrive in Actor order and the merge takes the left
+/// one on a tie, so that no key has to be compared (´alg:pninside:stamp-size´).
+pub(super) fn by_product<'a>(
+    account: &mut Account,
+    products: &'a [(Number, &'a Key)],
+    compare_products: impl Fn(&mut Account, &Number, &Number) -> Result<std::cmp::Ordering, Fault>,
+) -> Checked<Vec<&'a (Number, &'a Key)>> {
     let mut order: Vec<&(Number, &Key)> = keep_list(account, products.len())?;
-    order.extend(&products);
+    order.extend(products);
     let mut buffer = keep_list(account, products.len())?;
     let mut width = 1;
     while width < order.len() {
@@ -845,7 +861,7 @@ fn stamp_sum(account: &mut Account, books: &Books, standing: &[Standing]) -> Che
             let (mut left, mut right) = run.split_at(width.min(run.len()));
             while let (Some((&x, after_x)), Some((&y, after_y))) = (left.split_first(), right.split_first()) {
                 account.visit()?;
-                if verifier::order(place, &x.0, &y.0, account)?.is_gt() {
+                if compare_products(account, &x.0, &y.0)?.is_gt() {
                     buffer.push(y);
                     right = after_y;
                 } else {
@@ -860,13 +876,7 @@ fn stamp_sum(account: &mut Account, books: &Books, standing: &[Standing]) -> Che
         buffer.clear();
         width *= 2;
     }
-    let mut total = literal(account, place, "0")?;
-    for (product, actor) in order {
-        account.visit()?;
-        total = verifier::sum(place, &total, product, account)
-            .map_err(|f| calculation(account, f, "add", "stamp-sum", Some(actor)))?;
-    }
-    Ok(total)
+    Ok(order)
 }
 
 /// What the hop reads of one person, with the place of their row in F (´alg:pnwidth:hop´).

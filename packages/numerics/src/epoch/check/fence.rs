@@ -1,6 +1,9 @@
 //! Check one ordered attempt at positive width (´verif:pnwidth:fence´).
 
-use super::super::arithmetic::verifier::{difference, gain, order, product, quotient, read, sum};
+use super::super::arithmetic::{
+    Permit,
+    verifier::{difference, gain, order, product, quotient, read, sum, wide_difference, wide_order, wide_quotient, wide_sum},
+};
 use super::super::values::RangeSupport;
 use super::{
     Account, Attempt, Check, Checked, Comparison, Detail, FaultKind, FindingState, Number, Place, Quantity, Refusal, Relation,
@@ -12,34 +15,67 @@ fn fence() -> Place {
     epoch("Epoch.fence")
 }
 
+/// The fence and the choice of the next wall round with ordinary loans.
+pub(super) fn outward(account: &mut Account, place: Place, end: &Number, step: &Number, up: bool) -> Checked<Number> {
+    round_end(account, place, end, step, up, None)
+}
+
 /// Round an end outward to a multiple of the step 1/2ᵇ, and a negative one to zero (´alg:pnwidth:adjacent´).
 /// Both points are multiples of their gap, which starts at a power of two. Strict comparisons keep the end between
 /// them, so a gap of one step proves them adjacent.
 /// Only the exact calls shift values, so their loans pay for the shifts (´req:pnwidth:cost´).
-pub(super) fn outward(account: &mut Account, place: Place, end: &Number, step: &Number, up: bool) -> Checked<Number> {
+/// The door brings its permit, and then every loan is a wide one (´alg:pnwidth:door´). Its ends are never negative,
+/// because every writer has passed r ≥ w before (´alg:pnwidth:start´).
+pub(super) fn round_end(
+    account: &mut Account,
+    place: Place,
+    end: &Number,
+    step: &Number,
+    up: bool,
+    permit: Option<&Permit>,
+) -> Checked<Number> {
+    let order = |a: &Number, b: &Number, account: &mut Account| match permit {
+        Some(paid) => wide_order(place, a, b, paid, account),
+        None => order(place, a, b, account),
+    };
+    let sum = |a: &Number, b: &Number, account: &mut Account| match permit {
+        Some(paid) => wide_sum(place, a, b, paid, account),
+        None => sum(place, a, b, account),
+    };
+    let difference = |a: &Number, b: &Number, account: &mut Account| match permit {
+        Some(paid) => wide_difference(place, a, b, paid, account),
+        None => difference(place, a, b, account),
+    };
+    let quotient = |a: &Number, b: &Number, account: &mut Account| match permit {
+        Some(paid) => wide_quotient(place, a, b, paid, account),
+        None => quotient(place, a, b, account),
+    };
     let mut low = literal(account, place, "0")?;
-    if order(place, end, &low, account)?.is_le() {
+    if order(end, &low, account)?.is_le() {
         return Ok(low);
     }
     let mut high = literal(account, place, "1")?;
+    // Each upper proposal and each midpoint pays one visit before it is tested (´alg:pnwidth:door-cost´).
     loop {
-        match order(place, end, &high, account)? {
+        account.visit()?;
+        match order(end, &high, account)? {
             Ordering::Equal => return Ok(high),
             Ordering::Less => break,
-            Ordering::Greater => high = sum(place, &high, &high, account)?,
+            Ordering::Greater => high = sum(&high, &high, account)?,
         }
     }
     let two = literal(account, place, "2")?;
     loop {
-        let gap = difference(place, &high, &low, account)?;
-        match order(place, &gap, step, account)? {
+        let gap = difference(&high, &low, account)?;
+        match order(&gap, step, account)? {
             Ordering::Equal => return Ok(if up { high } else { low }),
             Ordering::Less => return Err(mistake(account, place)),
             Ordering::Greater => {}
         }
-        let half = quotient(place, &gap, &two, account)?;
-        let middle = sum(place, &low, &half, account)?;
-        match order(place, end, &middle, account)? {
+        account.visit()?;
+        let half = quotient(&gap, &two, account)?;
+        let middle = sum(&low, &half, account)?;
+        match order(end, &middle, account)? {
             Ordering::Equal => return Ok(middle),
             Ordering::Less => high = middle,
             Ordering::Greater => low = middle,
