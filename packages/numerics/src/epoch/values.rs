@@ -132,7 +132,10 @@ choices! {
     AfterSolvency { Judged(answer, other_answer: Box<Admission>), Inapplicable }
     Verdict { Pass, Fail, Indecisive }
     /// A pass over an empty set names its reason in place of operands.
-    Comparison { Tested(test, other_test: Tested), Empty(reason, other_reason: &'static str) }
+    Comparison {
+        Tested(test, other_test: Tested), Empty(reason, other_reason: &'static str),
+        Gain(gain, other_gain: Box<GainComparison>)
+    }
     /// A variable names a pair. Every other link names an earlier node, and an exponent is no link.
     Node {
         Literal(value, other_value: Fraction), Variable(pair, other_pair: u32),
@@ -238,6 +241,9 @@ rows! {
     }
     /// The subject is the person whom the comparison is about, wherever it stands. Otherwise there is none.
     Tested { subject: Option<Key>, left: Support, relation: Relation, right: Support, verdict: Verdict }
+    /// G(wall) against exact T, all current ratios (´alg:pnwidth:show´).
+    /// Boxed so existing comparisons keep their row charge (´tab:pnfirst:charges´).
+    GainComparison { wall: Value, left: RangeSupport, relation: Relation, right: Value, verdict: Verdict }
     Admission {
         solution: Solution, certificate: Comparison, stamps: Vec<Stamp>, stamp_sum: Value,
         mean: Option<Value>, headroom: Value, safety: Vec<Personal>, door: Comparison,
@@ -310,7 +316,7 @@ pub(crate) enum Operand {
 
 /// Ledger and totals belong to Ledger, allocation and width to Allocation,
 /// Selected to Attempts, Equilibrium to Equilibrium and Safety to Safety.
-/// Selected is the rung that follows from the attempt, zero if its support straddles one.
+/// Selected is the rung that follows from the attempt, one if its support ends at or below one and zero otherwise.
 /// Refusal belongs to the deciding part (´tab:pnfirst:findings´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Detail {
@@ -397,7 +403,15 @@ pub(crate) enum Conclusion {
     NotEstablished(Fault),
 }
 
-/// Impossible delivery with the comparison that proves it.
+/// A completed choice. Each call spells the branch by itself, and only the Schedule dates the ideal wall, because its
+/// vintage depends on the branch (´alg:pnwidth:schedule´).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Choice {
+    Chosen { branch: Key, ideal: Fraction },
+    Undecided(Comparison),
+}
+
+/// Indecisive gain for `branch` or failed test for `next policy` (´tab:pnwidth:price´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Barrier {
     pub predicate: &'static str,

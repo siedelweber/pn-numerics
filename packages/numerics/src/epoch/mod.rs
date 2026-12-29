@@ -1,5 +1,12 @@
 //! Evaluate and Check for the empty epoch. They share the values, the account, the list of leaves and the paid ordering.
 //! Each has its own exact arithmetic.
+//!
+//! Each offers its choice at a positive width alone, so that one case can ask both (´alg:pnwidth:probe´):
+//! `evaluate::choose(account: &mut Account, width: &Fraction, wall: &Value) -> Result<Choice, Fault>` and
+//! `check::Check::choose(&mut self, width: &Fraction, wall: &Value) -> Checked<Choice>`.
+//! They take W and the current wall with its dates. The fence has reserved the scratch before (´alg:pnwidth:reserve´).
+//! Every stop is an error, a proved inverse too (´tab:pnwidth:delivery´). Check keeps the visited comparisons in its
+//! state, in order and an undecided one last (´alg:pnwidth:show´). A case reaches Check through `check::probe`.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;

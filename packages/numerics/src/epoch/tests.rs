@@ -4,8 +4,8 @@ use super::{
     account::{Account, Limits, Measure, Phase, Usage, Walk},
     arithmetic::{producer, verifier},
     values::{
-        Attempt, Category, Cause, Difference, Exhausted, Fault, FaultKind, Fraction, Goal, Key, Node, Operation, Pair, Place,
-        Power, Projection, Quantity, Question, RangeSupport, Support, Value, rows,
+        Attempt, Category, Cause, Comparison, Difference, Exhausted, Fault, FaultKind, Fraction, GainComparison, Goal, Key, Node,
+        Operation, Pair, Place, Power, Projection, Quantity, Question, RangeSupport, Relation, Support, Value, Verdict, rows,
     },
 };
 use std::{cmp::Ordering, mem::size_of};
@@ -208,6 +208,40 @@ fn ground_tariff() {
     );
     assert_eq!(fault.spent, before);
     assert_eq!(exact.usage(), before);
+}
+
+/// Claim: A gain comparison leaves the charge of every other comparison alone, and its copy pays for what stands
+/// behind the pointer (´alg:pnwidth:show´).
+/// Evidence: Four numbers and three pairs of dates have 22 text bytes. Without the box the wall alone would widen
+/// the row of every comparison. A copy that charges only the pointer costs too little (´tab:pnfirst:charges´).
+/// ´claim:pnwidth:gain-tariff´
+/// ´test:unit:gain-tariff´
+#[test]
+fn gain_tariff() {
+    let now = hand_key(Key::BOUNDARY, "n");
+    let gain = Comparison::Gain(Box::new(GainComparison {
+        wall: ratio("63/740", &now),
+        left: RangeSupport {
+            quantity: Quantity::Ratio,
+            boundary: now.clone(),
+            vintage: now.clone(),
+            lower: fraction("9/10"),
+            upper: fraction("11/10"),
+        },
+        relation: Relation::LessEqual,
+        right: ratio("1", &now),
+        verdict: Verdict::Indecisive,
+    }));
+    assert_eq!(size_of::<Comparison>(), size_of::<super::values::Tested>());
+    let mut account = ample(Operation::Check);
+    let before = account.usage();
+    assert_eq!(account.copy(&gain).unwrap(), gain);
+    let after = account.usage();
+    assert_eq!(
+        after.storage - before.storage,
+        (size_of::<Comparison>() + size_of::<GainComparison>() + 22) as u64
+    );
+    assert_eq!(after.work - before.work, 1);
 }
 
 /// Claim: An attempt's ten fields and seven text bytes cost 167 read.
