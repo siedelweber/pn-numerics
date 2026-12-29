@@ -505,6 +505,106 @@ pub(super) fn ask(question: &Question, account: &mut Account) -> Result<Answer, 
     Ok(answer)
 }
 
+/// The precisions of both routes, so that one control runs on either half (´alg:pnwidth:once´).
+fn width_precision(precision: u32, account: &Account) -> Result<(), Fault> {
+    match precision {
+        48 | 64 | 96 | 160 => Ok(()),
+        _ => Err(Stop::Identity.into_fault(account, 0)),
+    }
+}
+
+/// One policy in the loan of the three rounds. `None` says that the range is missing or too wide, and then no
+/// text is paid. The route decides whether to ask again (´alg:pnwidth:once´), (´tab:pnwidth:answer´).
+pub(crate) fn ask_width(question: &Question, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    if !matches!(question.goal, Goal::Width) {
+        return Err(Stop::Identity.into_fault(account, 0));
+    }
+    width_precision(precision, account)?;
+    let refinement = policy(precision);
+    let answer = admit(question, account, |store, submitted, _, budget| {
+        let result = store.enclose(submitted, refinement, budget, &mut |_| false);
+        read_report(question, submitted, refinement, result, budget)
+    })?;
+    let Some((ends, _)) = answer else {
+        return Ok(None);
+    };
+    account.text(ends.lower.0.len().saturating_add(ends.upper.0.len()))?;
+    Ok(Some(ends))
+}
+
+/// The two fractions are already paid. Move them into the literals and charge only the five new
+/// texts beside the rows (´alg:pnwidth:term´), (´tab:pnfirst:charges´).
+fn gain_term(p: Number, derivative: Number, account: &mut Account) -> Result<Question, Fault> {
+    use crate::epoch::values::{Difference, Product, Quotient, Sum};
+    const ROWS: usize = 27;
+
+    account.row::<Question>()?;
+    for _ in 0..ROWS {
+        account.row::<Node>()?;
+    }
+    let literal = |text: &str, account: &mut Account| -> Result<Node, Fault> {
+        account.text(text.len())?;
+        Ok(Node::Literal(Fraction(text.into())))
+    };
+    let mul = |left, right| Node::Multiply(Product { left, right });
+    let sub = |minuend, subtrahend| Node::Subtract(Difference { minuend, subtrahend });
+    let div = |dividend, divisor| Node::Divide(Quotient { dividend, divisor });
+    let nodes: [Node; ROWS] = [
+        Node::Literal(p.into_fraction()),          // 0: p
+        Node::Literal(derivative.into_fraction()), // 1: p′
+        literal("1/400", account)?,                // 2: e
+        literal("1", account)?,                    // 3
+        literal("2", account)?,                    // 4
+        literal("4", account)?,                    // 5
+        literal("8", account)?,                    // 6
+        Node::Logarithm(4),                        // 7: ln 2
+        mul(4, 7),                                 // 8: β
+        Node::Tanh(0),                             // 9: t
+        mul(8, 0),                                 // 10: βp
+        Node::Sigmoid(10),                         // 11: z
+        sub(3, 11),                                // 12: 1−z
+        mul(8, 12),                                // 13: β(1−z)
+        div(13, 5),                                // 14: β(1−z)/4
+        mul(9, 9),                                 // 15: t²
+        sub(3, 15),                                // 16: 1−t²
+        mul(6, 9),                                 // 17: 8t
+        div(16, 17),                               // 18: (1−t²)/(8t)
+        Node::Add(Sum { left: 14, right: 18 }),    // 19: the sum
+        mul(2, 9),                                 // 20: et
+        sub(3, 20),                                // 21: 1−et
+        mul(6, 21),                                // 22: 8(1−et)
+        mul(2, 16),                                // 23: e(1−t²)
+        div(23, 22),                               // 24: e(1−t²)/(8(1−et))
+        sub(19, 24),                               // 25: the difference
+        mul(1, 25),                                // 26: p′ times it
+    ];
+    Ok(Question {
+        pairs: vec![],
+        nodes: nodes.into(),
+        goal: Goal::Width,
+    })
+}
+
+/// Form p and p′ at the wall before asking for the closed expression (´alg:pnwidth:gain´),
+/// (´arg:pnderiv:gain-formula´). The route has found s positive and established e=1/400 before
+/// (´fact:pnderiv:reference´), and it alone asks at a second precision (´rule:pnwidth:gain´).
+pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    width_precision(precision, account)?;
+    let wall = Place {
+        projection: Projection::Causes,
+        field: "Present.w",
+        row: None,
+    };
+    account.text(1)?;
+    let one = Number("1".into());
+    let d = sum(wall, &one, s, account)?;
+    let p = quotient(wall, s, &d, account)?;
+    let square = product(wall, &d, &d, account)?;
+    let derivative = quotient(wall, &one, &square, account)?;
+    let question = gain_term(p, derivative, account)?;
+    ask_width(&question, precision, account)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -515,11 +615,57 @@ mod tests {
 
     fn ample(storage: u64) -> Account {
         let limits = Usage {
-            work: 100_000_000,
+            work: 1_000_000_000,
             storage,
             ..Usage::default()
         };
         Account::new(Operation::Evaluate, limits)
+    }
+
+    /// Claim: A gain pays once for each text that it keeps, and for its whole question before the first visit.
+    /// Evidence: At s=3/37 the literal 1, d=40/37, p=3/40, d²=1600/1369 and p′=1369/1600 take 28 bytes, and the
+    /// five new literals nine. A copy of p or p′, an unpaid row or an unpaid 1 changes the sum. Beside the loans
+    /// 28 rows and 27 visits cost work. With one byte less than the question needs its last literal is refused
+    /// before any visit.
+    /// (´alg:pnwidth:term´) (´tab:pnfirst:charges´) ´claim:pnwidth:producer-gain-cost´
+    /// ´test:unit:gain-exact-storage´
+    #[test]
+    fn gain_exact_storage() {
+        let wall = Number("3/37".into());
+        let bytes = u64::try_from(28 + size_of::<Question>() + 27 * size_of::<Node>() + 9).unwrap();
+        let mut account = ample(1 << 20);
+        let ends = gain(&wall, 48, &mut account).unwrap().unwrap();
+        let printed = u64::try_from(ends.lower.0.len() + ends.upper.0.len()).unwrap();
+        let receipt = account.reply(()).receipt;
+        assert_eq!(receipt.usage.storage, bytes + printed);
+        assert_eq!(receipt.usage.work - receipt.child_work, 28 + 27);
+        let fault = gain(&wall, 48, &mut ample(bytes - 1)).unwrap_err();
+        assert_eq!(
+            (fault.place.field, fault.predicate, fault.cause),
+            ("account", "limit", Cause::Limit)
+        );
+        assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 1, 28));
+    }
+
+    /// Claim: An invalid gain precision precedes the first payment at the wall.
+    /// Evidence: One byte pays for the literal 1 and not for d=2. A valid neighbour stops there after its first
+    /// loan, so a gain that pays or adds before it looks at the precision shows a spend or another fault.
+    /// (´alg:pnwidth:gain´) ´claim:pnwidth:producer-first-payment´
+    /// ´test:unit:gain-precision-before-wall´
+    #[test]
+    fn gain_precision_before_wall() {
+        let one = Number("1".into());
+        let mut account = ample(1);
+        let refused = gain(&one, 47, &mut account).unwrap_err();
+        assert_eq!(refused, account.fault(FaultKind::BackendFailure, EXPRESSION, "identity"));
+        assert_eq!(account.usage(), Usage::default());
+        let paid = gain(&one, 48, &mut account).unwrap_err();
+        assert_eq!(
+            (paid.place.field, paid.cause, paid.predicate),
+            ("account", Cause::Limit, "limit")
+        );
+        assert!(paid.child_work > 0);
+        assert_eq!(paid.spent.work, paid.child_work);
     }
 
     /// Claim: A missing base stops before either exponent is parsed.
