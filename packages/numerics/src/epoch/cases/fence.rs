@@ -15,6 +15,7 @@ use inputs::t;
 use verdict::bounds;
 
 const FENCE: Place = place(Projection::Epoch, "Epoch.fence");
+pub(super) const ACCOUNT: Place = place(Projection::Epoch, "account");
 pub(super) const EXPRESSION: Place = place(Projection::Epoch, "Epoch.expression");
 pub(super) const SCRATCH: u64 = 16_777_216;
 const HALF: &str = "1/2";
@@ -174,24 +175,35 @@ pub(super) fn bill(r: &Receipt, left: u64, requested: u64) -> Fault {
         limit: OPENING.storage + left,
         requested,
     });
-    stop(r, kind, place(Projection::Epoch, "account"), "limit", Cause::Limit)
+    stop(r, kind, ACCOUNT, "limit", Cause::Limit)
 }
 
-/// The work lent to nrz ran out, where `left` was left before the call. Only nrz knows how much it still needed, so that
-/// number comes from the answer.
+/// A refused payment of work where `left` was left, at `account` or by nrz at the place of its loan.
+pub(super) fn short(r: &Receipt, left: u64, requested: u64, at: Place) -> Fault {
+    let kind = FaultKind::ResourceExhausted(Exhausted {
+        category: Category::Work,
+        limit: OPENING.work + left,
+        requested,
+    });
+    let cause = if at == ACCOUNT { Cause::Limit } else { Cause::Nrz };
+    stop(r, kind, at, "limit", cause)
+}
+
+/// Only nrz knows how much it still needed, so that number comes from the answer.
+pub(super) fn requested(fault: &Fault) -> u64 {
+    let FaultKind::ResourceExhausted(debit) = fault.kind else {
+        panic!("{fault:?}")
+    };
+    assert!(debit.requested > 0, "{fault:?}");
+    debit.requested
+}
+
+/// The work lent to nrz ran out, where `left` was left before the call.
 pub(super) fn loan_spent<T: std::fmt::Debug>(r: &Receipt, left: u64, answer: &Result<T, Conclusion>) -> Fault {
     let Err(Conclusion::NotEstablished(fault)) = answer else {
         panic!("{answer:?}")
     };
-    let FaultKind::ResourceExhausted(debit) = fault.kind else {
-        panic!("{fault:?}")
-    };
-    let kind = FaultKind::ResourceExhausted(Exhausted {
-        category: Category::Work,
-        limit: OPENING.work + left,
-        ..debit
-    });
-    stop(r, kind, EXPRESSION, "limit", Cause::Nrz)
+    short(r, left, requested(fault), EXPRESSION)
 }
 
 /// As many of L ≤ H, H ≤ U and S ≤ 1 as there are verdicts (´alg:pnwidth:contain´), (´rule:pnwidth:published´).

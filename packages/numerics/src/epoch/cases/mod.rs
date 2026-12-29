@@ -12,6 +12,7 @@ mod charges;
 mod choice;
 mod competing;
 mod declarations;
+mod door;
 mod evidence;
 mod fence;
 mod fields;
@@ -35,6 +36,7 @@ mod registrations;
 mod replay;
 mod sound;
 mod verdict;
+mod wide;
 mod write;
 mod write_books;
 mod write_limits;
@@ -43,6 +45,20 @@ use super::fixtures as base;
 use super::tests::{AMPLE, Runs};
 use base::{empty_causes as base, empty_record as record, fraction, key, ratio};
 use verdict::{Expect, Why, alternatives, delivered, expect, verify_check, verify_eval};
+
+/// Change the final two digits where the table needs a neighbour. No carry reaches the prefix.
+fn shift(n: &str, by: i32) -> String {
+    let (start, end) = n.split_at(n.len() - 2);
+    format!("{start}{:02}", end.parse::<i32>().unwrap() + by)
+}
+
+/// H, M, M−1 and m around the shared component limit (´alg:pnwidth:fits´).
+static BOUNDARY: std::sync::LazyLock<[String; 4]> = std::sync::LazyLock::new(|| {
+    let high = base::power(4095);
+    let limit = base::doubled(&high, 1);
+    let (below, odd) = (shift(&limit, -1), shift(&high, -1));
+    [high, limit, below, odd]
+});
 
 fn exact(v: Value) -> Support {
     Support::Exact(Box::new(v))

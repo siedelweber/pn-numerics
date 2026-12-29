@@ -79,17 +79,11 @@ pub(super) fn numbers(id: &str) -> Numbers {
 // Both rows of large numbers stop before a standing is shown, so their stamps stay empty.
 const OPEN: &[(&str, &str, &str)] = &[("a", "A", ""), ("b", "B", ""), ("c", "A", "")];
 
-/// One less than a whole number that does not end in zero.
-fn less_one(mut digits: String) -> String {
-    let last = digits.pop().and_then(|digit| digit.to_digit(10)).expect("a digit");
-    digits.push_str(&(last - 1).to_string());
-    digits
-}
-
 // With x = 2^2045 and y = 16x-1: 1/y, 2/y, 3/y, 1/x, y/(2x), the amounts and the balances, and the width (14x-1)/(2x).
 static FULL: LazyLock<[String; 9]> = LazyLock::new(|| {
     let x = |k| base::multiple(k, 2045);
-    let y = less_one(x(16));
+    let less_one = |k| shift(&x(k), -1);
+    let y = less_one(16);
     let xy = base::doubled(&y, 2045);
     [
         format!("1/{y}"),
@@ -97,11 +91,11 @@ static FULL: LazyLock<[String; 9]> = LazyLock::new(|| {
         format!("3/{y}"),
         format!("1/{}", x(1)),
         format!("{y}/{}", x(2)),
-        format!("{}/{xy}", less_one(x(18))),
+        format!("{}/{xy}", less_one(18)),
         // 20x-1 is ten times 2x-1 and nine more.
-        format!("{}9/{xy}", less_one(x(2))),
-        format!("{}/{xy}", less_one(x(17))),
-        format!("{}/{}", less_one(x(14)), x(2)),
+        format!("{}9/{xy}", less_one(2)),
+        format!("{}/{xy}", less_one(17)),
+        format!("{}/{}", less_one(14), x(2)),
     ]
 });
 
