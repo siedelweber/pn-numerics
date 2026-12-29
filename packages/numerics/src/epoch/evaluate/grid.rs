@@ -1,10 +1,12 @@
-//! Evaluate's own way to the nearest allowed price: halving between two neighbours (´alg:pnwidth:halve´).
-//! The branch has proved the inverse, and the fence has reserved the gain scratch (´cond:pnwidth:halve´).
+//! Evaluate's own way to the nearest allowed price (´alg:pnwidth:grid´): the indices between the old wall and the end
+//! of the step, then at an inverse a halving between two neighbours (´alg:pnwidth:halve´). The branch is proved before,
+//! and for an inverse the fence has reserved the gain scratch (´cond:pnwidth:halve´).
 
-use super::super::grid::{Direction, Halving, Inverse, Search};
-use super::producer::{Number, difference, order, product, quotient, read, sum};
-use super::{Account, Comparison, Fault, FaultKind, Fraction, Input, Key, Place, Relation, literal, place};
-use super::{price, price::ChoiceProbe};
+use super::super::grid::{Branch, Direction, Halving, Inverse, Search, Selection, Winner};
+use super::super::values::{Metric, Tested};
+use super::producer::{Number, difference, negate, order, product, quotient, read, sum};
+use super::{Account, Comparison, Fault, FaultKind, Fraction, Input, Key, Place, Quantity, Relation, Verdict, literal, place};
+use super::{fence, price, price::ChoiceProbe, standing};
 
 /// Only a split and its question stand here (´tab:pnwidth:cut´).
 const WALL: Place = place(Input, "Present.w");
@@ -19,6 +21,37 @@ struct Grid {
 }
 
 impl Grid {
+    // In Wall both count in walls and take the numeraire, the origin first (´alg:pnwidth:grid´).
+    fn new(a: &mut Account, q: &Selection<'_>) -> Result<Self, Fault> {
+        let unit = read(GRID, &q.numeraire.number, a)?;
+        let mut price = |field: &Fraction| {
+            let n = read(GRID, field, a)?;
+            match q.metric {
+                Metric::Price => Ok(n),
+                Metric::Wall => product(GRID, &n, &unit, a),
+            }
+        };
+        let origin = price(q.origin)?;
+        let quantum = price(q.quantum)?;
+        Ok(Self { origin, quantum, unit })
+    }
+
+    // The index at a wall, rounded up or down. A negative one is rounded by its magnitude, so up and down change places
+    // (´alg:pnwidth:indices´).
+    fn index(&self, a: &mut Account, wall: &Number, up: bool) -> Result<Number, Fault> {
+        let price = product(GRID, &self.unit, wall, a)?;
+        let offset = difference(GRID, &price, &self.origin, a)?;
+        let x = quotient(GRID, &offset, &self.quantum, a)?;
+        let one = literal(a, GRID, "1")?;
+        if order(GRID, &x, &literal(a, GRID, "0")?, a)?.is_lt() {
+            let magnitude = negate(GRID, &x, a)?;
+            let rounded = fence::outward(a, GRID, &magnitude, &one, !up)?;
+            negate(GRID, &rounded, a)
+        } else {
+            fence::outward(a, GRID, &x, &one, up)
+        }
+    }
+
     // Price and wall at an index or halfway between two. Only the sum with the origin has to be positive
     // (´alg:pnwidth:halve´).
     fn pair(&self, a: &mut Account, at: Place, index: &Number) -> Result<(Number, Number), Fault> {
@@ -106,6 +139,71 @@ pub(in crate::epoch) fn halve(a: &mut Account, question: &Halving<'_>) -> Result
         Search::Chosen(index) => Search::Chosen(index.into_fraction()),
         Search::Ended(test) => Search::Ended(test),
     })
+}
+
+// The lowest and the highest eligible wall and whether the ideal lies above the old one, which is always the other end
+// (´alg:pnwidth:grid´). A hold, a cap and a floor are themselves the far end. Only an inverse still needs its step.
+fn bounds(a: &mut Account, q: &Selection<'_>) -> Result<(Number, Number, bool), Fault> {
+    let old = read(GRID, &q.wall.number, a)?;
+    let far = match q.branch {
+        Branch::Rational { ideal, .. } => read(GRID, ideal, a)?,
+        Branch::Inverse(inverse) => {
+            let step = price::largest_step(a, GRID, &old)?;
+            match inverse.direction {
+                Direction::Up => sum(GRID, &old, &step, a)?,
+                Direction::Down => {
+                    let end = difference(GRID, &old, &step, a)?;
+                    let floor = literal(a, GRID, "3/37")?;
+                    if order(GRID, &end, &floor, a)?.is_lt() { floor } else { end }
+                }
+            }
+        }
+    };
+    Ok(if order(GRID, &far, &old, a)?.is_lt() {
+        (far, old, false)
+    } else {
+        (old, far, true)
+    })
+}
+
+// The comparison l ≤ h that failed, dated like the price that it rules out (´alg:pnwidth:select´). Both indices are paid
+// and move in (´conv:pnwidth:cuts´).
+fn empty(a: &mut Account, next: &Key, low: Number, high: Number) -> Result<Comparison, Fault> {
+    a.row::<Comparison>()?;
+    Ok(Comparison::Tested(Tested {
+        subject: None,
+        left: standing::point(a, next, &Quantity::Ratio, low)?,
+        relation: Relation::LessEqual,
+        right: standing::point(a, next, &Quantity::Ratio, high)?,
+        verdict: Verdict::Fail,
+    }))
+}
+
+/// The nearest allowed price to the ideal, or the one comparison that rules it out or leaves it open
+/// (´alg:pnwidth:select´). At a hold, a cap or a floor the ideal is an end of the interval, so the last index toward it
+/// wins without a question (´arg:pnwidth:nearest´).
+pub(in crate::epoch) fn select(a: &mut Account, q: &Selection<'_>) -> Result<Search<Winner>, Fault> {
+    let grid = Grid::new(a, q)?;
+    let (bottom, top, up) = bounds(a, q)?;
+    let low = grid.index(a, &bottom, true)?;
+    let high = grid.index(a, &top, false)?;
+    if order(GRID, &low, &high, a)?.is_gt() {
+        return Ok(Search::Ended(empty(a, &q.numeraire.boundary, low, high)?));
+    }
+    let index = match q.branch {
+        Branch::Rational { .. } if up => high,
+        Branch::Rational { .. } => low,
+        Branch::Inverse(inverse) => match search(a, &grid, low, high, inverse, &q.wall.boundary)? {
+            Search::Chosen(index) => index,
+            Search::Ended(test) => return Ok(Search::Ended(test)),
+        },
+    };
+    let (price, wall) = grid.pair(a, GRID, &index)?;
+    Ok(Search::Chosen(Winner {
+        index: index.into_fraction(),
+        price: price.into_fraction(),
+        wall: wall.into_fraction(),
+    }))
 }
 
 #[cfg(test)]

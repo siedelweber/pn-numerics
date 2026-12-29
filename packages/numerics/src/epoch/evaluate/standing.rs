@@ -415,7 +415,7 @@ fn scatter(a: &mut Account, u: &Number, people: &[FrozenRow<'_>], cells: &[Cell]
     Ok(incoming)
 }
 
-fn point(a: &mut Account, now: &Key, quantity: &Quantity, n: Number) -> Result<Support, Fault> {
+pub(super) fn point(a: &mut Account, now: &Key, quantity: &Quantity, n: Number) -> Result<Support, Fault> {
     a.row::<Value>()?;
     Ok(Support::Exact(Box::new(a.value(quantity, now, now, n.into_fraction())?)))
 }

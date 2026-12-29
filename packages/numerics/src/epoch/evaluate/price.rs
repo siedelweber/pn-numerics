@@ -116,10 +116,10 @@ fn chosen(a: &mut Account, name: &[u8], ideal: Fraction) -> Result<Choice, Fault
 }
 
 // D of (´alg:pnwidth:price´), in both directions from the old wall.
-fn largest_step(a: &mut Account, w: &Number) -> Result<Number, Fault> {
-    let absolute = literal(a, WALL, "1/100")?;
-    let relative = product(WALL, w, &literal(a, WALL, "1/10")?, a)?;
-    Ok(if order(WALL, &absolute, &relative, a)?.is_le() {
+pub(super) fn largest_step(a: &mut Account, at: Place, w: &Number) -> Result<Number, Fault> {
+    let absolute = literal(a, at, "1/100")?;
+    let relative = product(at, w, &literal(a, at, "1/10")?, a)?;
+    Ok(if order(at, &absolute, &relative, a)?.is_le() {
         absolute
     } else {
         relative
@@ -139,7 +139,7 @@ pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Resul
         let ideal = a.keep(&wall.number)?;
         return chosen(a, b"hold", ideal);
     }
-    let cap = difference(WALL, w, &largest_step(a, w)?, a)?;
+    let cap = difference(WALL, w, &largest_step(a, WALL, w)?, a)?;
     if order(WALL, &cap, &floor, a)?.is_le() {
         chosen(a, b"floor", floor.into_fraction())
     } else {
@@ -164,7 +164,7 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
         }
         ChoiceProbe::Fail => {}
     }
-    let step = largest_step(a, &w)?;
+    let step = largest_step(a, WALL, &w)?;
     let edge = product(WALL, &w, &literal(a, WALL, "1/20")?, a)?;
     let clipped = order(WALL, &step, &edge, a)?.is_le();
     let cap = sum(WALL, &w, &step, a)?;

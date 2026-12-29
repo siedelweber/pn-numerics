@@ -27,9 +27,9 @@ use super::values::{
     Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
 };
 use gates::{at_most, displays, gates, minimum};
-// Justified: only the cases call this until the schedule does, and then the allowance goes (´verif:pnwidth:cuts´).
+// Justified: only the cases call these until the schedule does, and then the allowance goes (´verif:pnwidth:grid´).
 #[allow(unused_imports)]
-pub(super) use grid::halve;
+pub(super) use grid::{halve, select};
 pub(super) use price::choose;
 use refusal::{both, calculate, compared, evidence, show, unequal};
 use request::{Subject, prepare};
