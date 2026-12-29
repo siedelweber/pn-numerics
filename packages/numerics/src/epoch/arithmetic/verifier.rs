@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use super::{lend, lend_question};
+use super::{Permit, lend, lend_question, lend_wide};
 use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
@@ -49,6 +49,117 @@ fn well_formed(text: &str) -> bool {
         None => signed,
     };
     decimal(numerator.as_bytes()) && denominator.is_none_or(|part| decimal(part.as_bytes()) && part != "0" && part != "1")
+}
+
+/// The same scratch serves every wide call in sequence (´tab:pnwidth:wide´).
+pub(crate) fn reserve_wide(account: &mut Account) -> Result<Permit, Fault> {
+    Permit::reserve(account, 1_048_576)
+}
+
+/// Both operands and the spare capacity of the printed answer belong to the loan (´alg:pnwidth:wide´). So the text is
+/// cut to its length there, and only this length is paid afterwards (´dec:pnfirst:charges´).
+fn wide_number(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+    operation: fn(&Rational, &Rational, &mut Budget) -> Result<Rational, NrzFault>,
+) -> Result<Number, Fault> {
+    let loan = lend_wide(permit, account, |budget| {
+        let left = Rational::parse(a.text(), budget)?;
+        let right = Rational::parse(b.text(), budget)?;
+        let text = operation(&left, &right, budget)?.exact_string(budget)?;
+        Ok(text.into_boxed_str())
+    })?;
+    let text = loan.answer.map_err(|fault| failure(place, account, fault, loan.used))?;
+    account.text(text.len())?;
+    Ok(Number(text.into_string()))
+}
+
+pub(crate) fn wide_sum(place: Place, a: &Number, b: &Number, permit: &Permit, account: &mut Account) -> Result<Number, Fault> {
+    wide_number(place, a, b, permit, account, Rational::add)
+}
+
+pub(crate) fn wide_difference(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Number, Fault> {
+    wide_number(place, a, b, permit, account, Rational::sub)
+}
+
+pub(crate) fn wide_product(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Number, Fault> {
+    wide_number(place, a, b, permit, account, Rational::mul)
+}
+
+/// A zero divisor stops before the loan, as in the ordinary quotient, and is no refusal by nrz (´tab:pnfirst:stops´).
+pub(crate) fn wide_quotient(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Number, Fault> {
+    if b.text() == "0" {
+        return Err(account.fault(FaultKind::InvalidRequest, place, "nonzero divisor"));
+    }
+    wide_number(place, a, b, permit, account, Rational::div)
+}
+
+pub(crate) fn wide_order(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Ordering, Fault> {
+    let loan = lend_wide(permit, account, |budget| {
+        let left = Rational::parse(a.text(), budget)?;
+        let right = Rational::parse(b.text(), budget)?;
+        left.compare(&right, budget)
+    })?;
+    loan.answer.map_err(|fault| failure(place, account, fault, loan.used))
+}
+
+// Decimal expansion of 2⁴⁰⁹⁶. A canonical component has no leading zeros (´alg:pnwidth:fits´).
+const BOUND: &str = concat!(
+    "10443888814131525066917527107166243825799642490473837803842334832839539079715574568488268119349975583408",
+    "90106714439262837987573438185793607263236087851365277945956976543709998340361590134383718314428070011855",
+    "94622637631883939771274567233468434458661749680790870580370407128404874011860911446797778359802900668693",
+    "89768817877859469056301902609405995794534328234693030266964430590250159723998677142155416938355598852914",
+    "86318237914434496734087811872639496475100189041349008417061675093668333850551032972088269550769983616369",
+    "41193301521379682583718809183365675122131849284636812555022599830041234478486259567449219461702380650591",
+    "32456108257318353800876086221028342701976982023131690176780066751954850799216364193702853751247840149071",
+    "59135459982790513399611551794271106831134090584272884279791554849782954323534517065223269061394905987693",
+    "00212296339568778287894844061600741294567491982305057164237715481632138063104590291613692670834285644073",
+    "04478999719017814657634732238502672530598997959960907994692017746248177184498674556592501783290704731194",
+    "33165550807568221846571746373296884912819520317457002440926616910874148385078411929804522981857338977648",
+    "103126085903001302413467189726673216491511131602920781738033436090243804708340403154190336",
+);
+
+fn below_bound(digits: &str, account: &mut Account) -> Result<bool, Fault> {
+    account.order(1, digits.len().max(BOUND.len()))?;
+    Ok((digits.len(), digits) < (BOUND.len(), BOUND))
+}
+
+/// Both comparisons are due even when the first one rules the number out (´alg:pnwidth:fits´).
+pub(crate) fn fits(number: &Number, account: &mut Account) -> Result<bool, Fault> {
+    let text = number.text();
+    account.order(1, text.len())?;
+    let magnitude = text.strip_prefix('-').unwrap_or(text);
+    let (top, bottom) = magnitude.split_once('/').unwrap_or((magnitude, "1"));
+    let numerator = below_bound(top, account)?;
+    let denominator = below_bound(bottom, account)?;
+    Ok(numerator && denominator)
 }
 
 /// A refusal by nrz proves nothing against the caller, whose text and divisor were tested before.
@@ -567,6 +678,30 @@ mod tests {
         account::Usage,
         values::{Operation, Power},
     };
+
+    /// Claim: Only the paid bytes of a wide result leave the loan (´dec:pnfirst:charges´).
+    /// Evidence: A sum that carries and one that cancels both have to give up every spare byte of the printer.
+    /// Keeping a growing string directly can preserve its value and charge while exceeding that storage.
+    /// ´claim:pnwidth:check-wide-capacity´
+    /// ´test:unit:check-wide-capacity´
+    #[test]
+    fn check_wide_capacity() {
+        let mut account = Account::new(
+            Operation::Check,
+            Usage {
+                storage: 1_048_581,
+                work: 1_000_000,
+                read: 0,
+            },
+        );
+        let permit = reserve_wide(&mut account).unwrap();
+        let nine = Number("999".into());
+        for (addend, expected) in [("1", "1000"), ("-999", "0")] {
+            let result = wide_sum(EXPRESSION, &nine, &Number(addend.into()), &permit, &mut account).unwrap();
+            assert_eq!(result.text(), expected);
+            assert_eq!(result.0.capacity(), expected.len());
+        }
+    }
 
     /// Claim: A gain pays once for each row and text that it makes, and a number that moves on costs nothing more
     /// (´alg:pnwidth:term´).
