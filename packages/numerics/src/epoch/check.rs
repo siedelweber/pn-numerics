@@ -9,10 +9,10 @@ use super::{
     leaves::{self, Field, Leaf, at, place},
     ordering::{Index, compare, sorted},
     values::{
-        Act, Anchor, Attempt, Barrier, Causes, Columns, Comparison, Completed, Completion, Conclusion, Coordinate, Detail, Fault,
-        FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy,
-        Operand, Operation, Part, Place, PriceForm, Projection, Quantity, Record, Relation, Rule, Schedule, Shown, Standing,
-        Support, Tested, Value, Verdict, Within, Witness,
+        Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
+        Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Judgment, Key, Ledger, Mass, Metric,
+        Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, Record, Relation, Rule, Schedule,
+        Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
     },
 };
 use copy::{Copied, within};
@@ -240,13 +240,20 @@ impl Check {
         self.capacity_and_policy(causes, &recovered.ledger)?;
         self.gates(causes, &recovered, &standing, &certificate)?;
         self.begin(Part::Delivery, 1)?;
-        if width.is_some() {
-            return Err(self
-                .account
-                .fault(FaultKind::Unsupported, field("Present.w"), "target")
-                .into());
+        let choice = match width {
+            Some(width) => self.choose(&width.into_fraction(), &causes.present.wall)?,
+            None => self.zero_width(&causes.present.wall, &causes.controller.floor)?,
+        };
+        match choice {
+            Choice::Chosen { branch, ideal } => self.deliver(causes, recovered.ledger, standing, branch, ideal),
+            Choice::Undecided(evidence) => {
+                self.finding(field("Present.w"), FindingState::Unresolved, Some("branch"));
+                Ok(Conclusion::Undelivered(Barrier {
+                    predicate: "branch",
+                    evidence,
+                }))
+            }
         }
-        self.deliver(causes, recovered.ledger, standing)
     }
 
     fn new(limits: Limits) -> Self {
@@ -1413,37 +1420,31 @@ impl Check {
         Ok(())
     }
 
-    fn deliver(&mut self, causes: &Causes, ledger: Ledger, standing: Vec<Standing>) -> Checked<Conclusion> {
+    /// The choice has proved the branch and both caps. The declarations have shown F ≤ w, so no branch ends below F.
+    /// The wall is the ideal itself, which proves the price identity and zero error in either metric
+    /// (´alg:pnwidth:certify´).
+    fn deliver(
+        &mut self,
+        causes: &Causes,
+        ledger: Ledger,
+        standing: Vec<Standing>,
+        branch: Key,
+        ideal: Fraction,
+    ) -> Checked<Conclusion> {
         let controller = &causes.controller;
-        let wall_input = &causes.present.wall;
         let next = &causes.frame.successor;
         let now = &causes.frame.current;
-        let place = field("Present.w");
-        // Test the two independent endpoint inequalities, including both ties (´alg:pnfirst:hold´).
-        let account = &mut self.account;
-        let wall = number(account, place, wall_input)?;
-
-        let low = literal(account, place, "19/20")?;
-        let high = literal(account, place, "21/20")?;
-        let lower = verifier::product(place, &wall, &low, account)?;
-        let upper = verifier::product(place, &wall, &high, account)?;
-        let floor = number(account, place, &controller.floor)?;
-        let inside = self.bounded(place, now, lower, floor, upper)?;
-        if !inside {
-            return Err(self.account.fault(FaultKind::Unsupported, place, "hold").into());
-        }
-
+        let vintage = if branch.bytes == b"hold" { now } else { next };
         let account = &mut self.account;
         let delivery = field("Controller.next-u");
+        let wall = verifier::read(delivery, &ideal, account)?;
         let numeraire = number(account, delivery, &controller.next_numeraire)?;
         let price = verifier::product(delivery, &numeraire, &wall, account)?;
-        // The scheduled price is the exact product, so its recovery has zero error.
-        // A hold preserves the declaration vintage. Announcements alone renew the policy.
-        let error = zero_error(account, delivery, &controller.next_representation.limit)?;
+        let limit = field("Controller.next-representation.limit");
+        let error = zero_error(account, limit, &controller.next_representation.limit)?;
         self.witness(error)?;
         let account = &mut self.account;
-        let scheduled_number = account.keep(&wall_input.number)?;
-        let scheduled = account.value(&Quantity::Ratio, next, now, scheduled_number)?;
+        let scheduled = account.value(&Quantity::Ratio, next, vintage, ideal)?;
         let (policy, gate) = match &controller.next_policy {
             NextPolicy::Carry => {
                 let number = account.keep(&causes.present.policy.number)?;
@@ -1452,21 +1453,20 @@ impl Check {
             NextPolicy::Announced(announcement) => (account.keep(announcement)?, field("Controller.policy")),
         };
         let (allowed, comparison) = compare_values(&mut self.account, gate, &scheduled, Relation::LessEqual, &policy)?;
+        self.witness(comparison)?;
         if !allowed {
-            let evidence = self.account.keep(&comparison)?;
-            self.witness(comparison)?;
+            // A stop while paying for the Barrier preserves the failed test (´conv:pnfirst:witness´).
+            let evidence = self.copy_last(gate)?;
             self.finding(gate, FindingState::Contradicted, Some("next policy"));
             return Ok(Conclusion::Undelivered(Barrier {
                 predicate: "next policy",
                 evidence,
             }));
         }
-        self.witness(comparison)?;
         let account = &mut self.account;
         account.row::<Schedule>()?;
         let floor_number = account.keep(&controller.floor.number)?;
-        let floor = account.value(&Quantity::Ratio, next, now, floor_number)?;
-        account.text("hold".len())?;
+        let floor = account.value(&Quantity::Ratio, next, vintage, floor_number)?;
         let schedule = Schedule {
             boundary: account.keep(next)?,
             numeraire: account.keep(&controller.next_numeraire)?,
@@ -1474,10 +1474,7 @@ impl Check {
             price: account.value(&controller.next_numeraire.quantity, next, next, price.into_fraction())?,
             floor,
             policy,
-            branch: Key {
-                tag: Key::DECLARATION,
-                bytes: b"hold".to_vec(),
-            },
+            branch,
             ideal: scheduled,
         };
         self.establish(epoch("Epoch.Schedule"));

@@ -317,6 +317,32 @@ fn wrong_rung_evidence() {
     assert!(matches!(proof.shown, Shown::Both { .. }));
 }
 
+/// Claim: A failed policy test stays paid when the Barrier runs out of work (´alg:pnwidth:show´).
+/// Evidence: The last visit of the call copies the comparison. With one visit less the finding of the stop still shows
+/// all four tests, with the failure of 3/37 ≤ 1/20 last. Paying for the copy first loses that failure.
+/// ´claim:pnwidth:policy-copy´
+/// ´test:unit:policy-copy´
+#[test]
+fn policy_copy() {
+    let mut causes = empty_causes();
+    causes.controller.next_policy = super::NextPolicy::Announced(ratio("1/20", &causes.frame.successor));
+    let record = empty_record(&causes);
+    let paid = run(&causes, &record, AMPLE);
+    let Conclusion::Undelivered(barrier) = paid.result.conclusion else {
+        panic!("expected a policy barrier");
+    };
+    assert_eq!(barrier.predicate, "next policy");
+    let work = paid.receipt.usage.work - 1;
+    let short = run(&causes, &record, Limits { work, ..AMPLE }).result;
+    let Conclusion::NotEstablished(stop) = short.conclusion else {
+        panic!("the copy needs its own visit");
+    };
+    assert_eq!(stop.predicate, "limit");
+    let shown = &short.findings.last().unwrap().evidence;
+    assert_eq!(shown.len(), 4);
+    assert_eq!(shown.last(), Some(&barrier.evidence));
+}
+
 /// Claim: An empty epoch recovers the held price and preserves the held wall's vintage.
 /// Evidence: The act count, branch and pair at (´ex:pncase:empty´) expose a spurious renewal.
 /// ´claim:pnfirst:empty-epoch-recovers-the-hold´

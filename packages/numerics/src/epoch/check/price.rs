@@ -1,12 +1,12 @@
-//! Check's own choice of the ideal next wall at a positive width (´alg:pnwidth:probe´).
+//! Check's own choice of the ideal next wall, at zero width (´alg:pnwidth:price´) and above (´alg:pnwidth:probe´).
 
 use super::super::arithmetic::verifier::{difference, gain, order, product, quotient, read, sum};
 use super::super::values::{Choice, GainComparison, RangeSupport};
 use super::acts::declared;
 use super::fence::outward;
 use super::{
-    Account, Check, Checked, Comparison, FaultKind, Fraction, Key, Number, Quantity, Relation, Tested, Value, Verdict, computed,
-    epoch, field, literal, mistake, number,
+    Account, Check, Checked, Comparison, FaultKind, Fraction, Key, Number, Place, Quantity, Relation, Tested, Value, Verdict,
+    computed, epoch, field, literal, mistake, number,
 };
 use Relation::{GreaterEqual, LessEqual};
 
@@ -44,6 +44,19 @@ pub(in crate::epoch) fn compare(
     } else {
         Ok((bits == 144).then_some(Verdict::Indecisive))
     }
+}
+
+/// D, the lesser of both step caps at the current wall (´alg:pnwidth:price´).
+fn distance(account: &mut Account, w: &Number) -> Checked<Number> {
+    let place = field("Present.w");
+    let ten = literal(account, place, "10")?;
+    let relative = quotient(place, w, &ten, account)?;
+    let absolute = literal(account, place, "1/100")?;
+    Ok(if order(place, &relative, &absolute, account)?.is_le() {
+        relative
+    } else {
+        absolute
+    })
 }
 
 impl Check {
@@ -115,6 +128,35 @@ impl Check {
         Ok(passes)
     }
 
+    /// At zero width the floor is the target (´alg:pnwidth:price´).
+    /// Keep the first paid test even if forming the second edge stops (´alg:pnwidth:show´).
+    pub(super) fn zero_width(&mut self, wall: &Value, floor: &Value) -> Checked<Choice> {
+        let place = field("Present.w");
+        let now = &wall.boundary;
+        let account = &mut self.account;
+        let w = number(account, place, wall)?;
+        let low = literal(account, place, "19/20")?;
+        let lower = product(place, &w, &low, account)?;
+        let minimum = number(account, place, floor)?;
+        let below = self.at_most(now, &lower, &minimum)?;
+        let account = &mut self.account;
+        let high = literal(account, place, "21/20")?;
+        let upper = product(place, &w, &high, account)?;
+        let above = self.at_most(now, &minimum, &upper)?;
+        if below && above {
+            return self.chosen("hold", w);
+        }
+        // The declarations have shown F ≤ w, so outside the band the target lies below it.
+        let account = &mut self.account;
+        let step = distance(account, &w)?;
+        let cap = difference(place, &w, &step, account)?;
+        if self.at_most(now, &cap, &minimum)? {
+            self.chosen("floor", minimum)
+        } else {
+            self.chosen("cap", cap)
+        }
+    }
+
     /// Follow (´tab:pnwidth:probe´) from H. A supplied support can select zero although the fence holds, so nothing is
     /// known about the side of the target and each edge needs its own proof (´alg:pnwidth:probe´).
     pub(in crate::epoch) fn choose(&mut self, width: &Fraction, wall: &Value) -> Checked<Choice> {
@@ -149,14 +191,7 @@ impl Check {
             }
         };
         let account = &mut self.account;
-        let ten = literal(account, place, "10")?;
-        let relative = quotient(place, &w, &ten, account)?;
-        let absolute = literal(account, place, "1/100")?;
-        let step = if order(place, &relative, &absolute, account)?.is_le() {
-            relative
-        } else {
-            absolute
-        };
+        let step = distance(account, &w)?;
         let twenty = literal(account, place, "20")?;
         let half_band = quotient(place, &w, &twenty, account)?;
         // The target lies strictly beyond the edge, so a step that ends no later than the edge needs no gain.
@@ -194,10 +229,14 @@ impl Check {
     }
 
     fn undecided(&mut self) -> Checked<Choice> {
+        Ok(Choice::Undecided(self.copy_last(field("Present.w"))?))
+    }
+
+    pub(super) fn copy_last(&mut self, place: Place) -> Checked<Comparison> {
         let Some(last) = self.evidence.last() else {
-            return Err(mistake(&self.account, field("Present.w")));
+            return Err(mistake(&self.account, place));
         };
-        Ok(Choice::Undecided(self.account.copy(last)?))
+        Ok(self.account.copy(last)?)
     }
 }
 
