@@ -230,6 +230,27 @@ fn lost_row_blames_nobody() {
     assert_eq!(lost(&causes), ("Entering.current.target", Some(0)));
 }
 
+/// Claim: Neither an interruption nor the end of the precisions proves a defect (´dec:pninside:stop´).
+/// Evidence: No epoch reaches either stop yet. Read as a defect each would convict the record, as the
+/// refusal beside them does, and with the wrong cause each would be laid to the input.
+/// ´claim:pnfirst:unfinished-question-blames-nobody´
+/// ´test:unit:unfinished-question-blames-nobody´
+#[test]
+fn unfinished_question_blames_nobody() {
+    use super::{Account, FaultKind, Operation, Refusal, epoch};
+    use crate::epoch::values::Cause;
+    use FindingState::{Defective, Unresolved};
+    let account = Account::new(Operation::Check, AMPLE);
+    for (kind, cause, state) in [
+        (FaultKind::Interrupted, Cause::Nrz, Unresolved),
+        (FaultKind::PrecisionExhausted(64), Cause::Limit, Unresolved),
+        (FaultKind::InvalidRequest, Cause::Input, Defective),
+    ] {
+        let refusal = Refusal::from(account.fault(kind, epoch("Epoch.expression"), "stop"));
+        assert_eq!((refusal.fault.cause, refusal.state), (cause, state), "{kind:?}");
+    }
+}
+
 /// Claim: A valid answer shows for each person that the completed amount is not below zero (´alg:pnfirst:finish´).
 /// Evidence: The finding of the declarations names two people in key order, each in one comparison. A negative
 /// amount of the second leaves the passed test of the first beside the one that fails.

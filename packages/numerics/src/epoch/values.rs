@@ -446,6 +446,10 @@ pub(crate) enum FaultKind {
     Unsupported,
     PremiseNotEstablished,
     ResourceExhausted(Exhausted),
+    /// Also of the class `ResourceExhausted`, with category `precision` and this last precision as limit.
+    /// No debit was refused (´alg:pnwidth:scalar´).
+    PrecisionExhausted(u32),
+    Interrupted,
     BackendFailure,
 }
 

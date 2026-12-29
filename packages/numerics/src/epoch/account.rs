@@ -245,9 +245,9 @@ impl Account {
 
     pub fn fault(&self, kind: FaultKind, place: Place, predicate: &'static str) -> Fault {
         let cause = match kind {
-            FaultKind::ResourceExhausted(_) => Cause::Limit,
-            FaultKind::BackendFailure => Cause::Nrz,
-            _ => Cause::Input,
+            FaultKind::ResourceExhausted(_) | FaultKind::PrecisionExhausted(_) => Cause::Limit,
+            FaultKind::Interrupted | FaultKind::BackendFailure => Cause::Nrz,
+            FaultKind::InvalidRequest | FaultKind::Unsupported | FaultKind::PremiseNotEstablished => Cause::Input,
         };
         Fault {
             witness: None,

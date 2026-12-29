@@ -37,6 +37,8 @@ impl From<Fault> for Refusal {
             FaultKind::Unsupported
             | FaultKind::PremiseNotEstablished
             | FaultKind::ResourceExhausted(_)
+            | FaultKind::PrecisionExhausted(_)
+            | FaultKind::Interrupted
             | FaultKind::BackendFailure => FindingState::Unresolved,
         };
         Self {
