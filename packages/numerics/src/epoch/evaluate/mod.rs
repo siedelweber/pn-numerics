@@ -1,13 +1,15 @@
 //! Evaluate through one hop: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
-//! of the next price is proved in price.rs (´alg:pnwidth:probe´). Both ends of the stamp sum in wide arithmetic stand in
-//! door.rs and wait for the comparison that uses them (´tab:pnwidth:controls´).
+//! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
+//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs. The last two wait for the piece
+//! that uses them (´tab:pnwidth:controls´).
 
 mod accounts;
 pub(super) mod door;
 pub(super) mod fence;
 mod gates;
+mod grid;
 pub(super) mod price;
 mod refusal;
 mod request;
@@ -25,6 +27,9 @@ use super::values::{
     Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
 };
 use gates::{at_most, displays, gates, minimum};
+// Justified: only the cases call this until the schedule does, and then the allowance goes (´verif:pnwidth:cuts´).
+#[allow(unused_imports)]
+pub(super) use grid::halve;
 pub(super) use price::choose;
 use refusal::{both, calculate, compared, evidence, show, unequal};
 use request::{Subject, prepare};

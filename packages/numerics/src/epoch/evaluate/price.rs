@@ -62,8 +62,9 @@ fn rounded(a: &mut Account, ends: &Pair, step: &'static str) -> Result<Pair, Fau
     Ok(Pair { lower, upper })
 }
 
-// Only an open branch needs its dated comparison in Evaluate (´tab:pnwidth:delivery´).
-fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Number, wall: &Value) -> Result<ChoiceProbe, Fault> {
+// Only an overlap needs its dated comparison in Evaluate (´tab:pnwidth:delivery´). Its payload is paid here. A branch
+// has the row around it in its Barrier, and a split pays for one of its own (´conv:pnwidth:cuts´).
+pub(super) fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Number, now: &Key) -> Result<ChoiceProbe, Fault> {
     for (b, step) in PRECISIONS {
         a.visit()?;
         let pair = gain(x, b + 16, a)?.map(|ends| rounded(a, &ends, step)).transpose()?;
@@ -73,13 +74,12 @@ fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Number, wall:
             Some(Verdict::Fail) => return Ok(ChoiceProbe::Fail),
             Some(Verdict::Indecisive) => {
                 let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, "identity"))?;
-                let now = &wall.boundary;
                 a.row::<GainComparison>()?;
                 a.text(x.text().len())?;
                 let point = Fraction(x.text().into());
                 a.text(target.text().len())?;
                 let threshold = Fraction(target.text().into());
-                return Ok(ChoiceProbe::Open(Comparison::Gain(Box::new(GainComparison {
+                return Ok(ChoiceProbe::Open(Box::new(GainComparison {
                     wall: a.value(&Quantity::Ratio, now, now, point)?,
                     left: RangeSupport {
                         quantity: Quantity::Ratio,
@@ -91,17 +91,17 @@ fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Number, wall:
                     relation,
                     right: a.value(&Quantity::Ratio, now, now, threshold)?,
                     verdict: Verdict::Indecisive,
-                }))));
+                })));
             }
         }
     }
     Err(a.fault(FaultKind::BackendFailure, WALL, "identity"))
 }
 
-enum ChoiceProbe {
+pub(super) enum ChoiceProbe {
     Pass,
     Fail,
-    Open(Comparison),
+    Open(Box<GainComparison>),
 }
 
 fn chosen(a: &mut Account, name: &[u8], ideal: Fraction) -> Result<Choice, Fault> {
@@ -156,8 +156,8 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
     let target = quotient(WALL, &literal(a, WALL, "2/5")?, &width, a)?;
     let w = read(WALL, &wall.number, a)?;
     let h = product(WALL, &w, &literal(a, WALL, "21/20")?, a)?;
-    match probe(a, &h, Relation::LessEqual, &target, wall)? {
-        ChoiceProbe::Open(test) => return Ok(Choice::Undecided(test)),
+    match probe(a, &h, Relation::LessEqual, &target, &wall.boundary)? {
+        ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
         ChoiceProbe::Pass => {
             let ideal = a.keep(&wall.number)?;
             return chosen(a, b"hold", ideal);
@@ -169,8 +169,8 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
     let clipped = order(WALL, &step, &edge, a)?.is_le();
     let cap = sum(WALL, &w, &step, a)?;
     if !clipped {
-        match probe(a, &cap, Relation::GreaterEqual, &target, wall)? {
-            ChoiceProbe::Open(test) => return Ok(Choice::Undecided(test)),
+        match probe(a, &cap, Relation::GreaterEqual, &target, &wall.boundary)? {
+            ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
             ChoiceProbe::Fail => return Err(a.fault(FaultKind::Unsupported, WALL, "target")),
             ChoiceProbe::Pass => {}
         }
