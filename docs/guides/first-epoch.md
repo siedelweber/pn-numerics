@@ -1,6 +1,6 @@
 # Build both calls through the first epoch · `guide:pnfirst:epoch`
 
-**Goal (One complete calculation)** · `goal:pnfirst:scope` Build (`ex:pncase:evaluate`) and (`ex:pncase:check`) for an empty prior catalogue, Registration and anchored single-leg Opinion, no settlements, rational amounts, inclusive minima and exact hold. Use (`def:pncase:profile`) and its controller constants with fixed floor 3/37, one domain per family, unit profiles, weights and self base, one unit hop, grid (1,0), e=1/400 and margin 5/4. Allow variable identities, multiplicities, signed coordinates, gross, positive numeraires, capacity and policy announcements, including the empty epoch.
+**Goal (One complete calculation)** · `goal:pnfirst:scope` Build (`ex:pncase:evaluate`) and (`ex:pncase:check`) for an empty prior catalogue, Registration and anchored single-leg Opinion, no settlements, rational amounts, inclusive minima and exact next price (`sec:pnwidth:price`). Use (`def:pncase:profile`) and its controller constants with fixed floor 3/37, one domain per family, unit profiles, weights and self base, one unit hop, grid (1,0), e=1/400 and margin 5/4. Allow variable identities, multiplicities, signed coordinates, gross, positive numeraires, capacity and policy announcements, including the empty epoch.
 
 ## Ownership and types · `sec:pnfirst:types`
 
@@ -78,12 +78,12 @@
 |Source and hull|Rate and emission, then least and greatest contributing rate|
 |Standing|Reduced r and full ur, both exact whenever the point is known, as always at width zero|
 |Stamp|Current act and its author’s reduced standing|
-|Schedule|Effective boundary, numeraire, wall and price pair, floor, policy, branch, ideal update|
-|Barrier|Completed undecided branch or proved impossible delivery, with predicate and evidence|
+|Schedule|Effective boundary, numeraire, wall and price pair, floor, policy, branch (`hold`, `cap` or `floor`), ideal update (`alg:pnwidth:schedule`)|
+|Barrier|Undecided `branch` or impossible `next policy`, with its comparison (`tab:pnwidth:price`). The place belongs to Check’s finding.|
 |Judgment|Findings, the unvisited suffix, an optional sharper remark and exactly one of valid with recovered Ledger, standing of every person and Schedule, invalid, gates passed without delivery with Barrier, or not established with Fault or missing premise|
 |Finding|Part, key or range, subject (a person, none for a closing finding), dependencies, state, comparisons as evidence, and what the part recovered (`tab:pnfirst:findings`) or the witness of its refusal. Check’s own attempt and delivery evidence stands here.|
 |State of a finding|Established, contradicted, defective, unresolved with cause or inapplicable with reason. For supports distinguish contained, refuted, defective and unable.|
-|Limits|Three finite unsigned 64-bit maxima for bytes read, storage charged and work|
+|Limits|Three finite unsigned 64-bit maxima for bytes read, storage charged and work (`calc:pnwidth:bill`)|
 |Fault|InvalidRequest, Unsupported, PremiseNotEstablished, ResourceExhausted, Interrupted or BackendFailure, with operation, subject and field, phase, predicate, cause, available witness and accounting context including category, limit, known spend and requested increment when known|
 |Receipt|Operation, subject index when known, phase, implementation, dependency, toolchain, cause and per-category known or unavailable usage with provenance, fresh or reused status, preparation, production and verification subtotals and included children. First tariff uses one fixed (read, storage, work) triple per phase and their sum including all exact child work, fresh state and no reuse|
 
@@ -173,7 +173,6 @@
 |Wall above the policy|`Present.d`|none|both operands|`policy`|
 |Writer below the wall|`Present.w`|none|both operands with the writer in the comparison, no witness|`safety`|
 |Stamps below the door|`Present.d`|none|both operands|`door`|
-|Floor target outside the hold|`Present.w`|none|both comparisons|`hold`|
 |Next policy below the next wall|`Controller.policy` if announced, `Present.d` if carried|none|both operands|`next policy`|
 
 **Table (Stops)** · `tab:pnfirst:stops` A calculation beyond what nrz accepts for one number is Unsupported (`dec:pninside:classify`). Only where the row asks for them, name the operation `add`, `subtract`, `multiply` or `divide` and the column, which is the field of the answer being filled, in lowercase with hyphens as in `prior-gross`, `balance`, `rate` or `stamp-sum`. Category, debit and cause are fields of the fault itself (`tab:pnfirst:output`). The two calls calculate differently. One can stop at another operation or column than the other, or finish where the other stops. If both stop at the same calculation, class, part, place and reason agree. The last five rows test a call against itself. Only its own mistake can fail them, so they give BackendFailure. The same class with `identity`, at the field that it serves, is due if a call counts other than k acts or no longer finds a row that it has found before.
@@ -181,7 +180,7 @@
 |Failed test|Field|Position|Evidence|Reason|
 |-----------|-----|--------|--------|------|
 |Present price too large to calculate|`Present.price`|none|—|`size`|
-|Hold too large to calculate|`Present.w`|none|—|`size`|
+|Branch arithmetic (`tab:pnwidth:delivery`) too large to calculate|`Present.w`|none|—|`size`|
 |Next price too large to calculate|`Controller.next-u`|none|—|`size`|
 |An author’s charge np, debit, balance, emission, rate, standing or benchmark too large|`Entering.F`|the author’s row|operation, column or benchmark|`size`|
 |Sum of a coordinate in a cell too large|`Entering.current.mandatory`|the act whose value was added|operation and column, `polarity` or `reaction`|`size`|
@@ -196,9 +195,9 @@
 |Division by zero in a direct exact call|the field that it serves|the row if any|the operation|`nonzero divisor`|
 |Any other refusal by nrz|the field that it serves|the row if any|the cause|`nrz refusal`|
 |The two balances of Check differ|`Entering.F`|the author’s row|expected and actual|`identity`|
-|Schedule of Evaluate for another boundary or with another wall|`Epoch.schedule`|none|expected and actual|`hold`|
+|Schedule of Evaluate differing before the numerical tests (`conv:pnwidth:schedule`)|`Epoch.schedule`|none|expected and actual|`hold` for boundary or wall on a proved hold, otherwise `identity`|
 |Schedule of Evaluate with its wall below its floor|`Epoch.schedule.floor`|none|the failed comparison|`floor`|
-|Schedule of Evaluate with a price other than u′w|`Epoch.schedule.price`|none|the failed comparison|`identity`|
+|Schedule of Evaluate with a price other than u′w′|`Epoch.schedule.price`|none|the failed comparison|`identity`|
 |Schedule of Evaluate with a step above a cap|`Epoch.schedule.wall`|none|the failed comparison|`cap`|
 
 **Table (Priority on both routes)** · `tab:pnfirst:priority`
@@ -213,7 +212,7 @@
 |4, coverage|Families, masses, weights, parameters, anchors, F and act references (`alg:pnfirst:coverage`).|
 |4, identities|Bounds and identities (`alg:pnfirst:subject`), bindings and legs (`alg:pnfirst:legs`), the price product last. A fixed floor other than 3/37 contradicts (`def:pniface:declarations`).|
 |4, settings|The supported choices (`dec:pnfirst:settings`), last so that an unsupported setting cannot hide a proved defect (`dec:pniface:judgment`).|
-|Effect|Malformed or contradictory causes give InvalidRequest and on proof invalid in Check, respectively defective or contradicted. Malformed are only a `duplicate`, a misplaced `kind` and a wrong `spelling`. Unsupported stops Evaluate and gives not established in Check. The hold test applies only when reached.|
+|Effect|Malformed or contradictory causes give InvalidRequest and on proof invalid in Check, respectively defective or contradicted. Malformed are only a `duplicate`, a misplaced `kind` and a wrong `spelling`. Unsupported stops Evaluate and gives not established in Check.|
 
 **Rule (Competing refusals)** · `rule:pnfirst:competing` An inability must not hide a proved defect (`dec:pniface:judgment`). So remember an unknown kind until step 2 ends and a number too large until all values of step 4 are read, and go on with the other tests, the dates of that number included. Report a defect found on the way. Without one return the first inability remembered before going further. Only refusals of supplied numbers and kinds wait like this, those of an attempt included (`alg:pnfirst:attempt`). A calculation that is too large ends the call where it arises, because no later defeat is proved yet. A spent limit, an overflowing account or an interruption stops at once. Step 3 differs, because an unlisted name leaves open which names have to be there.
 
@@ -289,7 +288,7 @@
 
 **Procedure (Displays only in Evaluate)** · `alg:pnfirst:views` Return slack K−k as a signed count, zero when binding and −1 for one act too many. Test B ≥ p, r ≥ w and r ≥ f separately for each actor. In B ≥ p the price remains an amount per act. For each writer return D′, D′+uHw and D′+uHf as exact values. A display that is too large to calculate stops Evaluate, even where Check is valid, because an answer is complete only with all its fields (`def:pniface:results`). Such a stop is no verdict, and no display decides a gate or delivery (`def:pniface:participation`).
 
-**Procedure (Exact hold)** · `alg:pnfirst:hold` At W=0 after passing gates test the floor target. Evaluate requires −w/20 ≤ 3/37−w and 3/37−w ≤ w/20. Check requires 19w/20 ≤ 3/37 and 3/37 ≤ 21w/20. Outside is Unsupported until 1d of the second guide (`alg:pnwidth:price`). On `hold`, the name of this branch, the change is zero and ideal update v=w. Return successor wall w′=w, floor, policy and p′=u′w with zero error. Test w′≤d′ or report impossible delivery (`alg:pniface:next`).
+**Procedure (Exact hold)** · `alg:pnfirst:hold` At W=0 after passing gates test both edges in order, even if the first fails. Evaluate tests −w/20 ≤ 3/37−w and 3/37−w ≤ w/20. Check tests 19w/20 ≤ 3/37 and 3/37 ≤ 21w/20. If both pass, hold w. Otherwise take the floor or a capped step (`alg:pnwidth:price`). Certify the pair even on hold (`alg:pnwidth:certify`).
 
 **Procedure (Findings in order)** · `alg:pnfirst:findings` Go through (`tab:pnfirst:findings`) from top to bottom and through persons in increasing Actor key order, successes included. A person’s finding collects their acts by identity. The first decisive defeat, such as an insolvent author, ends the check. The remaining persons of that part, its closing finding and all later parts are unvisited (`dec:pniface:verification`).
 
@@ -308,9 +307,9 @@
 |Certificate|one|`Epoch.certificate`|selected upper end (zero at rung zero) ≤ 1|—|`no acts`|
 |Individual safety|each writer|the person|r ≥ w|the stamps|one at `Epoch.safety`, inapplicable, `no acts`|
 |Door|one|`Epoch.door`|sum ≥ kf|—|`no acts`|
-|Delivery|one|`Epoch.Schedule`|at W=0 19w/20 ≤ 3/37, 3/37 ≤ 21w/20, 0 ≤ the next error limit, w′ ≤ d′. From 1d of the second guide (`alg:pnwidth:show`)|—|—|
+|Delivery|one|`Epoch.Schedule`|Branch tests, zero ≤ next error limit, w′ ≤ d′ (`alg:pnwidth:show`)|—|—|
 
-**Procedure (Close independently)** · `alg:pnfirst:finish` Evaluate rejects insolvency or failed gates including w>d with Assessment. Only delivery yields a record. Check records actual operands and grounds for every reached part (`dec:pniface:verification`), including valid answers. After the opening, attribute every refusal up to and including the comparison of the copy to Association and every later one in step 4 to Declarations and price (`tab:pnfirst:priority`). Name the offending projection and part. Distinguish defective form from contradicted claim and record containment separately from selection. Include the selected rung in the attempt finding even if a later gate fails. At first decisive defect, exclusion or defeated gate return invalid and name the unvisited suffix (`tab:pninside:check`). Otherwise inability gives not established, completed nondelivery a Barrier. With a Barrier the delivery finding is contradicted and the failed comparison w′ ≤ d′ stands last. Only valid releases recovered ledger, standing and schedule.
+**Procedure (Close independently)** · `alg:pnfirst:finish` Evaluate rejects insolvency or failed gates including w>d with Assessment. Only delivery yields a record. Check records actual operands and grounds for every reached part (`dec:pniface:verification`), including valid answers. After the opening, attribute every refusal up to and including the comparison of the copy to Association and every later one in step 4 to Declarations and price (`tab:pnfirst:priority`). Name the offending projection and part. Distinguish defective form from contradicted claim and record containment separately from selection. Include the selected rung in the attempt finding even if a later gate fails. At first decisive defect, exclusion or defeated gate return invalid and name the unvisited suffix (`tab:pninside:check`). Otherwise inability gives not established, completed nondelivery a Barrier. An undecided branch leaves Delivery unresolved. Only impossible delivery contradicts it, with the failed w′ ≤ d′ last (`tab:pnwidth:price`). Only valid releases recovered ledger, standing and schedule.
 
 ## Write the translations last · `sec:pnfirst:translations`
 
@@ -361,7 +360,7 @@
 |1. Priority|Combine unknown edition, misplaced known kind, unknown activation and 2/2. Remove each in turn. Change only the edition tag to another known tag for Unsupported in step 1. Kind 9 in step 2 and settings outside scope (`dec:pnfirst:settings`) are Unsupported. Require place and reason.|
 |1. Association|Accept arbitrary interpretation and profile names, a domain of its own for each family and permuted rules, thresholds and masses. In the copy alone change a vintage or the interpretation, substitute an unknown law or duplicate a row. Each fails association. Change w vintage in both for invalid subject. Malformed optional aids change nothing.|
 |1. Declarations|Accept both metrics and both price forms. Then one at a time and in both copies spoil each kind, name, relation, constant, quantity, unit, tag, spelling and equality that the steps of (`tab:pnfirst:priority`) check, and require its place and reason from both calls. This includes limit, representation boundary, p, successor distinctness, announced vintage, positive u and u′, w below the floor, another floor, a Profile mass, missing reaction or threshold, doubled rule, Registration coordinate and missing final zero. A check that no case challenges can be absent from both routes unnoticed. Also try two supporting domains for Opinion, each of weight one and mass 1/2. Expect Unsupported even though the masses sum to one.|
-|1. Gates|K=0 binds. With w=1/10 and p=uw outside hold scope both calls answer Unsupported. There d<w still gives rejection and invalid with rung one in the attempt finding, and a repeated attempt still gives defective evidence before delivery.|
+|1. Gates|K=0 binds. With w=1/10 and p=uw both calls take the cap to 9/100 when the gates pass. There d<w still gives rejection and invalid with rung one in the attempt finding, and a repeated attempt still gives defective evidence before delivery.|
 |1. Attempts and support|Require only (1,[0,0]) from Evaluate and accept exact zero too. Delete or repeat the attempt for defective evidence with the unvisited parts named (`cex:pncase:duplicate`). Require distinct places for the lower and upper endpoints. Change record edition for inability and rung, endpoint order or endpoint subject for defect. Challenge a trial payload and a binding witness once representable. Substitute [1,2] for refutation or [0,2] for established containment and zero selection with the same answer. A reader silently narrowing the range chooses the wrong rung.|
 |1. Limits|Two one-byte Keys and an empty list header cost 3×16+2=50 read, compiled row size plus two storage and three work (`tab:pnfirst:charges`). Test both calls. With zero limits require opening refusal on storage with 131,072 requested and zero spent. Charge all header reads and compare a bound map by field. Fix no total of a whole call in advance, because it depends on the layout of the types. Lengthen only the interpretation key by one byte, in causes and copy alike. Require one more byte read in Evaluate and two in Check. Read the usage of an ample run. With each maximum at that usage the answer is the same, and with one unit less the call names that category and releases nothing. Repeat after an unrelated call. Use the same test for the larger epochs.|
 |1. Opening allowance|Require at compile time that reply, receipt and first finding together fit into 65,536 bytes. For the half that belongs to nrz require a recorded count at the pinned revision of at most 65,536 (`req:pnfirst:reserve`). If either is exceeded, raise the allowance and the tariff revision.|
