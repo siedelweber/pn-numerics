@@ -46,6 +46,8 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("Q33", "Width", "Width H(W)", "Epoch.width", &[None], "A: 1 ≥ 2", "width"),
     // Q15 · F B = 114/37; F C = 154/37
     Row::new("Q38", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 3", "width"),
+    // Q16 · F B = 40/37
+    Row::new("Q39", "Width", "Width H(W)", "Epoch.width", &[None], "C: 1 ≥ 3", "width"),
     // Q10 · K = 3
     Row::new("Q19", "as Q10", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
     // Q10 · d = 1/20

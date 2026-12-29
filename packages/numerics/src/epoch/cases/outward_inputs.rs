@@ -9,7 +9,7 @@ pub(super) fn parent(id: &str) -> &'static str {
         "Q8" | "Q24" => "Q2",
         "Q6" | "Q11" | "Q19" | "Q20" | "Q21" | "Q22" | "Q23" | "Q30" => "Q10",
         "Q13" | "Q14" | "Q15" | "Q16" | "Q18" => "Q12",
-        "Q17" => "Q16",
+        "Q17" | "Q39" => "Q16",
         "Q33" => "Q14",
         "Q38" => "Q15",
         "Q26" => "Q19",
@@ -198,6 +198,7 @@ fn network(id: &str, c: &mut Causes) {
             gross_of(c, "B", "114/37");
             gross_of(c, "C", "154/37");
         }
+        "Q39" => gross_of(c, "B", "40/37"),
         _ => competing(id, c),
     }
 }

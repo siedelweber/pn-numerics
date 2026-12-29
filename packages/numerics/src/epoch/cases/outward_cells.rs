@@ -65,7 +65,7 @@ pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
             cell("A", &["d"], "B", Some(("1", "1"))),
             cell("C", &["e"], "B", Some(("1", "1"))),
         ],
-        "Q16" => vec![
+        "Q16" | "Q39" => vec![
             cell("A", &["a"], "A", None),
             cell("B", &["b"], "B", None),
             cell("C", &["c"], "C", None),
