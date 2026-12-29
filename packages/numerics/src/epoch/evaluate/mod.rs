@@ -2,6 +2,7 @@
 //! The subject is established in request.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs.
 
 mod accounts;
+pub(super) mod fence;
 mod gates;
 mod refusal;
 mod request;
