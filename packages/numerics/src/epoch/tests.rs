@@ -4,8 +4,8 @@ use super::{
     account::{Account, Limits, Measure, Phase, Usage, Walk},
     arithmetic::{producer, verifier},
     values::{
-        Attempt, Category, Cause, Exhausted, Fault, FaultKind, Fraction, Key, Operation, Place, Projection, Quantity,
-        RangeSupport, Support, Value, rows,
+        Attempt, Category, Cause, Difference, Exhausted, Fault, FaultKind, Fraction, Goal, Key, Node, Operation, Pair, Place,
+        Power, Projection, Quantity, Question, RangeSupport, Support, Value, rows,
     },
 };
 use std::{cmp::Ordering, mem::size_of};
@@ -236,6 +236,43 @@ fn ground_attempt_tariff() {
         (size_of::<Attempt>() + size_of::<RangeSupport>() + 7) as u64
     );
     assert_eq!(account.usage().work - before.work, 10);
+}
+
+/// Claim: Whoever builds a question pays one work for it and for each pair and node, and each text once.
+/// Evidence: One pair, four nodes and thirteen text bytes, of which the exponent and the threshold hold five.
+/// The four links are part of their nodes. Charged as rows they would add four work.
+/// (´tab:pnfirst:charges´) ´claim:pnfirst:ground-question-tariff´
+/// ´test:unit:ground-question-tariff´
+#[test]
+fn ground_question_tariff() {
+    let question = Question {
+        pairs: vec![Pair {
+            lower: Fraction("-3/7".into()),
+            upper: Fraction("1/5".into()),
+        }],
+        nodes: vec![
+            Node::Variable(0),
+            Node::Literal(Fraction("8".into())),
+            Node::Subtract(Difference {
+                minuend: 1,
+                subtrahend: 0,
+            }),
+            Node::PositivePower(Power {
+                base: 2,
+                exponent: Fraction("2/3".into()),
+            }),
+        ],
+        goal: Goal::LessThan(Fraction("10".into())),
+    };
+    let mut account = ample(Operation::Evaluate);
+    let before = account.usage();
+    account.copy(&question).unwrap();
+    assert_eq!(account.usage().read, before.read);
+    assert_eq!(
+        account.usage().storage - before.storage,
+        (size_of::<Question>() + size_of::<Pair>() + 4 * size_of::<Node>() + 13) as u64
+    );
+    assert_eq!(account.usage().work - before.work, 6);
 }
 
 /// Claim: The opening refuses before input and says what was requested.

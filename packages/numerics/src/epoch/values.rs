@@ -133,6 +133,17 @@ choices! {
     Verdict { Pass, Fail, Indecisive }
     /// A pass over an empty set names its reason in place of operands.
     Comparison { Tested(test, other_test: Tested), Empty(reason, other_reason: &'static str) }
+    /// A variable names a pair. Every other link names an earlier node, and an exponent is no link.
+    Node {
+        Literal(value, other_value: Fraction), Variable(pair, other_pair: u32),
+        Add(sum, other_sum: Sum), Subtract(difference, other_difference: Difference),
+        Multiply(product, other_product: Product), Divide(quotient, other_quotient: Quotient),
+        Negate(operand, other_operand: u32), Logarithm(argument, other_argument: u32),
+        Exponential(argument, other_argument: u32), Sigmoid(argument, other_argument: u32),
+        Tanh(argument, other_argument: u32), SquareRoot(radicand, other_radicand: u32),
+        PositivePower(power, other_power: Power)
+    }
+    Goal { Width, LessThan(threshold, other_threshold: Fraction) }
 }
 
 rows! {
@@ -238,6 +249,15 @@ rows! {
         balances: Vec<Personal>, benchmarks: Vec<Benchmarks>, after: AfterSolvency
     }
     Subject { interpretation: Key, profile: Key, current: Key }
+    /// What a route asks nrz. Pairs and nodes count from zero, and the last node is the target.
+    /// A wrong link can be written here, because each half tests its own (´alg:pnfirst:admission-stop´).
+    Question { pairs: Vec<Pair>, nodes: Vec<Node>, goal: Goal }
+    Pair { lower: Fraction, upper: Fraction }
+    Sum { left: u32, right: u32 }
+    Difference { minuend: u32, subtrahend: u32 }
+    Product { left: u32, right: u32 }
+    Quotient { dividend: u32, divisor: u32 }
+    Power { base: u32, exponent: Fraction }
 }
 
 /// The act stays in the place. Its child and the operands are independent (´tab:pnfirst:places´).
