@@ -12,6 +12,7 @@ mod charges;
 mod competing;
 mod declarations;
 mod evidence;
+mod fence;
 mod fields;
 mod hop;
 mod inputs;

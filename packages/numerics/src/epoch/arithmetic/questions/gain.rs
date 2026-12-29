@@ -3,8 +3,8 @@ use super::super::{producer, verifier};
 use super::*;
 use crate::epoch::{fixtures::power, tests::Runs};
 
-const ROOM: u64 = 1 << 62;
-const OPENING: Usage = Usage {
+pub(in crate::epoch) const ROOM: u64 = 1 << 62;
+pub(in crate::epoch) const OPENING: Usage = Usage {
     read: 0,
     storage: 131_072,
     work: 1,
@@ -23,7 +23,7 @@ fn opened(half: Operation) -> Account {
 }
 
 /// Each half reads the wall on another account, so the receipt shows only what the gain spends.
-fn gain(half: Operation, s: &str, g: u32) -> (Result<Option<Pair>, Fault>, Receipt) {
+pub(in crate::epoch) fn gain(half: Operation, s: &str, g: u32) -> (Result<Option<Pair>, Fault>, Receipt) {
     let s = Fraction(s.into());
     let (mut other, mut account) = (opened(half), opened(half));
     let answer = match half {

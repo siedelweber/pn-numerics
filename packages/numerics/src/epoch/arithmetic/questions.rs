@@ -2,7 +2,7 @@
 //! Only the account and loan are common to both calculations.
 
 mod adapters;
-mod gain;
+pub(in crate::epoch) mod gain;
 mod reports;
 mod requests;
 mod rows;
@@ -127,7 +127,7 @@ fn check_answer(expect: Expect, (ends, holds): &Answer) {
 }
 
 /// One comparison covers the whole stop, so that no field can differ unseen. No stop here shows evidence.
-fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: &'static str, cause: Cause) -> Fault {
+pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: &'static str, cause: Cause) -> Fault {
     Fault {
         witness: None,
         kind,

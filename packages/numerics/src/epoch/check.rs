@@ -21,6 +21,8 @@ mod acts;
 pub(super) mod books;
 mod copy;
 mod fence;
+#[cfg(test)]
+pub(super) mod probe;
 
 type Checked<T = ()> = Result<T, Refusal>;
 

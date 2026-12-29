@@ -120,7 +120,7 @@ fn lend_within<T, E: From<NrzFault>>(
 }
 
 #[cfg(test)]
-mod questions;
+pub(super) mod questions;
 
 #[cfg(test)]
 mod tests {

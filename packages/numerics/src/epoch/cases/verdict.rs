@@ -539,7 +539,7 @@ fn exclusion(input: &Record, evidence: &[Comparison]) {
     assert!(evidence.contains(&counter));
 }
 
-fn bounds(mc: &Support) -> (&Fraction, &Fraction) {
+pub(super) fn bounds(mc: &Support) -> (&Fraction, &Fraction) {
     match mc {
         Support::Range(b) => (&b.lower, &b.upper),
         Support::Exact(v) => (&v.number, &v.number),

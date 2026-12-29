@@ -23,9 +23,13 @@ pub(crate) fn value(quantity: Quantity, n: &str, b: &Key, v: &Key) -> Value {
 pub(crate) fn ratio(n: &str, b: &Key) -> Value {
     value(Quantity::Ratio, n, b, b)
 }
-/// 2ⁿ in decimal digits, doubled by hand and not by a program under test.
+/// 2ⁿ in decimal digits.
 pub(crate) fn power(n: u32) -> String {
-    let mut digits = vec![1_u8];
+    multiple(1, n)
+}
+/// The digit k times 2ⁿ in decimal digits, doubled by hand and not by a program under test.
+pub(crate) fn multiple(k: u8, n: u32) -> String {
+    let mut digits = vec![k];
     for _ in 0..n {
         let mut carry = 0;
         for digit in &mut digits {
