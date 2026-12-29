@@ -1,7 +1,7 @@
 //! Evaluate through one hop: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
-//! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The choice of
-//! the next wall stands in price.rs, and the entry does not call it yet.
+//! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
+//! of the next price is proved in price.rs (´alg:pnwidth:probe´).
 
 mod accounts;
 pub(super) mod fence;
@@ -13,25 +13,23 @@ pub(super) mod standing;
 
 use std::cmp::Ordering;
 
-use super::account::{Account, Limits, Phase, Reply};
+use super::account::{Account, Limits, Measure, Phase, Reply};
 use super::arithmetic::producer;
 use super::leaves::{at, place};
 use super::values::Projection::{Causes as Input, Epoch};
 use super::values::{
-    Admission, AfterSolvency, Aids, Assessment, Attempt, Barrier, Causes, Columns, Comparison, Evaluation, Fault, FaultKind,
-    Fraction, Frame, Image, Key, Ledger, NextPolicy, Operand, Operation, Personal, Place, Quantity, RangeSupport, Record,
-    Relation, Schedule, Shown, Solution, Support, Tested, Value, Verdict,
+    Admission, AfterSolvency, Aids, Assessment, Attempt, Barrier, Causes, Choice, Columns, Comparison, Evaluation, Fault,
+    FaultKind, Fraction, Frame, Image, Key, Ledger, NextPolicy, Operand, Operation, Personal, Place, Quantity, RangeSupport,
+    Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
 };
 use gates::{at_most, displays, gates, minimum};
-// Justified: the independent cases call this before delivery joins the entry.
-#[allow(unused_imports)]
 pub(super) use price::choose;
 use refusal::{both, calculate, compared, evidence, show, unequal};
 use request::{Subject, prepare};
 
 pub(super) fn run(causes: &Causes, limits: Limits) -> Reply<Evaluation> {
     let mut account = Account::new(Operation::Evaluate, limits);
-    let result = prepare(&mut account, causes).and_then(|subject| produced(&mut account, subject));
+    let result = prepare(&mut account, causes).and_then(|subject| produced(&mut account, &subject));
     account.reply(result.unwrap_or_else(|fault| Evaluation::Stopped(fault, Vec::new())))
 }
 
@@ -123,54 +121,61 @@ fn assess(a: &mut Account, s: &Subject<'_>) -> Result<(Assessment, bool), Fault>
     Ok((assessment, room && allowed && pass))
 }
 
-fn produced(account: &mut Account, subject: Subject<'_>) -> Result<Evaluation, Fault> {
+fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, Fault> {
     account.phase(Phase::Production);
-    let (assessment, gates_pass) = assess(account, &subject)?;
+    let (assessment, gates_pass) = assess(account, subject)?;
     if !gates_pass {
         return Ok(Evaluation::Rejected(Box::new(assessment)));
     }
-    // Only a positive width selects rung zero here, and no price follows from one yet (´tab:pnwidth:stops´).
-    if let AfterSolvency::Judged(answer) = &assessment.after
-        && account.equal(answer.solution.rung.number.0.as_bytes(), b"0")?
-    {
-        return Err(account.fault(FaultKind::Unsupported, place(Input, "Present.w"), "target"));
+    // W decides here, not the rung. At a positive W the fence has failed (´arg:pnwidth:upper´).
+    let AfterSolvency::Judged(answer) = &assessment.after else {
+        return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
+    };
+    let Support::Exact(width) = &answer.solution.width else {
+        return Err(account.fault(FaultKind::BackendFailure, place(Input, "Present.w"), "identity"));
+    };
+    let choice = if account.equal(width.number.0.as_bytes(), b"0")? {
+        price::choose_at_zero(account, &subject.wall, &subject.causes.present.wall)?
+    } else {
+        choose(account, &width.number, &subject.causes.present.wall)?
+    };
+    match choice {
+        Choice::Undecided(test) => {
+            account.row::<Barrier>()?;
+            Ok(Evaluation::Undelivered(
+                Box::new(assessment),
+                Barrier {
+                    predicate: "branch",
+                    evidence: test,
+                },
+            ))
+        }
+        Choice::Chosen { branch, ideal } => {
+            let frame = &subject.causes.frame;
+            let hold = account.equal(&branch.bytes, b"hold")?;
+            let vintage = if hold { &frame.current } else { &frame.successor };
+            let wall = account.value(&Quantity::Ratio, &frame.successor, vintage, ideal)?;
+            let proof = Proof { branch, wall, hold };
+            let schedule = schedule(account, subject, &proof)?;
+            deliver(account, subject, assessment, schedule, &proof)
+        }
     }
-    let causes = subject.causes;
-    let schedule = schedule(account, subject)?;
-    deliver(account, causes, assessment, schedule)
 }
 
-// Only after passing gates (´alg:pnfirst:hold´).
-fn schedule(account: &mut Account, subject: Subject<'_>) -> Result<Schedule, Fault> {
+// Keep the choice apart from all fields of the assembled copy (´conv:pnwidth:schedule´).
+struct Proof {
+    branch: Key,
+    wall: Value,
+    hold: bool,
+}
+
+// The price is always new, even when the wall keeps its vintage (´alg:pnwidth:schedule´).
+fn schedule(account: &mut Account, subject: &Subject<'_>, proof: &Proof) -> Result<Schedule, Fault> {
     let causes = subject.causes;
-    let w = subject.wall;
-    let next_u = subject.next_u;
     let frame = &causes.frame;
     let present = &causes.present;
     let controller = &causes.controller;
     let ratio = Quantity::Ratio;
-    let fixed = literal(account, place(Input, "Controller.floor"), "3/37")?;
-    let target_error = producer::difference(place(Input, "Present.w"), &fixed, &w, account)?;
-    let deadband = producer::read(place(Input, "Controller.deadband"), &controller.deadband.number, account)?;
-    let allowed = producer::product(place(Input, "Present.w"), &w, &deadband, account)?;
-    let negative_allowed = producer::negate(place(Input, "Present.w"), &allowed, account)?;
-    let above = producer::order(place(Input, "Present.w"), &target_error, &allowed, account)? == Ordering::Greater;
-    if above || producer::order(place(Input, "Present.w"), &target_error, &negative_allowed, account)? == Ordering::Less {
-        let fault = account.fault(FaultKind::Unsupported, place(Input, "Present.w"), "hold");
-        let now = &frame.current;
-        let delta = account.value(&ratio, now, now, target_error.into_fraction())?;
-        let upper = account.value(&ratio, now, now, allowed.into_fraction())?;
-        let lower = account.value(&ratio, now, now, negative_allowed.into_fraction())?;
-        account.row::<Comparison>()?;
-        account.row::<Comparison>()?;
-        let (lo, hi) = if above {
-            (Verdict::Pass, Verdict::Fail)
-        } else {
-            (Verdict::Fail, Verdict::Pass)
-        };
-        let tests = vec![evidence(account, &lower, &delta, lo)?, evidence(account, &delta, &upper, hi)?];
-        return Err(show(account, fault, None, Shown::Compared(tests))?);
-    }
     let next_policy = match &controller.next_policy {
         NextPolicy::Carry => {
             let copied = account.keep(&present.policy.number)?;
@@ -178,45 +183,79 @@ fn schedule(account: &mut Account, subject: Subject<'_>) -> Result<Schedule, Fau
         }
         NextPolicy::Announced(value) => account.keep(value)?,
     };
-    let next_price = producer::product(place(Input, "Controller.next-u"), &next_u, &w, account)?;
-    let next_wall = account.value(&ratio, &frame.successor, &frame.current, w.into_fraction())?;
-    let next_floor = literal(account, place(Input, "Controller.floor"), "3/37")?;
+    let loc = place(Input, "Controller.next-u");
+    let wall = producer::read(loc, &proof.wall.number, account)?;
+    let next_price = producer::product(loc, &subject.next_u, &wall, account)?;
+    let floor = account.keep(&controller.floor.number)?;
     account.row::<Schedule>()?;
-    account.text(4)?;
     Ok(Schedule {
         boundary: account.keep(&frame.successor)?,
         numeraire: account.keep(&controller.next_numeraire)?,
-        wall: account.keep(&next_wall)?,
+        wall: account.keep(&proof.wall)?,
         price: account.value(
             &subject.quantities.per_act,
             &frame.successor,
             &frame.successor,
             next_price.into_fraction(),
         )?,
-        floor: account.value(&ratio, &frame.successor, &frame.current, next_floor.into_fraction())?,
+        floor: account.value(&ratio, &frame.successor, &proof.wall.vintage, floor)?,
         policy: next_policy,
-        branch: Key {
-            tag: Key::DECLARATION,
-            bytes: b"hold".to_vec(),
-        },
-        ideal: account.keep(&next_wall)?,
+        branch: account.keep(&proof.branch)?,
+        ideal: account.keep(&proof.wall)?,
     })
 }
 
-fn certify_hold(account: &mut Account, causes: &Causes, schedule: &Schedule) -> Result<bool, Fault> {
+// Stop at the first whole-field discrepancy (´conv:pnwidth:schedule´).
+fn field<T: Measure + Clone>(
+    a: &mut Account,
+    expected: &T,
+    actual: &T,
+    operand: fn(T) -> Operand,
+    reason: &'static str,
+) -> Result<(), Fault> {
+    if a.same(expected, actual)? {
+        return Ok(());
+    }
+    let fault = a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), reason);
+    let left = operand(a.keep(expected)?);
+    let right = operand(a.keep(actual)?);
+    Err(both(a, fault, left, right)?)
+}
+
+// Every field is compared whole, only the price without its number, which the product tests (´conv:pnwidth:schedule´).
+fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule: &Schedule) -> Result<bool, Fault> {
+    let causes = subject.causes;
     let frame = &causes.frame;
-    if !account.same(&schedule.boundary, &frame.successor)? {
-        let fault = account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "hold");
-        let expected = Operand::Key(account.keep(&frame.successor)?);
-        let actual = Operand::Key(account.keep(&schedule.boundary)?);
-        return Err(both(account, fault, expected, actual)?);
-    }
-    if !account.same(&schedule.wall.number, &causes.present.wall.number)? {
-        let fault = account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "hold");
-        let expected = Operand::Value(account.keep(&causes.present.wall)?);
-        let actual = Operand::Value(account.keep(&schedule.wall)?);
-        return Err(both(account, fault, expected, actual)?);
-    }
+    let next = &frame.successor;
+    let controller = &causes.controller;
+    let moved = if proof.hold { "hold" } else { "identity" };
+    field(account, next, &schedule.boundary, Operand::Key, moved)?;
+    field(account, &proof.branch, &schedule.branch, Operand::Key, "identity")?;
+    field(account, &proof.wall, &schedule.ideal, Operand::Value, "identity")?;
+    field(account, &proof.wall, &schedule.wall, Operand::Value, moved)?;
+    field(
+        account,
+        &controller.next_numeraire,
+        &schedule.numeraire,
+        Operand::Value,
+        "identity",
+    )?;
+    let fixed = account.keep(&controller.floor.number)?;
+    let expected_floor = account.value(&Quantity::Ratio, next, &proof.wall.vintage, fixed)?;
+    field(account, &expected_floor, &schedule.floor, Operand::Value, "identity")?;
+    let carried;
+    let (expected_policy, policy_place) = match &controller.next_policy {
+        NextPolicy::Carry => {
+            let d = account.keep(&causes.present.policy.number)?;
+            carried = account.value(&Quantity::Ratio, next, &frame.current, d)?;
+            (&carried, place(Input, "Present.d"))
+        }
+        NextPolicy::Announced(d) => (d, place(Input, "Controller.policy")),
+    };
+    field(account, expected_policy, &schedule.policy, Operand::Value, "identity")?;
+    let amount = account.keep(&schedule.price.number)?;
+    let tagged = account.value(&subject.quantities.per_act, next, next, amount)?;
+    field(account, &tagged, &schedule.price, Operand::Value, "identity")?;
     let wall = producer::read(place(Epoch, "Epoch.schedule.wall"), &schedule.wall.number, account)?;
     let floor = producer::read(place(Epoch, "Epoch.schedule.floor"), &schedule.floor.number, account)?;
     if producer::order(place(Epoch, "Epoch.schedule.floor"), &floor, &wall, account)? == Ordering::Greater {
@@ -230,8 +269,8 @@ fn certify_hold(account: &mut Account, causes: &Causes, schedule: &Schedule) -> 
             &schedule.wall,
         )?);
     }
-    let numeraire = producer::read(place(Epoch, "Epoch.schedule.u"), &schedule.numeraire.number, account)?;
     let loc = place(Epoch, "Epoch.schedule.price");
+    let numeraire = producer::read(loc, &schedule.numeraire.number, account)?;
     let expected = producer::product(loc, &numeraire, &wall, account)?;
     let value = account.value(
         &schedule.price.quantity,
@@ -250,34 +289,51 @@ fn certify_hold(account: &mut Account, causes: &Causes, schedule: &Schedule) -> 
             ..own
         });
     }
-    // A hold changes nothing, so the step is zero and neither cap can refuse it yet. The relative cap counts in walls.
-    let zero = literal(account, place(Epoch, "Epoch.schedule.wall"), "0")?;
-    let one = literal(account, place(Epoch, "Epoch.schedule.wall"), "1")?;
-    for (field, cap, scale) in [
-        ("Controller.absolute-cap", &causes.controller.absolute_cap, &one),
-        ("Controller.relative-cap", &causes.controller.relative_cap, &wall),
-    ] {
-        let loc = place(Input, field);
+    // The branch proves direction. Both caps constrain the magnitude from the old wall (´alg:pnwidth:certify´).
+    let loc = place(Epoch, "Epoch.schedule.wall");
+    let old = &subject.wall;
+    let step = if producer::order(loc, &wall, old, account)?.is_lt() {
+        producer::difference(loc, old, &wall, account)?
+    } else {
+        producer::difference(loc, &wall, old, account)?
+    };
+    let one = literal(account, loc, "1")?;
+    for (cap, scale) in [(&controller.absolute_cap, &one), (&controller.relative_cap, old)] {
         let share = producer::read(loc, &cap.number, account)?;
         let limit = producer::product(loc, &share, scale, account)?;
-        if producer::order(loc, &zero, &limit, account)? == Ordering::Greater {
-            let step = current_zero(account, cap)?;
+        if producer::order(loc, &step, &limit, account)? == Ordering::Greater {
+            let step = current(account, subject, &Quantity::Ratio, &step)?;
             let bound = account.value(&cap.quantity, &cap.boundary, &cap.vintage, limit.into_fraction())?;
             let fault = account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule.wall"), "cap");
             return Err(compared(account, fault, None, &step, Relation::LessEqual, &bound)?);
         }
     }
-    let policy = producer::read(place(Epoch, "Epoch.schedule.policy"), &schedule.policy.number, account)?;
-    Ok(producer::order(place(Epoch, "Epoch.schedule.policy"), &wall, &policy, account)? != Ordering::Greater)
+    // The ideal wall and product have both been recovered exactly, in either metric (´alg:pnwidth:certify´).
+    let loc = place(Input, "Controller.next-representation.limit");
+    let zero = literal(account, loc, "0")?;
+    let limit = producer::read(loc, &controller.next_representation.limit.number, account)?;
+    if producer::order(loc, &zero, &limit, account)?.is_gt() {
+        return Err(account.fault(FaultKind::BackendFailure, loc, "identity"));
+    }
+    let policy = producer::read(policy_place, &schedule.policy.number, account)?;
+    Ok(producer::order(policy_place, &wall, &policy, account)?.is_le())
 }
 
 // The finished schedule is tested again, then the record is copied or the barrier named (´alg:pnfirst:finish´).
-fn deliver(account: &mut Account, causes: &Causes, assessment: Assessment, schedule: Schedule) -> Result<Evaluation, Fault> {
+fn deliver(
+    account: &mut Account,
+    subject: &Subject<'_>,
+    assessment: Assessment,
+    schedule: Schedule,
+    proof: &Proof,
+) -> Result<Evaluation, Fault> {
+    let causes = subject.causes;
     let frame = &causes.frame;
     account.phase(Phase::Verification);
-    let deliverable = certify_hold(account, causes, &schedule)?;
+    let deliverable = certify(account, subject, proof, &schedule)?;
+    account.phase(Phase::Production);
     if !deliverable {
-        account.row::<Tested>()?;
+        account.row::<Barrier>()?;
         return Ok(Evaluation::Undelivered(
             Box::new(assessment),
             Barrier {
@@ -286,7 +342,6 @@ fn deliver(account: &mut Account, causes: &Causes, assessment: Assessment, sched
             },
         ));
     }
-    account.phase(Phase::Production);
     let AfterSolvency::Judged(answer) = &assessment.after else {
         return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
     };

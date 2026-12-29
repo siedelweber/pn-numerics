@@ -1,6 +1,6 @@
 //! Producer controls for refusal priority and exact-operation fault places.
 
-use super::super::values::{Act, Anchor, Completed, Completion, Incidence, Named, PriceForm, Within};
+use super::super::values::{Act, Anchor, Completed, Completion, Incidence, Named, PriceForm, Tested, Within};
 use super::*;
 use crate::epoch::fixtures::empty_causes;
 
@@ -230,12 +230,6 @@ fn wide() -> Limits {
         work: 2_000_000_000,
         ..limits()
     }
-}
-
-fn target(c: &Causes) {
-    let stop = fault_with_limits(c, wide());
-    assert_eq!(stop.kind, FaultKind::Unsupported);
-    assert_eq!((stop.place, stop.predicate), (place(Input, "Present.w"), "target"));
 }
 
 /// Claim: A rate reaches its recipient alone and moves either end, and a silent writer retains its own point.
@@ -644,7 +638,7 @@ fn evaluate_opinion_recipient() {
     assert_eq!(one.solution.cells[2].recipient, key(Key::ACTOR, "B"));
     assert_eq!(one.stamp_sum.number, fraction("4"));
     active.entering.completed[1].amount.number = fraction("80/37");
-    target(&active);
+    assert!(matches!(run(&active, wide()).result, Evaluation::Delivered(..)));
     let verified = |c: &Causes| {
         let reply = run(c, wide());
         assert!(matches!(reply.result, Evaluation::Rejected(_)));
@@ -782,7 +776,7 @@ fn evaluate_opinion_bounds() {
 /// Claim: Positive emissions carry the unchanged rate exactly once (´alg:pnfirst:width´).
 /// Evidence: Swapping A and C makes a second hop visible at the first key. A second sender replaces B’s other end.
 /// In the last epoch the hulls of A and B are both wide. B is wider and is supplied first. Read the ordered
-/// recoveries before the target stop hides them (´tab:pnwidth:cases´).
+/// recoveries before testing delivery (´tab:pnwidth:cases´).
 /// ´claim:pnfirst:evaluate-outward-hop´
 /// ´test:unit:evaluate-outward-hop´
 #[test]
@@ -911,5 +905,149 @@ fn evaluate_scores() -> Result<(), Fault> {
         let full = crate::epoch::fixtures::value(amount.clone(), "1", now, now);
         assert_eq!(arrival.standing.full, Support::Exact(Box::new(full)));
     }
+    Ok(())
+}
+
+/// Claim: Certification binds every field by itself, even where the others hide the change (´conv:pnwidth:schedule´).
+/// Evidence: At floor contact changing just the branch preserves the pair. A changed wall must fail before
+/// the product, and an altered price number at the product (´verif:pnwidth:lead´). A numeraire changed together with
+/// its price keeps the product, a lower floor still lies below the wall, and no inequality reads a vintage.
+/// ´claim:pnwidth:evaluate-schedule´
+/// ´test:unit:evaluate-schedule´
+#[test]
+fn evaluate_schedule() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{fraction, key, ratio};
+    let mut c = empty_causes();
+    c.present.wall.number = fraction("10/111");
+    let PriceForm::Supplied(price) = &mut c.present.price else {
+        panic!("supplied price")
+    };
+    price.number = fraction("10/111");
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let subject = prepare(&mut a, &c)?;
+    let proof = Proof {
+        branch: key(Key::DECLARATION, "floor"),
+        wall: ratio("3/37", &c.frame.successor),
+        hold: false,
+    };
+    a.phase(Phase::Production);
+    let valid = schedule(&mut a, &subject, &proof)?;
+    a.phase(Phase::Verification);
+    assert!(certify(&mut a, &subject, &proof, &valid)?);
+    let mut reject = |copy: &Schedule, field| {
+        let stop = certify(&mut a, &subject, &proof, copy).unwrap_err();
+        assert_eq!(stop.kind, FaultKind::BackendFailure);
+        assert_eq!(
+            (stop.phase, stop.place.field, stop.predicate),
+            (Phase::Verification, field, "identity")
+        );
+    };
+    let mut changed = valid.clone();
+    changed.boundary = c.frame.current.clone();
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid.clone();
+    changed.branch = key(Key::DECLARATION, "cap");
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid.clone();
+    changed.ideal.number = fraction("10/111");
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid.clone();
+    changed.wall.number = fraction("10/111");
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid.clone();
+    changed.numeraire.number = fraction("2");
+    changed.price.number = fraction("6/37");
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid.clone();
+    changed.floor.number = fraction("1/20");
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid.clone();
+    changed.price.vintage = c.frame.current.clone();
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid.clone();
+    changed.policy.vintage = c.frame.successor.clone();
+    reject(&changed, "Epoch.schedule");
+    let mut changed = valid;
+    changed.price.number = fraction("1");
+    reject(&changed, "Epoch.schedule.price");
+    Ok(())
+}
+
+/// Claim: A Schedule that repeats a wrong choice stops at the floor or at a cap from the old wall
+/// (´conv:pnwidth:schedule´).
+/// Evidence: Every field agrees with the given proof, so only the inequalities are left. No answer shows them, because
+/// only a mistake of this call fails them. The first wall lies below the floor. The second exceeds both caps, and the
+/// absolute one comes first. The third rises by exactly 1/100, more than a tenth of 3/37. A tenth of the new wall
+/// would be another bound.
+/// ´claim:pnwidth:evaluate-schedule-bounds´
+/// ´test:unit:evaluate-schedule-bounds´
+#[test]
+fn evaluate_schedule_bounds() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{key, ratio};
+    let c = empty_causes();
+    let now = &c.frame.current;
+    let next = &c.frame.successor;
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let subject = prepare(&mut a, &c)?;
+    for (wall, field, reason, date, left, right) in [
+        ("1/20", "Epoch.schedule.floor", "floor", next, "3/37", "1/20"),
+        ("1/2", "Epoch.schedule.wall", "cap", now, "31/74", "1/100"),
+        ("337/3700", "Epoch.schedule.wall", "cap", now, "1/100", "3/370"),
+    ] {
+        let proof = Proof {
+            branch: key(Key::DECLARATION, "cap"),
+            wall: ratio(wall, next),
+            hold: false,
+        };
+        let wrong = schedule(&mut a, &subject, &proof)?;
+        let stop = certify(&mut a, &subject, &proof, &wrong).unwrap_err();
+        assert_eq!(stop.kind, FaultKind::BackendFailure);
+        assert_eq!((stop.place, stop.predicate), (place(Epoch, field), reason));
+        let failed = Comparison::Tested(Tested {
+            subject: None,
+            left: Support::Exact(Box::new(ratio(left, date))),
+            relation: Relation::LessEqual,
+            right: Support::Exact(Box::new(ratio(right, date))),
+            verdict: Verdict::Fail,
+        });
+        assert_eq!(stop.witness.unwrap().shown, Shown::Compared(vec![failed]));
+    }
+    Ok(())
+}
+
+/// Claim: On hold only a wrong boundary or wall earns the hold diagnosis (´conv:pnwidth:schedule´).
+/// Evidence: Changing the wall vintage preserves its number. The same change on the ideal has a different reason.
+/// ´claim:pnwidth:evaluate-hold-copy´
+/// ´test:unit:evaluate-hold-copy´
+#[test]
+fn evaluate_hold_copy() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{key, value};
+    let c = empty_causes();
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let subject = prepare(&mut a, &c)?;
+    let proof = Proof {
+        branch: key(Key::DECLARATION, "hold"),
+        wall: value(Quantity::Ratio, "3/37", &c.frame.successor, &c.frame.current),
+        hold: true,
+    };
+    a.phase(Phase::Production);
+    let valid = schedule(&mut a, &subject, &proof)?;
+    a.phase(Phase::Verification);
+    assert!(certify(&mut a, &subject, &proof, &valid)?);
+    let mut changed = valid.clone();
+    changed.wall.vintage = c.frame.successor.clone();
+    let stop = certify(&mut a, &subject, &proof, &changed).unwrap_err();
+    assert_eq!(stop.predicate, "hold");
+    assert_eq!(
+        stop.witness.unwrap().shown,
+        Shown::Both {
+            expected: Some(Operand::Value(proof.wall.clone())),
+            actual: Some(Operand::Value(changed.wall)),
+        }
+    );
+    let mut changed = valid;
+    changed.ideal.vintage = c.frame.successor.clone();
+    let stop = certify(&mut a, &subject, &proof, &changed).unwrap_err();
+    assert_eq!(stop.predicate, "identity");
     Ok(())
 }

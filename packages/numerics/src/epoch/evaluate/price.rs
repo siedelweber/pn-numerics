@@ -1,10 +1,10 @@
-//! The next wall at a positive width after a failed fence: hold, cap or the stop at an inverse (´alg:pnwidth:probe´).
+//! The next wall after the gates: hold, floor, cap or the stop at an inverse (´alg:pnwidth:probe´).
 
 use std::cmp::Ordering;
 
 use super::super::values::{Choice, FaultKind, GainComparison, Pair};
 use super::fence::{PRECISIONS, outward};
-use super::producer::{Number, gain, order, product, quotient, read, sum};
+use super::producer::{Number, difference, gain, negate, order, product, quotient, read, sum};
 use super::{
     Account, Comparison, Epoch, Fault, Fraction, Input, Key, Place, Quantity, RangeSupport, Relation, Value, Verdict, literal,
     place,
@@ -115,6 +115,38 @@ fn chosen(a: &mut Account, name: &[u8], ideal: Fraction) -> Result<Choice, Fault
     })
 }
 
+// D of (´alg:pnwidth:price´), in both directions from the old wall.
+fn largest_step(a: &mut Account, w: &Number) -> Result<Number, Fault> {
+    let absolute = literal(a, WALL, "1/100")?;
+    let relative = product(WALL, w, &literal(a, WALL, "1/10")?, a)?;
+    Ok(if order(WALL, &absolute, &relative, a)?.is_le() {
+        absolute
+    } else {
+        relative
+    })
+}
+
+/// Only for W=0, where the target is the floor and so never above the old wall. Both inclusive tests precede any step
+/// (´alg:pnwidth:price´).
+pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Result<Choice, Fault> {
+    let floor = literal(a, WALL, "3/37")?;
+    let error = difference(WALL, &floor, w, a)?;
+    let edge = product(WALL, w, &literal(a, WALL, "1/20")?, a)?;
+    let low = negate(WALL, &edge, a)?;
+    let lower = order(WALL, &low, &error, a)?.is_le();
+    let upper = order(WALL, &error, &edge, a)?.is_le();
+    if lower && upper {
+        let ideal = a.keep(&wall.number)?;
+        return chosen(a, b"hold", ideal);
+    }
+    let cap = difference(WALL, w, &largest_step(a, w)?, a)?;
+    if order(WALL, &cap, &floor, a)?.is_le() {
+        chosen(a, b"floor", floor.into_fraction())
+    } else {
+        chosen(a, b"cap", cap.into_fraction())
+    }
+}
+
 /// Only for a W and wall at which the fence has failed. The target then lies above L, so a pass at H proves the hold
 /// and no row from the lower edge down is asked (´arg:pnwidth:upper´). At any other W a hold could be wrong.
 /// Once H fails, D ≤ w/20 proves the cap without a second gain. Both step caps count from the old wall
@@ -132,13 +164,7 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
         }
         ChoiceProbe::Fail => {}
     }
-    let absolute = literal(a, WALL, "1/100")?;
-    let relative = product(WALL, &w, &literal(a, WALL, "1/10")?, a)?;
-    let step = if order(WALL, &absolute, &relative, a)?.is_le() {
-        absolute
-    } else {
-        relative
-    };
+    let step = largest_step(a, &w)?;
     let edge = product(WALL, &w, &literal(a, WALL, "1/20")?, a)?;
     let clipped = order(WALL, &step, &edge, a)?.is_le();
     let cap = sum(WALL, &w, &step, a)?;
