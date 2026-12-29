@@ -100,6 +100,9 @@ fn lend_within<T, E: From<NrzFault>>(
 }
 
 #[cfg(test)]
+mod questions;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::epoch::{account::Usage, values::Operation};
