@@ -1,5 +1,40 @@
 //! Each half supplies its operation and reads its own result (´dec:pninside:arithmetic´).
 //!
+//! Both halves offer the same seven calls for wide arithmetic, so that one case can run on either
+//! (´alg:pnwidth:wide´), (´alg:pnwidth:door-cost´).
+//!
+//! ```text
+//! pub(crate) fn reserve_wide(account: &mut Account) -> Result<Permit, Fault>
+//!
+//! pub(crate) fn wide_sum(place: Place, a: &Number, b: &Number, permit: &Permit, account: &mut Account) -> Result<Number, Fault>
+//!
+//! pub(crate) fn wide_order(place: Place, a: &Number, b: &Number, permit: &Permit, account: &mut Account)
+//!     -> Result<Ordering, Fault>
+//!
+//! pub(crate) fn fits(number: &Number, account: &mut Account) -> Result<bool, Fault>
+//! ```
+//!
+//! `wide_difference`, `wide_product` and `wide_quotient` have the signature of `wide_sum`. In all of them `a` stands
+//! on the left, so it is the minuend or the dividend.
+//!
+//! `reserve_wide` pays once, before the first wide loan of a call. Each half names the amount itself, so that one
+//! wrong figure cannot reach both (´tab:pnwidth:wide´). Every call that opens a loan asks for the permit. The
+//! permit does not know its account, because a route has only one and keeps both for the whole call. A case takes
+//! a permit of its own for each account.
+//!
+//! `Number` is the type of the half, so an operand is canonical and paid, and a result can be an operand again.
+//! Only the wide calls and `fits` take a wide result, because the ordinary limits can refuse it. A printed text can
+//! stand in a block of up to twice its length, so each half cuts it to its length inside the loan and only then
+//! pays for it (´dec:pnfirst:charges´).
+//!
+//! `place` is where a stop inside the loan stands, because the last comparison of Check has a place of its own
+//! (´alg:pnwidth:door-stop´). A payment outside the loan stops at `account`. `fits` opens no loan. It says whether
+//! the magnitudes of both components are below 2⁴⁰⁹⁶, and only this answer can choose a restart
+//! (´alg:pnwidth:fits´).
+//!
+//! A case reads its literals with the `read` of the half on another account and forms longer numbers there by wide
+//! calls. It then sees only what the call under test spends (´verif:pnwidth:wide´).
+//!
 //! For a question both halves offer the same four functions, so that one control can run on either.
 //!
 //! ```text
@@ -63,6 +98,38 @@ struct Lent<T, E = NrzFault> {
 /// refusal of nrz for itself, a refused budget included.
 fn lend<T>(account: &mut Account, call: impl FnOnce(&mut Budget) -> Result<T, NrzFault>) -> Result<Lent<T>, Fault> {
     let limits = exact_limits(account.remaining_work());
+    lend_within(account, limits, call)
+}
+
+mod permit {
+    use super::{Account, Fault};
+
+    /// Its field is private here, so that even a half gets one only by paying (´alg:pnwidth:wide´).
+    #[derive(Debug)]
+    pub(crate) struct Permit(());
+
+    impl Permit {
+        pub(super) fn reserve(account: &mut Account, bytes: u64) -> Result<Self, Fault> {
+            account.debit(0, bytes, 0)?;
+            Ok(Self(()))
+        }
+    }
+}
+
+pub(crate) use permit::Permit;
+
+/// Only the three ceilings for the door differ from an ordinary loan (´req:pninside:door-space´).
+fn lend_wide<T>(
+    _permit: &Permit,
+    account: &mut Account,
+    call: impl FnOnce(&mut Budget) -> Result<T, NrzFault>,
+) -> Result<Lent<T>, Fault> {
+    let limits = Limits {
+        component_bits: 16_384,
+        intermediate_bits: 32_768,
+        literal_bytes: 9868,
+        ..exact_limits(account.remaining_work())
+    };
     lend_within(account, limits, call)
 }
 
@@ -159,6 +226,63 @@ mod tests {
         );
         account.debit(0, 0, 2).unwrap();
         account
+    }
+
+    /// Claim: A half gets a permit only by paying the storage that it names (´tab:pnwidth:wide´).
+    /// Evidence: With 17 bytes left a request for 18 has to end like the same debit at the account, and one for 17
+    /// has to spend them all. An ignored refusal, an amount fixed here and a second or partial payment each show.
+    /// ´claim:pnwidth:permit´
+    /// ´test:unit:permit´
+    #[test]
+    fn permit() {
+        let limits = Usage {
+            storage: 17,
+            ..Usage::default()
+        };
+        let mut account = Account::new(Operation::Check, limits);
+        let refused = Permit::reserve(&mut account, 18).unwrap_err();
+        assert_eq!(refused, account.debit(0, 18, 0).unwrap_err());
+        Permit::reserve(&mut account, 17).unwrap();
+        assert_eq!(account.usage(), limits);
+    }
+
+    /// Claim: A wide loan raises three limits for its one call and books its work once (´req:pninside:door-space´).
+    /// Evidence: Both sets of limits are written out by hand. Three of 19 units are spent inside, so the ordinary loan
+    /// that follows has to lend 16 under the old limits. A limit that is wrong or stays raised shows, and so does work
+    /// that is lost or booked twice.
+    /// (´verif:pnwidth:wide´) ´claim:pnwidth:wide-limits´
+    /// ´test:unit:wide-limits´
+    #[test]
+    fn wide_limits() {
+        let mut account = started();
+        let permit = Permit::reserve(&mut account, 0).unwrap();
+        let wide = Limits {
+            work: 19,
+            component_bits: 16_384,
+            intermediate_bits: 32_768,
+            literal_bytes: 9868,
+            ..Limits::default()
+        };
+        let lent = lend_wide(&permit, &mut account, |budget| {
+            assert_eq!(budget.limits(), &wide);
+            budget.work(3, HERE)
+        })
+        .unwrap();
+        lent.answer.unwrap();
+        assert_eq!(lent.used, 3);
+        let ordinary = Limits {
+            work: 16,
+            component_bits: 4096,
+            intermediate_bits: 8192,
+            literal_bytes: 2470,
+            ..Limits::default()
+        };
+        let lent = lend(&mut account, |budget| {
+            assert_eq!(budget.limits(), &ordinary);
+            Ok(())
+        })
+        .unwrap();
+        lent.answer.unwrap();
     }
 
     /// Claim: An exact call keeps its limits, and a question has its own in budget and store alike.
