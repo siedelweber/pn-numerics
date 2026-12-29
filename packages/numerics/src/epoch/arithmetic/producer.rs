@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use super::{lend, lend_question};
+use super::{Permit, lend, lend_question, lend_wide};
 use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
@@ -168,6 +168,120 @@ pub(crate) fn order(place: Place, a: &Number, b: &Number, account: &mut Account)
         Rational::parse(&a.0, budget)?.compare(&Rational::parse(&b.0, budget)?, budget)
     })?;
     loan.answer.map_err(|fault| nrz_fault(place, account, fault, loan.used))
+}
+
+/// Keep the scratch across successive loans, including the grid search (´tab:pnwidth:wide´).
+pub(crate) fn reserve_wide(account: &mut Account) -> Result<Permit, Fault> {
+    Permit::reserve(account, 1_048_576)
+}
+
+// The growing print buffer belongs to scratch. Only the reduced digits may outlive that charge
+// (´alg:pnwidth:wide´), (´tab:pnwidth:wide´). Keep the ordinary loan and its payments separate.
+fn wide_exact(
+    place: Place,
+    permit: &Permit,
+    account: &mut Account,
+    call: impl FnOnce(&mut Budget) -> Result<Rational, NrzFault>,
+) -> Result<Number, Fault> {
+    let loan = lend_wide(permit, account, |budget| {
+        let text = call(budget)?.exact_string(budget)?;
+        Ok(text.into_boxed_str())
+    })?;
+    let text = loan.answer.map_err(|fault| nrz_fault(place, account, fault, loan.used))?;
+    account.text(text.len())?;
+    Ok(Number(text.into_string()))
+}
+
+pub(crate) fn wide_sum(place: Place, a: &Number, b: &Number, permit: &Permit, account: &mut Account) -> Result<Number, Fault> {
+    wide_exact(place, permit, account, |budget| {
+        Rational::parse(&a.0, budget)?.add(&Rational::parse(&b.0, budget)?, budget)
+    })
+}
+
+pub(crate) fn wide_difference(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Number, Fault> {
+    wide_exact(place, permit, account, |budget| {
+        Rational::parse(&a.0, budget)?.sub(&Rational::parse(&b.0, budget)?, budget)
+    })
+}
+
+pub(crate) fn wide_product(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Number, Fault> {
+    wide_exact(place, permit, account, |budget| {
+        Rational::parse(&a.0, budget)?.mul(&Rational::parse(&b.0, budget)?, budget)
+    })
+}
+
+pub(crate) fn wide_quotient(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Number, Fault> {
+    if b.0 == "0" {
+        return Err(account.fault(FaultKind::InvalidRequest, place, "nonzero divisor"));
+    }
+    wide_exact(place, permit, account, |budget| {
+        Rational::parse(&a.0, budget)?.div(&Rational::parse(&b.0, budget)?, budget)
+    })
+}
+
+pub(crate) fn wide_order(
+    place: Place,
+    a: &Number,
+    b: &Number,
+    permit: &Permit,
+    account: &mut Account,
+) -> Result<Ordering, Fault> {
+    let loan = lend_wide(permit, account, |budget| {
+        Rational::parse(&a.0, budget)?.compare(&Rational::parse(&b.0, budget)?, budget)
+    })?;
+    loan.answer.map_err(|fault| nrz_fault(place, account, fault, loan.used))
+}
+
+// The first magnitude outside 4,096 bits (´alg:pnwidth:fits´). The chunks are one literal at compile time.
+const EXCESS: &str = concat!(
+    "1044388881413152506691752710716624382579964249047383780384233483283953907971557456848826811934997558",
+    "3408901067144392628379875734381857936072632360878513652779459569765437099983403615901343837183144280",
+    "7001185594622637631883939771274567233468434458661749680790870580370407128404874011860911446797778359",
+    "8029006686938976881787785946905630190260940599579453432823469303026696443059025015972399867714215541",
+    "6938355598852914863182379144344967340878118726394964751001890413490084170616750936683338505510329720",
+    "8826955076998361636941193301521379682583718809183365675122131849284636812555022599830041234478486259",
+    "5674492194617023806505913245610825731835380087608622102834270197698202313169017678006675195485079921",
+    "6364193702853751247840149071591354599827905133996115517942711068311340905842728842797915548497829543",
+    "2353451706522326906139490598769300212296339568778287894844061600741294567491982305057164237715481632",
+    "1380631045902916136926708342856440730447899971901781465763473223850267253059899795996090799469201774",
+    "6248177184498674556592501783290704731194331655508075682218465717463732968849128195203174570024409266",
+    "1691087414838507841192980452298185733897764810312608590300130241346718972667321649151113160292078173",
+    "8033436090243804708340403154190336",
+);
+
+fn below_excess(digits: &str, account: &mut Account) -> Result<bool, Fault> {
+    account.order(1, digits.len().max(EXCESS.len()))?;
+    Ok((digits.len(), digits) < (EXCESS.len(), EXCESS))
+}
+
+/// Only a completed size reading can choose the second pass. Even a numerator already too large
+/// leaves the denominator comparison due (´alg:pnwidth:fits´), (´tab:pnwidth:wide´).
+pub(crate) fn fits(number: &Number, account: &mut Account) -> Result<bool, Fault> {
+    let text = number.text();
+    account.order(1, text.len())?;
+    let magnitude = text.strip_prefix('-').unwrap_or(text);
+    let (numerator, denominator) = magnitude.split_once('/').unwrap_or((magnitude, "1"));
+    let top = below_excess(numerator, account)?;
+    let bottom = below_excess(denominator, account)?;
+    Ok(top && bottom)
 }
 
 const EXPRESSION: Place = Place {
@@ -620,6 +734,24 @@ mod tests {
             ..Usage::default()
         };
         Account::new(Operation::Evaluate, limits)
+    }
+
+    /// Claim: Only the printed digits survive a wide loan.
+    /// Evidence: nrz writes a fraction in pieces. The first piece of the long one fills its block, which then doubles for
+    /// two more bytes, and the short one stands in the smallest block of eight. An integer of 21 digits would fit exactly
+    /// and show nothing. Spare room kept in either answer would lie beside the next loan although only the length is paid.
+    /// (´tab:pnwidth:wide´) ´claim:pnwidth:producer-wide-storage´
+    /// ´test:unit:wide-text-capacity´
+    #[test]
+    fn wide_text_capacity() {
+        let mut account = ample(1 << 21);
+        let permit = reserve_wide(&mut account).unwrap();
+        let nine = Number("99999999999999999999".into());
+        let third = Number("1/3".into());
+        let long = wide_sum(EXPRESSION, &nine, &third, &permit, &mut account).unwrap();
+        let short = wide_difference(EXPRESSION, &long, &nine, &permit, &mut account).unwrap();
+        assert_eq!((long.text(), long.0.capacity()), ("299999999999999999998/3", 23));
+        assert_eq!((short.text(), short.0.capacity()), ("1/3", 3));
     }
 
     /// Claim: A gain pays once for each text that it keeps, and for its whole question before the first visit.
