@@ -7,13 +7,17 @@ use super::{lend, lend_question};
 use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
-    values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Place, Projection, Quantity, Question, Value},
+    values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Pair, Place, Projection, Quantity, Question, Value},
 };
 use nrz_cas::{
-    Cas, Fault as NrzFault, FaultKind as NrzCause, Handle, Rational, Reference,
+    Cas, Fault as NrzFault, FaultKind as NrzCause, Handle, Location, Rational, Reference,
     domain::{AmbientDomain, ContextDraft, HeaderDraft, RegionDraft, RegionExpr},
-    enclosure::{CoordinateBound, EnclosureGoal, EnclosureRequest, Interval, RefinementPolicy},
+    enclosure::{
+        CoordinateBound, EnclosureCertificate, EnclosureGoal, EnclosureLaw, EnclosureOutcome, EnclosureReport, EnclosureRequest,
+        Interval, RefinementPolicy, UndecidedReason,
+    },
     limits::{Budget, BudgetKind},
+    proof::LemmaSchema,
     syntax::{AtomicSort, Branch, Declaration, Draft, Environment, ExpressionDraft, Field, Operator, Sort},
 };
 
@@ -178,6 +182,9 @@ const EXPRESSION: Place = Place {
 pub(super) enum Stop {
     Refused(NrzFault),
     Identity,
+    Interrupted,
+    Unsupported,
+    Precision,
 }
 
 impl From<NrzFault> for Stop {
@@ -191,6 +198,12 @@ impl Stop {
         match self {
             Self::Refused(fault) => nrz_fault(EXPRESSION, account, fault, used),
             Self::Identity => account.fault(FaultKind::BackendFailure, EXPRESSION, "identity"),
+            Self::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, "nrz refusal"),
+            Self::Unsupported => Fault {
+                cause: Cause::Nrz,
+                ..account.fault(FaultKind::Unsupported, EXPRESSION, "nrz refusal")
+            },
+            Self::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, "precision"),
         }
     }
 }
@@ -347,6 +360,151 @@ pub(super) fn admit<T>(
     loan.answer.map_err(|stop| stop.into_fault(account, loan.used))
 }
 
+/// Each law with the name of its schema, in the order of (´tab:pnextract:law-reach´).
+const LAWS: [(EnclosureLaw, &str); 7] = [
+    (EnclosureLaw::RationalInclusion, "enclosure.rational-inclusion"),
+    (EnclosureLaw::RootGrid, "enclosure.root-grid"),
+    (EnclosureLaw::LogAtanh, "enclosure.log-atanh"),
+    (EnclosureLaw::ExpTaylor, "enclosure.exp-taylor"),
+    (EnclosureLaw::SigmoidCompose, "enclosure.sigmoid-compose"),
+    (EnclosureLaw::TanhCompose, "enclosure.tanh-compose"),
+    (EnclosureLaw::PositivePower, "enclosure.positive-power"),
+];
+
+/// Each node takes the greatest index in `LAWS` among its own and those of its operands. Only the last
+/// node is read, so a node that the target does not use cannot change the law (´tab:pnfirst:round´).
+/// The loan pays for each node before it is visited (´alg:pnfirst:questions´).
+fn target_law(question: &Question, budget: &mut Budget) -> Result<(EnclosureLaw, &'static str), Stop> {
+    let mut laws: Vec<usize> = Vec::with_capacity(question.nodes.len());
+    for node in &question.nodes {
+        budget.work(1, Location::new("expected law"))?;
+        let law = |i: u32| laws.get(i as usize).copied().ok_or(Stop::Identity);
+        let both = |left, right| Ok::<usize, Stop>(law(left)?.max(law(right)?));
+        let greatest = match node {
+            Node::Literal(_) | Node::Variable(_) => 0,
+            Node::Add(s) => both(s.left, s.right)?,
+            Node::Subtract(d) => both(d.minuend, d.subtrahend)?,
+            Node::Multiply(p) => both(p.left, p.right)?,
+            Node::Divide(q) => both(q.dividend, q.divisor)?,
+            Node::Negate(i) => law(*i)?,
+            Node::SquareRoot(i) => law(*i)?.max(1),
+            Node::Logarithm(i) => law(*i)?.max(2),
+            Node::Exponential(i) => law(*i)?.max(3),
+            Node::Sigmoid(i) => law(*i)?.max(4),
+            Node::Tanh(i) => law(*i)?.max(5),
+            Node::PositivePower(p) => law(p.base)?.max(6),
+        };
+        laws.push(greatest);
+    }
+    laws.pop().and_then(|last| LAWS.get(last).copied()).ok_or(Stop::Identity)
+}
+
+/// nrz has already checked the certificate. This asks whether its law and form belong to this question and
+/// this policy. Of the schemas only the first and the last have a fixed name (´tab:pnfirst:round´).
+pub(super) fn judge_certificate(
+    question: &Question,
+    refinement: RefinementPolicy,
+    certificate: &EnclosureCertificate,
+    schemas: &[LemmaSchema],
+    budget: &mut Budget,
+) -> Result<bool, Stop> {
+    let (law, name) = target_law(question, budget)?;
+    Ok(certificate.law == law
+        && certificate.version == 1
+        && certificate.grid <= refinement.grid_ceiling
+        && Some(certificate.presentation) == refinement.precision.checked_add(2)
+        && schemas.iter().all(|schema| schema.version == 1)
+        && schemas
+            .first()
+            .is_some_and(|schema| schema.name == "enclosure.rational-inclusion")
+        && schemas.last().is_some_and(|schema| schema.name == name))
+}
+
+/// Both ends and, for a comparison, whether it holds.
+type Answer = (Pair, Option<bool>);
+
+/// Only the interval decides, so a comparison can end while it is still wide (´req:pninside:completion´).
+/// `None` calls for the next precision.
+fn decide(goal: &EnclosureGoal, interval: &Interval, narrow: bool, budget: &mut Budget) -> Result<Option<Answer>, Stop> {
+    let comparison = match goal {
+        EnclosureGoal::Width if narrow => None,
+        EnclosureGoal::Width => return Ok(None),
+        EnclosureGoal::LessThan(threshold) => {
+            if interval.upper().compare(threshold, budget)? == Ordering::Less {
+                Some(true)
+            } else if interval.lower().compare(threshold, budget)? != Ordering::Less {
+                Some(false)
+            } else {
+                return Ok(None);
+            }
+        }
+        EnclosureGoal::AtMost(_) | EnclosureGoal::Equal(_) => return Err(Stop::Identity),
+    };
+    let pair = Pair {
+        lower: Fraction(interval.lower().exact_string(budget)?),
+        upper: Fraction(interval.upper().exact_string(budget)?),
+    };
+    Ok(Some((pair, comparison)))
+}
+
+/// Follows (´tab:pnfirst:round´) from top to bottom, so a stop wins even beside a checked interval.
+/// `None` calls for the next precision.
+pub(super) fn read_report(
+    question: &Question,
+    submitted: &EnclosureRequest,
+    refinement: RefinementPolicy,
+    result: Result<EnclosureReport, NrzFault>,
+    budget: &mut Budget,
+) -> Result<Option<Answer>, Stop> {
+    let report = result?;
+    if let Some(fault) = report.resource_fault {
+        return Err(fault.into());
+    }
+    match report.outcome {
+        EnclosureOutcome::Interrupted => return Err(Stop::Interrupted),
+        EnclosureOutcome::Unsupported => return Err(Stop::Unsupported),
+        EnclosureOutcome::Exhausted => return Err(Stop::Identity),
+        EnclosureOutcome::Proved | EnclosureOutcome::Refuted | EnclosureOutcome::Bound | EnclosureOutcome::Undecided(_) => {}
+    }
+    let Some(checked) = report.checked else {
+        return match report.outcome {
+            EnclosureOutcome::Undecided(UndecidedReason::DomainBoundary) => Ok(None),
+            _ => Err(Stop::Identity),
+        };
+    };
+    if checked.request() != submitted || report.completed_rounds != 1 {
+        return Err(Stop::Identity);
+    }
+    let interval = checked.interval();
+    let width = interval.width(budget)?;
+    let tolerance = Rational::from_ratio(1, 2, budget)?.pow(i64::from(refinement.precision), budget)?;
+    let narrow = width.compare(&tolerance, budget)? != Ordering::Greater;
+    if report.precision_met != narrow {
+        return Err(Stop::Identity);
+    }
+    if !judge_certificate(question, refinement, checked.certificate(), checked.formal_schemas(), budget)? {
+        return Err(Stop::Identity);
+    }
+    decide(&submitted.goal, interval, narrow, budget)
+}
+
+/// All precisions share one store and one loan. The two texts are paid once the loan is closed, and only
+/// for a sufficient answer (´alg:pnfirst:questions´).
+pub(super) fn ask(question: &Question, account: &mut Account) -> Result<Answer, Fault> {
+    let answer = admit(question, account, |store, submitted, policies, budget| {
+        for &refinement in policies {
+            let result = store.enclose(submitted, refinement, budget, &mut |_| false);
+            if let Some(answer) = read_report(question, submitted, refinement, result, budget)? {
+                return Ok(answer);
+            }
+        }
+        Err(Stop::Precision)
+    })?;
+    let (ends, _) = &answer;
+    account.text(ends.lower.0.len().saturating_add(ends.upper.0.len()))?;
+    Ok(answer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,5 +550,28 @@ mod tests {
             assert_eq!(fault.predicate, "identity");
             assert_eq!(fault.spent.work, prefix.usage().work + 1);
         }
+    }
+
+    /// Claim: Only nodes that the target uses select the law, and a wide interval can decide a comparison.
+    /// Evidence: The unused hyperbolic tangent stands below the root in the table of laws, and the last
+    /// operation alone would give rational inclusion. The lower end equals the threshold, so less is false.
+    /// Four bytes pay for `-3` and `-1` and for nothing else.
+    /// (´tab:pnfirst:round´) ´claim:pnfirst:producer-reach´
+    /// ´test:unit:reachable-root-under-negation´
+    #[test]
+    fn reachable_root_under_negation() {
+        let question = Question {
+            pairs: vec![Pair {
+                lower: Fraction("1".into()),
+                upper: Fraction("9".into()),
+            }],
+            nodes: vec![Node::Variable(0), Node::Tanh(0), Node::SquareRoot(0), Node::Negate(2)],
+            goal: Goal::LessThan(Fraction("-3".into())),
+        };
+        let mut account = ample(4);
+        let (pair, result) = ask(&question, &mut account).unwrap();
+        assert_eq!((pair.lower.0.as_str(), pair.upper.0.as_str()), ("-3", "-1"));
+        assert_eq!(result, Some(false));
+        assert_eq!(account.usage().storage, 4);
     }
 }
