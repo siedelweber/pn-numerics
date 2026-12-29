@@ -31,9 +31,9 @@ fn keep_list<T>(account: &mut Account, count: usize) -> Checked<Vec<T>> {
     Ok(Vec::with_capacity(count))
 }
 
-pub(super) struct Units<'a> {
-    pub(super) amount: Quantity,
-    pub(super) boundary: &'a Key,
+pub(in crate::epoch) struct Units<'a> {
+    pub(in crate::epoch) amount: Quantity,
+    pub(in crate::epoch) boundary: &'a Key,
 }
 
 impl Units<'_> {
@@ -50,14 +50,18 @@ impl Units<'_> {
     }
 
     fn count(&self, account: &mut Account, place: Place, count: usize) -> Checked<Value> {
-        let length = if count == 0 { 1 } else { count.ilog10() as usize + 1 };
-        account.text(length)?;
-        let mut text = String::with_capacity(length);
-
-        write!(text, "{count}").expect("writing to a string");
-        let value = verifier::read(place, &Fraction(text), account)?;
+        let value = whole(account, place, count)?;
         self.value(account, &Quantity::Count, value)
     }
+}
+
+// A length that Check has counted itself, as an exact number.
+fn whole(account: &mut Account, place: Place, count: usize) -> Checked<Number> {
+    let length = if count == 0 { 1 } else { count.ilog10() as usize + 1 };
+    account.text(length)?;
+    let mut text = String::with_capacity(length);
+    write!(text, "{count}").expect("writing to a string");
+    Ok(verifier::read(place, &Fraction(text), account)?)
 }
 
 fn price(account: &mut Account, causes: &Causes) -> Checked<Value> {
@@ -804,4 +808,201 @@ fn stamp_sum(account: &mut Account, books: &Books, standing: &[Standing]) -> Che
             .map_err(|f| calculation(account, f, "add", "stamp-sum", Some(actor)))?;
     }
     Ok(total)
+}
+
+/// What the hop reads of one person, with the place of their row in F (´alg:pnwidth:hop´).
+pub(in crate::epoch) struct Frozen<'a> {
+    pub balance: &'a Value,
+    pub count: &'a Value,
+    pub source: &'a Source,
+    pub cells: &'a [Cell],
+    pub hull: &'a Hull,
+    pub place: Place,
+}
+
+/// What arrives at one person, the amount already divided by u, and the standing that follows (´req:pnwidth:hop´).
+pub(in crate::epoch) struct Arrival {
+    pub amount: Fraction,
+    pub count: Fraction,
+    pub standing: Standing,
+}
+
+// Whether a cell weighs one. Otherwise it weighs nothing or its root ends the hop, and a zero wins even beside a
+// fraction (´alg:pnwidth:weight´).
+fn weighs_one(account: &mut Account, cell: &Cell) -> Checked<bool> {
+    let place = epoch("Epoch.anchor");
+    let [x, y] = match cell.coordinates.as_slice() {
+        [] => return Ok(true),
+        [x, y] => [x, y].map(|row| row.value.number.0.trim_start_matches('-').as_bytes()),
+        _ => return Err(mistake(account, place)),
+    };
+    if account.equal(x, b"0")? || account.equal(y, b"0")? {
+        return Ok(false);
+    }
+    if account.equal(x, b"1")? && account.equal(y, b"1")? {
+        return Ok(true);
+    }
+    super::one(account, place, "root", FindingState::Unresolved, &cell.author).map(|()| false)
+}
+
+// Recipient and origin of each unit of weight, sorted by recipient. The self base of each person is one of them. The
+// cells are read by their first act across all authors, because the first root in that order ends the hop
+// (´alg:pnwidth:weight´).
+fn incoming(account: &mut Account, rows: &[Frozen<'_>]) -> Checked<Vec<(usize, usize)>> {
+    let place = epoch("Epoch.anchor");
+    let mut count = 0;
+    for row in rows {
+        account.visit()?;
+        count += row.cells.len();
+    }
+    let mut cells = keep_list(account, count)?;
+    let mut longest = 0;
+    for (origin, row) in rows.iter().enumerate() {
+        account.visit()?;
+        for cell in row.cells {
+            account.visit()?;
+            let first = cell.acts.first().ok_or_else(|| mistake(account, place))?;
+            longest = longest.max(first.bytes.len());
+            cells.push((first, origin, cell));
+        }
+    }
+    account.order(cells.len(), longest)?;
+    cells.sort_unstable_by_key(|entry| entry.0);
+    let actors = sorted(account, rows, |row| (&row.source.actor, None))?;
+    let mut edges = keep_list(account, rows.len() + count)?;
+    for index in 0..rows.len() {
+        edges.push((index, index));
+    }
+    for (_, origin, cell) in cells {
+        account.visit()?;
+        if weighs_one(account, cell)? {
+            let (target, _) = actors
+                .find(account, (&cell.recipient, None))?
+                .ok_or_else(|| mistake(account, place))?;
+            edges.push((target, origin));
+        }
+    }
+    account.order(edges.len(), size_of::<(usize, usize)>())?;
+    edges.sort_unstable();
+    Ok(edges)
+}
+
+// Equal edges stand together. They make one entry in the row of their origin, which is divided by the total of that
+// row (´alg:pnwidth:masses´).
+fn shares(account: &mut Account, rows: &[Frozen<'_>]) -> Checked<Vec<((usize, usize), Number)>> {
+    let place = epoch("Epoch.anchor");
+    let edges = incoming(account, rows)?;
+    let mut totals = keep_list(account, rows.len())?;
+    totals.resize(rows.len(), 0_usize);
+    for &(_, origin) in &edges {
+        account.visit()?;
+        totals[origin] += 1;
+    }
+    // No more entries than edges.
+    let mut shares = keep_list(account, edges.len())?;
+    let mut rest = edges.as_slice();
+    while let Some(&edge) = rest.first() {
+        let mut weight = 0;
+        for next in rest {
+            account.visit()?;
+            if *next != edge {
+                break;
+            }
+            weight += 1;
+        }
+        rest = &rest[weight..];
+        let part = whole(account, place, weight)?;
+        let total = whole(account, place, totals[edge.1])?;
+        shares.push((edge, verifier::quotient(place, &part, &total, account)?));
+    }
+    Ok(shares)
+}
+
+// Amounts and counts pass through here one after the other. Everything sent is known before anything arrives, so no
+// mass travels two hops (´alg:pnwidth:masses´).
+fn channel(
+    account: &mut Account,
+    rows: &[Frozen<'_>],
+    shares: &[((usize, usize), Number)],
+    masses: &[Number],
+) -> Checked<Vec<Number>> {
+    let place = epoch("Epoch.anchor");
+    let one = literal(account, place, "1")?;
+    let mut sent = keep_list(account, rows.len())?;
+    let mut arrived = keep_list(account, rows.len())?;
+    for (row, mass) in rows.iter().zip(masses) {
+        account.visit()?;
+        let emission = number(account, place, &row.source.emission)?;
+        let kept = verifier::difference(place, &one, &emission, account)?;
+        sent.push(verifier::product(place, &emission, mass, account)?);
+        arrived.push(verifier::product(place, &kept, mass, account)?);
+    }
+    for ((target, origin), share) in shares {
+        account.visit()?;
+        let term = verifier::product(place, &sent[*origin], share, account)?;
+        arrived[*target] = verifier::sum(place, &arrived[*target], &term, account)?;
+    }
+    Ok(arrived)
+}
+
+/// One exact hop from rows in Actor order. It gives back what arrives at each person in the same order, or the first
+/// stop of (´tab:pnwidth:anchor-stops´) and nothing beside it.
+pub(in crate::epoch) fn hop(
+    account: &mut Account,
+    units: &Units<'_>,
+    numeraire: &Value,
+    rows: &[Frozen<'_>],
+) -> Checked<Vec<Arrival>> {
+    let place = epoch("Epoch.anchor");
+    let shares = shares(account, rows)?;
+    let u = number(account, place, numeraire)?;
+    let mut amounts = keep_list(account, rows.len())?;
+    let mut counts = keep_list(account, rows.len())?;
+    for row in rows {
+        account.visit()?;
+        let balance = number(account, place, row.balance)?;
+        // A size shows nothing here, a division by zero its operation (´tab:pnfirst:stops´).
+        let amount = verifier::quotient(place, &balance, &u, account).map_err(|f| {
+            if f.predicate == "size" {
+                Refusal::from(f)
+            } else {
+                calculation(account, f, "divide", "", None)
+            }
+        })?;
+        amounts.push(amount);
+        counts.push(number(account, place, row.count)?);
+    }
+    let amounts = channel(account, rows, &shares, &amounts)?;
+    let counts = channel(account, rows, &shares, &counts)?;
+    let zero = literal(account, place, "0")?;
+    let mut result = keep_list(account, rows.len())?;
+    for ((row, amount), count) in rows.iter().zip(amounts).zip(counts) {
+        account.visit()?;
+        if !verifier::order(place, &count, &zero, account)?.is_gt() {
+            return Err(mistake(account, place));
+        }
+        // The own B and H need not stand in the proportion that arrives. So the hull is tested in place of B = uHr
+        // (´req:pnwidth:hop´).
+        let rate = verifier::quotient(place, &amount, &count, account)?;
+        let low = number(account, place, &row.hull.least)?;
+        let high = number(account, place, &row.hull.greatest)?;
+        if verifier::order(place, &rate, &low, account)?.is_lt() || verifier::order(place, &rate, &high, account)?.is_gt() {
+            return Err(mistake(account, place));
+        }
+        let full =
+            verifier::product(row.place, &u, &rate, account).map_err(|f| calculation(account, f, "multiply", "full", None))?;
+        let reduced = computed(account, units.boundary, rate)?;
+        account.row::<Value>()?;
+        let full = Support::Exact(Box::new(units.amount(account, full)?));
+        result.push(Arrival {
+            amount: amount.into_fraction(),
+            count: count.into_fraction(),
+            standing: Standing {
+                actor: account.keep(&row.source.actor)?,
+                reduced,
+                full,
+            },
+        });
+    }
+    Ok(result)
 }

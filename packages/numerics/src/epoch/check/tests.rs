@@ -1,6 +1,6 @@
 //! Controls of Check for order, places, payment and evidence.
 
-use super::books::{Books, Column, Units, runs};
+use super::books::{Arrival, Books, Column, Frozen, Units, runs};
 use super::{Causes, Check, Comparison, FindingState, Maps, Quantity, Support, run};
 use crate::epoch::fixtures::{empty_causes, empty_record, key, ratio};
 use crate::epoch::{
@@ -1164,4 +1164,126 @@ fn hop_payments() {
         work = next;
     }
     assert!(stopped(work - 1).is_some());
+}
+
+// A keeps everything. B keeps half and sends a sixth to A, because two cells with one zero each weigh nothing, even
+// beside a fraction. The names are those of A, the boundary and the unit. The rows of F run against the Actor order.
+fn arrive([first, now, unit]: [&str; 3], numeraire: &str, limits: Limits) -> (Limits, super::Checked<Vec<Arrival>>) {
+    use super::{Account, Operation, at, books::hop, field};
+    use crate::epoch::{
+        fixtures::value,
+        values::{Hull, Named, Source},
+    };
+    let now = &key(Key::BOUNDARY, now);
+    let amount = Quantity::Amount(key(Key::DECLARATION, unit));
+    let [a, b] = [first, "B"].map(|name| key(Key::ACTOR, name));
+    let cell = |author: &Key, recipient: &Key, id: &str, coordinates: &[&str]| Cell {
+        author: author.clone(),
+        acts: vec![key(Key::ACT, id)],
+        recipient: recipient.clone(),
+        coordinates: ["polarity", "reaction"]
+            .into_iter()
+            .zip(coordinates)
+            .map(|(name, number)| Named {
+                name: key(Key::DECLARATION, name),
+                value: ratio(number, now),
+            })
+            .collect(),
+    };
+    let cells = [
+        vec![cell(&a, &a, "a", &[])],
+        vec![
+            cell(&b, &b, "b", &[]),
+            cell(&b, &a, "d", &["1", "1"]),
+            cell(&b, &b, "e", &["1/2", "0"]),
+            cell(&b, &b, "f", &["0", "-1/3"]),
+        ],
+    ];
+    let sources = [(&a, "1", "0"), (&b, "2", "1/2")].map(|(actor, rate, emission)| Source {
+        actor: actor.clone(),
+        rate: ratio(rate, now),
+        emission: ratio(emission, now),
+    });
+    let hulls = [(&a, "1"), (&b, "2")].map(|(actor, least)| Hull {
+        actor: actor.clone(),
+        least: ratio(least, now),
+        greatest: ratio("2", now),
+    });
+    let balances = ["3", "12"].map(|number| value(amount.clone(), number, now, now));
+    let counts = ["1", "2"].map(|number| value(Quantity::Count, number, now, now));
+    let rows = [0, 1].map(|index| Frozen {
+        balance: &balances[index],
+        count: &counts[index],
+        source: &sources[index],
+        cells: &cells[index],
+        hull: &hulls[index],
+        place: at(field("Entering.F"), 1 - index),
+    });
+    let units = Units { amount, boundary: now };
+    let mut account = Account::new(Operation::Check, limits);
+    let result = hop(&mut account, &units, &ratio(numeraire, now), &rows);
+    (account.usage(), result)
+}
+
+/// Claim: The hop pays for each key in its answer and copies no other, and a loan that runs out stands where its number
+/// serves (´alg:pnwidth:hop-cost´), (´tab:pnwidth:anchor-stops´).
+/// Evidence: The answer holds the Actor key of A once, the unit twice and the boundary eight times. So one byte more in
+/// such a key costs that many bytes, less if a copy is unpaid and more if one is made for nothing. Then let each budget
+/// pay for the step that stopped the one before. Only the product for a full standing may stop in F, at the supplied
+/// position and before the next person begins. A zero numeraire shows the operation that it stops. All numbers are set
+/// by hand.
+/// ´claim:pnwidth:check-arrival-payment´
+/// ´test:unit:check-arrival-payment´
+#[test]
+fn check_arrival_payment() {
+    use super::{FaultKind, Witness, at, epoch, field};
+    use crate::epoch::fixtures::{fraction, value};
+    let names = ["A", "0", "U"];
+    let now = &key(Key::BOUNDARY, "0");
+    let unit = Quantity::Amount(key(Key::DECLARATION, "U"));
+    let (spent, result) = arrive(names, "3", AMPLE);
+    let arrivals = result.ok().unwrap();
+    assert_eq!(arrivals.len(), 2);
+    for (arrival, (actor, amount, count, rate, full)) in arrivals
+        .iter()
+        .zip([("A", "5/3", "4/3", "5/4", "15/4"), ("B", "10/3", "5/3", "2", "6")])
+    {
+        assert_eq!(arrival.amount, fraction(amount));
+        assert_eq!(arrival.count, fraction(count));
+        assert_eq!(arrival.standing.actor, key(Key::ACTOR, actor));
+        assert_eq!(arrival.standing.reduced, Support::Exact(Box::new(ratio(rate, now))));
+        let expected = value(unit.clone(), full, now, now);
+        assert_eq!(arrival.standing.full, Support::Exact(Box::new(expected)));
+    }
+
+    for (longer, copies) in [(["AA", "0", "U"], 1), (["A", "0", "UU"], 2), (["A", "00", "U"], 8)] {
+        assert_eq!(arrive(longer, "3", AMPLE).0.storage, spent.storage + copies);
+    }
+
+    let mut places = Vec::new();
+    let mut work = 0;
+    while let Err(stop) = arrive(names, "3", Limits { work, ..AMPLE }).1 {
+        let fault = stop.fault;
+        let FaultKind::ResourceExhausted(short) = fault.kind else {
+            panic!("expected a limit");
+        };
+        assert!(fault.witness.is_none());
+        if fault.place != epoch("account") && places.last() != Some(&fault.place) {
+            places.push(fault.place);
+        }
+        let next = fault.spent.work + short.requested;
+        assert!(next > work);
+        work = next;
+    }
+    let [last, first] = [0, 1].map(|row| at(field("Entering.F"), row));
+    assert_eq!(places, [epoch("Epoch.anchor"), first, epoch("Epoch.anchor"), last]);
+
+    let fault = arrive(names, "0", AMPLE).1.err().unwrap().fault;
+    assert_eq!((fault.place, fault.predicate), (epoch("Epoch.anchor"), "nonzero divisor"));
+    let shown = Shown::Calculation {
+        operation: "divide",
+        column: None,
+        term: None,
+    };
+    assert_eq!(fault.witness, Some(Box::new(Witness { within: None, shown })));
 }

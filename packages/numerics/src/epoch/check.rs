@@ -18,14 +18,14 @@ use super::{
 use copy::{Copied, within};
 
 mod acts;
-mod books;
+pub(super) mod books;
 mod copy;
 
 type Checked<T = ()> = Result<T, Refusal>;
 
-struct Refusal {
+pub(super) struct Refusal {
     // The opening reserve covers one stop. Keep the error arm small and box only after opening.
-    fault: Box<Fault>,
+    pub(super) fault: Box<Fault>,
     state: FindingState,
 }
 
