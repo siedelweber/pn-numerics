@@ -13,6 +13,7 @@ pub(crate) mod arithmetic;
 mod cases;
 pub(crate) mod check;
 pub(crate) mod evaluate;
+pub(crate) mod grid;
 mod leaves;
 mod ordering;
 pub(crate) mod values;
