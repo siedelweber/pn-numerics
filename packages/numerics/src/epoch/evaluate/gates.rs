@@ -79,10 +79,11 @@ pub(super) fn displays(
     Ok((balances, benchmarks))
 }
 
+// A singleton and the hop at rung zero both give an exact standing (´req:pnwidth:hop´).
 fn point<'a>(a: &Account, support: &'a Support) -> Result<&'a Value, Fault> {
     match support {
         Support::Exact(value) => Ok(value),
-        Support::Range(_) => Err(a.fault(FaultKind::Unsupported, place(Epoch, "Epoch.width"), "width")),
+        Support::Range(_) => Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.anchor"), "identity")),
     }
 }
 
@@ -141,7 +142,7 @@ fn stamp_sum(a: &mut Account, terms: &mut [Term<'_>], loc: Place) -> Result<prod
     Ok(sum)
 }
 
-// Production selects the sole attempt at one (´def:pnfirst:record´), (´alg:pnfirst:gates´).
+// Rung zero has no attempt and its fence is exactly zero, so there the certificate is 0 ≤ 1 (´alg:pnfirst:gates´).
 fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(bool, Comparison), Fault> {
     if s.maps.acts.rows().is_empty() {
         return Ok((true, Comparison::Empty("no acts")));
@@ -163,6 +164,10 @@ fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(boo
         };
         let bound = producer::read(loc, &left.number, a)?;
         return at_most(a, loc, (&left, &bound), (&unit, &one));
+    }
+    if a.equal(solution.rung.number.0.as_bytes(), b"0")? {
+        let nil = literal(a, loc, "0")?;
+        return at_most(a, loc, (&solution.rung, &nil), (&unit, &one));
     }
     Err(a.fault(FaultKind::BackendFailure, loc, "identity"))
 }

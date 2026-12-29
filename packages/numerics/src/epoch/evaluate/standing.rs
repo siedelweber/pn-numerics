@@ -1,12 +1,13 @@
 //! One hop from immutable sources, then the image at zero width (´alg:pnfirst:width´), (´alg:pnfirst:image´).
-//! For a positive width one exact hop of both masses, which the entry does not reach yet (´alg:pnwidth:hop´).
+//! At a positive width the fence and then one exact hop of both masses (´alg:pnwidth:verdict´).
 use super::super::ordering::sorted;
-use super::super::values::{Cell, FaultKind, Fraction, Hull, Key, Source, Standing};
+use super::super::values::{Cell, FaultKind, Fraction, Hull, Key, Pair, Source, Standing};
 use super::accounts::{Edge, Frozen};
+use super::fence::{FENCE, fence};
 use super::producer::Number;
 use super::{
-    Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Operand, Place, Quantity, RangeSupport, Relation, Shown, Solution,
-    Subject, Support, Value, at, calculate, compared, current, integer, literal, place, producer, rows, show, zero,
+    Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Ledger, Operand, Phase, Place, Quantity, RangeSupport, Shown, Solution,
+    Subject, Support, Value, Verdict, at, calculate, current, integer, literal, place, producer, rows, show, zero,
 };
 
 fn order(a: &mut Account, left: &Value, right: &Value) -> Result<std::cmp::Ordering, Fault> {
@@ -54,65 +55,189 @@ pub(super) fn hop(a: &mut Account, sources: &[Source], edges: &[Edge]) -> Result
     Ok(hulls)
 }
 
-// A positive diameter anywhere proves positive width without a subtraction (´alg:pnfirst:width´).
-fn singleton(a: &mut Account, hull: &Hull) -> Result<(), Fault> {
-    if order(a, &hull.least, &hull.greatest)?.is_lt() {
-        let stop = a.fault(FaultKind::Unsupported, place(Epoch, "Epoch.width"), "width");
-        return Err(compared(
-            a,
-            stop,
-            Some(&hull.actor),
-            &hull.least,
-            Relation::GreaterEqual,
-            &hull.greatest,
-        )?);
+// The largest difference over all hulls. None stands for zero, also without authors (´alg:pnwidth:join´).
+pub(super) fn width(a: &mut Account, hulls: &[Hull]) -> Result<Option<Number>, Fault> {
+    let loc = place(Epoch, "Epoch.width");
+    let mut widest = None;
+    for hull in hulls {
+        a.visit()?;
+        let low = producer::read(loc, &hull.least.number, a)?;
+        let high = producer::read(loc, &hull.greatest.number, a)?;
+        if producer::order(loc, &low, &high, a)?.is_lt() {
+            let span = producer::difference(loc, &high, &low, a)?;
+            let wider = match &widest {
+                Some(previous) => producer::order(loc, &span, previous, a)?.is_gt(),
+                None => true,
+            };
+            if wider {
+                widest = Some(span);
+            }
+        }
     }
-    Ok(())
+    Ok(widest)
 }
 
 fn exact(a: &mut Account, value: &Value) -> Result<Support, Fault> {
     Ok(Support::Exact(Box::new(a.copy(value)?)))
 }
 
-pub(super) fn solve(a: &mut Account, subject: &Subject<'_>, frozen: Frozen) -> Result<Solution, Fault> {
-    let frame = &subject.causes.frame;
-    let hulls = hop(a, &frozen.sources, &frozen.edges)?;
-    let standing = image(a, subject, &hulls)?;
-    // A singleton has zero diameter. With no actors the same width gives the same attempt.
-    let zero_width = zero(a, &Quantity::Ratio, &frame.current, &frame.current)?;
+const RUNG: Place = place(Epoch, "Epoch.rung");
+
+fn ratio(a: &mut Account, now: &Key, loc: Place, text: &'static str) -> Result<Value, Fault> {
+    let n = literal(a, loc, text)?;
+    a.value(&Quantity::Ratio, now, now, n.into_fraction())
+}
+
+// The sole attempt stands at rung one with both ends of its product (´alg:pnwidth:choose´).
+fn attempt(a: &mut Account, now: &Key, ends: Pair) -> Result<Attempt, Fault> {
     a.row::<RangeSupport>()?;
-    let bound = RangeSupport {
+    let range = RangeSupport {
         quantity: Quantity::Ratio,
-        boundary: a.keep(&frame.current)?,
-        vintage: a.keep(&frame.current)?,
-        lower: literal(a, place(Epoch, "Epoch.width"), "0")?.into_fraction(),
-        upper: literal(a, place(Epoch, "Epoch.width"), "0")?.into_fraction(),
+        boundary: a.keep(now)?,
+        vintage: a.keep(now)?,
+        lower: ends.lower,
+        upper: ends.upper,
     };
-    let one = literal(a, place(Epoch, "Epoch.rung"), "1")?;
     a.row::<Attempt>()?;
-    let attempt = Attempt {
-        rung: a.value(&Quantity::Ratio, &frame.current, &frame.current, one.into_fraction())?,
-        mc: Support::Range(Box::new(bound)),
+    Ok(Attempt {
+        rung: ratio(a, now, RUNG, "1")?,
+        mc: Support::Range(Box::new(range)),
+    })
+}
+
+fn recover(a: &mut Account, s: &Subject<'_>, frozen: &Frozen, hulls: &[Hull], ledger: &Ledger) -> Result<Vec<Arrival>, Fault> {
+    // Sources, hulls and ledger rows all follow the sorted funding index. B and H have not changed since the freeze
+    // (´alg:pnwidth:hop´).
+    let mut people = rows::<FrozenRow<'_>>(a, hulls.len())?;
+    for (((source, hull), author), (i, _)) in frozen
+        .sources
+        .iter()
+        .zip(hulls)
+        .zip(&ledger.authors)
+        .zip(s.maps.funding.rows())
+    {
+        a.visit()?;
+        people.push(FrozenRow {
+            funding: *i,
+            balance: &author.columns.balance,
+            count: &author.columns.count,
+            source,
+            hull,
+        });
+    }
+    anchor(a, &s.causes.frame.current, &s.quantities.amount, &s.u, &people, &frozen.cells)
+}
+
+// Compare the assembled answer with the product and the hop on which it rests, without repeating either
+// (´alg:pnwidth:verdict´), (´req:pninside:certify´). Only a rung that did not pass leads here, so zero is selected.
+pub(super) fn verify(
+    a: &mut Account,
+    s: &Subject<'_>,
+    solution: &Solution,
+    pair: &Pair,
+    arrivals: &[Arrival],
+) -> Result<(), Fault> {
+    a.phase(Phase::Verification);
+    let [out] = solution.attempts.as_slice() else {
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
     };
+    a.visit()?;
+    let Support::Range(range) = &out.mc else {
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+    };
+    let now = &s.causes.frame.current;
+    let unit = ratio(a, now, FENCE, "1")?;
+    let selected = ratio(a, now, FENCE, "0")?;
+    if !a.same(&out.rung, &unit)?
+        || !a.same(&solution.rung, &selected)?
+        || !a.same(&range.quantity, &unit.quantity)?
+        || !a.same(&range.boundary, &unit.boundary)?
+        || !a.same(&range.vintage, &unit.vintage)?
+        || !a.same(&range.lower, &pair.lower)?
+        || !a.same(&range.upper, &pair.upper)?
+    {
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+    }
+    if !a.same(&solution.image, &Image::Unique)? || solution.standing.len() != arrivals.len() {
+        return Err(identity(a));
+    }
+    for (row, arrival) in solution.standing.iter().zip(arrivals) {
+        a.visit()?;
+        a.visit()?;
+        if !a.same(row, &arrival.standing)? {
+            return Err(identity(a));
+        }
+    }
+    a.phase(Phase::Production);
+    Ok(())
+}
+
+pub(super) fn solve(a: &mut Account, subject: &Subject<'_>, frozen: Frozen, ledger: &Ledger) -> Result<Solution, Fault> {
+    let now = &subject.causes.frame.current;
+    let hulls = hop(a, &frozen.sources, &frozen.edges)?;
+    if let Some(w) = width(a, &hulls)? {
+        return anchored(a, subject, frozen, ledger, hulls, w);
+    }
+    let standing = image(a, subject, &hulls)?;
+    let nil = zero(a, &Quantity::Ratio, now, now)?;
+    let loc = place(Epoch, "Epoch.width");
+    let ends = Pair {
+        lower: literal(a, loc, "0")?.into_fraction(),
+        upper: literal(a, loc, "0")?.into_fraction(),
+    };
+    let attempt = attempt(a, now, ends)?;
     let rung = a.keep(&attempt.rung)?;
+    Ok(Solution {
+        cells: frozen.cells,
+        sources: frozen.sources,
+        hulls,
+        standing,
+        width: exact(a, &nil)?,
+        attempts: vec![attempt],
+        rung,
+        image: Image::Unique,
+    })
+}
+
+// A pass at rung one needs a trial. A failure and a settled straddle both select zero, where the hop is exact
+// (´tab:pnwidth:choose´), (´alg:pnwidth:verdict´).
+fn anchored(
+    a: &mut Account,
+    subject: &Subject<'_>,
+    frozen: Frozen,
+    ledger: &Ledger,
+    hulls: Vec<Hull>,
+    w: Number,
+) -> Result<Solution, Fault> {
+    let now = &subject.causes.frame.current;
+    let (pair, verdict) = fence(a, &w, &subject.wall)?;
+    if verdict == Verdict::Pass {
+        return Err(a.fault(FaultKind::Unsupported, place(Epoch, "Epoch.trial"), "trial"));
+    }
+    let arrivals = recover(a, subject, &frozen, &hulls, ledger)?;
+    let mut standing = rows::<Standing>(a, arrivals.len())?;
+    for arrival in &arrivals {
+        a.visit()?;
+        standing.push(a.keep(&arrival.standing)?);
+    }
+    let ends = a.keep(&pair)?;
+    let attempt = attempt(a, now, ends)?;
     let solution = Solution {
         cells: frozen.cells,
         sources: frozen.sources,
         hulls,
         standing,
-        width: exact(a, &zero_width)?,
+        width: point(a, now, &Quantity::Ratio, w)?,
         attempts: vec![attempt],
-        rung,
+        rung: ratio(a, now, RUNG, "0")?,
         image: Image::Unique,
     };
+    verify(a, subject, &solution, &pair, &arrivals)?;
     Ok(solution)
 }
 
+// Only at width zero, where each hull is a single point (´alg:pnfirst:image´).
 pub(super) fn image(a: &mut Account, subject: &Subject<'_>, hulls: &[Hull]) -> Result<Vec<Standing>, Fault> {
-    for hull in hulls {
-        a.visit()?;
-        singleton(a, hull)?;
-    }
     let mut standing = rows::<Standing>(a, hulls.len())?;
     for (hull, (i, _)) in hulls.iter().zip(subject.maps.funding.rows()) {
         a.visit()?;

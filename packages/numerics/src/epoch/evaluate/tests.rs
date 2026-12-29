@@ -224,24 +224,18 @@ fn evaluate_registration_joins() {
     assert_eq!(answer.slack.number.0, "1");
 }
 
-fn width(stop: Fault, who: &str, low: &str, high: &str) {
-    use crate::epoch::fixtures::{key, ratio};
-    let now = empty_causes().frame.current;
-    let end = |n| Support::Exact(Box::new(ratio(n, &now)));
+fn wide() -> Limits {
+    Limits {
+        storage: 32_000_000,
+        work: 2_000_000_000,
+        ..limits()
+    }
+}
+
+fn target(c: &Causes) {
+    let stop = fault_with_limits(c, wide());
     assert_eq!(stop.kind, FaultKind::Unsupported);
-    assert_eq!((stop.place, stop.predicate), (place(Epoch, "Epoch.width"), "width"));
-    let witness = stop.witness.unwrap();
-    assert_eq!(witness.within, None);
-    assert_eq!(
-        witness.shown,
-        Shown::Compared(vec![Comparison::Tested(Tested {
-            subject: Some(key(Key::ACTOR, who)),
-            left: end(low),
-            relation: Relation::GreaterEqual,
-            right: end(high),
-            verdict: Verdict::Fail,
-        })])
-    );
+    assert_eq!((stop.place, stop.predicate), (place(Input, "Present.w"), "target"));
 }
 
 /// Claim: A rate reaches its recipient alone and moves either end, and a silent writer retains its own point.
@@ -274,16 +268,7 @@ fn evaluate_hop() -> Result<(), Fault> {
         ends(&hulls),
         [("2", "2"), ("1", "2"), ("1", "1")].map(|(l, r)| (fraction(l), fraction(r)))
     );
-    let causes = writers();
-    let mut account = Account::new(Operation::Evaluate, limits());
-    let subject = prepare(&mut account, &causes)?;
-    let frozen = accounts::Frozen {
-        edges: Vec::from(links()),
-        cells: vec![],
-        sources: sources.to_vec(),
-    };
-    let stop = standing::solve(&mut account, &subject, frozen).unwrap_err();
-    width(stop, "B", "1", "2");
+    assert_eq!(standing::width(&mut a, &hulls)?.unwrap().text(), "1");
     let unchanged = standing::hop(&mut a, &sources, &edges[1..])?;
     assert_eq!(unchanged[1].greatest.number, fraction("1"));
     sources[0].rate = ratio("0");
@@ -297,10 +282,14 @@ fn evaluate_hop() -> Result<(), Fault> {
         source.emission = ratio("1");
     }
     let ring = [(0, 1), (1, 2), (2, 0), (2, 1)].map(|(from, to)| accounts::Edge { from, to });
+    let mut ring_hulls = standing::hop(&mut a, &sources, &ring)?;
     assert_eq!(
-        ends(&standing::hop(&mut a, &sources, &ring)?),
+        ends(&ring_hulls),
         [("1", "3"), ("1", "3"), ("2", "3")].map(|(l, r)| (fraction(l), fraction(r)))
     );
+    // The widest row is neither the first nor the last (´alg:pnwidth:join´).
+    ring_hulls[0].greatest = ratio("3/2");
+    assert_eq!(standing::width(&mut a, &ring_hulls)?.unwrap().text(), "2");
     Ok(())
 }
 
@@ -357,6 +346,67 @@ fn evaluate_cells() -> Result<(), Fault> {
     Ok(())
 }
 
+/// Claim: Verification compares both ends, the selection and ordered rows against their evidence (´alg:pnwidth:verdict´).
+/// Evidence: Either end changes alone, and no gate at rung zero reads one. Exchanged actors keep the same set of
+/// points. Each must fail verification at its own calculation (´tab:pnwidth:stops´).
+/// ´claim:pnwidth:evaluate-binding´
+/// ´test:unit:evaluate-binding´
+#[test]
+fn evaluate_binding() -> Result<(), Fault> {
+    use crate::epoch::fixtures::fraction;
+    let c = writers();
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let s = prepare(&mut a, &c)?;
+    let books = accounts::account(&mut a, &s)?;
+    let mut solution = standing::solve(&mut a, &s, books.frozen.unwrap(), &books.ledger)?;
+    let arrivals = solution
+        .standing
+        .iter()
+        .map(|row| standing::Arrival {
+            amount: fraction("1"),
+            count: fraction("1"),
+            standing: row.clone(),
+        })
+        .collect::<Vec<_>>();
+    let pair = super::super::values::Pair {
+        lower: fraction("2"),
+        upper: fraction("3"),
+    };
+    solution.rung.number = fraction("0");
+    let Support::Range(bounds) = &mut solution.attempts[0].mc else {
+        panic!("range")
+    };
+    bounds.lower = fraction("2");
+    bounds.upper = fraction("3");
+    standing::verify(&mut a, &s, &solution, &pair, &arrivals)?;
+    let mut mismatch = |candidate: &Solution, field| {
+        let stop = standing::verify(&mut a, &s, candidate, &pair, &arrivals).unwrap_err();
+        assert_eq!(
+            (stop.phase, stop.place.field, stop.predicate),
+            (Phase::Verification, field, "identity")
+        );
+    };
+    for (lower, upper) in [("1", "3"), ("2", "4")] {
+        let mut changed = solution.clone();
+        if let Support::Range(bounds) = &mut changed.attempts[0].mc {
+            bounds.lower = fraction(lower);
+            bounds.upper = fraction(upper);
+        }
+        mismatch(&changed, "Epoch.fence");
+    }
+    let mut changed = solution.clone();
+    changed.rung.number = fraction("1");
+    mismatch(&changed, "Epoch.fence");
+    changed = solution.clone();
+    if let Support::Exact(value) = &mut changed.standing[0].full {
+        value.number = fraction("9");
+    }
+    mismatch(&changed, "Epoch.anchor");
+    solution.standing.swap(0, 1);
+    mismatch(&solution, "Epoch.anchor");
+    Ok(())
+}
+
 /// Claim: The point supplies both standings, the gates read the standing, and the chosen bound decides admission.
 /// Evidence: A replacement point differs from the rate and reaches the stamps, their sum and safety. Only the upper
 /// endpoint moves across one, between two attempts that are not selected (´alg:pnfirst:gates´).
@@ -369,7 +419,7 @@ fn evaluate_point_fence() -> Result<(), Fault> {
     let mut a = Account::new(Operation::Evaluate, limits());
     let s = prepare(&mut a, &c)?;
     let books = accounts::account(&mut a, &s)?;
-    let mut solution = standing::solve(&mut a, &s, books.frozen.unwrap())?;
+    let mut solution = standing::solve(&mut a, &s, books.frozen.unwrap(), &books.ledger)?;
     let first = &mut solution.hulls[0];
     first.least.number = fraction("4");
     first.greatest.number = fraction("4");
@@ -548,7 +598,8 @@ fn evaluate_opinion_fold() {
 
 /// Claim: The recipient survives silence, but only a positive emission changes another hull (´alg:pnfirst:recipient´).
 /// Evidence: Neither act sends alone. The author is successively insolvent, silent and active. A failed gate does
-/// not hide width, and a missing name precedes both. Own and absent Profiles and nonpositive ends stay at home.
+/// not hide the hop, and a missing name precedes both. Only an answer from the hop is compared with it and charges
+/// verification (´alg:pnwidth:verdict´). Own and absent Profiles and nonpositive ends stay at home.
 /// ´claim:pnfirst:evaluate-opinion-recipient´
 /// ´test:unit:evaluate-opinion-recipient´
 #[test]
@@ -593,12 +644,18 @@ fn evaluate_opinion_recipient() {
     assert_eq!(one.solution.cells[2].recipient, key(Key::ACTOR, "B"));
     assert_eq!(one.stamp_sum.number, fraction("4"));
     active.entering.completed[1].amount.number = fraction("80/37");
-    width(fault(&active), "B", "71/111", "1");
+    target(&active);
+    let verified = |c: &Causes| {
+        let reply = run(c, wide());
+        assert!(matches!(reply.result, Evaluation::Rejected(_)));
+        reply.receipt.phases[Phase::Verification as usize].work > 0
+    };
     active.present.capacity.number = fraction("3");
-    width(fault(&active), "B", "71/111", "1");
+    assert!(verified(&active));
     active.present.capacity.number = fraction("4");
     active.present.policy.number = fraction("0");
-    width(fault(&active), "B", "71/111", "1");
+    assert!(verified(&active));
+    assert!(!verified(&c));
     c.entering.current[2].mandatory.remove(0);
     assert_eq!(fault(&c).predicate, "missing");
     for (profile, x, y) in [
@@ -724,7 +781,8 @@ fn evaluate_opinion_bounds() {
 
 /// Claim: Positive emissions carry the unchanged rate exactly once (´alg:pnfirst:width´).
 /// Evidence: Swapping A and C makes a second hop visible at the first key. A second sender replaces B’s other end.
-/// In the last epoch the hulls of A and B are both wide. A is named, although B is supplied first and is wider.
+/// In the last epoch the hulls of A and B are both wide. B is wider and is supplied first. Read the ordered
+/// recoveries before the target stop hides them (´tab:pnwidth:cases´).
 /// ´claim:pnfirst:evaluate-outward-hop´
 /// ´test:unit:evaluate-outward-hop´
 #[test]
@@ -761,14 +819,28 @@ fn evaluate_outward_hop() {
             c.entering.current.push(act);
         }
         c.entering.current.reverse();
-        fault(&c)
+        let mut a = Account::new(Operation::Evaluate, wide());
+        let s = prepare(&mut a, &c).unwrap();
+        let books = accounts::account(&mut a, &s).unwrap();
+        let solution = standing::solve(&mut a, &s, books.frozen.unwrap(), &books.ledger).unwrap();
+        let point = |support: &Support| match support {
+            Support::Exact(value) => value.number.clone(),
+            Support::Range(_) => panic!("exact hop"),
+        };
+        let width = point(&solution.width);
+        let rates = solution.standing.iter().map(|row| point(&row.reduced)).collect::<Vec<_>>();
+        (width, rates)
     };
+    let expected = |width, rates: [&str; 3]| (fraction(width), rates.map(fraction).to_vec());
     let amounts = ["154/37", "80/37", "40/37"];
-    width(chain("A", "C", "B", amounts), "B", "1", "2");
-    width(chain("C", "A", "B", amounts), "B", "1", "2");
-    width(chain("A", "C", "B", ["9/37", "80/37", "40/37"]), "B", "3/74", "1");
-    width(chain("A", "C", "C", ["80/37", "77/37", "228/37"]), "B", "1", "3");
-    width(chain("C", "A", "B", ["302/37", "154/37", "40/37"]), "A", "1", "2");
+    assert_eq!(chain("A", "C", "B", amounts), expected("1", ["2", "4/3", "1"]));
+    assert_eq!(chain("C", "A", "B", amounts), expected("1", ["1", "4/3", "2"]));
+    let partial = chain("A", "C", "B", ["9/37", "80/37", "40/37"]);
+    assert_eq!(partial, expected("71/74", ["3/74", "299/370", "1"]));
+    let both = chain("A", "C", "C", ["80/37", "77/37", "228/37"]);
+    assert_eq!(both, expected("2", ["1", "2", "3"]));
+    let reversed = chain("C", "A", "B", ["302/37", "154/37", "40/37"]);
+    assert_eq!(reversed, expected("2", ["7/5", "8/3", "4"]));
 }
 
 /// Claim: Each occupied pair takes one slot even when its cells are separated by a different destination.

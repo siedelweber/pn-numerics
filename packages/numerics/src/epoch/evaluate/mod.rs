@@ -97,7 +97,7 @@ fn assess(a: &mut Account, s: &Subject<'_>) -> Result<(Assessment, bool), Fault>
     let threshold = if allowed { &present.policy } else { &present.wall };
     let (balances, benchmarks) = displays(a, s, &ledger, threshold)?;
     let (after, pass) = if let Some(rows) = frozen {
-        let solution = standing::solve(a, s, rows)?;
+        let solution = standing::solve(a, s, rows, &ledger)?;
         a.row::<Admission>()?;
         let (answer, pass) = gates(a, s, solution, threshold, &count, &ledger)?;
         (AfterSolvency::Judged(Box::new(answer)), pass)
@@ -122,6 +122,12 @@ fn produced(account: &mut Account, subject: Subject<'_>) -> Result<Evaluation, F
     let (assessment, gates_pass) = assess(account, &subject)?;
     if !gates_pass {
         return Ok(Evaluation::Rejected(Box::new(assessment)));
+    }
+    // Only a positive width selects rung zero here, and no price follows from one yet (´tab:pnwidth:stops´).
+    if let AfterSolvency::Judged(answer) = &assessment.after
+        && account.equal(answer.solution.rung.number.0.as_bytes(), b"0")?
+    {
+        return Err(account.fault(FaultKind::Unsupported, place(Input, "Present.w"), "target"));
     }
     let causes = subject.causes;
     let schedule = schedule(account, subject)?;

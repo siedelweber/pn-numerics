@@ -6,7 +6,7 @@ use super::super::values::{FaultKind, Pair};
 use super::producer::{Number, difference, gain, order, product, quotient, sum};
 use super::{Account, Epoch, Fault, Place, Verdict, literal, place, producer};
 
-const FENCE: Place = place(Epoch, "Epoch.fence");
+pub(super) const FENCE: Place = place(Epoch, "Epoch.fence");
 
 /// Each b with the step 2⁻ᵇ of its grid (´tab:pnwidth:settings´).
 const PRECISIONS: [(u32, &str); 3] = [
