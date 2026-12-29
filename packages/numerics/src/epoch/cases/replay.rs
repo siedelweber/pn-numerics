@@ -40,12 +40,11 @@ fn offset(id: &str, a: &Key) -> u32 {
         "V2" => &["B"][..],
         "Q3" => &["D", "C", "B", "A"][..],
         "V12" | "Q14" | "Q16" | "Q33" | "Q39" => &["C", "B", "A"][..],
-        "W12" | "Q15" | "Q17" | "Q38" => &["B", "C", "A"][..],
+        "W12" | "Q15" | "Q17" | "Q38" | "ThreeHulls" => &["B", "C", "A"][..],
         "W1" | "V19" | "W9" | "W10" | "W11" => &["C", "A", "B"][..],
         "Q18" => &["B", "A", "C"][..],
-        "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "Q2" | "Q4" | "Q7" | "Q8" | "Q23" | "Q31" | "Q34" => {
-            &["B", "A"][..]
-        }
+        "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "Q2" | "Q4" | "Q7" | "Q8" | "Q23" | "Q31" | "Q34"
+        | "BigFull" => &["B", "A"][..],
         "W6" => &["B", "AB"][..],
         _ => &["A", "B", "C"][..],
     };
@@ -102,35 +101,39 @@ fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
         let proof = emission(id, p, p.standing[2] == "1");
         findings.push(person(id, Allocation, &source.actor, d, vec![proof]));
     }
-    findings.push(closed(Allocation, "Epoch.width", Some(Detail::Width(point("0"))), vec![]));
-    let comparison = |x, y| test(None, q(x), Relation::LessEqual, q(y), true);
-    let upper = match id {
-        "V26" => "2",
-        "V29" => "1",
-        _ => "0",
+    let width = Detail::Width(sol.width.clone());
+    findings.push(closed(Allocation, "Epoch.width", Some(width), vec![]));
+    findings.push(attempt(id));
+}
+
+/// The supplied support around the range that Check finds itself. The support alone chooses the rung, not the range
+/// inside it (´alg:pnwidth:verdict´).
+pub(super) fn attempt(id: &str) -> Finding {
+    let [lower, upper] = write::support(id);
+    let found = write::fresh(id, Operation::Check).unwrap_or_else(|| point("0"));
+    let compare = |left, right, verdict| {
+        Comparison::Tested(Tested {
+            subject: None,
+            left,
+            relation: Relation::LessEqual,
+            right,
+            verdict,
+        })
     };
-    let mut evidence = vec![comparison("0", "0"), comparison("0", upper)];
-    evidence.push(Comparison::Tested(Tested {
-        subject: None,
-        left: Support::Range(Box::new(RangeSupport {
-            quantity: Quantity::Ratio,
-            boundary: t(),
-            vintage: t(),
-            lower: fraction("0"),
-            upper: fraction(upper),
-        })),
-        relation: Relation::LessEqual,
-        right: point("1"),
-        verdict: if id == "V26" { Verdict::Indecisive } else { Verdict::Pass },
-    }));
-    let mut attempt = closed(
-        Attempts,
-        "Record.attempts.support",
-        Some(Detail::Selected(q(if id == "V26" { "0" } else { "1" }))),
-        evidence,
-    );
+    let except = |row: &str| if id == row { Verdict::Fail } else { Verdict::Pass };
+    let (fence, rung) = match upper {
+        "0" | "1" => (Verdict::Pass, "1"),
+        "8" => (Verdict::Fail, "0"),
+        _ => (Verdict::Indecisive, "0"),
+    };
+    let evidence = vec![
+        compare(point(lower), found.clone(), except("X24")),
+        compare(found, point(upper), except("Q10-Zero")),
+        compare(write::range(lower, upper), point("1"), fence),
+    ];
+    let mut attempt = closed(Attempts, "Record.attempts.support", Some(Detail::Selected(q(rung))), evidence);
     attempt.place.row = Some(0);
-    findings.push(attempt);
+    attempt
 }
 
 fn equilibrium(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
@@ -162,13 +165,7 @@ fn personal_gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Fi
 fn gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
     personal_gates(id, a, b, findings);
     let d = amounts::numbers(id);
-    let door = test(
-        None,
-        q(d.door[0]),
-        Relation::GreaterEqual,
-        q(d.door[3]),
-        !matches!(id, "Q5" | "Q6" | "Q8" | "J7" | "N9" | "W9"),
-    );
+    let door = test(None, q(d.door[0]), Relation::GreaterEqual, q(d.door[3]), d.door_holds());
     findings.push(closed(Door, "Epoch.door", None, vec![door]));
     findings.push(closed(Delivery, "Epoch.Schedule", None, vec![]));
 }
@@ -186,21 +183,13 @@ pub(super) fn barrier() -> Barrier {
     }
 }
 
+/// Ends the findings at the gate that the row names. There it repeats the failed comparison, which the numbers must give.
 fn finish(id: &str, mut j: Judgment) -> Judgment {
-    let (part, subject, reason) = match id {
-        "Q21" | "H-P18" | "N1" | "S8" | "N3" | "P7" | "J17" | "C6" => (Ledger, Some(actor("A")), "solvency"),
-        "W10" => (Ledger, Some(actor("C")), "solvency"),
-        "N2" => (Ledger, Some(actor("B")), "solvency"),
-        "W6" => (Ledger, Some(actor("AB")), "solvency"),
-        "H-P9" | "P6" | "N4" | "C7" => (Capacity, None, "capacity"),
-        "N5" | "C8" => (Policy, None, "policy"),
-        "Q5" | "Q6" | "Q8" | "N6" | "N8" | "N12" => (Safety, Some(actor("A")), "safety"),
-        "W9" => (Safety, Some(actor("C")), "safety"),
-        "Q7" | "N7" | "N11" => (Safety, Some(actor("B")), "safety"),
-        "N9" | "J7" => (Door, None, "door"),
-        "N10" => (Delivery, None, "next policy"),
-        _ => return j,
-    };
+    let row = registrations::named(id);
+    if !row.fails() {
+        return j;
+    }
+    let (part, subject) = (row.part(), row.subject());
     let i = j
         .findings
         .iter()
@@ -208,23 +197,19 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
         .unwrap();
     j.findings.truncate(i + 1);
     let last = &mut j.findings[i];
-    last.reason = Some(reason);
+    last.reason = Some(row.word);
     last.state = FindingState::Contradicted;
     last.detail = None;
     j.reached = part;
     j.conclusion = Conclusion::Invalid;
-    if part == Safety {
-        last.place = place("Present.w", None);
+    // A person who cannot pay stays at their own row of F.
+    if part != Ledger {
+        last.place = place(row.field, None);
     }
-    if part == Door {
-        last.place = place("Present.d", None);
-    }
+    row.accepts(last.place);
     if part == Delivery {
-        last.place = place("Controller.policy", None);
         j.conclusion = Conclusion::Undelivered(barrier());
-    }
-    // A row of 3c states the failed comparison as well.
-    if let Some(row) = outward::ROWS.iter().find(|row| row.id == id) {
+    } else {
         assert_eq!(last.evidence, [outward::comparison(row)], "{id}");
     }
     j

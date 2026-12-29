@@ -1,4 +1,4 @@
-//! Outward Opinions (´alg:pnfirst:width´).
+//! Outward Opinions, at width zero and at an open hull (´alg:pnwidth:cases´).
 use super::*;
 use registrations::Row;
 
@@ -23,37 +23,39 @@ pub(super) const ROWS: &[Row] = &[
     // Q2 · F A = 9/37; F B = 9/74; copy: order acts = a,b,c; copy: order F = A,B; copy: order anchors = A,B; copy: c.acts = [a,b]; copy: c.profiles = [PA,PB]; copy: order c.mandatory = polarity,reaction
     Row::new("Q8", "rejects S(A), S(B), O", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
     // Q1 · F B = 3/37
-    Row::new("Q9", "Width", "Width H(W)", "Epoch.width", &[None], "B: 0 ≥ 1", "width"),
+    Row::new("Q9", "Target", "Target", "Present.w", &[None], "–", "target"),
     // R · +c A→PB(1,0); +d A→PB(0,1); order acts = d,b,a,c; order anchors = B,A
-    Row::new("Q10", "Width", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    Row::new("Q10", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q10 · order acts = b,a,d,c; d.y = 1/100
-    Row::new("Q11", "Width", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    Row::new("Q11", "Root", "Root", "Epoch.anchor", &[None], "A", "root"),
     // R · acts + c C→PC; anchors + C→PC,c; +d A→PB(1,1); +e B→PC(1,1); F A = 154/37; F B = 80/37; F + C 40/37; K = 5
-    Row::new("Q12", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 2", "width"),
+    Row::new("Q12", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q12 · F A = 9/37
-    Row::new("Q13", "Width", "Width H(W)", "Epoch.width", &[None], "B: 3/74 ≥ 1", "width"),
+    Row::new("Q13", "rejects S(A)", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
     // Q12 · rename actors A→C, C→A
-    Row::new("Q14", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 2", "width"),
+    Row::new("Q14", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q12 · e.source = C; e.author = C; e.target = PB; e.endpoint = PB; F A = 80/37; F B = 77/37; F C = 228/37; order acts = e,d,c,b,a; order F = B,C,A; order anchors = C,A,B
-    Row::new("Q15", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 3", "width"),
+    Row::new("Q15", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q12 · e.source = A; e.author = A; F A = 120/37; F B = 77/37; F C = 114/37; order acts = e,d,c,b,a; order F = C,B,A; order anchors = B,C,A
-    Row::new("Q16", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 2", "width"),
+    Row::new("Q16", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q16 · rename actors B→C, C→B
-    Row::new("Q17", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 3", "width"),
+    Row::new("Q17", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q12 · +f C→PA(1,1); F A = 80/37; F B = 154/37; F C = 228/37; K = 6; order acts = f,e,d,c,b,a; order F = B,A,C; order anchors = C,B,A
-    Row::new("Q18", "Width", "Width H(W)", "Epoch.width", &[None], "A: 1 ≥ 3", "width"),
+    Row::new("Q18", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q14 · F B = 154/37; F C = 302/37
-    Row::new("Q33", "Width", "Width H(W)", "Epoch.width", &[None], "A: 1 ≥ 2", "width"),
+    Row::new("Q33", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q15 · F B = 114/37; F C = 154/37
-    Row::new("Q38", "Width", "Width H(W)", "Epoch.width", &[None], "B: 1 ≥ 3", "width"),
+    Row::new("Q38", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q16 · F B = 40/37
-    Row::new("Q39", "Width", "Width H(W)", "Epoch.width", &[None], "C: 1 ≥ 3", "width"),
+    Row::new("Q39", "Target", "Target", "Present.w", &[None], "–", "target"),
     // Q10 · K = 3
-    Row::new("Q19", "as Q10", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    Row::new("Q19", "rejects K", "K", "Present.K", &[None], "4 ≤ 3", "capacity"),
     // Q10 · d = 1/20
-    Row::new("Q20", "as Q10", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    Row::new("Q20", "rejects P", "P", "Present.d", &[None], "3/37 ≤ 1/20", "policy"),
     // Q10 · record: attempts = []
-    Row::new("Q30", "as Q10", "Width H(W)", "Epoch.width", &[None], "B: 71/111 ≥ 1", "width"),
+    Row::new("Q30", "as Q10", "MT", "Record.attempts", &[Some(0)], "1", "missing"),
+    // Q10 · record: support = [0,0]
+    Row::new("Q10-Zero", "as Q10", "CT", "Record.attempts.support", &[Some(0)], "0 ≤ fence passes, fence ≤ 0 fails", "support"),
     // Q10 · F A = 8/37
     Row::new("Q21", "as H-P18", "L(A)", "Entering.F", &[Some(0)], "A: -1/37 ≥ 0", "solvency"),
     // Q10 · copy: order acts = b,c,d,a; copy: c.y = 1
@@ -90,14 +92,14 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("H-P22", "as Q1", "Bind", "Record.causes.Entering.current.mandatory", &[Some(2)], "Opinion reaction V(1) versus V(0)", "binding"),
 ];
 
-/// The failed comparison that a row states as text, such as *B: 1 ≥ 2* or *3 ≤ 2*.
+/// The failed comparison that a row states as text, such as *A: 0 ≥ 3/37* or *3 ≤ 2*.
 pub(super) fn comparison(row: &Row) -> Comparison {
     use assessment::{amount, count, q, test, unit};
     let (who, pair) = match row.operand.split_once(": ") {
         Some((who, pair)) => (Some(inputs::actor(who)), pair),
         None => (None, row.operand),
     };
-    let (relation, sign) = if who.is_some() {
+    let (relation, sign) = if pair.contains('≥') {
         (Relation::GreaterEqual, " ≥ ")
     } else {
         (Relation::LessEqual, " ≤ ")
@@ -111,8 +113,9 @@ pub(super) fn comparison(row: &Row) -> Comparison {
     test(who, value(left), relation, value(right), false)
 }
 
-/// Claim: Both calls use one hop, and Check closes the finding of every person before a width refuses.
-/// Evidence: Compare both answers and every finding with the literal rows (´alg:pnfirst:width´).
+/// Claim: Both calls use one hop. An open hull leads through the exact anchor to a refusal or to the stop before the next
+/// price, and Check establishes every finding on the way.
+/// Evidence: Compare both answers and every finding with the literal rows (´tab:pnwidth:cases´) (´alg:pnwidth:cases´).
 /// ´test:unit:outward´
 #[test]
 fn outward() {

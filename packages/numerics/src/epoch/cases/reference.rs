@@ -1,6 +1,7 @@
 //! Both calls against the closed calculation on the same first epoch (´verif:pnfirst:reference´).
 //! Whatever stands under the name `reference` was calculated by the closed code from the projected question. No expected
-//! number comes from the hand cases, which judge the same calls on their own, and none from the other new call.
+//! number comes from the hand cases, which judge the same calls on their own, and none from the other new call. The closed
+//! code has no anchor. So only at an open hull its gates start from the standings of the hand cases.
 use super::*;
 use crate::exact::value::{NumericContext, units::BurnAmount};
 use crate::preparation::epoch as old;
@@ -187,14 +188,17 @@ fn effective(boundary: u64, wall: &str, nu: &Value, policy: &Value) -> Result<Ef
     old::values::effective(boundary, wall, &policy.number.0, &nu, &mut budget)
 }
 
-// Mean and headroom, or the gate that refuses. Each author has the range that the closed support has found.
-fn gates(reference: &OrdinaryPrepared, now: &Effective) -> Result<[(String, String); 2], GateError> {
+// Mean and headroom, or the gate that refuses. Each author has the range that the closed support has found, or at an open
+// hull the literal point that the anchor recovers.
+fn gates(id: &str, reference: &OrdinaryPrepared, now: &Effective) -> Result<[(String, String); 2], GateError> {
+    let recovered = write::open(id).then(|| amounts::numbers(id));
     let sequence: Vec<_> = reference.view.ledger.debits.keys().cloned().collect();
     let ranges = reference.view.support.ranges.iter();
     let standing: BTreeMap<_, _> = ranges
         .map(|(actor, range)| {
-            let lower = range.minimum.clone();
-            let upper = range.maximum.clone();
+            let point = recovered.as_ref().map(|numbers| numbers.stamp(actor).to_owned());
+            let lower = point.clone().unwrap_or_else(|| range.minimum.clone());
+            let upper = point.unwrap_or_else(|| range.maximum.clone());
             (actor.clone(), crate::evidence::solve::Bounds { lower, upper })
         })
         .collect();
@@ -216,7 +220,7 @@ fn gates(reference: &OrdinaryPrepared, now: &Effective) -> Result<[(String, Stri
 }
 
 // The closed gates know the policy, the safety of a person and the mean, and nothing of a capacity.
-fn judged(assessment: &Assessment, reference: &OrdinaryPrepared, now: Result<Effective, ScheduleError>) {
+fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: Result<Effective, ScheduleError>) {
     let AfterSolvency::Judged(admission) = &assessment.after else {
         panic!("{assessment:?}")
     };
@@ -235,7 +239,7 @@ fn judged(assessment: &Assessment, reference: &OrdinaryPrepared, now: Result<Eff
     } else {
         Ok([point(mean), point(&admission.headroom)])
     };
-    assert_eq!(gates(reference, &now), expected);
+    assert_eq!(gates(id, reference, &now), expected);
 }
 
 // Asked only where every range of the reference is a point, so its width is zero. The closed controller then reads the
@@ -300,35 +304,31 @@ fn compare(id: &str) {
     Answer::checked(&judgment).agree(&reference);
     let present = &causes.present;
     let now = effective(1, reference.last_price.wall().exact(), &present.numeraire, &present.policy);
-    let open = reference.view.support.ranges.iter().find(|(_, range)| range.width != "0");
+    let open = reference.view.support.ranges.values().any(|range| range.width != "0");
+    assert_eq!(open, write::open(id), "{id}");
     match (&evaluation, &judgment.conclusion, open) {
-        // Both name the first person whose range is open in the reference and show its two ends.
-        (Evaluation::Stopped(fault, _), Conclusion::NotEstablished(stop), Some((actor, range))) => {
-            let [least, greatest] = [&range.minimum, &range.maximum].map(|end| assessment::q(end));
-            let actor = Some(inputs::actor(actor));
-            let ends = vec![assessment::test(actor, least, Relation::GreaterEqual, greatest, false)];
-            assert_eq!((fault.predicate, stop.predicate), ("width", "width"));
-            assert_eq!(judgment.findings.last().unwrap().evidence, ends);
-            let shown = fault.witness.as_ref().map(|witness| &witness.shown);
-            assert_eq!(shown, Some(&Shown::Compared(ends)));
+        // The closed code knows none of these stops. It has agreed with everything in front of them.
+        (Evaluation::Stopped(fault, _), Conclusion::NotEstablished(stop), true) => {
+            let word = registrations::named(id).word;
+            assert_eq!((fault.predicate, stop.predicate), (word, word));
         }
         // Evaluate has no room for a number that Check does not show. In S3 it is the headroom of 4206 bits, too long for the
         // closed gates as well. In S4 and S10 it is only a benchmark, and the closed gates pass (´alg:pnfirst:views´).
-        (Evaluation::Stopped(fault, _), Conclusion::Valid(_, _, next), None) => {
+        (Evaluation::Stopped(fault, _), Conclusion::Valid(_, _, next), false) => {
             assert_eq!(fault.predicate, "size");
-            let found = gates(&reference, &now.unwrap());
+            let found = gates(id, &reference, &now.unwrap());
             let long = matches!(found, Err(GateError::Arithmetic(_)));
             assert_eq!((found.is_ok(), long), (id != "S3", id == "S3"), "{found:?}");
             hold(next, &successor(&causes, &reference).unwrap());
         }
-        (Evaluation::Rejected(assessment), Conclusion::Invalid, None) => judged(assessment, &reference, now),
-        (Evaluation::Undelivered(assessment, _), Conclusion::Undelivered(_), None) => {
-            judged(assessment, &reference, now);
+        (Evaluation::Rejected(assessment), Conclusion::Invalid, _) => judged(id, assessment, &reference, now),
+        (Evaluation::Undelivered(assessment, _), Conclusion::Undelivered(_), false) => {
+            judged(id, assessment, &reference, now);
             let refused = successor(&causes, &reference);
             assert!(matches!(refused, Err(ScheduleError::ScheduleValidity)), "{refused:?}");
         }
-        (Evaluation::Delivered(assessment, schedule, _), Conclusion::Valid(_, _, next), None) => {
-            judged(assessment, &reference, now);
+        (Evaluation::Delivered(assessment, schedule, _), Conclusion::Valid(_, _, next), false) => {
+            judged(id, assessment, &reference, now);
             let successor = successor(&causes, &reference).unwrap();
             hold(schedule, &successor);
             hold(next, &successor);
@@ -337,8 +337,8 @@ fn compare(id: &str) {
     }
 }
 
-/// Claim: On the empty epoch and on every row that Check accepts, that a gate refuses or that stops at its positive width,
-/// each call by itself agrees with the closed calculation (´verif:pnfirst:reference´).
+/// Claim: On the empty epoch and on every row that Check accepts, that a gate refuses or that stops behind its fence, each
+/// call by itself agrees with the closed calculation (´verif:pnfirst:reference´).
 /// Evidence: Acts, prices, columns, folded cells, recipients, positive entries, rates, emission, hulls, refusals and the held
 /// schedule are compared as text with the replies of the closed code. Rows with the Evaluate answer of another row are left out.
 /// ´test:unit:reference-common´
@@ -346,9 +346,10 @@ fn compare(id: &str) {
 fn reference_common() {
     let mut runs = Runs::default();
     runs.row("B", || compare("B"));
-    for row in registrations::ROWS.iter().chain(opinions::ROWS).chain(outward::ROWS) {
-        let answered = matches!((row.eval, row.check), ("OK" | "Width" | "Barrier", _) | ("Size", "OK"));
-        if answered || row.eval.starts_with("rejects") {
+    let rows = registrations::ROWS.iter().chain(opinions::ROWS);
+    for row in rows.chain(outward::ROWS).chain(write::ROWS) {
+        let answered = matches!(row.eval, "OK" | "Target" | "Trial" | "Root" | "Barrier");
+        if answered || row.eval.starts_with("rejects") || (row.eval, row.check) == ("Size", "OK") {
             runs.row(row.id, || compare(row.id));
         }
     }

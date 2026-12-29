@@ -1,4 +1,5 @@
 //! Supplied positions and literal predicates (´conv:pnfirst:places´).
+use super::super::account::{Phase, Receipt};
 use super::*;
 use Part::*;
 use inputs::input;
@@ -35,19 +36,28 @@ impl Row {
     }
     pub(super) fn part(&self) -> Part {
         match self.check {
-            "OK" | "Barrier" | "Size N" => Delivery,
+            "OK" | "Target" | "Barrier" | "Size N" => Delivery,
             "M2" | "U2" | "C3" | "U3" | "Bind" => Association,
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
-            "Width H(W)" | "Size H(A)" | "Size H(B)" => Allocation,
-            "Size E(A)" => Equilibrium,
-            "MT" | "CT" => Attempts,
+            "Size H(A)" | "Size H(B)" => Allocation,
+            "Trial" | "Root" | "Size E(A)" | "Size E(B)" => Equilibrium,
+            "MT" | "CT" | "Size T" => Attempts,
             "K" => Capacity,
             "P" => Policy,
             "S(A)" | "S(B)" | "S(C)" => Safety,
             "O" | "Size O" => Door,
             x => panic!("missing part {x}"),
         }
+    }
+    /// The person whom the code of Check names.
+    pub(super) fn subject(&self) -> Option<Key> {
+        let (_, who) = self.check.strip_suffix(')')?.split_once('(')?;
+        Some(inputs::actor(who))
+    }
+    /// Whether Check ends at a gate that fails or at the barrier behind all of them.
+    pub(super) fn fails(&self) -> bool {
+        matches!(self.check, "K" | "P" | "O" | "Barrier") || self.check.starts_with("L(") || self.check.starts_with("S(")
     }
     pub(super) fn accepts(&self, p: Place) {
         let projection = if self.field.starts_with("Epoch.") {
@@ -566,11 +576,6 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
         operands::field(id, row.operand, w);
         return;
     }
-    if row.word == "width" {
-        let shown = Shown::Compared(vec![outward::comparison(row)]);
-        assert_eq!(*w, Witness { within: None, shown }, "{id}");
-        return;
-    }
     if opinion_evidence::matches(id, w) || operands::compare(id, place, w) {
         return;
     }
@@ -585,11 +590,24 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
     }
 }
 
-fn fault(row: &Row, f: &Fault, r: &super::super::account::Receipt) {
-    assert_eq!(f.operation, r.operation);
-    assert_eq!(f.phase, r.phase);
-    assert_eq!(f.spent, r.usage);
-    assert_eq!(f.child_work, r.child_work);
+/// What a fault repeats from its receipt. At an open hull its cause and its phase are fixed as well.
+fn repeats(row: &Row, f: &Fault, r: &Receipt) {
+    assert_eq!(
+        (f.operation, f.phase, f.spent, f.child_work),
+        (r.operation, r.phase, r.usage, r.child_work)
+    );
+    if write::open(row.id) {
+        let cause = if row.word == "size" { Cause::Nrz } else { Cause::Input };
+        let phase = match f.operation {
+            Operation::Evaluate => Phase::Production,
+            Operation::Check => Phase::Verification,
+        };
+        assert_eq!((f.cause, f.phase), (cause, phase), "{}", row.id);
+    }
+}
+
+fn fault(row: &Row, f: &Fault, r: &Receipt) {
+    repeats(row, f, r);
     if row.word != "size" {
         assert_eq!(f.cause, Cause::Input);
     }
@@ -609,7 +627,7 @@ fn fault(row: &Row, f: &Fault, r: &super::super::account::Receipt) {
     );
 }
 
-fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &super::super::account::Receipt) {
+fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
     assert_eq!(
         j.reached,
         row.part(),
@@ -620,19 +638,12 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &super::super::account::Recei
         j.conclusion
     );
     let (last, previous) = j.findings.split_last().expect("deciding finding");
-    if row.check.starts_with('U') || row.check.starts_with("Size") || row.word == "width" {
+    if row.check.starts_with('U') || row.check.starts_with("Size") || matches!(row.check, "Target" | "Trial" | "Root") {
         let Conclusion::NotEstablished(f) = &j.conclusion else {
             panic!("expected unresolved {j:?}")
         };
         assert_eq!(f.kind, FaultKind::Unsupported);
-        if row.word == "width" {
-            assert_eq!(f.cause, Cause::Input);
-            assert_eq!(f.phase, super::super::account::Phase::Verification);
-        }
-        assert_eq!(f.operation, Operation::Check);
-        assert_eq!(f.phase, r.phase);
-        assert_eq!(f.spent, r.usage);
-        assert_eq!(f.child_work, r.child_work);
+        repeats(row, f, r);
         assert_eq!(f.place, last.place);
         assert_eq!(f.predicate, row.word);
         assert_eq!(f.witness, None, "the finding shows it");
@@ -661,15 +672,10 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
         assert_eq!(last.reason, Some(row.word));
         row.accepts(last.place);
         assert_eq!(detail, None);
-        assert_eq!(
-            last.evidence,
-            [
-                assessment::test(None, assessment::q("1"), Relation::LessEqual, assessment::q("0"), false),
-                assessment::test(None, assessment::q("0"), Relation::LessEqual, assessment::q("2"), true)
-            ]
-        );
+        // Both ends are compared. A support that excludes the range is not asked for its rung.
+        assert_eq!(last.evidence, replay::attempt(row.id).evidence[..2], "{}", row.id);
         before = &[];
-    } else if matches!(row.word, "range" | "width") || matches!(row.id, "D37" | "D43") {
+    } else if row.word == "range" || matches!(row.id, "D37" | "D43") {
         // Check lists the failed comparison as evidence. Only a range has a witness beside it, which names the
         // coordinate (´conv:pnfirst:witness´).
         let (failed, others) = last.evidence.split_last().expect("failed comparison");
@@ -683,25 +689,21 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
     } else {
         problem(row, row.id, last.part, last.place, last.reason.unwrap(), detail);
     }
-    // The answer of a row names the person at whom it stops. H(W) is the closing finding and has nobody.
-    let who = row
-        .check
-        .split_once('(')
-        .map(|(_, rest)| rest.trim_end_matches(')'))
-        .filter(|who| *who != "W");
-    assert_eq!(last.subject, who.map(inputs::actor), "{} deciding subject", row.id);
+    assert_eq!(last.subject, row.subject(), "{} deciding subject", row.id);
     // Beside its reason the finding keeps what it had decided before (´conv:pnfirst:witness´).
     match row.part() {
         // The comparison with pH decides the emission even if it fails.
-        Allocation if who.is_some() && row.operand != "divide rate" => {
+        Allocation if row.operand != "divide rate" => {
             let people = amounts::numbers(row.id).people;
-            let source = people.iter().find(|p| who == Some(p.who)).expect("the author");
+            let own = |p: &&amounts::Person| last.subject == Some(inputs::actor(p.who));
+            let source = people.iter().find(own).expect("the author");
             let emission = replay::emission(row.id, source, source.passes[1]);
             assert_eq!(before, [emission], "{} keeps", row.id);
         }
         // At a rate nothing of this person is decided yet, and what was decided for others belongs to their own
-        // findings, also at a width (´alg:pnfirst:width´).
-        Association | Allocation => assert!(before.is_empty(), "{} {before:?}", row.id),
+        // findings. A stop at the attempt, in the hop or before the next price compares nothing at all.
+        Association | Allocation | Attempts | Equilibrium => assert!(before.is_empty(), "{} {before:?}", row.id),
+        Delivery if row.check == "Target" => assert!(before.is_empty(), "{} {before:?}", row.id),
         // The declarations are compared in one order, so a refusal keeps the beginning of the whole list.
         Declarations => {
             let whole = verdict::declaration_evidence(c);
@@ -723,19 +725,19 @@ fn established(row: &Row) -> Vec<Finding> {
     }
     let base = row.eval.strip_prefix("as ").unwrap_or(row.id);
     let mut findings = match row.check {
-        "Size O" | "Size E(A)" | "Width H(W)" => replay::before_stop(base),
+        "Size O" | "Size E(A)" => replay::before_stop(base),
         "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
-        "MT" | "CT" => recovered(base).findings,
+        "MT" | "CT" | "Target" | "Trial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
         _ => recovered("R").findings,
     };
     findings.retain(|f| {
         if f.part != row.part() {
             return f.part < row.part();
         }
-        // The total of S2 and a width stop after every person, the balance of B after A.
+        // The total of S2 stops after every person, the balance of B after A.
         match row.check {
-            "Size L" | "Width H(W)" => f.subject.is_some(),
+            "Size L" => f.subject.is_some(),
             "Size L(B)" => f.subject == Some(inputs::actor("A")),
             _ => false,
         }
@@ -743,7 +745,7 @@ fn established(row: &Row) -> Vec<Finding> {
     findings
 }
 
-fn compare_prefix(c: &Causes, found: &[Finding], expected: &[Finding]) {
+pub(super) fn compare_prefix(c: &Causes, found: &[Finding], expected: &[Finding]) {
     assert_eq!(found.len(), expected.len(), "findings {found:?}");
     for (f, w) in found.iter().zip(expected) {
         // What these two parts compare follows from the causes. Everything else stands in the expected finding.
@@ -786,13 +788,14 @@ fn answer(id: &str, c: &Causes) -> Evaluation {
     }
 }
 
-/// The row of that name in either table.
+/// The row of that name in any of the tables.
 pub(super) fn named(id: &str) -> &'static Row {
     ROWS.iter()
         .chain(opinions::ROWS)
         .chain(outward::ROWS)
+        .chain(write::ROWS)
         .find(|row| row.id == id)
-        .expect("a row of either table")
+        .unwrap_or_else(|| panic!("no row {id}"))
 }
 
 pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
@@ -809,6 +812,7 @@ pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
             panic!("expected {} {}, got {:?}", expected.eval, expected.word, reply.result)
         };
         fault(expected, f, &reply.receipt);
+        assert!(diagnostics.is_empty() || !write::open(expected.id), "{diagnostics:?}");
         for d in diagnostics {
             assert!(d.part <= expected.part() && d.part != Part::Opening);
         }
@@ -817,7 +821,7 @@ pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
 
 pub(super) fn replay_one(row: &Row, c: &Causes, reply: &Reply<Judgment>) {
     verdict::receipt(c, &reply.receipt, Operation::Check);
-    if matches!(row.check, "OK" | "Barrier") || row.eval.starts_with("rejects") || matches!(row.id, "Q21" | "S8") {
+    if row.check == "OK" || row.fails() {
         compare_check(if row.id == "L17" { "P1" } else { row.id }, c, &reply.result);
     } else {
         refusal(row, c, &reply.result, &reply.receipt);
@@ -826,9 +830,10 @@ pub(super) fn replay_one(row: &Row, c: &Causes, reply: &Reply<Judgment>) {
 
 pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
     let id = row.id;
-    let e = evaluate::run(c, AMPLE);
+    let e = evaluate::run(c, write_limits::room(id, Operation::Evaluate));
+    let room = write_limits::room(id, Operation::Check);
     runs.row(&format!("{id} Evaluate"), || caller(row, c, &e));
-    runs.row(&format!("{id} Check"), || replay_one(row, c, &check::run(c, r, AMPLE)));
+    runs.row(&format!("{id} Check"), || replay_one(row, c, &check::run(c, r, room)));
     if let Evaluation::Delivered(_, _, out) = &e.result {
         runs.row(&format!("{id} Check handoff"), || {
             let reply = check::run(c, out, AMPLE);
@@ -970,7 +975,7 @@ const FINDINGS: &[Change<Judgment>] = &[
         };
         cells[1].recipient = inputs::actor("B");
     }),
-    // Evaluate and the closing finding name B, so only the finding of C can show the hull of C.
+    // Evaluate shows no hull at its stop and the width is that of B, so only the finding of C can show the hull of C.
     ("Q12 hull", "Q12", |j| {
         let Some(Detail::Allocation(_, _, hull)) = &mut j.findings[8].detail else {
             panic!("no hull of C")

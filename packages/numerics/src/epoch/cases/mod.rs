@@ -34,6 +34,9 @@ mod registrations;
 mod replay;
 mod sound;
 mod verdict;
+mod write;
+mod write_books;
+mod write_limits;
 
 use super::fixtures as base;
 use super::tests::{AMPLE, Runs};

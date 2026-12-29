@@ -3,11 +3,11 @@ pub(super) struct Person {
     pub who: &'static str,
     /// Amount, count, debit and balance.
     pub books: [&'static str; 4],
-    /// Reduced standing, full standing and emission.
+    /// Rate, full standing and emission. The reduced standing is the stamp.
     pub standing: [&'static str; 3],
     /// The benchmarks for payment, wall and door.
     pub amounts: [&'static str; 3],
-    /// Solvency, balance against price, rate against wall and against the threshold of the door.
+    /// Solvency, balance against price, standing against wall and against the threshold of the door.
     pub passes: [bool; 4],
 }
 
@@ -16,13 +16,33 @@ pub(super) struct Numbers {
     /// Amount, count, debit and balance.
     pub totals: [&'static str; 4],
     pub slack: &'static str,
-    /// Act, author and rate.
+    /// Act, author and reduced standing.
     pub stamps: &'static [(&'static str, &'static str, &'static str)],
     /// Sum, mean, headroom and the count times the threshold.
     pub door: [&'static str; 4],
     pub capacity: &'static str,
     pub policy: &'static str,
     pub next_price: &'static str,
+}
+
+/// The gates of the whole epoch follow from the numbers beside them, so no list of rows repeats a verdict.
+impl Numbers {
+    pub(super) fn capacity_holds(&self) -> bool {
+        !self.slack.starts_with('-')
+    }
+    /// One literal policy lies below every wall of these rows. The door then takes the wall in its place.
+    pub(super) fn policy_holds(&self) -> bool {
+        self.policy != "1/20"
+    }
+    /// Where the headroom is not shown the door passes.
+    pub(super) fn door_holds(&self) -> bool {
+        !self.door[2].starts_with('-')
+    }
+    /// All acts of one author have the same stamp.
+    pub(super) fn stamp(&self, who: &str) -> &'static str {
+        let own = self.stamps.iter().find(|(_, owner, _)| *owner == who);
+        own.expect("an act of each author").2
+    }
 }
 
 pub(super) fn numbers(id: &str) -> Numbers {

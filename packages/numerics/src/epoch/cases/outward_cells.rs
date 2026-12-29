@@ -4,7 +4,8 @@ use super::{opinion_cells::cell, *};
 #[rustfmt::skip]
 pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
     Some(match id {
-        "Q1" | "Q2" | "Q5" | "Q8" | "Q9" => vec![
+        "Q1" | "Q2" | "Q5" | "Q8" | "Q9" | "Straddle" | "SettledStraddle" | "HalfEmission" | "LargeUnit" | "TrialFirst" | "WideSupport"
+        | "TargetFirst" | "BigFull" | "BigWall" => vec![
             cell("A", &["a"], "A", None),
             cell("B", &["b"], "B", None),
             cell("A", &["c"], "B", Some(("1", "1"))),
@@ -29,7 +30,7 @@ pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
             cell("B", &["b"], "B", None),
             cell("A", &["c"], "B", Some(("1/2", "1"))),
         ],
-        "Q6" | "Q10" => vec![
+        "Q6" | "Q10" | "Q19" | "Q20" => vec![
             cell("A", &["a"], "A", None),
             cell("B", &["b"], "B", None),
             cell("A", &["c", "d"], "B", Some(("1", "1"))),
@@ -39,7 +40,7 @@ pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
             cell("B", &["b"], "B", None),
             cell("B", &["c"], "A", Some(("1/2", "1/3"))),
         ],
-        "Q11" => vec![
+        "Q11" | "RootFirst" | "SilentRoot" => vec![
             cell("A", &["a"], "A", None),
             cell("B", &["b"], "B", None),
             cell("A", &["c", "d"], "B", Some(("1", "1/100"))),
@@ -86,6 +87,19 @@ pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
             cell("A", &["d"], "B", Some(("1", "1"))),
             cell("B", &["e"], "C", Some(("1", "1"))),
             cell("C", &["f"], "A", Some(("1", "1"))),
+        ],
+        "ThreeHulls" => vec![
+            cell("A", &["a"], "A", None),
+            cell("B", &["b"], "B", None),
+            cell("C", &["c"], "C", None),
+            cell("C", &["d"], "B", Some(("1", "1"))),
+            cell("C", &["e"], "A", Some(("1", "1"))),
+            cell("A", &["f"], "C", Some(("1", "1"))),
+        ],
+        "TrialRoot" => vec![
+            cell("A", &["a"], "A", None),
+            cell("B", &["b"], "B", None),
+            cell("A", &["c"], "B", Some(("1", "1/100"))),
         ],
         _ => return None,
     })

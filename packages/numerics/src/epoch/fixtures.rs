@@ -27,9 +27,13 @@ pub(crate) fn ratio(n: &str, b: &Key) -> Value {
 pub(crate) fn power(n: u32) -> String {
     multiple(1, n)
 }
-/// The digit k times 2ⁿ in decimal digits, doubled by hand and not by a program under test.
+/// k times 2ⁿ in decimal digits.
 pub(crate) fn multiple(k: u8, n: u32) -> String {
-    let mut digits = vec![k];
+    doubled(&k.to_string(), n)
+}
+/// A whole number times 2ⁿ in decimal digits, doubled by hand and not by a program under test.
+pub(crate) fn doubled(number: &str, n: u32) -> String {
+    let mut digits: Vec<_> = number.bytes().rev().map(|digit| digit - b'0').collect();
     for _ in 0..n {
         let mut carry = 0;
         for digit in &mut digits {

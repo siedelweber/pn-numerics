@@ -48,6 +48,8 @@ pub(super) fn wall(id: &str) -> &'static str {
     match id {
         "S13" => "1/12",
         "W12" => "60/703",
+        "TargetFirst" => "1/10",
+        "BigFull" | "BigWall" => numbers(id).policy,
         _ => "3/37",
     }
 }
@@ -60,10 +62,12 @@ pub(super) fn price(id: &str) -> &'static str {
         "S16" | "S17" => "9/4",
         "S6" => large::S6_P,
         "S9" => large::S9_P,
-        "V20" => "3",
+        "V20" | "LargeUnit" => "3",
         "V21" => "30",
         "Q31" | "V23" | "W1" | "W9" | "W10" | "W11" => "6/37",
         "W12" => "120/703",
+        // The debit of B, who has one act.
+        "BigFull" | "BigWall" => numbers(id).people[1].books[2],
         _ => wall(id),
     }
 }
@@ -155,15 +159,9 @@ pub(super) fn assessment(id: &str) -> Assessment {
             count(data.totals[1]),
             LessEqual,
             count(data.capacity),
-            !matches!(id, "H-P9" | "P6" | "N4" | "C6" | "C7"),
+            data.capacity_holds(),
         ),
-        policy: test(
-            None,
-            q(wall(id)),
-            LessEqual,
-            q(data.policy),
-            !matches!(id, "N5" | "C6" | "C7" | "C8"),
-        ),
+        policy: test(None, q(wall(id)), LessEqual, q(data.policy), data.policy_holds()),
     }
 }
 
@@ -198,18 +196,22 @@ fn solution(id: &str, data: &Numbers, u: &Key) -> Solution {
         });
         standing.push(Standing {
             actor: a,
-            reduced: point(rate),
+            reduced: point(data.stamp(p.who)),
             full: exact(amount(u, full)),
         });
+    }
+    let mut attempts = record(&base()).attempts;
+    if let Some(range) = write::fresh(id, Operation::Evaluate) {
+        attempts[0].mc = range;
     }
     Solution {
         cells,
         sources,
         hulls,
         standing,
-        width: point("0"),
-        attempts: record(&base()).attempts,
-        rung: q("1"),
+        width: point(write::width(id)),
+        attempts,
+        rung: q(if write::open(id) { "0" } else { "1" }),
         image: Image::Unique,
     }
 }
@@ -218,13 +220,9 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
     let mut safety = vec![];
     let mut thresholds = vec![];
     let mut stamps = vec![];
-    let floor = if matches!(id, "N5" | "C7" | "C8") {
-        "3/37"
-    } else {
-        data.policy
-    };
+    let floor = if data.policy_holds() { data.policy } else { wall(id) };
     for p in &data.people {
-        let compare = |n, pass| test(Some(actor(p.who)), q(p.standing[0]), GreaterEqual, q(n), pass);
+        let compare = |n, pass| test(Some(actor(p.who)), q(data.stamp(p.who)), GreaterEqual, q(n), pass);
         let wall = compare(wall(id), p.passes[2]);
         safety.push(Personal {
             actor: actor(p.who),
@@ -253,13 +251,7 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
         headroom: q(headroom),
         safety,
         thresholds,
-        door: test(
-            None,
-            q(mean),
-            GreaterEqual,
-            q(floor),
-            !matches!(id, "Q5" | "Q6" | "Q8" | "W9" | "J7" | "N8" | "N9" | "C7" | "C8"),
-        ),
+        door: test(None, q(mean), GreaterEqual, q(floor), data.door_holds()),
     }
 }
 

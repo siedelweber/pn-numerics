@@ -86,7 +86,9 @@ fn allowed(id: &str) -> Vec<Witness> {
         "Q37" => bare(keys(actor("B"), actor("A"))),
         "H-P23" => bare(One(K(name("Other")))),
         // The attempt with rung one that is missing.
-        "H-P10" => bare(One(V(ratio("1", &t())))),
+        "H-P10" | "Q30" | "NoAttempt" => bare(One(V(ratio("1", &t())))),
+        // The author of the first weight that has no rational root.
+        "Q11" | "RootFirst" => bare(One(K(actor("A")))),
         // A leg or a reference.
         "F16" => Witness { within: Some(Within::Leg(leg("PA", 0))), shown: One(K(profile("PB"))) },
         "H-P2" => Witness { within: Some(Within::Leg(Incidence { role: key(6, "Other"), ..leg("PB", 0) })), shown: Row },
@@ -123,6 +125,7 @@ fn allowed(id: &str) -> Vec<Witness> {
         "Q23" | "Q34" | "Q35" | "H-P14" | "H-P16" | "F27" | "F29" | "H-P11" | "H-P12" | "H-P15" => bare(calculation("add", "polarity")),
         "F28" | "H-P13" | "H-P17" => bare(calculation("add", "reaction")),
         "Q36" | "H-P25" => bare(calculation("divide", "rate")),
+        "BigFull" => bare(calculation("multiply", "full")),
         _ => return vec![],
     };
     vec![one]

@@ -459,10 +459,6 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
     assert!(rest.is_empty(), "finding in unvisited suffix");
 }
 
-fn empty(comparison: &Comparison) {
-    assert!(matches!(comparison, Comparison::Empty("no acts" | "no authors")));
-}
-
 fn amount_per_act(c: &Causes, number: &str, at: &Key) -> Support {
     exact(base::value(Quantity::AmountPerAct(c.frame.unit.clone()), number, at, at))
 }
@@ -513,10 +509,7 @@ fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {
         Part::Declarations => declarations(c, evidence),
         Part::Attempts => attempt_evidence(input, evidence),
         Part::Door => assert_eq!(evidence, [Comparison::Empty("no acts")]),
-        Part::Ledger | Part::Allocation | Part::Equilibrium => {
-            assert_eq!(evidence.len(), 1);
-            empty(&evidence[0]);
-        }
+        Part::Ledger | Part::Allocation | Part::Equilibrium => assert_eq!(evidence, [Comparison::Empty("no authors")]),
         Part::Capacity => assert!(evidence.contains(&passed(count("0"), exact(c.present.capacity.clone())))),
         Part::Policy => assert!(evidence.contains(&policy_test(c, true))),
         Delivery => delivery_evidence(c, true, evidence),
@@ -798,7 +791,7 @@ fn verify_assessment(c: &Causes, assessment: &Assessment, allowed: bool) {
         panic!("no solvency for the empty epoch");
     };
     assert_eq!(after.mean, None);
-    empty(&after.certificate);
+    assert_eq!(after.certificate, Comparison::Empty("no acts"));
     assert_eq!(after.headroom, ratio("0", t));
     assert_eq!(after.stamp_sum, ratio("0", t));
     assert_eq!(after.door, Comparison::Empty("no acts"));
