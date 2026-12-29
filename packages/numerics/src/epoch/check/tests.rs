@@ -231,8 +231,9 @@ fn lost_row_blames_nobody() {
 }
 
 /// Claim: Neither an interruption nor the end of the precisions proves a defect (´dec:pninside:stop´).
-/// Evidence: No epoch reaches either stop yet. Read as a defect each would convict the record, as the
-/// refusal beside them does, and with the wrong cause each would be laid to the input.
+/// Evidence: No epoch is interrupted, and only a width or support made for it exhausts the precisions. Read as a defect
+/// each would convict the record, as the refusal beside them does, and with the wrong cause each would be laid to the
+/// input.
 /// ´claim:pnfirst:unfinished-question-blames-nobody´
 /// ´test:unit:unfinished-question-blames-nobody´
 #[test]
@@ -347,6 +348,8 @@ fn empty_epoch_recovers_the_hold() {
             .len()
     };
     assert_eq!(evidence(Part::Declarations), 4);
+    // Without authors Allocation shows the reason `no authors` in place of a width (´tab:pnfirst:findings´).
+    assert_eq!(evidence(Part::Allocation), 1);
     assert_eq!(evidence(Part::Attempts), 3);
     assert_eq!(evidence(Part::Delivery), 4);
     assert_eq!(reply.result.findings.len(), reply.result.findings.capacity());
@@ -672,7 +675,7 @@ fn frozen(causes: &Causes) -> (Check, Units<'_>, Vec<Column>) {
     (check, units, columns)
 }
 
-/// Claim: Width sees every edge and the middle column and stops before attempts (´alg:pnfirst:width´).
+/// Claim: Width sees every edge and the middle column and closes with the maximum (´alg:pnwidth:join´).
 /// Evidence: In the chain a reversed edge widens A and a second hop widens C. Ignoring emission widens B on the second
 /// pass. In the ring each of the four edges alone sets one end of a hull. A lost or merged edge moves that end, and so
 /// does a hull that only grows upwards. In the star B has the widest hull but A is the first with a width, though not in
@@ -693,11 +696,11 @@ fn one_hop_columns() {
     let chain = [(0, "B"), (0, "B"), (1, "B"), (1, "C")];
     let ring = [(0, "B"), (1, "C"), (2, "A"), (2, "B")];
     let star = [(0, "B"), (1, "A"), (1, "C"), (2, "B")];
-    for (rates, emission, edges, expected) in [
-        (["2", "1", "1"], "1", chain, [("2", "2"), ("1", "2"), ("1", "1")]),
-        (["0", "1", "1"], "0", chain, [("0", "0"), ("1", "1"), ("1", "1")]),
-        (["1", "2", "3"], "1/2", ring, [("1", "3"), ("1", "3"), ("2", "3")]),
-        (["1", "2", "3"], "1", star, [("1", "2"), ("1", "3"), ("2", "3")]),
+    for (rates, emission, edges, width, expected) in [
+        (["2", "1", "1"], "1", chain, "1", [("2", "2"), ("1", "2"), ("1", "1")]),
+        (["0", "1", "1"], "0", chain, "0", [("0", "0"), ("1", "1"), ("1", "1")]),
+        (["1", "2", "3"], "1/2", ring, "2", [("1", "3"), ("1", "3"), ("2", "3")]),
+        (["1", "2", "3"], "1", star, "2", [("1", "2"), ("1", "3"), ("2", "3")]),
     ] {
         let (mut check, units, mut columns) = frozen(&causes);
         columns[0].source.emission = ratio(emission, units.boundary);
@@ -713,33 +716,16 @@ fn one_hop_columns() {
                 coordinates: vec![],
             });
         }
-        let result = check.width(&units, columns);
-        if emission == "0" {
-            assert!(result.is_ok());
-        } else {
-            let Err(stop) = result else { panic!("missed width") };
-            assert_eq!(stop.fault.kind, super::FaultKind::Unsupported);
-            assert!(stop.fault.witness.is_none());
-            assert_eq!(stop.fault.predicate, "width");
-            assert_eq!(stop.fault.place, super::epoch("Epoch.width"));
-            assert!(check.subject.is_none());
-            assert_eq!(check.part, Part::Allocation);
-            assert!(matches!(check.stop(stop), Conclusion::NotEstablished(_)));
-            let close = check.findings.last().unwrap();
-            assert_eq!(close.reason, Some("width"));
-            assert!(close.subject.is_none());
-            assert!(close.detail.is_none());
-            let [Comparison::Tested(test)] = close.evidence.as_slice() else {
-                panic!("expected exactly the first failed width comparison");
-            };
-            let first = expected.iter().position(|(low, high)| low != high).unwrap();
-            let (low, high) = expected[first];
-            assert_eq!(test.subject, Some(key(Key::ACTOR, ["A", "B", "C"][first])));
-            assert_eq!(test.left, Support::Exact(Box::new(ratio(low, units.boundary))));
-            assert_eq!(test.right, Support::Exact(Box::new(ratio(high, units.boundary))));
-            assert_eq!(test.relation, super::Relation::GreaterEqual);
-            assert_eq!(test.verdict, super::Verdict::Fail);
-        }
+        // The fence judges by the returned number, and the finding shows a copy of it.
+        let (_, returned) = check.width(&units, columns).ok().unwrap();
+        assert_eq!(returned.as_ref().map(super::Number::text), (width != "0").then_some(width));
+        let close = check.findings.last().unwrap();
+        assert!(close.subject.is_none());
+        assert_eq!(close.evidence, []);
+        let Some(Detail::Width(value)) = &close.detail else {
+            panic!("missing maximum");
+        };
+        assert_eq!(value, &Support::Exact(Box::new(ratio(width, units.boundary))));
         let hulls: Vec<_> = check
             .findings
             .iter()
@@ -805,7 +791,7 @@ fn point_and_certificate() {
     let exact = |number| Support::Exact(Box::new(ratio(number, &causes.frame.current)));
     let (one, two) = (exact("1"), exact("2"));
     let (mut check, books, units) = prepared(&causes);
-    let mut points = check.allocation(&causes, &books).ok().unwrap();
+    let (mut points, _) = check.allocation(&causes, &books).ok().unwrap();
     let mut standing = check.equilibrium(&causes, &books, &points).ok().unwrap();
     standing[0].reduced = two.clone();
     let certificate = ratio("1", units.boundary);
@@ -905,7 +891,7 @@ fn large_rate_and_full() {
     price.number.0 = "1/2".into();
     let (mut check, mut books, _) = prepared(&causes);
     books.ledger.authors[0].columns.balance.number.0 = format!("1/1{}1", "0".repeat(1232));
-    let points = check.allocation(&causes, &books).ok().unwrap();
+    let (points, _) = check.allocation(&causes, &books).ok().unwrap();
     let Err(stop) = check.equilibrium(&causes, &books, &points) else {
         panic!("full standing fitted");
     };
@@ -1089,7 +1075,7 @@ fn ordered_home_cell() {
 /// Claim: The shared hop pays for both scans, and wherever its budget ends the stop belongs to nobody (´dec:pnfirst:hop´).
 /// Evidence: Stop just before and at the first emission, then the first incoming rate. An unpaid row moves the earlier
 /// stop into the arithmetic loan. Then let each budget pay for the step that stopped the one before. The last one ends
-/// after the hull of A has failed, so a comparison kept among the evidence too early shows there.
+/// after the wide hull of A is known, so a comparison of its ends kept as evidence shows there.
 /// ´claim:pnfirst:hop-payments´
 /// ´test:unit:hop-payments´
 #[test]
@@ -1114,7 +1100,7 @@ fn hop_payments() {
         let (mut check, units, columns) = hop();
         check.account = Account::new(Operation::Check, Limits { work, ..AMPLE });
         let Err(stop) = check.width(&units, columns) else {
-            panic!("passed a wide hull");
+            panic!("work covered the first personal finding");
         };
         let (place, spent) = (stop.fault.place, stop.fault.spent.work);
         let FaultKind::ResourceExhausted(short) = stop.fault.kind else {
@@ -1231,7 +1217,9 @@ fn arrive([first, now, unit]: [&str; 3], numeraire: &str, limits: Limits) -> (Li
 /// such a key costs that many bytes, less if a copy is unpaid and more if one is made for nothing. Then let each budget
 /// pay for the step that stopped the one before. Only the product for a full standing may stop in F, at the supplied
 /// position and before the next person begins. A zero numeraire shows the operation that it stops. All numbers are set
-/// by hand.
+/// by hand. Within Check a loan that ends at such a product names its author and nobody else, and A gets no finding
+/// although their standing is known when the loan for B ends (´alg:pnwidth:verdict´). The loan for B ends right after the
+/// last order in the hop. Work asked for the name would put a stop at the account between them.
 /// ´claim:pnwidth:check-arrival-payment´
 /// ´test:unit:check-arrival-payment´
 #[test]
@@ -1277,6 +1265,36 @@ fn check_arrival_payment() {
     }
     let [last, first] = [0, 1].map(|row| at(field("Entering.F"), row));
     assert_eq!(places, [epoch("Epoch.anchor"), first, epoch("Epoch.anchor"), last]);
+
+    // Enter the hop directly with singleton hulls to isolate the publication boundary.
+    let causes = registrations();
+    let mut budget = 0;
+    let mut earlier = None;
+    loop {
+        let (mut check, books, _) = prepared(&causes);
+        let start = check.findings.len();
+        check.allocation(&causes, &books).ok().unwrap();
+        let shown = check.findings.len();
+        check.account = super::Account::new(super::Operation::Check, Limits { work: budget, ..AMPLE });
+        let Err(stop) = check.anchor(&causes, &books, start) else {
+            panic!("missed the second product");
+        };
+        let place = stop.fault.place;
+        let person = [(first, "A"), (last, "B")].into_iter().find(|(row, _)| *row == place);
+        assert_eq!(check.subject, person.map(|(_, name)| key(Key::ACTOR, name)));
+        assert_eq!(check.findings.len(), shown);
+        if place == last {
+            assert_eq!(earlier, Some(epoch("Epoch.anchor")));
+            break;
+        }
+        earlier = Some(place);
+        let FaultKind::ResourceExhausted(short) = stop.fault.kind else {
+            panic!("expected a work limit");
+        };
+        let next = stop.fault.spent.work + short.requested;
+        assert!(next > budget);
+        budget = next;
+    }
 
     let fault = arrive(names, "0", AMPLE).1.err().unwrap().fault;
     assert_eq!((fault.place, fault.predicate), (epoch("Epoch.anchor"), "nonzero divisor"));

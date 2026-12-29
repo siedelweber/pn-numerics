@@ -1,7 +1,7 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
-//! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs and all that is calculated for
-//! persons in books.rs.
+//! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
+//! fence.rs and all that is calculated for persons in books.rs.
 
 use super::{
     account::{Account, Limits, Phase, Reply},
@@ -221,13 +221,30 @@ impl Check {
         self.establish(field("Present.price"));
 
         let recovered = self.books(causes, &maps)?;
-        let points = self.allocation(causes, &recovered)?;
+        let start = self.findings.len();
+        let (points, width) = self.allocation(causes, &recovered)?;
         self.begin(Part::Attempts, 1)?;
-        let certificate = self.attempt(causes, recorded)?;
-        let standing = self.equilibrium(causes, &recovered, &points)?;
+        let Some(certificate) = self.attempt(causes, recorded, width.as_ref())? else {
+            self.begin(Part::Equilibrium, 1)?;
+            return Err(self
+                .account
+                .fault(FaultKind::Unsupported, epoch("Epoch.trial"), "trial")
+                .into());
+        };
+        let standing = if width.is_some() {
+            self.anchor(causes, &recovered, start)?
+        } else {
+            self.equilibrium(causes, &recovered, &points)?
+        };
         self.capacity_and_policy(causes, &recovered.ledger)?;
         self.gates(causes, &recovered, &standing, &certificate)?;
         self.begin(Part::Delivery, 1)?;
+        if width.is_some() {
+            return Err(self
+                .account
+                .fault(FaultKind::Unsupported, field("Present.w"), "target")
+                .into());
+        }
         self.deliver(causes, recovered.ledger, standing)
     }
 
@@ -1308,8 +1325,9 @@ impl Check {
     }
 
     // Judge order and containment of the one support, then select the rung. Return the upper end that the certificate
-    // tests, or zero if zero is selected (´alg:pnfirst:gates´).
-    fn attempt(&mut self, causes: &Causes, recorded: &Record) -> Checked<Value> {
+    // tests, or zero if zero is selected (´alg:pnfirst:gates´). If a positive width selects one, return nothing, because
+    // its certificate comes with the trial (´alg:pnwidth:verdict´).
+    fn attempt(&mut self, causes: &Causes, recorded: &Record, width: Option<&Number>) -> Checked<Option<Value>> {
         let current = &causes.frame.current;
         // The settings have fixed both rungs.
         let Some(required) = causes.standing.rungs.first() else {
@@ -1332,6 +1350,14 @@ impl Check {
             return Err(invalid(&self.account, place, "order", FindingState::Defective));
         }
 
+        if let Some(width) = width {
+            let wall = number(account, field("Present.w"), &causes.present.wall)?;
+            // The fence of rung zero is exactly zero. Build it first, so that no stop follows the finding of this part.
+            let zero = literal(account, place, "0")?.into_fraction();
+            let zero = account.value(&Quantity::Ratio, current, current, zero)?;
+            let one = self.fence(width, &wall, row, (&lower, &upper))?;
+            return Ok((!one).then_some(zero));
+        }
         // Width is zero and the declared gain cap is finite. Thus zero is an independent identity
         // for mC, even when the supplied range is wider (´alg:pnfirst:attempt´).
         let zero = literal(account, place, "0")?;
@@ -1368,7 +1394,7 @@ impl Check {
         };
         let finding = self.finding(place, FindingState::Established, None);
         finding.detail = Some(Detail::Selected(selected));
-        Ok(self.account.value(&Quantity::Ratio, current, current, certificate)?)
+        Ok(Some(self.account.value(&Quantity::Ratio, current, current, certificate)?))
     }
 
     fn capacity_and_policy(&mut self, causes: &Causes, ledger: &Ledger) -> Checked {

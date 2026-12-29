@@ -3,10 +3,10 @@
 use super::super::ordering::{self, CellIndex, CellKey};
 use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Named, Source, Stamp, Standing};
 use super::{
-    Account, Act, Anchor, Causes, Check, Checked, Columns, Comparison, Fault, FaultKind, FindingState, Fraction, Key, Ledger,
-    Maps, Number, Operand, Part, Place, PriceForm, Quantity, Refusal, Relation, Shown, Support, Value, Witness, acts, at,
-    compare_values, computed, empty_ledger, epoch, exact, field, literal, mistake, number, prove, record, sorted, verifier,
-    zero_columns, zero_like,
+    Account, Act, Anchor, Causes, Check, Checked, Columns, Comparison, Fault, FindingState, Fraction, Key, Ledger, Maps, Number,
+    Operand, Part, Place, PriceForm, Quantity, Refusal, Relation, Shown, Support, Value, Witness, acts, at, compare_values,
+    computed, empty_ledger, epoch, exact, field, literal, mistake, number, prove, record, sorted, verifier, zero_columns,
+    zero_like,
 };
 use std::fmt::Write;
 
@@ -500,7 +500,7 @@ impl Check {
     }
 
     // The cell index points into the supplied list. The groups of charges instead index the ledger (´alg:pnfirst:cells´).
-    pub(super) fn allocation(&mut self, causes: &Causes, books: &Books) -> Checked<Vec<Value>> {
+    pub(super) fn allocation(&mut self, causes: &Causes, books: &Books) -> Checked<(Vec<Value>, Option<Number>)> {
         let authors = &books.ledger.authors;
         self.begin(Part::Allocation, authors.len() + 1)?;
         let units = Units {
@@ -594,20 +594,18 @@ impl Check {
         Ok(columns)
     }
 
-    pub(super) fn width(&mut self, units: &Units<'_>, columns: Vec<Column>) -> Checked<Vec<Value>> {
+    // Beside the points give back the width that the closing finding shows, or nothing if it is zero.
+    pub(super) fn width(&mut self, units: &Units<'_>, columns: Vec<Column>) -> Checked<(Vec<Value>, Option<Number>)> {
         let account = &mut self.account;
         if columns.is_empty() {
             self.vacuous(epoch("Epoch.width"), "no authors")?;
-            return Ok(Vec::new());
+            return Ok((Vec::new(), None));
         }
         let edges = gather(account, &columns)?;
         let mut rest = edges.as_slice();
         let mut hulls = keep_list(account, columns.len())?;
         let mut points = keep_list(account, columns.len())?;
-        // Keep the first failure locally. A later limit must not acquire its evidence and the next
-        // personal finding must not consume it (´dec:pnfirst:hop´), (´alg:pnfirst:width´).
-        let mut failure = None;
-        let place = epoch("Epoch.width");
+        let start = self.findings.len();
         for (index, column) in columns.iter().enumerate() {
             account.visit()?;
             let mut size = 0;
@@ -621,13 +619,6 @@ impl Check {
             let (incoming, others) = rest.split_at(size);
             rest = others;
             let hull = column.hull(account, incoming, &columns)?;
-            if failure.is_none() && !account.same(&hull.least, &hull.greatest)? {
-                let (_, mut proof) = compare_values(account, place, &hull.least, Relation::GreaterEqual, &hull.greatest)?;
-                if let Comparison::Tested(test) = &mut proof {
-                    test.subject = Some(account.keep(&hull.actor)?);
-                }
-                failure = Some(proof);
-            }
             points.push(account.keep(&hull.least)?);
             hulls.push(hull);
         }
@@ -642,18 +633,86 @@ impl Check {
                 Detail::Allocation(column.cells, Box::new(column.source), Box::new(hull)),
             );
         }
-        if let Some(proof) = failure {
-            self.witness(proof)?;
-            return Err(self
-                .account
-                .fault(FaultKind::Unsupported, epoch("Epoch.width"), "width")
-                .into());
+        // Close only after all personal findings. A difference that fails belongs to nobody
+        // (´alg:pnwidth:join´).
+        let place = epoch("Epoch.width");
+        let account = &mut self.account;
+        let mut maximum = None;
+        for finding in &self.findings[start..] {
+            account.visit()?;
+            let Some(Detail::Allocation(_, _, hull)) = &finding.detail else {
+                return Err(mistake(account, place));
+            };
+            if account.same(&hull.least, &hull.greatest)? {
+                continue;
+            }
+            let low = number(account, place, &hull.least)?;
+            let high = number(account, place, &hull.greatest)?;
+            let gap = verifier::difference(place, &high, &low, account)?;
+            if let Some(best) = &maximum
+                && verifier::order(place, &gap, best, account)?.is_le()
+            {
+                continue;
+            }
+            maximum = Some(gap);
         }
-        let now = units.boundary;
-        let width = literal(&mut self.account, epoch("Epoch.width"), "0")?;
-        let exact = computed(&mut self.account, now, width)?;
-        self.detail(epoch("Epoch.width"), Detail::Width(exact));
-        Ok(points)
+        let shown = if let Some(gap) = &maximum {
+            account.text(gap.text().len())?;
+            gap.clone()
+        } else {
+            literal(account, place, "0")?
+        };
+        let shown = computed(account, units.boundary, shown)?;
+        self.detail(place, Detail::Width(shown));
+        Ok((points, maximum))
+    }
+
+    // The personal Allocation findings own the frozen rows (´alg:pnwidth:verdict´).
+    pub(super) fn anchor(&mut self, causes: &Causes, books: &Books, start: usize) -> Checked<Vec<Standing>> {
+        let authors = &books.ledger.authors;
+        self.begin(Part::Equilibrium, authors.len())?;
+        let place = epoch("Epoch.anchor");
+        let mut rows = keep_list(&mut self.account, authors.len())?;
+        for (row, finding) in authors.iter().zip(&self.findings[start..]) {
+            self.account.visit()?;
+            let Some(Detail::Allocation(cells, source, hull)) = &finding.detail else {
+                return Err(mistake(&self.account, place));
+            };
+            rows.push(Frozen {
+                balance: &row.columns.balance,
+                count: &row.columns.count,
+                source,
+                cells,
+                hull,
+                place: finding.place,
+            });
+        }
+        let units = Units {
+            amount: Quantity::Amount(self.account.keep(&causes.frame.unit)?),
+            boundary: &causes.frame.current,
+        };
+        let arrivals = match hop(&mut self.account, &units, &causes.present.numeraire, &rows) {
+            Ok(done) => done,
+            Err(stop) => {
+                // Only a full standing stops at a row, which is the supplied row of its author. Reading the name there
+                // costs no work, so a loan that ran out keeps its place (´alg:pnwidth:verdict´), (´conv:pnfirst:witness´).
+                if let Some(row) = stop.fault.place.row {
+                    let author = causes.entering.completed.get(row as usize);
+                    let author = author.ok_or_else(|| mistake(&self.account, stop.fault.place))?;
+                    self.person(&author.actor)?;
+                }
+                return Err(stop);
+            }
+        };
+        let mut result = keep_list(&mut self.account, authors.len())?;
+        for (arrival, &index) in arrivals.into_iter().zip(&books.offsets) {
+            self.person(&arrival.standing.actor)?;
+            self.account.visit()?;
+            let detail = Detail::Equilibrium(self.account.keep(&arrival.standing)?);
+            self.detail(at(field("Entering.F"), index), detail);
+            result.push(arrival.standing);
+        }
+        Ok(result)
     }
 
     // The standing r and ur from each point, with B = uHr as the check (´alg:pnfirst:image´).
@@ -761,7 +820,7 @@ impl Check {
     }
 }
 
-// Current counts weight the recovered endpoints. Width zero makes the two sides identical.
+// Current counts weight the recovered standing. It is exact on both routes, so lower and upper side are one.
 // The authors start in Actor key order. The merge takes the left product on a tie (´alg:pninside:stamp-size´).
 fn stamp_sum(account: &mut Account, books: &Books, standing: &[Standing]) -> Checked<Number> {
     let place = field("Entering.current");
