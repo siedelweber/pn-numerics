@@ -20,6 +20,7 @@ use copy::{Copied, within};
 mod acts;
 pub(super) mod books;
 mod copy;
+mod fence;
 
 type Checked<T = ()> = Result<T, Refusal>;
 

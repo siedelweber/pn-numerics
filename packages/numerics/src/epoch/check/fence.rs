@@ -1,0 +1,226 @@
+//! Check one ordered attempt at positive width (´verif:pnwidth:fence´).
+
+use super::super::arithmetic::verifier::{difference, gain, order, product, quotient, read, sum};
+use super::super::values::RangeSupport;
+use super::{
+    Account, Attempt, Check, Checked, Comparison, Detail, FaultKind, FindingState, Number, Place, Quantity, Refusal, Relation,
+    Support, Tested, Verdict, at, computed, epoch, exact, literal, mistake, prove, record, support_subject,
+};
+use std::cmp::Ordering;
+
+fn fence() -> Place {
+    epoch("Epoch.fence")
+}
+
+/// Round an end outward to a multiple of the step 1/2ᵇ, and a negative one to zero (´alg:pnwidth:adjacent´).
+/// Both points are multiples of their gap, which starts at a power of two. Strict comparisons keep the end between
+/// them, so a gap of one step proves them adjacent.
+/// Only the exact calls shift values, so their loans pay for the shifts (´req:pnwidth:cost´).
+fn outward(account: &mut Account, end: &Number, step: &Number, up: bool) -> Checked<Number> {
+    let place = fence();
+    let mut low = literal(account, place, "0")?;
+    if order(place, end, &low, account)?.is_le() {
+        return Ok(low);
+    }
+    let mut high = literal(account, place, "1")?;
+    loop {
+        match order(place, end, &high, account)? {
+            Ordering::Equal => return Ok(high),
+            Ordering::Less => break,
+            Ordering::Greater => high = sum(place, &high, &high, account)?,
+        }
+    }
+    let two = literal(account, place, "2")?;
+    loop {
+        let gap = difference(place, &high, &low, account)?;
+        match order(place, &gap, step, account)? {
+            Ordering::Equal => return Ok(if up { high } else { low }),
+            Ordering::Less => return Err(mistake(account, place)),
+            Ordering::Greater => {}
+        }
+        let half = quotient(place, &gap, &two, account)?;
+        let middle = sum(place, &low, &half, account)?;
+        match order(place, end, &middle, account)? {
+            Ordering::Equal => return Ok(middle),
+            Ordering::Less => high = middle,
+            Ordering::Greater => low = middle,
+        }
+    }
+}
+
+fn precision(account: &Account, place: Place) -> Refusal {
+    account.fault(FaultKind::PrecisionExhausted(160), place, "precision").into()
+}
+
+impl Check {
+    /// Return whether rung one is selected. The caller has opened the attempt finding, established that the support is a
+    /// current ratio, and read and ordered both ends (´alg:pnwidth:reserve´).
+    pub(super) fn fence(&mut self, width: &Number, wall: &Number, row: &Attempt, ends: (&Number, &Number)) -> Checked<bool> {
+        let place = fence();
+        let account = &mut self.account;
+        let scale = literal(account, place, "5/2")?;
+        let factor = product(place, width, &scale, account)?;
+        // All gains below use this scratch one after the other, so it is paid once.
+        account.debit(0, 16_777_216, 0)?;
+        for (bits, step) in [
+            (48, "1/281474976710656"),
+            (80, "1/1208925819614629174706176"),
+            (144, "1/22300745198530623141535718272648361505980416"),
+        ] {
+            let account = &mut self.account;
+            account.visit()?;
+            let Some(pair) = gain(wall, bits + 16, account)? else {
+                continue;
+            };
+            let lower = read(place, &pair.lower, account)?;
+            let upper = read(place, &pair.upper, account)?;
+            let low = product(place, &lower, &factor, account)?;
+            let high = product(place, &upper, &factor, account)?;
+            let step = literal(account, place, step)?;
+            let a = outward(account, &low, &step, false)?;
+            let c = outward(account, &high, &step, true)?;
+            if order(place, &a, &c, account)?.is_gt() {
+                return Err(mistake(account, place));
+            }
+            if let Some(selected) = self.contain((a, c), row, ends, bits)? {
+                return Ok(selected);
+            }
+        }
+        Err(precision(&self.account, epoch("Epoch.expression")))
+    }
+
+    /// Only a still-open comparison below the last precision asks for another pair (´alg:pnwidth:contain´).
+    pub(super) fn contain(
+        &mut self,
+        (a, c): (Number, Number),
+        row: &Attempt,
+        (low, high): (&Number, &Number),
+        bits: u32,
+    ) -> Checked<Option<bool>> {
+        let place = at(record("Record.attempts.support"), 0);
+        let account = &mut self.account;
+        let left = if order(place, low, &a, account)?.is_le() {
+            Verdict::Pass
+        } else if order(place, low, &c, account)?.is_gt() {
+            Verdict::Fail
+        } else {
+            Verdict::Indecisive
+        };
+        let right = if order(place, &c, high, account)?.is_le() {
+            Verdict::Pass
+        } else if order(place, &a, high, account)?.is_gt() {
+            Verdict::Fail
+        } else {
+            Verdict::Indecisive
+        };
+        let excluded = left == Verdict::Fail || right == Verdict::Fail;
+        let overlap = !excluded && (left == Verdict::Indecisive || right == Verdict::Indecisive);
+        if overlap && bits < 144 {
+            return Ok(None);
+        }
+
+        let (_, now, _) = support_subject(&row.mc);
+        account.row::<RangeSupport>()?;
+        let fresh = Support::Range(Box::new(RangeSupport {
+            quantity: Quantity::Ratio,
+            boundary: account.keep(now)?,
+            vintage: account.keep(now)?,
+            lower: a.into_fraction(),
+            upper: c.into_fraction(),
+        }));
+        account.text(low.text().len())?;
+        let lower = computed(account, now, low.clone())?;
+        self.less_equal(lower, fresh, left)?;
+        let Some(Comparison::Tested(first)) = self.evidence.last() else {
+            return Err(mistake(&self.account, place));
+        };
+        let copy = self.account.keep(&first.right)?;
+        self.account.text(high.text().len())?;
+        let upper = computed(&mut self.account, now, high.clone())?;
+        self.less_equal(copy, upper, right)?;
+        prove(&self.account, !excluded, place, "support")?;
+        if overlap {
+            return Err(precision(&self.account, fence()));
+        }
+
+        // The fresh pair proves containment only. The published support decides (´rule:pnwidth:published´).
+        let account = &mut self.account;
+        let one = literal(account, place, "1")?;
+        let verdict = if order(place, high, &one, account)?.is_le() {
+            Verdict::Pass
+        } else if order(place, low, &one, account)?.is_gt() {
+            Verdict::Fail
+        } else {
+            Verdict::Indecisive
+        };
+        let supplied = match &row.mc {
+            Support::Exact(value) => exact(account, value)?,
+            Support::Range(range) => Support::Range(Box::new(account.copy(range.as_ref())?)),
+        };
+        let ceiling = computed(account, now, one)?;
+        let passes = verdict == Verdict::Pass;
+        self.less_equal(supplied, ceiling, verdict)?;
+        let selected = if passes {
+            self.account.keep(&row.rung)?
+        } else {
+            let zero = literal(&mut self.account, place, "0")?.into_fraction();
+            self.account.value(&Quantity::Ratio, now, now, zero)?
+        };
+        self.finding(place, FindingState::Established, None).detail = Some(Detail::Selected(selected));
+        Ok(Some(passes))
+    }
+
+    fn less_equal(&mut self, left: Support, right: Support, verdict: Verdict) -> Checked {
+        self.witness(Comparison::Tested(Tested {
+            subject: None,
+            left,
+            relation: Relation::LessEqual,
+            right,
+            verdict,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Check, fence, literal, outward};
+    use crate::epoch::account::Limits;
+
+    /// Claim: However often the bracket doubles, rounding ends one step apart or not at all (´alg:pnwidth:adjacent´).
+    /// Evidence: At step 1/4, 13/4 is exact and 10/3 lies strictly between 13/4 and 7/2 after two doublings. Stopping a
+    /// halving early gives a coarser pair. Zero stays zero in both directions, and a negative end becomes zero. Around
+    /// 10/3 the gap falls from 1/2 to 1/4, so a step of 1/3 has to end in a fault and not in a pair.
+    /// ´claim:pnwidth:outward-after-doubling´
+    /// ´test:unit:outward-after-doubling´
+    #[test]
+    fn outward_after_doubling() {
+        let mut check = Check::new(Limits {
+            read: u64::MAX,
+            storage: u64::MAX,
+            work: u64::MAX,
+        });
+        let account = &mut check.account;
+        account.open().unwrap();
+        let step = literal(account, fence(), "1/4").unwrap();
+        for (text, down, up) in [
+            ("-1/3", "0", "0"),
+            ("0", "0", "0"),
+            ("13/4", "13/4", "13/4"),
+            ("10/3", "13/4", "7/2"),
+        ] {
+            let number = literal(account, fence(), text).unwrap();
+            for (above, expected) in [(false, down), (true, up)] {
+                let Ok(result) = outward(account, &number, &step, above) else {
+                    panic!("rounding stopped for {text}");
+                };
+                assert_eq!(result.text(), expected, "end {text}, upward {above}");
+            }
+        }
+        let end = literal(account, fence(), "10/3").unwrap();
+        let between = literal(account, fence(), "1/3").unwrap();
+        let Err(refusal) = outward(account, &end, &between, false) else {
+            panic!("a gap of 1/4 passed for a step of 1/3");
+        };
+        assert_eq!(refusal.fault.predicate, "identity");
+    }
+}
