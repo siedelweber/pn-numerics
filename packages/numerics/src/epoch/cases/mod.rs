@@ -9,6 +9,7 @@ mod amounts;
 mod anchor;
 mod assessment;
 mod charges;
+mod choice;
 mod competing;
 mod declarations;
 mod evidence;

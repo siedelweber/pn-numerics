@@ -47,6 +47,21 @@ pub(crate) fn doubled(number: &str, n: u32) -> String {
     }
     digits.iter().rev().map(|digit| char::from(b'0' + digit)).collect()
 }
+/// A positive whole number over 2ⁿ in lowest terms, halved by hand for the same reason.
+pub(crate) fn halved(number: &str, mut n: u32) -> String {
+    let mut digits: Vec<_> = number.bytes().map(|digit| digit - b'0').collect();
+    while n > 0 && digits.last().is_some_and(|digit| digit.is_multiple_of(2)) {
+        let mut rest = 0;
+        for digit in &mut digits {
+            let ten = 10 * rest + *digit;
+            *digit = ten / 2;
+            rest = ten % 2;
+        }
+        n -= 1;
+    }
+    let digits: String = digits.iter().map(|digit| char::from(b'0' + digit)).collect();
+    format!("{}/{}", digits.trim_start_matches('0'), power(n))
+}
 fn rule(name: &str, relation: Relation) -> Rule {
     Rule {
         name: key(7, name),

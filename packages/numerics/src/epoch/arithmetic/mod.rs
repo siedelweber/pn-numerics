@@ -67,7 +67,8 @@ fn lend<T>(account: &mut Account, call: impl FnOnce(&mut Budget) -> Result<T, Nr
 }
 
 /// The store takes the limits of the budget, because nrz applies the smaller of the two.
-/// Nobody pays for its memory yet (´dec:pnfirst:finite´).
+/// Its memory is not charged here (´dec:pnfirst:finite´). The fence reserves it once for all gains of a call
+/// (´alg:pnwidth:reserve´).
 /// A root needs an exponent of twice its grid. At the finest precision that is more than the default of 256
 /// (´tab:pnwidth:settings´).
 fn lend_question<T, E: From<NrzFault>>(

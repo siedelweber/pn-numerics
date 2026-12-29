@@ -15,8 +15,8 @@ use inputs::t;
 use verdict::bounds;
 
 const FENCE: Place = place(Projection::Epoch, "Epoch.fence");
-const EXPRESSION: Place = place(Projection::Epoch, "Epoch.expression");
-const SCRATCH: u64 = 16_777_216;
+pub(super) const EXPRESSION: Place = place(Projection::Epoch, "Epoch.expression");
+pub(super) const SCRATCH: u64 = 16_777_216;
 const HALF: &str = "1/2";
 const FLOOR: &str = "3/37";
 /// 1/2⁴⁰, where no precision gives a sufficient gain.
@@ -36,7 +36,7 @@ enum Input<'a> {
 type Produced = Result<(Option<Pair>, Option<Verdict>), Fault>;
 
 /// An open account with this much left. A refusal names the limits of the caller, so these count the opening too.
-fn opened(half: Operation, storage: u64, work: u64) -> Account {
+pub(super) fn opened(half: Operation, storage: u64, work: u64) -> Account {
     let limits = Usage {
         read: ROOM,
         storage: OPENING.storage + storage,
@@ -44,15 +44,38 @@ fn opened(half: Operation, storage: u64, work: u64) -> Account {
     };
     let mut a = Account::new(half, limits);
     a.open().unwrap();
-    a.phase(match half {
-        Evaluate => Phase::Production,
-        Check => Phase::Verification,
-    });
+    a.phase(phase(half));
     a
 }
 
+/// The phase in which either call asks. It is the caller's and has to stay as it is.
+pub(super) fn phase(half: Operation) -> Phase {
+    match half {
+        Evaluate => Phase::Production,
+        Check => Phase::Verification,
+    }
+}
+
+/// Each b in order. The gain is asked at b+16 (´alg:pnwidth:compare´).
+pub(super) fn precisions(half: Operation) -> [u32; 3] {
+    match half {
+        Evaluate => [32, 48, 80],
+        Check => [48, 80, 144],
+    }
+}
+
+/// The work of nrz for the gain at this wall, asked alone at each precision. All three answers are pairs, or none is.
+pub(super) fn alone(half: Operation, wall: &str, sufficient: bool) -> u64 {
+    let work = precisions(half).map(|b| {
+        let (answer, receipt) = gain(half, wall, b + 16);
+        assert_eq!(answer.unwrap().is_some(), sufficient, "the gain alone for b={b}");
+        receipt.child_work
+    });
+    work.iter().sum()
+}
+
 /// What was charged since the call began. The opening stands in another phase.
-fn charged(r: &Receipt) -> Usage {
+pub(super) fn charged(r: &Receipt) -> Usage {
     r.phases[r.phase as usize]
 }
 
@@ -88,7 +111,7 @@ fn examine(input: Input<'_>, s: &Support, storage: u64, work: u64) -> Reply<Judg
 }
 
 /// [low, high]/2ᵇ in lowest terms.
-fn grid(b: u32, low: u128, high: u128) -> Pair {
+pub(super) fn grid(b: u32, low: u128, high: u128) -> Pair {
     let reduced = |n: u128| {
         let twos = n.trailing_zeros().min(b);
         let odd = n >> twos;
@@ -105,14 +128,19 @@ fn grid(b: u32, low: u128, high: u128) -> Pair {
     }
 }
 
-fn support(Pair { lower, upper }: Pair) -> Support {
-    Support::Range(Box::new(RangeSupport {
+/// Both ends as a current ratio.
+pub(super) fn dated(Pair { lower, upper }: Pair) -> RangeSupport {
+    RangeSupport {
         quantity: Quantity::Ratio,
         boundary: t(),
         vintage: t(),
         lower,
         upper,
-    }))
+    }
+}
+
+fn support(pair: Pair) -> Support {
+    Support::Range(Box::new(dated(pair)))
 }
 
 fn range(low: u128, high: u128) -> Support {
@@ -130,23 +158,40 @@ fn half_cell() -> Support {
 }
 
 /// No precision is left on this side (´tab:pnwidth:stops´).
-fn exhausted(r: &Receipt, place: Place) -> Fault {
+pub(super) fn exhausted(r: &Receipt, place: Place) -> Fault {
     let last = if r.operation == Evaluate { 96 } else { 160 };
     stop(r, FaultKind::PrecisionExhausted(last), place, "precision", Cause::Limit)
 }
 
-fn too_large(r: &Receipt, place: Place) -> Fault {
+pub(super) fn too_large(r: &Receipt, place: Place) -> Fault {
     stop(r, FaultKind::Unsupported, place, "size", Cause::Nrz)
 }
 
 /// A refused payment of storage where `left` was left.
-fn bill(r: &Receipt, left: u64, requested: u64) -> Fault {
+pub(super) fn bill(r: &Receipt, left: u64, requested: u64) -> Fault {
     let kind = FaultKind::ResourceExhausted(Exhausted {
         category: Category::Storage,
         limit: OPENING.storage + left,
         requested,
     });
     stop(r, kind, place(Projection::Epoch, "account"), "limit", Cause::Limit)
+}
+
+/// The work lent to nrz ran out, where `left` was left before the call. Only nrz knows how much it still needed, so that
+/// number comes from the answer.
+pub(super) fn loan_spent<T: std::fmt::Debug>(r: &Receipt, left: u64, answer: &Result<T, Conclusion>) -> Fault {
+    let Err(Conclusion::NotEstablished(fault)) = answer else {
+        panic!("{answer:?}")
+    };
+    let FaultKind::ResourceExhausted(debit) = fault.kind else {
+        panic!("{fault:?}")
+    };
+    let kind = FaultKind::ResourceExhausted(Exhausted {
+        category: Category::Work,
+        limit: OPENING.work + left,
+        ..debit
+    });
+    stop(r, kind, EXPRESSION, "limit", Cause::Nrz)
 }
 
 /// As many of L ≤ H, H ≤ U and S ≤ 1 as there are verdicts (´alg:pnwidth:contain´), (´rule:pnwidth:published´).
@@ -384,17 +429,13 @@ fn contacts(runs: &mut Runs) {
 fn stops(runs: &mut Runs) {
     let high = power(2048);
     let present = place(Projection::Causes, "Present.w");
-    for (half, missing, precisions) in [(Evaluate, "NoPair", [48, 64, 96]), (Check, "NoFreshPair", [64, 96, 160])] {
+    for (half, missing) in [(Evaluate, "NoPair"), (Check, "NoFreshPair")] {
         // Neither side can be handed a missing pair, so a wall without one goes through all three precisions. Less work
         // than the three gains cost alone would show that one of them was left out.
         runs.row(missing, || {
-            let alone = precisions.map(|g| {
-                let (answer, receipt) = gain(half, TINY, g);
-                assert_eq!(answer, Ok(None), "gain at {g}");
-                receipt.child_work
-            });
+            let gains = alone(half, TINY, false);
             let whole = refused(half, Whole(HALF, TINY), ROOM, |r| exhausted(r, EXPRESSION)).child_work;
-            assert!(whole > alone.iter().sum::<u64>(), "{whole} after {alone:?}");
+            assert!(whole > gains, "{whole} after {gains}");
         });
         for (name, w, wall, left, place) in [
             ("FactorTooLarge", power(4095), FLOOR, SCRATCH / 2, FENCE),
@@ -438,19 +479,7 @@ fn payment(runs: &mut Runs) {
         let first = examine(Whole(HALF, FLOOR), &wide, ROOM, ROOM).receipt;
         let left = 3 * charged(&first).work / 2;
         let Reply { result, receipt } = examine(Whole(HALF, FLOOR), &half_cell(), ROOM, left);
-        // Only nrz knows how much work it still needed, so that number comes from the answer.
-        let Err(Conclusion::NotEstablished(fault)) = &result.1 else {
-            panic!("{result:?}")
-        };
-        let FaultKind::ResourceExhausted(debit) = fault.kind else {
-            panic!("{fault:?}")
-        };
-        let kind = FaultKind::ResourceExhausted(Exhausted {
-            category: Category::Work,
-            limit: OPENING.work + left,
-            ..debit
-        });
-        let want = stop(&receipt, kind, EXPRESSION, "limit", Cause::Nrz);
+        let want = loan_spent(&receipt, left, &result.1);
         assert_eq!(result, unresolved(want, vec![]));
     });
 }
