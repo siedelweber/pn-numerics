@@ -178,6 +178,12 @@ fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(boo
     Err(a.fault(FaultKind::BackendFailure, loc, "identity"))
 }
 
+// Admission pays for the tag and pointer. The current ratio already owns its paid texts (´tab:pnfirst:charges´).
+fn aggregate(a: &mut Account, value: Value) -> Result<Support, Fault> {
+    a.row::<Value>()?;
+    Ok(Support::Exact(Box::new(value)))
+}
+
 // Everything that needs the standing: certificate, stamps, safety, mean and door (´alg:pnfirst:gates´).
 pub(super) fn gates(
     a: &mut Account,
@@ -249,16 +255,19 @@ pub(super) fn gates(
         let value = current(a, s, &Quantity::Ratio, &average)?;
         let verdict = if enough { Verdict::Pass } else { Verdict::Fail };
         let test = tell(a, None, &value, Relation::GreaterEqual, threshold, verdict)?;
-        (Some(value), test)
+        (Some(aggregate(a, value)?), test)
     };
+    let sum = current(a, s, &Quantity::Ratio, &sum)?;
+    let stamp_sum = aggregate(a, sum)?;
+    let headroom = current(a, s, &Quantity::Ratio, &free)?;
     Ok((
         Admission {
             solution,
             certificate,
             stamps,
-            stamp_sum: current(a, s, &Quantity::Ratio, &sum)?,
+            stamp_sum,
             mean,
-            headroom: current(a, s, &Quantity::Ratio, &free)?,
+            headroom: aggregate(a, headroom)?,
             safety,
             door,
             thresholds,
@@ -303,6 +312,21 @@ mod tests {
         let sum = stamp_sum(&mut account, &mut terms, loc)?;
         assert_eq!(sum.text(), "5");
         assert_eq!(terms.map(|term| term.actor), [&third, &first, &second]);
+        Ok(())
+    }
+
+    /// Claim: An aggregate pays for the value behind its pointer and not for its texts again.
+    /// Evidence: One row by the tariff. A free box or a second payment for the texts leaves every answer as it is
+    /// (´tab:pnfirst:charges´).
+    /// ´claim:pnwidth:evaluate-aggregate-payment´
+    /// ´test:unit:evaluate-aggregate-payment´
+    #[test]
+    fn evaluate_aggregate_payment() -> Result<(), Fault> {
+        use crate::epoch::fixtures::{key, ratio};
+        let mut account = Account::new(Operation::Evaluate, limits());
+        aggregate(&mut account, ratio("5/2", &key(Key::BOUNDARY, "0")))?;
+        let spent = account.usage();
+        assert_eq!((spent.storage, spent.work), (size_of::<Value>() as u64, 1));
         Ok(())
     }
 }

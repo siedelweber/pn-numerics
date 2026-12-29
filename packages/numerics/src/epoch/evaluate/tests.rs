@@ -4,6 +4,10 @@ use super::super::values::{Act, Anchor, Completed, Completion, Incidence, Named,
 use super::*;
 use crate::epoch::fixtures::empty_causes;
 
+fn aggregate(c: &Causes, number: &str) -> Support {
+    Support::Exact(Box::new(crate::epoch::fixtures::ratio(number, &c.frame.current)))
+}
+
 pub(super) fn limits() -> Limits {
     Limits {
         read: 1_000_000,
@@ -190,9 +194,9 @@ fn evaluate_registration_joins() {
     };
     assert_eq!(answer.ledger.authors[0].columns.balance.number.0, "77/37");
     assert_eq!(answer.ledger.authors[1].columns.balance.number.0, "1");
-    assert_eq!(admission.stamp_sum.number.0, "114/37");
-    assert_eq!(admission.mean.unwrap().number.0, "57/37");
-    assert_eq!(admission.headroom.number.0, "77/37");
+    assert_eq!(admission.stamp_sum, aggregate(&c, "114/37"));
+    assert_eq!(admission.mean, Some(aggregate(&c, "57/37")));
+    assert_eq!(admission.headroom, aggregate(&c, "77/37"));
     assert_eq!(answer.benchmarks[0].door.number.0, "43/74");
     let mut update = c.entering.current[1].clone();
     update.act_references.push(update.identity.clone());
@@ -204,7 +208,7 @@ fn evaluate_registration_joins() {
     let AfterSolvency::Judged(admission) = answer.after else {
         panic!("both are solvent")
     };
-    assert_eq!(admission.stamp_sum.number.0, "3");
+    assert_eq!(admission.stamp_sum, aggregate(&c, "3"));
     assert_eq!(admission.solution.cells.len(), 3);
     let ids = admission
         .solution
@@ -440,7 +444,7 @@ fn evaluate_point_fence() -> Result<(), Fault> {
         range.upper = fraction(end);
         let (answer, pass) = gates(&mut a, &s, solution, &threshold, &count, &books.ledger)?;
         // A wrote the second act. Its point four and the one of B make five.
-        assert_eq!(answer.stamp_sum.number, fraction("5"));
+        assert_eq!(answer.stamp_sum, aggregate(&c, "5"));
         let point = &answer.solution.standing[0].reduced;
         assert_eq!(&answer.stamps[1].reduced, point);
         let Comparison::Tested(safety) = &answer.safety[0].comparison else {
@@ -568,7 +572,7 @@ fn evaluate_opinion_fold() {
     assert_eq!(cell.acts, ["c", "d", "e"].map(|id| key(Key::ACT, id)));
     assert_eq!(cell.recipient, key(Key::ACTOR, "A"));
     assert_eq!(cell.coordinates, pair(&c, "1", "-1"));
-    assert_eq!(result.stamp_sum.number, fraction("5"));
+    assert_eq!(result.stamp_sum, aggregate(&c, "5"));
     assert_eq!(result.stamps.len(), 5);
     assert_eq!(answer.ledger.acts.len(), 5);
     assert_eq!(answer.benchmarks[0].payment.number, fraction("12/37"));
@@ -626,7 +630,7 @@ fn evaluate_opinion_recipient() {
     assert_eq!(cell.coordinates, pair(&c, "1", "1"));
     assert_eq!(silent.solution.sources[0].emission.number, fraction("0"));
     assert_eq!(silent.solution.hulls[1].least.number, fraction("1"));
-    assert_eq!(silent.mean.unwrap().number, fraction("1/4"));
+    assert_eq!(silent.mean, Some(aggregate(&c, "1/4")));
     let mut active = c.clone();
     active.entering.completed[1].amount.number = fraction("120/37");
     let Evaluation::Delivered(answer, _, _) = run(&active, limits()).result else {
@@ -636,7 +640,7 @@ fn evaluate_opinion_recipient() {
         panic!("funded")
     };
     assert_eq!(one.solution.cells[2].recipient, key(Key::ACTOR, "B"));
-    assert_eq!(one.stamp_sum.number, fraction("4"));
+    assert_eq!(one.stamp_sum, aggregate(&active, "4"));
     active.entering.completed[1].amount.number = fraction("80/37");
     // Rates 1 and 2/3 give width 1/3. Gain at 33/370 exceeds 6/5 (´calc:pnwidth:prices´).
     let Evaluation::Delivered(_, next, _) = run(&active, wide()).result else {

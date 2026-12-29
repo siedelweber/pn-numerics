@@ -783,8 +783,8 @@ fn verify_assessment(c: &Causes, assessment: &Assessment, allowed: bool) {
     };
     assert_eq!(after.mean, None);
     assert_eq!(after.certificate, Comparison::Empty("no acts"));
-    assert_eq!(after.headroom, ratio("0", t));
-    assert_eq!(after.stamp_sum, ratio("0", t));
+    assert_eq!(after.headroom, exact(ratio("0", t)));
+    assert_eq!(after.stamp_sum, exact(ratio("0", t)));
     assert_eq!(after.door, Comparison::Empty("no acts"));
     assert_eq!(after.solution.rung, ratio("1", t));
     compare_attempts(c, &after.solution.attempts);

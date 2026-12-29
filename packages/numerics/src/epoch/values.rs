@@ -245,8 +245,8 @@ rows! {
     /// Boxed so existing comparisons keep their row charge (´tab:pnfirst:charges´).
     GainComparison { wall: Value, left: RangeSupport, relation: Relation, right: Value, verdict: Verdict }
     Admission {
-        solution: Solution, certificate: Comparison, stamps: Vec<Stamp>, stamp_sum: Value,
-        mean: Option<Value>, headroom: Value, safety: Vec<Personal>, door: Comparison,
+        solution: Solution, certificate: Comparison, stamps: Vec<Stamp>, stamp_sum: Support,
+        mean: Option<Support>, headroom: Support, safety: Vec<Personal>, door: Comparison,
         thresholds: Vec<Thresholds>
     }
     /// Slack is the signed count K minus k, negative above capacity (´alg:pnfirst:views´).

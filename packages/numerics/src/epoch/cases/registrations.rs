@@ -956,7 +956,7 @@ const DISPLAYS: &[Change<Assessment>] = &[
         let (first, second) = judged(a).stamps.split_at_mut(1);
         std::mem::swap(&mut first[0].reduced, &mut second[0].reduced);
     }),
-    ("Y7", "R", |a| judged(a).stamp_sum = assessment::q("2")),
+    ("Y7", "R", |a| judged(a).stamp_sum = assessment::point("2")),
     ("Y8", "V3", |a| {
         a.ledger.authors[0].columns.added.number = fraction("0");
         a.ledger.authors[2].columns.added.number = fraction("2");

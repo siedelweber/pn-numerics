@@ -231,7 +231,12 @@ fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: 
     let (Ok(now), Some(mean)) = (now, &admission.mean) else {
         return;
     };
-    let point = |value: &Value| (value.number.0.clone(), value.number.0.clone());
+    let point = |support: &Support| {
+        let Support::Exact(value) = support else {
+            panic!("expected an exact aggregate, got {support:?}")
+        };
+        (value.number.0.clone(), value.number.0.clone())
+    };
     let expected = if admission.safety.iter().any(|row| failed(&row.comparison)) {
         Err(GateError::Failed(FailedGate::IndividualSafety))
     } else if failed(&admission.door) {
