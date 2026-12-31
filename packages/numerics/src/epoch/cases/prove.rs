@@ -261,7 +261,7 @@ macro_rules! with_map {
         let ($hulls, $q, cells, keys) = (pairs(hulls), number(q), spread::cells(cells), people());
         let masses = balances.iter().zip(&counts).zip(&emissions);
         let $map = $side::Map {
-            hops: &if matches!(name, "Grid" | "Ring" | "Loner" | "FourDoor" | "Weak" | "Raw" | "HugeGrid") {
+            hops: &if matches!(name, "Search" | "Grid" | "Ring" | "Loner" | "FourDoor" | "Weak" | "Raw" | "HugeGrid") {
                 points("1/2 1/4 1/8 1/8")
             } else {
                 points("1")
@@ -929,3 +929,6 @@ fn anchor_in() {
     });
     runs.finish();
 }
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+mod hints;
