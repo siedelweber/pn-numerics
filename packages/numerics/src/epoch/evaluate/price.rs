@@ -178,6 +178,12 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
     decide(a, width, wall, false, Direction::Up)
 }
 
+/// T=1/(2mSW), from the width alone, whatever the fence has decided (´alg:pnwidth:four-factor´).
+pub(in crate::epoch) fn target(a: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
+    let reciprocal = literal(a, WALL, if depth == 1 { "2/5" } else { "16/75" })?;
+    quotient(WALL, &reciprocal, width, a)
+}
+
 // The fence has settled one side of the band, so only the edge on the other side is asked: H upward after a failure, L
 // downward after a pass (´arg:pnwidth:upper´). The last question stands at the cap, or at the floor where the cap reaches
 // it. Only Exact needs its failure as evidence (´alg:pnwidth:show´). Grid uses the proved direction and T.
@@ -189,7 +195,7 @@ pub(in crate::epoch) fn decide(
     direction: Direction,
 ) -> Result<Choice, Fault> {
     let width = read(WALL, width, a)?;
-    let target = quotient(WALL, &literal(a, WALL, "2/5")?, &width, a)?;
+    let target = target(a, 1, &width)?;
     let w = read(WALL, &wall.number, a)?;
     let (edge, inside, reached) = match direction {
         Direction::Up => ("21/20", Relation::LessEqual, Relation::GreaterEqual),

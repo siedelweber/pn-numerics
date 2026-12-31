@@ -19,10 +19,15 @@ pub(super) const PRECISIONS: [(u32, &str); 3] = [
 /// The widest straddle that settles the rung, 2⁻³² at every b (´tab:pnwidth:choose´).
 const GOAL: &str = "1/4294967296";
 
+/// 2mSW with m=5/4. S is 1 at one hop and 1+1/2+1/4+1/8=15/8 at four (´alg:pninside:fence´), (´alg:pnwidth:four-factor´).
+pub(in crate::epoch) fn factor(a: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
+    let scale = literal(a, FENCE, if depth == 1 { "5/2" } else { "75/16" })?;
+    product(FENCE, width, &scale, a)
+}
+
 /// W is positive. The join supplies the dates for the completing Range (´alg:pnwidth:choose´).
 pub(in crate::epoch) fn fence(a: &mut Account, width: &Number, wall: &Number) -> Result<(Pair, Verdict), Fault> {
-    let scale = literal(a, FENCE, "5/2")?; // 2mS with m=5/4 and S=1 (´alg:pninside:fence´).
-    let factor = product(FENCE, width, &scale, a)?;
+    let factor = factor(a, 1, width)?;
     a.debit(0, 16_777_216, 0)?; // One reservation across all questions (´alg:pnwidth:reserve´).
     for (b, step) in PRECISIONS {
         a.visit()?;
