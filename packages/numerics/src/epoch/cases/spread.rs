@@ -12,6 +12,7 @@ use fence::{ACCOUNT, EXPRESSION, bill, charged, opened, requested, short, too_la
 use trial::{activation, closed, interval};
 
 mod four;
+mod power;
 
 const AT: Place = place(Projection::Epoch, "Epoch.trial");
 const SPACE: u64 = ROOM - OPENING.storage;
@@ -50,6 +51,7 @@ mod forward {
     pub(super) use super::evaluate::digits::{Digits, Powers, enclose};
     pub(super) use super::evaluate::hop::{Mass, Raw, Rolling, advance, finish, pass, start};
     pub(super) use super::evaluate::scores::{Roots, Score, bases, next, tilt};
+    pub(super) use super::producer::{first, join, raise};
 }
 
 // Only the private types and the imports differ. Supplied scores are enclosed on another account, so the receipt shows

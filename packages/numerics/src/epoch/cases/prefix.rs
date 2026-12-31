@@ -34,6 +34,12 @@ type Text = &'static str;
 type List = (Text, Text, Option<u32>, Text, Text);
 #[rustfmt::skip]
 const LISTS: &[List] = &[
+    ("FullRoom", "1 4096/4097 999/1000 25/33 3/4 23/32 1/18446744073709551615 0", None, "", ""),
+    ("Tall", "1 4097/4098 0", Some(1), "setting", "4097/4098"),
+    ("Wide", "1 1/18446744073709551616 0", Some(1), "setting", "1/18446744073709551616"),
+    ("Odd", "1 25/32 1/18446744073709551616 0", Some(1), "setting", "25/32"),
+    ("Tail", "1 1/2 25/64 0", Some(2), "setting", "25/64"),
+    ("Priority", "1 1/18446744073709551616 1/18446744073709551616 0", Some(2), "order", "1/18446744073709551616 < 1/18446744073709551616"),
     ("Thirds", GRID, None, "", ""),
     ("TextDeceives", "1 1/2 2/5 0", None, "", ""),
     ("FloatDeceives", "1 1/1152921504606846976 1/1152921504606846977 0", None, "", ""),
@@ -71,6 +77,7 @@ type Changed = (Text, Text, fn(&mut Causes), Option<u32>, Text, Text);
 #[rustfmt::skip]
 const CHANGED: &[Changed] = &[
     ("OrderBeforeLength", "1 2/3 2/3 0", |c| c.standing.depth_masses.truncate(3), Some(2), "order", "2/3 < 2/3"),
+    ("FixedFirst", "1 25/32 0", |c| c.controller.full_strength.number = fraction("2"), None, "setting", "2"),
     ("LengthsInOrder", "1", |c| c.standing.depth_masses.truncate(3), None, "setting", "1"),
     ("PriceBeforeOrder", "1 2/3 2/3 0", |c| supplied(c).number = fraction("1/10"), None, "price", "1/10 ≤ 3/37"),
     ("TextBeforeLength", "1 2/3 01 0", |c| c.standing.hop_shape.truncate(3), Some(2), "spelling", "01"),
@@ -126,14 +133,18 @@ fn prefix_lists() {
             let mut c = epoch(&list.replace("big", &big));
             change(&mut c);
             let price = |n: &str| base::value(Quantity::AmountPerAct(c.frame.unit.clone()), n, &t(), &t());
+            let field = match (name, reason) {
+                ("FixedFirst", _) => "Controller.full",
+                (_, "price") => "Present.price",
+                _ => RUNGS,
+            };
             let shown = match reason {
                 "order" => Shown::Compared(vec![failed(shown, q)]),
                 "price" => Shown::Compared(vec![failed(shown, price)]),
                 "vintage" | "use" => both(Operand::Key(t()), Operand::Key(s())),
-                "setting" if at.is_none() => Shown::One(Length(shown.parse().unwrap())),
+                "setting" if at.is_none() && field == RUNGS => Shown::One(Length(shown.parse().unwrap())),
                 _ => Shown::One(Number(fraction(&shown.replace("big", &big)))),
             };
-            let field = if reason == "price" { "Present.price" } else { RUNGS };
             let want = (!reason.is_empty()).then(|| (place(field, at), reason, shown));
             depth::settings(&c, |_| (), want);
         });
