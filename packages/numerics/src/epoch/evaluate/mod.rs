@@ -2,7 +2,9 @@
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
-//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs.
+//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs. The trial will ask Arithmetic
+//! for each activation of its image (´alg:pnwidth:one-activation´) and, once that image is checked, recover.rs for the
+//! standing ranges (´alg:pnwidth:radii´).
 
 mod accounts;
 pub(super) mod door;
@@ -10,6 +12,7 @@ pub(super) mod fence;
 mod gates;
 mod grid;
 pub(super) mod price;
+mod recover;
 mod refusal;
 mod request;
 pub(super) mod standing;
@@ -32,6 +35,9 @@ use gates::{at_most, displays, gates, minimum};
 pub(super) use grid::halve;
 pub(super) use grid::select;
 pub(super) use price::choose;
+// Justified: only the cases call this until the trial reduces the image (´verif:pnwidth:radii´).
+#[allow(unused_imports)]
+pub(super) use recover::recover;
 use refusal::{both, calculate, compared, evidence, show, unequal};
 use request::{Subject, prepare};
 
