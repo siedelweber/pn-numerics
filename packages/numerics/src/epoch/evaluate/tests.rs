@@ -263,18 +263,18 @@ fn evaluate_hop() -> Result<(), Fault> {
             .map(|r| (r.least.number.clone(), r.greatest.number.clone()))
             .collect::<Vec<_>>()
     };
-    let hulls = standing::hop(&mut a, &sources, &edges)?;
+    let hulls = standing::reach(&mut a, 1, &sources, &edges)?;
     assert_eq!(
         ends(&hulls),
         [("2", "2"), ("1", "2"), ("1", "1")].map(|(l, r)| (fraction(l), fraction(r)))
     );
     assert_eq!(standing::width(&mut a, &hulls)?.unwrap().text(), "1");
-    let unchanged = standing::hop(&mut a, &sources, &edges[1..])?;
+    let unchanged = standing::reach(&mut a, 1, &sources, &edges[1..])?;
     assert_eq!(unchanged[1].greatest.number, fraction("1"));
     sources[0].rate = ratio("0");
     sources[0].emission = ratio("0");
     assert_eq!(
-        ends(&standing::hop(&mut a, &sources, &edges)?),
+        ends(&standing::reach(&mut a, 1, &sources, &edges)?),
         [("0", "0"), ("1", "1"), ("1", "1")].map(|(l, r)| (fraction(l), fraction(r)))
     );
     for (source, rate) in sources.iter_mut().zip(["1", "2", "3"]) {
@@ -282,7 +282,7 @@ fn evaluate_hop() -> Result<(), Fault> {
         source.emission = ratio("1");
     }
     let ring = [(0, 1), (1, 2), (2, 0), (2, 1)].map(|(from, to)| accounts::Edge { from, to });
-    let mut ring_hulls = standing::hop(&mut a, &sources, &ring)?;
+    let mut ring_hulls = standing::reach(&mut a, 1, &sources, &ring)?;
     assert_eq!(
         ends(&ring_hulls),
         [("1", "3"), ("1", "3"), ("2", "3")].map(|(l, r)| (fraction(l), fraction(r)))

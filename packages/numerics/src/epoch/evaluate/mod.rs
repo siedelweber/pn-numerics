@@ -8,7 +8,7 @@
 //! In propose.rs these make one image after another until every range is narrow enough, and then the outgoing Trial
 //! (´alg:pnwidth:goal´).
 
-mod accounts;
+pub(super) mod accounts;
 pub(super) mod digits;
 pub(super) mod door;
 pub(super) mod fence;

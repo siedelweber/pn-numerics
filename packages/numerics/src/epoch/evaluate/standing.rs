@@ -1,4 +1,4 @@
-//! One hop from immutable sources, then the image at zero width (´alg:pnfirst:width´), (´alg:pnfirst:image´).
+//! Reach from frozen sources, then the image at zero width (´alg:pnfirst:width´), (´alg:pnfirst:image´).
 //! At a positive width the fence and then an exact hop or a proved trial (´alg:pnwidth:verdict´).
 use super::super::ordering::sorted;
 use super::super::values::{Cell, FaultKind, Fraction, Hull, Key, Pair, Source, Standing};
@@ -19,35 +19,43 @@ fn order(a: &mut Account, left: &Value, right: &Value) -> Result<std::cmp::Order
     producer::order(loc, &x, &y, a)
 }
 
-// Only source rates travel. Incoming extrema never become senders (´arg:pniface:extrema´).
-pub(super) fn hop(a: &mut Account, sources: &[Source], edges: &[Edge]) -> Result<Vec<Hull>, Fault> {
+type Ends<'a> = (&'a Value, &'a Value);
+
+// Read the previous hop throughout. The diagonal carries an arrival even through a silent relay (´alg:pnwidth:reach´).
+pub(in crate::epoch) fn reach(a: &mut Account, hops: usize, sources: &[Source], edges: &[Edge]) -> Result<Vec<Hull>, Fault> {
+    if sources.is_empty() {
+        return Ok(Vec::new());
+    }
     let loc = place(Epoch, "Epoch.width");
     let nil = literal(a, loc, "0")?;
-    let mut sends = rows::<bool>(a, sources.len())?;
-    let mut ends = rows::<(&Value, &Value)>(a, sources.len())?;
+    let mut ends = rows::<Option<Ends<'_>>>(a, sources.len())?;
+    let mut incoming = rows::<Option<Ends<'_>>>(a, sources.len())?;
     for source in sources {
         a.visit()?;
         let b = producer::read(loc, &source.emission.number, a)?;
-        sends.push(producer::order(loc, &b, &nil, a)?.is_gt());
-        // Retention or the positive self base always contributes (´alg:pnfirst:width´).
-        ends.push((&source.rate, &source.rate));
+        let emits = producer::order(loc, &b, &nil, a)?.is_gt();
+        ends.push(emits.then_some((&source.rate, &source.rate)));
     }
-    for edge in edges {
+    for _ in 0..hops {
         a.visit()?;
-        if sends[edge.from] {
-            let rate = &sources[edge.from].rate;
-            let (low, high) = &mut ends[edge.to];
-            if order(a, rate, low)?.is_lt() {
-                *low = rate;
-            }
-            if order(a, rate, high)?.is_gt() {
-                *high = rate;
+        incoming.clear();
+        for pair in &ends {
+            a.visit()?;
+            incoming.push(*pair);
+        }
+        for edge in edges {
+            a.visit()?;
+            if let Some(sent) = ends[edge.from] {
+                incoming[edge.to] = Some(include(a, incoming[edge.to], sent)?);
             }
         }
+        std::mem::swap(&mut ends, &mut incoming);
     }
     let mut hulls = rows::<Hull>(a, sources.len())?;
-    for (source, (least, greatest)) in sources.iter().zip(ends) {
+    for (source, pair) in sources.iter().zip(ends) {
         a.visit()?;
+        // What stays at home has the person's own rate. An emitter has it already by the diagonal (´arg:pnwidth:reach´).
+        let (least, greatest) = include(a, pair, (&source.rate, &source.rate))?;
         hulls.push(Hull {
             actor: a.keep(&source.actor)?,
             least: a.keep(least)?,
@@ -55,6 +63,16 @@ pub(super) fn hop(a: &mut Account, sources: &[Source], edges: &[Edge]) -> Result
         });
     }
     Ok(hulls)
+}
+
+// The first arrival at an empty place supplies both ends (´alg:pnwidth:reach´).
+fn include<'a>(a: &mut Account, pair: Option<Ends<'a>>, (low, high): Ends<'a>) -> Result<Ends<'a>, Fault> {
+    let Some((least, greatest)) = pair else {
+        return Ok((low, high));
+    };
+    let least = if order(a, low, least)?.is_lt() { low } else { least };
+    let greatest = if order(a, high, greatest)?.is_gt() { high } else { greatest };
+    Ok((least, greatest))
 }
 
 // The largest difference over all hulls. None stands for zero, also without authors (´alg:pnwidth:join´).
@@ -176,7 +194,7 @@ fn verify_attempt(a: &mut Account, s: &Subject<'_>, solution: &Solution, pair: &
 
 pub(super) fn solve(a: &mut Account, subject: &Subject<'_>, frozen: Frozen, ledger: &Ledger) -> Result<Solution, Fault> {
     let now = &subject.causes.frame.current;
-    let hulls = hop(a, &frozen.sources, &frozen.edges)?;
+    let hulls = reach(a, 1, &frozen.sources, &frozen.edges)?;
     if let Some(w) = width(a, &hulls)? {
         return anchored(a, subject, frozen, ledger, hulls, w);
     }

@@ -14,9 +14,9 @@ pub(super) struct Books {
 }
 
 // Offsets index sources in Actor order. One edge stands for all cells from one person to another (´alg:pnfirst:cells´).
-pub(super) struct Edge {
-    pub(super) from: usize,
-    pub(super) to: usize,
+pub(in crate::epoch) struct Edge {
+    pub(in crate::epoch) from: usize,
+    pub(in crate::epoch) to: usize,
 }
 
 pub(super) struct Frozen {
