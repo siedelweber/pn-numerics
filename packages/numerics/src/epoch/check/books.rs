@@ -1,7 +1,7 @@
 //! Independent ledger and incoming columns (´alg:pnfirst:books´).
 
 use super::super::ordering::{self, CellIndex, CellKey};
-use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Named, Pair, Source, Stamp, Standing, TrialRow};
+use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Named, Pair, Source, Stamp, Standing};
 use super::image::Proved;
 use super::{
     Account, Act, Anchor, Causes, Check, Checked, Columns, Comparison, Fault, FindingState, Fraction, Key, Ledger, Maps, Number,
@@ -32,9 +32,9 @@ pub(super) fn keep_list<T>(account: &mut Account, count: usize) -> Result<Vec<T>
     Ok(Vec::with_capacity(count))
 }
 
-pub(in crate::epoch) struct Units<'a> {
-    pub(in crate::epoch) amount: Quantity,
-    pub(in crate::epoch) boundary: &'a Key,
+pub(super) struct Units<'a> {
+    pub(super) amount: Quantity,
+    pub(super) boundary: &'a Key,
 }
 
 impl Units<'_> {
@@ -752,62 +752,14 @@ impl Check {
         Ok((points, maximum))
     }
 
-    // The personal Allocation findings own the frozen rows (´alg:pnwidth:verdict´).
-    pub(super) fn anchor(&mut self, causes: &Causes, books: &Books, start: usize) -> Checked<Vec<Standing>> {
-        let authors = &books.ledger.authors;
-        self.begin(Part::Equilibrium, authors.len())?;
-        let place = epoch("Epoch.anchor");
-        let mut rows = keep_list(&mut self.account, authors.len())?;
-        for (row, finding) in authors.iter().zip(&self.findings[start..]) {
-            self.account.visit()?;
-            let Some(Detail::Allocation(cells, source, hull)) = &finding.detail else {
-                return Err(mistake(&self.account, place));
-            };
-            rows.push(Frozen {
-                balance: &row.columns.balance,
-                count: &row.columns.count,
-                source,
-                cells,
-                hull,
-                place: finding.place,
-            });
-        }
-        let units = Units {
-            amount: Quantity::Amount(self.account.keep(&causes.frame.unit)?),
-            boundary: &causes.frame.current,
-        };
-        let arrivals = match hop(&mut self.account, &units, &causes.present.numeraire, &rows) {
-            Ok(done) => done,
-            Err(stop) => {
-                // Only a full standing stops at a row, which is the supplied row of its author. Reading the name there
-                // costs no work, so a loan that ran out keeps its place (´alg:pnwidth:verdict´), (´conv:pnfirst:witness´).
-                if let Some(row) = stop.fault.place.row {
-                    let author = causes.entering.completed.get(row as usize);
-                    let author = author.ok_or_else(|| mistake(&self.account, stop.fault.place))?;
-                    self.person(&author.actor)?;
-                }
-                return Err(stop);
-            }
-        };
-        let mut result = keep_list(&mut self.account, authors.len())?;
-        for (arrival, &index) in arrivals.into_iter().zip(&books.offsets) {
-            self.person(&arrival.standing.actor)?;
-            self.account.visit()?;
-            let detail = Detail::Equilibrium(self.account.keep(&arrival.standing)?);
-            self.detail(at(field("Entering.F"), index), detail);
-            result.push(arrival.standing);
-        }
-        Ok(result)
-    }
-
-    // The standings after a proved Trial. The last product can still defeat the whole part, so every full standing is
+    // The standings after a proved image. The last product can still defeat the whole part, so every full standing is
     // formed before the first person gets a finding (´alg:pnwidth:verdict´). A proving pair only stands beside the claim
     // that it proves and enters no standing (´inv:evidence:supplied-verdict´).
     pub(super) fn standings(
         &mut self,
         causes: &Causes,
         books: &Books,
-        claims: &[TrialRow],
+        claims: &[impl super::trial::Row],
         proof: &Proved,
     ) -> Checked<Vec<Standing>> {
         let now = &causes.frame.current;
@@ -821,10 +773,10 @@ impl Check {
         for ((claim, rate), &index) in claims.iter().zip(&proof.ranges).zip(&books.offsets) {
             self.account.visit()?;
             let place = at(field("Entering.F"), index);
-            let standing = expand(&mut self.account, &units, &u, place, &claim.actor, rate);
+            let standing = expand(&mut self.account, &units, &u, place, claim.actor(), rate);
             // A stop at the row belongs to its person, one at the account to nobody.
             if standing.as_ref().is_err_and(|stop| stop.fault.place == place) {
-                self.person(&claim.actor)?;
+                self.person(claim.actor())?;
             }
             result.push(standing?);
         }
@@ -832,7 +784,7 @@ impl Check {
             self.person(&standing.actor)?;
             self.account.visit()?;
             // The own pair stays a Range even if its ends are equal (´verif:pnwidth:standing´).
-            for (end, above) in [(&claim.range.lower, false), (&claim.range.upper, true)] {
+            for (end, above) in [(&claim.range().lower, false), (&claim.range().upper, true)] {
                 let account = &mut self.account;
                 let end = Number::paid(&end.0, account)?;
                 let claimed = computed(account, now, end)?;
@@ -857,7 +809,6 @@ impl Check {
     // The standing r and ur from each point, with B = uHr as the check (´alg:pnfirst:image´).
     pub(super) fn equilibrium(&mut self, causes: &Causes, books: &Books, points: &[Value]) -> Checked<Vec<Standing>> {
         let authors = &books.ledger.authors;
-        self.begin(Part::Equilibrium, authors.len().max(1))?;
         if points.len() != authors.len() {
             return Err(mistake(&self.account, epoch("Epoch.width")));
         }
@@ -957,25 +908,8 @@ impl Check {
     }
 }
 
-/// What the hop reads of one person, with the place of their row in F (´alg:pnwidth:hop´).
-pub(in crate::epoch) struct Frozen<'a> {
-    pub balance: &'a Value,
-    pub count: &'a Value,
-    pub source: &'a Source,
-    pub cells: &'a [Cell],
-    pub hull: &'a Hull,
-    pub place: Place,
-}
-
-/// What arrives at one person, the amount already divided by u, and the standing that follows (´req:pnwidth:hop´).
-pub(in crate::epoch) struct Arrival {
-    pub amount: Fraction,
-    pub count: Fraction,
-    pub standing: Standing,
-}
-
-/// What a cell weighs. Its signs have chosen the recipient and count no more. The exact hop ends at a root and the trial
-/// asks for it (´alg:pnwidth:weight´), (´alg:pnwidth:bases´).
+/// What a cell weighs. Its signs have chosen the recipient and count no more (´alg:pnwidth:weight´). For a root the bases
+/// ask nrz (´alg:pnwidth:bases´).
 pub(super) enum Weight<'a> {
     Zero,
     One,
@@ -996,172 +930,6 @@ pub(super) fn weight<'a>(account: &mut Account, place: Place, cell: &'a Cell) ->
         return Ok(Weight::One);
     }
     Ok(Weight::Root(x, y))
-}
-
-// Recipient and origin of each unit of weight, sorted by recipient. The self base of each person is one of them. The
-// cells are read by their first act across all authors, because the first root in that order ends the hop
-// (´alg:pnwidth:weight´).
-fn incoming(account: &mut Account, rows: &[Frozen<'_>]) -> Checked<Vec<(usize, usize)>> {
-    let place = epoch("Epoch.anchor");
-    let mut count = 0;
-    for row in rows {
-        account.visit()?;
-        count += row.cells.len();
-    }
-    let mut cells = keep_list(account, count)?;
-    let mut longest = 0;
-    for (origin, row) in rows.iter().enumerate() {
-        account.visit()?;
-        for cell in row.cells {
-            account.visit()?;
-            let first = cell.acts.first().ok_or_else(|| mistake(account, place))?;
-            longest = longest.max(first.bytes.len());
-            cells.push((first, origin, cell));
-        }
-    }
-    account.order(cells.len(), longest)?;
-    cells.sort_unstable_by_key(|entry| entry.0);
-    let actors = sorted(account, rows, |row| (&row.source.actor, None))?;
-    let mut edges = keep_list(account, rows.len() + count)?;
-    for index in 0..rows.len() {
-        edges.push((index, index));
-    }
-    for (_, origin, cell) in cells {
-        account.visit()?;
-        match weight(account, place, cell)? {
-            Weight::Zero => {}
-            Weight::One => {
-                let (target, _) = actors
-                    .find(account, (&cell.recipient, None))?
-                    .ok_or_else(|| mistake(account, place))?;
-                edges.push((target, origin));
-            }
-            Weight::Root(..) => super::one(account, place, "root", FindingState::Unresolved, &cell.author)?,
-        }
-    }
-    account.order(edges.len(), size_of::<(usize, usize)>())?;
-    edges.sort_unstable();
-    Ok(edges)
-}
-
-// Equal edges stand together. They make one entry in the row of their origin, which is divided by the total of that
-// row (´alg:pnwidth:masses´).
-fn shares(account: &mut Account, rows: &[Frozen<'_>]) -> Checked<Vec<((usize, usize), Number)>> {
-    let place = epoch("Epoch.anchor");
-    let edges = incoming(account, rows)?;
-    let mut totals = keep_list(account, rows.len())?;
-    totals.resize(rows.len(), 0_usize);
-    for &(_, origin) in &edges {
-        account.visit()?;
-        totals[origin] += 1;
-    }
-    // No more entries than edges.
-    let mut shares = keep_list(account, edges.len())?;
-    let mut rest = edges.as_slice();
-    while let Some(&edge) = rest.first() {
-        let mut weight = 0;
-        for next in rest {
-            account.visit()?;
-            if *next != edge {
-                break;
-            }
-            weight += 1;
-        }
-        rest = &rest[weight..];
-        let part = whole(account, place, weight)?;
-        let total = whole(account, place, totals[edge.1])?;
-        shares.push((edge, verifier::quotient(place, &part, &total, account)?));
-    }
-    Ok(shares)
-}
-
-// Amounts and counts pass through here one after the other. Everything sent is known before anything arrives, so no
-// mass travels two hops (´alg:pnwidth:masses´).
-fn channel(
-    account: &mut Account,
-    rows: &[Frozen<'_>],
-    shares: &[((usize, usize), Number)],
-    masses: &[Number],
-) -> Checked<Vec<Number>> {
-    let place = epoch("Epoch.anchor");
-    let one = literal(account, place, "1")?;
-    let mut sent = keep_list(account, rows.len())?;
-    let mut arrived = keep_list(account, rows.len())?;
-    for (row, mass) in rows.iter().zip(masses) {
-        account.visit()?;
-        let emission = number(account, place, &row.source.emission)?;
-        let kept = verifier::difference(place, &one, &emission, account)?;
-        sent.push(verifier::product(place, &emission, mass, account)?);
-        arrived.push(verifier::product(place, &kept, mass, account)?);
-    }
-    for ((target, origin), share) in shares {
-        account.visit()?;
-        let term = verifier::product(place, &sent[*origin], share, account)?;
-        arrived[*target] = verifier::sum(place, &arrived[*target], &term, account)?;
-    }
-    Ok(arrived)
-}
-
-/// One exact hop from rows in Actor order. It gives back what arrives at each person in the same order, or the first
-/// stop of (´tab:pnwidth:anchor-stops´) and nothing beside it.
-pub(in crate::epoch) fn hop(
-    account: &mut Account,
-    units: &Units<'_>,
-    numeraire: &Value,
-    rows: &[Frozen<'_>],
-) -> Checked<Vec<Arrival>> {
-    let place = epoch("Epoch.anchor");
-    let shares = shares(account, rows)?;
-    let u = number(account, place, numeraire)?;
-    let mut amounts = keep_list(account, rows.len())?;
-    let mut counts = keep_list(account, rows.len())?;
-    for row in rows {
-        account.visit()?;
-        let balance = number(account, place, row.balance)?;
-        // A size shows nothing here, a division by zero its operation (´tab:pnfirst:stops´).
-        let amount = verifier::quotient(place, &balance, &u, account).map_err(|f| {
-            if f.predicate == "size" {
-                Refusal::from(f)
-            } else {
-                calculation(account, f, "divide", "", None)
-            }
-        })?;
-        amounts.push(amount);
-        counts.push(number(account, place, row.count)?);
-    }
-    let amounts = channel(account, rows, &shares, &amounts)?;
-    let counts = channel(account, rows, &shares, &counts)?;
-    let zero = literal(account, place, "0")?;
-    let mut result = keep_list(account, rows.len())?;
-    for ((row, amount), count) in rows.iter().zip(amounts).zip(counts) {
-        account.visit()?;
-        if !verifier::order(place, &count, &zero, account)?.is_gt() {
-            return Err(mistake(account, place));
-        }
-        // The own B and H need not stand in the proportion that arrives. So the hull is tested in place of B = uHr
-        // (´req:pnwidth:hop´).
-        let rate = verifier::quotient(place, &amount, &count, account)?;
-        let low = number(account, place, &row.hull.least)?;
-        let high = number(account, place, &row.hull.greatest)?;
-        if verifier::order(place, &rate, &low, account)?.is_lt() || verifier::order(place, &rate, &high, account)?.is_gt() {
-            return Err(mistake(account, place));
-        }
-        let full =
-            verifier::product(row.place, &u, &rate, account).map_err(|f| calculation(account, f, "multiply", "full", None))?;
-        let reduced = computed(account, units.boundary, rate)?;
-        account.row::<Value>()?;
-        let full = Support::Exact(Box::new(units.amount(account, full)?));
-        result.push(Arrival {
-            amount: amount.into_fraction(),
-            count: count.into_fraction(),
-            standing: Standing {
-                actor: account.keep(&row.source.actor)?,
-                reduced,
-                full,
-            },
-        });
-    }
-    Ok(result)
 }
 
 // The lower end is multiplied first, and equal ends need only that one product (´alg:pnwidth:recover´).

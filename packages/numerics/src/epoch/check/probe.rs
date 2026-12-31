@@ -197,7 +197,7 @@ pub(in crate::epoch) fn settings(account: Account, causes: &Causes, record: &Rec
         ..Check::new(Limits::default())
     };
     let result = check
-        .through_settings(causes, record, 4)
+        .through_settings(causes, record)
         .map(|_| ())
         .map_err(|error| check.stop(error));
     check.account.reply((check.findings, result))

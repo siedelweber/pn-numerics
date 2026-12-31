@@ -291,4 +291,59 @@ mod tests {
         );
         assert_eq!(proved.pairs, [hulls[0].clone(), second]);
     }
+
+    /// Claim: The private pass encloses both old rates before clipping (´alg:pnwidth:zero´).
+    /// Evidence: B sends one third of its half to A, so the two channels at A give (5/3)/(4/3), and B keeps rate two.
+    /// A second emission, an inverted cell or a missing home score changes at least one quotient outside the rounded pair.
+    /// ´claim:pnwidth:check-retained-rates´
+    /// ´test:unit:check-retained-rates´
+    #[test]
+    fn check_retained_rates() {
+        let (a, b) = (key(Key::ACTOR, "A"), key(Key::ACTOR, "B"));
+        let cell = |author: &Key, recipient: &Key, act| Cell {
+            author: author.clone(),
+            acts: vec![key(Key::ACT, act)],
+            recipient: recipient.clone(),
+            coordinates: vec![],
+        };
+        let [one, two] = ["1", "2"].map(fraction);
+        let map = Map {
+            actors: &[&a, &b],
+            cells: &[&cell(&a, &a, "a"), &cell(&b, &b, "b"), &cell(&b, &a, "d")],
+            masses: &[
+                Mass {
+                    balance: &fraction("3"),
+                    count: &one,
+                    emission: &fraction("0"),
+                },
+                Mass {
+                    balance: &fraction("12"),
+                    count: &two,
+                    emission: &fraction("1/2"),
+                },
+            ],
+            hops: std::slice::from_ref(&one),
+            u: &fraction("3"),
+            wall: &one,
+        };
+        let mut a = Account::new(
+            super::super::Operation::Check,
+            Limits {
+                read: 0,
+                storage: 1 << 30,
+                work: u64::MAX,
+            },
+        );
+        a.open().unwrap();
+        let pairs = raw(&mut a, &map, 48, None).unwrap().unwrap();
+        assert_eq!(pairs.len(), 2);
+        for (pair, answer) in pairs.iter().zip(["5/4", "2"]) {
+            let at = epoch("Epoch.trial");
+            let low = Number::paid(&pair.lower.0, &mut a).unwrap();
+            let high = Number::paid(&pair.upper.0, &mut a).unwrap();
+            let exact = Number::paid(answer, &mut a).unwrap();
+            assert!(super::super::verifier::order(at, &low, &exact, &mut a).unwrap().is_le());
+            assert!(super::super::verifier::order(at, &high, &exact, &mut a).unwrap().is_ge());
+        }
+    }
 }

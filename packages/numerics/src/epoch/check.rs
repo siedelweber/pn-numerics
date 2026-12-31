@@ -15,14 +15,14 @@ use super::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
         DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, ImageTag,
         Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm, Projection,
-        Quantity, RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, TrialRow, Value, Verdict,
-        Within, Witness,
+        Quantity, RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within,
+        Witness,
     },
 };
 use copy::{Copied, within};
 
 mod acts;
-pub(super) mod books;
+mod books;
 mod copy;
 mod digits;
 mod door;
@@ -212,8 +212,8 @@ struct Check {
 }
 
 impl Check {
-    // Association and Declarations precede the ledger at either depth (´alg:pnwidth:settings´).
-    fn through_settings<'a>(&mut self, causes: &'a Causes, recorded: &Record, hops: usize) -> Checked<Maps<'a>> {
+    // Association and Declarations precede the ledger (´alg:pnwidth:settings´).
+    fn through_settings<'a>(&mut self, causes: &'a Causes, recorded: &Record) -> Checked<Maps<'a>> {
         let account = &mut self.account;
 
         // A bad caller edition must not cause a walk of the (potentially much larger) record.
@@ -245,51 +245,48 @@ impl Check {
         self.establish(record("Record.causes"));
 
         self.begin(Part::Declarations, 1)?;
-        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence, hops)?;
+        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence)?;
         self.establish(field("Present.price"));
 
         Ok(maps)
     }
 
     fn verify(&mut self, causes: &Causes, recorded: &Record) -> Checked<Conclusion> {
-        let maps = self.through_settings(causes, recorded, 1)?;
+        let maps = self.through_settings(causes, recorded)?;
         let recovered = self.books(causes, &maps)?;
         let start = self.findings.len();
         let (points, width) = self.allocation(causes, &recovered)?;
         self.begin(Part::Attempts, 1)?;
         let (mut certificate, end) = self.attempt(causes, recorded, width.as_ref())?;
-        // Unique beside a zero selection is right. The standings below then begin this part, so that it is paid once.
-        if end.is_some() || !matches!(recorded.image, Image::Unique) {
-            self.begin(Part::Equilibrium, recovered.ledger.authors.len().max(1))?;
-            let required = if end.is_some() { ImageTag::Trial } else { ImageTag::Unique };
-            // The personal findings of Allocation own the hulls and stand before its closing one (´alg:pnwidth:join´).
-            let hulls = self.findings[start..].iter().map_while(|finding| match &finding.detail {
-                Some(Detail::Allocation(_, _, hull)) => Some(hull.as_ref()),
-                _ => None,
-            });
-            trial::read(
-                &mut self.account,
-                &mut self.subject,
-                &mut self.evidence,
-                &recorded.image,
-                required,
-                &causes.frame.current,
-                hulls,
-            )?;
-        }
-        let standing = if let (Some(end), Image::Trial(rows)) = (end, &recorded.image) {
-            // The certificate and the recovery take the same published end (´rule:pnwidth:published´).
-            certificate.number = self.account.keep(end)?;
-            // The findings of Allocation lend their frozen rows, and the proof writes only into the evidence of the next
-            // finding. They are back before a stop adds its own (´conv:pnwidth:trial-join´).
-            let findings = std::mem::take(&mut self.findings);
-            let proof = self.read_map(causes, &recovered.ledger, &findings[start..], rows, end);
-            self.findings = findings;
-            self.standings(causes, &recovered, rows, &proof?)?
-        } else if width.is_some() {
-            self.anchor(causes, &recovered, start)?
-        } else {
-            self.equilibrium(causes, &recovered, &points)?
+        self.begin(Part::Equilibrium, recovered.ledger.authors.len().max(1))?;
+        let required = match (&width, end) {
+            (None, _) => ImageTag::Unique,
+            (Some(_), Some(_)) => ImageTag::Trial,
+            (Some(_), None) => ImageTag::ZeroAnchor,
+        };
+        // The personal findings of Allocation own the hulls and stand before its closing one (´alg:pnwidth:join´).
+        let hulls = self.findings[start..].iter().map_while(|finding| match &finding.detail {
+            Some(Detail::Allocation(_, _, hull)) => Some(hull.as_ref()),
+            _ => None,
+        });
+        trial::read(
+            &mut self.account,
+            &mut self.subject,
+            &mut self.evidence,
+            &recorded.image,
+            required,
+            &causes.frame.current,
+            hulls,
+        )?;
+        let standing = match &recorded.image {
+            Image::Unique => self.equilibrium(causes, &recovered, &points)?,
+            Image::Trial(rows) => {
+                let q = end.ok_or_else(|| mistake(&self.account, epoch("Epoch.trial")))?;
+                // The certificate and the recovery take the same published end (´rule:pnwidth:published´).
+                certificate.number = self.account.keep(q)?;
+                self.read_standings(causes, &recovered, start, rows, Some(q))?
+            }
+            Image::ZeroAnchor(rows) => self.read_standings(causes, &recovered, start, rows, None)?,
         };
         self.capacity_and_policy(causes, &recovered.ledger)?;
         self.gates(causes, &recovered, &standing, &certificate)?;
@@ -504,6 +501,12 @@ struct Entry<'a> {
     held: Held<'a>,
 }
 
+// The setting at this place of a list over four hops (´def:pniface:charter´). A longer list, also that of the copy, has
+// none beyond them. The caller's then stops at its length before a number is compared (´alg:pnwidth:settings´).
+fn hop_setting(leaf: &Leaf<'_>, four: [&'static str; 4]) -> Option<&'static str> {
+    four.get(leaf.place.row? as usize).copied()
+}
+
 /// What the guide lets each leaf hold (´tab:pnfirst:input´). A new leaf does not compile without an answer.
 fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
     use Held::{Key as K, Value as V};
@@ -574,14 +577,12 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         }
         Field::Wall(value) | Field::Policy(value) | Field::Floor(value) => V(value, Ratio, now, None),
         Field::Capacity(value) => V(value, Count, now, None),
-        Field::Depth(value) => V(value, Count, now, Some("1")),
-        Field::Full(value)
-        | Field::SelfBase(value)
-        | Field::Upper(value)
-        | Field::MassValue(value)
-        | Field::Weight(value)
-        | Field::DepthMass(value)
-        | Field::Hop(value) => V(value, Ratio, now, Some("1")),
+        Field::Depth(value) => V(value, Count, now, Some("4")),
+        Field::DepthMass(value) => V(value, Ratio, now, hop_setting(leaf, ["1/2", "1/4", "1/8", "1/8"])),
+        Field::Hop(value) => V(value, Ratio, now, hop_setting(leaf, ["1", "1/2", "1/4", "1/8"])),
+        Field::Full(value) | Field::SelfBase(value) | Field::Upper(value) | Field::MassValue(value) | Field::Weight(value) => {
+            V(value, Ratio, now, Some("1"))
+        }
         Field::Lower(value) => V(value, Ratio, now, Some("-1")),
         Field::Rung(value) => V(value, Ratio, now, Some(if leaf.place.row == Some(0) { "1" } else { "0" })),
         Field::Deadband(value) => V(value, Ratio, now, Some("1/20")),
@@ -1064,14 +1065,13 @@ fn declarations(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
-    hops: usize,
 ) -> Checked {
     subjects_and_spelling(account, causes, entries)?;
     coverage(account, causes, maps)?;
     acts::coverage(account, causes, maps)?;
     acts::ranges(account, maps, evidence)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
-    settings(account, causes, maps, entries, evidence, hops)
+    settings(account, causes, maps, entries, evidence)
 }
 
 fn subjects_and_spelling(account: &mut Account, causes: &Causes, entries: &[Entry<'_>]) -> Checked {
@@ -1246,7 +1246,6 @@ fn settings(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
-    hops: usize,
 ) -> Checked {
     // A passed test of the next Grid is not listed here (´alg:pnwidth:declarations´).
     for (limit, form, listed) in [
@@ -1278,33 +1277,21 @@ fn settings(
     let profile = &causes.standing;
     for (name, size, required) in [
         ("Profile.rungs", profile.rungs.len(), 2),
-        ("Profile.depth-masses", profile.depth_masses.len(), hops),
-        ("Profile.shape", profile.hop_shape.len(), hops),
+        ("Profile.depth-masses", profile.depth_masses.len(), 4),
+        ("Profile.shape", profile.hop_shape.len(), 4),
     ] {
         account.visit()?;
         if size != required {
-            // The rungs come first, so a longer list of them is the row that fails. The call still says `setting`
-            // (´alg:pnwidth:fixed´).
-            let reason = if hops == 4 && profile.rungs.len() > 2 {
-                "rungs"
-            } else {
-                "setting"
-            };
+            // The rungs come first, so a longer list of them is the row that fails (´alg:pnwidth:fixed´).
+            let reason = if profile.rungs.len() > 2 { "rungs" } else { "setting" };
             return unsupported(account, field(name), reason, Operand::Length(size));
         }
     }
     for entry in entries {
         account.visit()?;
         if let Held::Value(value, _, _, Some(setting)) = &entry.held {
-            // Spelling, subject and all lengths have passed (´alg:pnwidth:settings´). The leaf holds the setting of one
-            // hop, because the copy asks for it too and knows no depth.
-            let expected = match (hops, &entry.leaf.field) {
-                (4, Field::Depth(_)) => "4",
-                (4, Field::DepthMass(_)) => ["1/2", "1/4", "1/8", "1/8"][entry.place.row.unwrap_or_default() as usize],
-                (4, Field::Hop(_)) => ["1", "1/2", "1/4", "1/8"][entry.place.row.unwrap_or_default() as usize],
-                _ => setting,
-            };
-            let fits = account.equal(value.number.0.as_bytes(), expected.as_bytes())?;
+            // Spelling, subject and all lengths have passed (´alg:pnwidth:settings´).
+            let fits = account.equal(value.number.0.as_bytes(), setting.as_bytes())?;
             if !fits {
                 account.row::<Witness>()?;
                 let shown = Shown::One(Operand::Number(account.keep(&value.number)?));
@@ -1588,15 +1575,31 @@ impl Check {
         Ok((certificate, None))
     }
 
-    // Lend the map its rows in Actor order, from the ledger, the findings of Allocation and the Trial, and prove every
-    // claim with it (´conv:pnwidth:trial-join´).
+    // The findings of Allocation lend their frozen rows, and the proof writes only into the evidence of the next finding.
+    // They are back before a stop adds its own (´conv:pnwidth:trial-join´).
+    fn read_standings(
+        &mut self,
+        causes: &Causes,
+        books: &books::Books,
+        start: usize,
+        rows: &[impl trial::Row],
+        q: Option<&Fraction>,
+    ) -> Checked<Vec<Standing>> {
+        let findings = std::mem::take(&mut self.findings);
+        let proof = self.read_map(causes, &books.ledger, &findings[start..], rows, q);
+        self.findings = findings;
+        self.standings(causes, books, rows, &proof?)
+    }
+
+    // Lend the map its rows in Actor order, from the ledger and the findings of Allocation, with the depth masses of the
+    // accepted profile, and prove every claim of the image with it (´conv:pnwidth:trial-join´), (´alg:pnwidth:join-four´).
     fn read_map(
         &mut self,
         causes: &Causes,
         ledger: &Ledger,
         findings: &[Finding],
-        rows: &[TrialRow],
-        q: &Fraction,
+        rows: &[impl trial::Row],
+        q: Option<&Fraction>,
     ) -> Checked<image::Proved> {
         use books::keep_list;
         let a = &mut self.account;
@@ -1629,22 +1632,26 @@ impl Check {
                 upper: a.keep(&hull.greatest.number)?,
             });
             images.push(Pair {
-                lower: a.keep(&row.range.lower)?,
-                upper: a.keep(&row.range.upper)?,
+                lower: a.keep(&row.range().lower)?,
+                upper: a.keep(&row.range().upper)?,
             });
         }
         let mut claims = keep_list(a, rows.len())?;
         for (row, image) in rows.iter().zip(&images) {
             a.visit()?;
             claims.push(image::Claim {
-                actor: &row.actor,
+                actor: row.actor(),
                 image,
             });
         }
-        let mut points = keep_list(a, rows.len())?;
-        for row in rows {
-            a.visit()?;
-            points.push(a.keep(&row.point.number)?);
+        let mut points = Vec::new();
+        if q.is_some() {
+            points = keep_list(a, rows.len())?;
+            for row in rows {
+                a.visit()?;
+                let value = row.point().ok_or_else(|| mistake(a, epoch("Epoch.trial")))?;
+                points.push(a.keep(&value.number)?);
+            }
         }
         let mut hops = keep_list(a, causes.standing.depth_masses.len())?;
         for mass in &causes.standing.depth_masses {
@@ -1659,7 +1666,13 @@ impl Check {
             u: &causes.present.numeraire.number,
             wall: &causes.present.wall.number,
         };
-        self.prove(&causes.frame.current, &map, &hulls, Some((q, &points)), &claims)
+        self.prove(
+            &causes.frame.current,
+            &map,
+            &hulls,
+            q.map(|end| (end, points.as_slice())),
+            &claims,
+        )
     }
 
     fn capacity_and_policy(&mut self, causes: &Causes, ledger: &Ledger) -> Checked {
