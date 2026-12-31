@@ -87,20 +87,20 @@ pub(super) struct Quantities {
 
 // The depth that the settings admit. Whatever is calculated behind them reads its own from the accepted profile
 // (´alg:pnwidth:join-four´).
-pub(super) const DEPTH: usize = 1;
+pub(super) const DEPTH: usize = 4;
 
 // The four steps in their order. Each finishes before the next.
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
-    prepared(account, causes, DEPTH)
+    prepared(account, causes)
 }
 
 /// Four hops behind the opening debit (´alg:pnwidth:settings´).
 pub(in crate::epoch) fn settings(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
-    prepared(a, causes, 4).map(drop)
+    prepared(a, causes).map(drop)
 }
 
-fn prepared<'a>(account: &mut Account, causes: &'a Causes, depth: usize) -> Result<Subject<'a>, Fault> {
+fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.import(causes)?;
     account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
     for (field, key, edition) in [
@@ -128,7 +128,7 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes, depth: usize) -> Resu
     act_coverage(account, &maps)?;
     profile_coverage(account, &causes.standing, families, &maps)?;
     let subject = bounds_and_identities(account, causes, maps, quantities)?;
-    supported(account, &subject, depth)?;
+    supported(account, &subject)?;
     Ok(subject)
 }
 
@@ -235,7 +235,7 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         F::RelativeCap(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/10")),
         F::Lower(v) => Magnitude(v, &Quantity::Ratio, now, Some("-1")),
         F::Parameter(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/400")),
-        F::Depth(v) => Magnitude(v, &Quantity::Count, now, Some("1")),
+        F::Depth(v) => Magnitude(v, &Quantity::Count, now, Some("4")),
         // The settings pass checks the grid length before comparing either position.
         F::Rung(v) => Magnitude(
             v,
@@ -1123,7 +1123,7 @@ fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
 }
 
 // Step 4, settings.
-fn supported(account: &mut Account, subject: &Subject<'_>, depth: usize) -> Result<(), Fault> {
+fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
     let causes = subject.causes;
     let quantities = &subject.quantities;
     // A small limit must hide no contradiction (´alg:pnwidth:declarations´).
@@ -1146,16 +1146,15 @@ fn supported(account: &mut Account, subject: &Subject<'_>, depth: usize) -> Resu
         }
     }
     supporting_domains(account, &subject.maps.masses)?;
-    list_lengths(account, &causes.standing, depth)?;
+    list_lengths(account, &causes.standing)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
         if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
             // Both lists have their four entries by now, so each position exists (´alg:pnwidth:fixed´).
             let row = leaf.place.row.unwrap_or_default() as usize;
-            let text = match (depth, &leaf.field) {
-                (4, Field::Depth(_)) => "4",
-                (4, Field::DepthMass(_)) => ["1/2", "1/4", "1/8", "1/8"][row],
-                (4, Field::Hop(_)) => ["1", "1/2", "1/4", "1/8"][row],
+            let text = match &leaf.field {
+                Field::DepthMass(_) => ["1/2", "1/4", "1/8", "1/8"][row],
+                Field::Hop(_) => ["1", "1/2", "1/4", "1/8"][row],
                 _ => text,
             };
             let supported = account.equal(value.number.0.as_bytes(), text.as_bytes())?;
@@ -1189,18 +1188,13 @@ fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result
 }
 
 // Four hops ask for the rungs first and name a list with too many of them (´alg:pnwidth:settings´).
-fn list_lengths(account: &mut Account, profile: &Profile, depth: usize) -> Result<(), Fault> {
+fn list_lengths(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
     let rungs = ("Profile.rungs", profile.rungs.len(), 2);
-    let masses = ("Profile.depth-masses", profile.depth_masses.len(), depth);
-    let shape = ("Profile.shape", profile.hop_shape.len(), depth);
-    let lengths = if depth == 4 {
-        [rungs, masses, shape]
-    } else {
-        [masses, shape, rungs]
-    };
-    for (field, actual, expected) in lengths {
+    let masses = ("Profile.depth-masses", profile.depth_masses.len(), DEPTH);
+    let shape = ("Profile.shape", profile.hop_shape.len(), DEPTH);
+    for (field, actual, expected) in [rungs, masses, shape] {
         if actual != expected {
-            let crowded = depth == 4 && field == rungs.0 && actual > expected;
+            let crowded = field == rungs.0 && actual > expected;
             let reason = if crowded { "rungs" } else { "setting" };
             let fault = account.fault(FaultKind::Unsupported, place(Input, field), reason);
             return Err(show(account, fault, None, Shown::One(Operand::Length(actual)))?);

@@ -397,6 +397,48 @@ mod tests {
     use super::*;
     use crate::epoch::{account::Usage, fixtures::key, values::Operation};
 
+    /// Claim: A constant row keeps both ends even where they are equal, and the outgoing check binds the row and the range
+    /// recovered from it (´alg:pnwidth:constant-out´).
+    /// Evidence: The upper end changes first in the row alone, then in row and pass alike, where the hull takes it back,
+    /// and last in the accepted range alone. A row of one number, an end that nobody compares and a recovery that nobody
+    /// compares would each let one of these through.
+    /// ´claim:pnwidth:evaluate-constant-copy´
+    /// ´test:unit:constant-copy-binds-both-ends´
+    #[test]
+    fn constant_copy_binds_both_ends() -> Result<(), Fault> {
+        use crate::epoch::fixtures::fraction;
+        let mut a = Account::new(Operation::Evaluate, super::super::tests::wide());
+        a.open()?;
+        let now = key(0, "0");
+        let actor = key(Key::ACTOR, "A");
+        let zero = fraction("0");
+        let unit = Pair {
+            lower: fraction("1"),
+            upper: fraction("1"),
+        };
+        let hulls = [unit.clone()];
+        let mut proof = Accepted {
+            point: None,
+            image: vec![unit.clone()],
+            ranges: vec![unit],
+        };
+        let mut image = trial(&mut a, &now, &[&actor], &proof)?;
+        let check = |a: &mut Account, proof: &Accepted, image: &Image| outgoing(a, &now, &[&actor], &zero, &hulls, proof, image);
+        check(&mut a, &proof, &image)?;
+        let Image::ZeroAnchor(data) = &mut image else {
+            panic!("missing constant row")
+        };
+        assert_eq!(data[0].range.lower, fraction("1"));
+        assert_eq!(data[0].range.upper, fraction("1"));
+        data[0].range.upper = fraction("2");
+        assert_eq!(check(&mut a, &proof, &image).unwrap_err(), identity(&a));
+        proof.image[0].upper = fraction("2");
+        check(&mut a, &proof, &image)?;
+        proof.ranges[0].upper = fraction("2");
+        assert_eq!(check(&mut a, &proof, &image).unwrap_err().place.field, "Epoch.anchor");
+        Ok(())
+    }
+
     /// Claim: An image refuses a late score, which the hop would lose without a stop.
     /// Evidence: Two people who send everything home have the image one each and need no activation. With both home scores
     /// repeated behind them each source still finds its row, so the hop alone would give the same images and leave two scores

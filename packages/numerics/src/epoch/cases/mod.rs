@@ -6,7 +6,6 @@ use super::values::*;
 use super::{check, evaluate};
 
 mod amounts;
-mod anchor;
 mod assessment;
 mod charges;
 mod choice;

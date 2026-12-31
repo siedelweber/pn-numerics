@@ -1,15 +1,14 @@
 //! Reach from frozen sources, then the image at zero width (´alg:pnfirst:width´), (´alg:pnfirst:image´).
-//! At a positive width the fence and then an exact hop or a proved trial (´alg:pnwidth:verdict´).
-use super::super::ordering::sorted;
+//! At a positive width the fence and then a constant image or a proved trial (´alg:pnwidth:verdict´).
 use super::super::values::{Cell, FaultKind, Fraction, Hull, Key, Pair, Source, Standing};
 use super::accounts::{Edge, Frozen};
 use super::fence::{FENCE, fence};
 use super::hop::Mass as TrialMass;
 use super::producer::Number;
-use super::propose::{Map, outgoing, propose, trial};
+use super::propose::{Map, constant, outgoing, propose, trial};
 use super::{
-    Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Ledger, Operand, Phase, Place, Quantity, RangeSupport, Shown, Solution,
-    Subject, Support, Value, Verdict, at, calculate, current, integer, literal, place, producer, rows, show, zero,
+    Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Ledger, Phase, Place, Quantity, RangeSupport, Solution, Subject,
+    Support, Value, Verdict, at, calculate, current, literal, place, producer, rows, zero,
 };
 
 fn order(a: &mut Account, left: &Value, right: &Value) -> Result<std::cmp::Ordering, Fault> {
@@ -125,49 +124,15 @@ fn attempt(a: &mut Account, now: &Key, ends: Pair) -> Result<Attempt, Fault> {
     })
 }
 
-fn recover(a: &mut Account, s: &Subject<'_>, frozen: &Frozen, hulls: &[Hull], ledger: &Ledger) -> Result<Vec<Arrival>, Fault> {
-    // Sources, hulls and ledger rows all follow the sorted funding index. B and H have not changed since the freeze
-    // (´alg:pnwidth:hop´).
-    let mut people = rows::<FrozenRow<'_>>(a, hulls.len())?;
-    for (((source, hull), author), (i, _)) in frozen
-        .sources
-        .iter()
-        .zip(hulls)
-        .zip(&ledger.authors)
-        .zip(s.maps.funding.rows())
-    {
-        a.visit()?;
-        people.push(FrozenRow {
-            funding: *i,
-            balance: &author.columns.balance,
-            count: &author.columns.count,
-            source,
-            hull,
-        });
-    }
-    anchor(a, &s.causes.frame.current, &s.quantities.amount, &s.u, &people, &frozen.cells)
-}
-
-// Compare the assembled answer with the product and the hop on which it rests, without repeating either
-// (´alg:pnwidth:verdict´), (´req:pninside:certify´). Only a rung that did not pass leads here, so zero is selected.
-pub(super) fn verify(
+// Attempt and selection come first on either rung (´alg:pnwidth:release´). The selection is derived once more from the
+// verdict, so a rung that went another way than its verdict stops here. The phase stays open for what follows.
+pub(super) fn verify_attempt(
     a: &mut Account,
     s: &Subject<'_>,
     solution: &Solution,
     pair: &Pair,
-    arrivals: &[Arrival],
+    verdict: &Verdict,
 ) -> Result<(), Fault> {
-    verify_attempt(a, s, solution, pair, "0")?;
-    if !a.same(&solution.image, &Image::Unique)? {
-        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.trial"), "identity"));
-    }
-    compare_rows(a, &solution.standing, arrivals.iter().map(|arrival| &arrival.standing))?;
-    a.phase(Phase::Production);
-    Ok(())
-}
-
-// Attempt and selection come first on either rung (´alg:pnwidth:release´). The phase stays open for what follows.
-fn verify_attempt(a: &mut Account, s: &Subject<'_>, solution: &Solution, pair: &Pair, rung: &'static str) -> Result<(), Fault> {
     a.phase(Phase::Verification);
     let [out] = solution.attempts.as_slice() else {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
@@ -178,6 +143,7 @@ fn verify_attempt(a: &mut Account, s: &Subject<'_>, solution: &Solution, pair: &
     };
     let now = &s.causes.frame.current;
     let unit = ratio(a, now, FENCE, "1")?;
+    let rung = if *verdict == Verdict::Pass { "1" } else { "0" };
     let selected = ratio(a, now, FENCE, rung)?;
     if !a.same(&out.rung, &unit)?
         || !a.same(&solution.rung, &selected)?
@@ -219,54 +185,17 @@ pub(super) fn solve(a: &mut Account, subject: &Subject<'_>, frozen: Frozen, ledg
     })
 }
 
-// A pass at rung one needs a trial. A failure and a settled straddle both select zero, where the hop is exact
-// (´tab:pnwidth:choose´), (´alg:pnwidth:verdict´).
+// The frozen order binds each mass to its actor and hull on either rung (´alg:pnwidth:join-four´).
 fn anchored(
-    a: &mut Account,
-    subject: &Subject<'_>,
-    frozen: Frozen,
-    ledger: &Ledger,
-    hulls: Vec<Hull>,
-    w: Number,
-) -> Result<Solution, Fault> {
-    let now = &subject.causes.frame.current;
-    let (pair, verdict) = fence(a, subject.depth(), &w, &subject.wall)?;
-    if verdict == Verdict::Pass {
-        return tilted(a, subject, frozen, ledger, hulls, w, &pair);
-    }
-    let arrivals = recover(a, subject, &frozen, &hulls, ledger)?;
-    let mut standing = rows::<Standing>(a, arrivals.len())?;
-    for arrival in &arrivals {
-        a.visit()?;
-        standing.push(a.keep(&arrival.standing)?);
-    }
-    let ends = a.keep(&pair)?;
-    let attempt = attempt(a, now, ends)?;
-    let solution = Solution {
-        cells: frozen.cells,
-        sources: frozen.sources,
-        hulls,
-        standing,
-        width: point(a, now, &Quantity::Ratio, w)?,
-        attempts: vec![attempt],
-        rung: ratio(a, now, RUNG, "0")?,
-        image: Image::Unique,
-    };
-    verify(a, subject, &solution, &pair, &arrivals)?;
-    Ok(solution)
-}
-
-// The frozen order binds each mass to its actor and the same hull throughout (´conv:pnwidth:trial-join´).
-fn tilted(
     a: &mut Account,
     s: &Subject<'_>,
     frozen: Frozen,
     ledger: &Ledger,
     hulls: Vec<Hull>,
     w: Number,
-    pair: &Pair,
 ) -> Result<Solution, Fault> {
     let now = &s.causes.frame.current;
+    let (pair, verdict) = fence(a, s.depth(), &w, &s.wall)?;
     let count = hulls.len();
     let mut actors = rows::<&Key>(a, count)?;
     let mut masses = rows::<TrialMass<'_>>(a, count)?;
@@ -305,7 +234,12 @@ fn tilted(
         u: &s.causes.present.numeraire.number,
         wall: &s.causes.present.wall.number,
     };
-    let accepted = propose(a, &map, &bounds, &pair.upper)?;
+    // A failure and a settled straddle both select zero (´tab:pnwidth:choose´).
+    let (rung, accepted) = if verdict == Verdict::Pass {
+        ("1", propose(a, &map, &bounds, &pair.upper)?)
+    } else {
+        ("0", constant(a, &map, &bounds)?)
+    };
     let image = trial(a, now, &actors, &accepted)?;
     let expected = recovered(a, s, &actors, &accepted.ranges)?;
     let mut standing = rows::<Standing>(a, count)?;
@@ -313,7 +247,7 @@ fn tilted(
         a.visit()?;
         standing.push(a.keep(row)?);
     }
-    let ends = a.keep(pair)?;
+    let ends = a.keep(&pair)?;
     let attempt = attempt(a, now, ends)?;
     let solution = Solution {
         cells: frozen.cells,
@@ -322,11 +256,17 @@ fn tilted(
         standing,
         width: point(a, now, &Quantity::Ratio, w)?,
         attempts: vec![attempt],
-        rung: ratio(a, now, RUNG, "1")?,
+        rung: ratio(a, now, RUNG, rung)?,
         image,
     };
-    verify_attempt(a, s, &solution, pair, "1")?;
-    outgoing(a, now, &actors, &pair.upper, &bounds, &accepted, &solution.image)?;
+    verify_attempt(a, s, &solution, &pair, &verdict)?;
+    // The fence of rung zero is that zero itself (´arg:pnwidth:constant-path´).
+    let q = if verdict == Verdict::Pass {
+        &pair.upper
+    } else {
+        &solution.rung.number
+    };
+    outgoing(a, now, &actors, q, &bounds, &accepted, &solution.image)?;
     a.phase(Phase::Verification);
     compare_rows(a, &solution.standing, expected.iter())?;
     a.phase(Phase::Production);
@@ -356,162 +296,6 @@ pub(super) fn image(a: &mut Account, subject: &Subject<'_>, hulls: &[Hull]) -> R
 
 const ANCHOR: Place = place(Epoch, "Epoch.anchor");
 
-// The supplied position belongs to the funding list, independent of the Actor order here (´alg:pnwidth:hop´).
-pub(in crate::epoch) struct FrozenRow<'a> {
-    pub funding: usize,
-    pub balance: &'a Value,
-    pub count: &'a Value,
-    pub source: &'a Source,
-    pub hull: &'a Hull,
-}
-
-// The amount is already divided by u. Both fractions include the retained part (´req:pnwidth:hop´).
-pub(in crate::epoch) struct Arrival {
-    pub amount: Fraction,
-    pub count: Fraction,
-    pub standing: Standing,
-}
-
-fn identity(a: &Account) -> Fault {
-    a.fault(FaultKind::BackendFailure, ANCHOR, "identity")
-}
-
-// Only clipped, canonical coordinates reach this point. A zero on either axis wins even beside a fraction
-// (´alg:pnwidth:weight´).
-fn positive(a: &mut Account, cell: &Cell) -> Result<bool, Fault> {
-    let mut unit = true;
-    for coordinate in &cell.coordinates {
-        a.visit()?;
-        let text = coordinate.value.number.0.as_bytes();
-        if a.equal(text, b"0")? {
-            return Ok(false);
-        }
-        if !a.equal(text, b"1")? && !a.equal(text, b"-1")? {
-            unit = false;
-        }
-    }
-    if !unit {
-        let fault = a.fault(FaultKind::Unsupported, ANCHOR, "root");
-        let author = a.keep(&cell.author)?;
-        return Err(show(a, fault, None, Shown::One(Operand::Key(author)))?);
-    }
-    Ok(true)
-}
-
-type Scores = Vec<Vec<(usize, usize)>>;
-
-// Keep one slot per positive pair. The implicit home base participates in the same normalization as the cells
-// (´alg:pnwidth:masses´). A slice length plus one fits because the paid cells have nonzero size.
-pub(super) fn scores(a: &mut Account, people: &[FrozenRow<'_>], cells: &[Cell]) -> Result<Scores, Fault> {
-    let actors = sorted(a, people, |row| (&row.source.actor, None))?;
-    let mut pairs = rows::<(usize, usize)>(a, cells.len())?;
-    for cell in cells {
-        a.visit()?;
-        if positive(a, cell)? {
-            let mut offset = |key: &Key| actors.find(a, (key, None))?.map(|(i, _)| i).ok_or_else(|| identity(a));
-            pairs.push((offset(&cell.author)?, offset(&cell.recipient)?));
-        }
-    }
-    a.order(pairs.len(), size_of::<(usize, usize)>())?;
-    pairs.sort_unstable();
-    let mut matrix = rows::<Vec<(usize, usize)>>(a, people.len())?;
-    let mut rest = pairs.as_slice();
-    for from in 0..people.len() {
-        let mut length = 0;
-        for &(author, _) in rest {
-            a.visit()?;
-            a.order(1, size_of::<usize>())?;
-            if author != from {
-                break;
-            }
-            length += 1;
-        }
-        let mut row = rows::<(usize, usize)>(a, length + 1)?;
-        row.push((from, 1));
-        for &(_, to) in &rest[..length] {
-            a.visit()?;
-            a.order(1, size_of::<usize>())?;
-            if to == from {
-                a.visit()?;
-                row[0].1 += 1;
-                continue;
-            }
-            let last = row.len() - 1;
-            a.visit()?;
-            a.order(1, size_of::<usize>())?;
-            if row[last].0 == to {
-                row[last].1 += 1;
-            } else {
-                row.push((to, 1));
-            }
-        }
-        rest = &rest[length..];
-        matrix.push(row);
-    }
-    Ok(matrix)
-}
-
-struct Mass {
-    amount: Number,
-    count: Number,
-}
-
-impl Mass {
-    fn scaled(&self, a: &mut Account, factor: &Number) -> Result<Self, Fault> {
-        Ok(Self {
-            amount: producer::product(ANCHOR, &self.amount, factor, a)?,
-            count: producer::product(ANCHOR, &self.count, factor, a)?,
-        })
-    }
-
-    fn add(&mut self, a: &mut Account, part: &Self) -> Result<(), Fault> {
-        a.visit()?;
-        self.amount = producer::sum(ANCHOR, &self.amount, &part.amount, a)?;
-        self.count = producer::sum(ANCHOR, &self.count, &part.count, a)?;
-        Ok(())
-    }
-}
-
-fn scatter(a: &mut Account, u: &Number, people: &[FrozenRow<'_>], cells: &[Cell]) -> Result<Vec<Mass>, Fault> {
-    let matrix = scores(a, people, cells)?;
-    let mut incoming = rows::<Mass>(a, people.len())?;
-    for _ in people {
-        incoming.push(Mass {
-            amount: literal(a, ANCHOR, "0")?,
-            count: literal(a, ANCHOR, "0")?,
-        });
-    }
-    let one = literal(a, ANCHOR, "1")?;
-    for (from, (person, row)) in people.iter().zip(matrix).enumerate() {
-        a.visit()?;
-        a.visit()?;
-        let balance = producer::read(ANCHOR, &person.balance.number, a)?;
-        let source = Mass {
-            amount: producer::quotient(ANCHOR, &balance, u, a)?,
-            count: producer::read(ANCHOR, &person.count.number, a)?,
-        };
-        let b = producer::read(ANCHOR, &person.source.emission.number, a)?;
-        let retained = producer::difference(ANCHOR, &one, &b, a)?;
-        let home = source.scaled(a, &retained)?;
-        incoming[from].add(a, &home)?;
-        let sent = source.scaled(a, &b)?;
-        let mut total = 0;
-        for &(_, weight) in &row {
-            a.visit()?;
-            total += weight;
-        }
-        let denominator = integer(a, ANCHOR, total)?;
-        for (to, weight) in row {
-            a.visit()?;
-            let numerator = integer(a, ANCHOR, weight)?;
-            let share = producer::quotient(ANCHOR, &numerator, &denominator, a)?;
-            let part = sent.scaled(a, &share)?;
-            incoming[to].add(a, &part)?;
-        }
-    }
-    Ok(incoming)
-}
-
 pub(super) fn point(a: &mut Account, now: &Key, quantity: &Quantity, n: Number) -> Result<Support, Fault> {
     a.row::<Value>()?;
     Ok(Support::Exact(Box::new(a.value(quantity, now, now, n.into_fraction())?)))
@@ -539,67 +323,20 @@ pub(super) fn support(
     })))
 }
 
-// People come in Actor key order and cells by their first act, as both stand once frozen (´alg:pnwidth:weight´).
-// The incoming quotient is bounded by the rates of contributors, even where it differs from the frozen home rate
-// (´req:pnwidth:hop´). Only the final multiplication belongs to the funding row (´tab:pnwidth:anchor-stops´).
-pub(in crate::epoch) fn anchor(
-    a: &mut Account,
-    now: &Key,
-    unit: &Quantity,
-    u: &Number,
-    people: &[FrozenRow<'_>],
-    cells: &[Cell],
-) -> Result<Vec<Arrival>, Fault> {
-    let incoming = scatter(a, u, people, cells)?;
-    let mut result = rows::<Arrival>(a, people.len())?;
-    let nil = literal(a, ANCHOR, "0")?;
-    for (person, mass) in people.iter().zip(incoming) {
-        a.visit()?;
-        a.visit()?;
-        if !producer::order(ANCHOR, &mass.count, &nil, a)?.is_gt() {
-            return Err(identity(a));
-        }
-        let ratio = producer::quotient(ANCHOR, &mass.amount, &mass.count, a)?;
-        a.visit()?;
-        let low = producer::read(ANCHOR, &person.hull.least.number, a)?;
-        if producer::order(ANCHOR, &ratio, &low, a)?.is_lt() {
-            return Err(identity(a));
-        }
-        let high = producer::read(ANCHOR, &person.hull.greatest.number, a)?;
-        if producer::order(ANCHOR, &ratio, &high, a)?.is_gt() {
-            return Err(identity(a));
-        }
-        let loc = at(place(Input, FUNDS), person.funding);
-        let full = calculate(a, "multiply", "full", None, |a| producer::product(loc, u, &ratio, a))?;
-        a.visit()?;
-        let standing = Standing {
-            actor: a.keep(&person.source.actor)?,
-            reduced: point(a, now, &Quantity::Ratio, ratio)?,
-            full: point(a, now, unit, full)?,
-        };
-        result.push(Arrival {
-            amount: mass.amount.into_fraction(),
-            count: mass.count.into_fraction(),
-            standing,
-        });
-    }
-    Ok(result)
-}
-
 // Compare the complete supports, including their tags and dates (´alg:pnwidth:release´).
-fn compare_rows<'a>(
+pub(super) fn compare_rows<'a>(
     a: &mut Account,
     rows: &[Standing],
     expected: impl ExactSizeIterator<Item = &'a Standing>,
 ) -> Result<(), Fault> {
     if rows.len() != expected.len() {
-        return Err(identity(a));
+        return Err(a.fault(FaultKind::BackendFailure, ANCHOR, "identity"));
     }
     for (row, original) in rows.iter().zip(expected) {
         a.visit()?;
         a.visit()?;
         if !a.same(row, original)? {
-            return Err(identity(a));
+            return Err(a.fault(FaultKind::BackendFailure, ANCHOR, "identity"));
         }
     }
     Ok(())
@@ -637,7 +374,7 @@ fn recovered(a: &mut Account, s: &Subject<'_>, actors: &[&Key], ranges: &[Pair])
 mod tests {
     use super::*;
     use crate::epoch::fixtures::{fraction, key, power};
-    use crate::epoch::values::Operation;
+    use crate::epoch::values::{Operation, Shown};
 
     /// Claim: Equal ends collapse on both scales, a product too large stops at its person's funding row, and the last end
     /// takes part in verification (´verif:pnwidth:standing´).

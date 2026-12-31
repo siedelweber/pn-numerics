@@ -1,12 +1,11 @@
-//! Evaluate through a trial: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
+//! Evaluate through four hops: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
-//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs. The trial takes
-//! the scores of its image from scores.rs (´alg:pnwidth:bases´) and moves both masses in hop.rs (´alg:pnwidth:pass´),
-//! which round with digits.rs. Once that image is checked, recover.rs gives the standing ranges (´alg:pnwidth:radii´).
-//! In propose.rs these make one image after another until every range is narrow enough, and then the outgoing Trial
-//! (´alg:pnwidth:goal´).
+//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs.
+//! Both images in propose.rs take their scores from scores.rs (´alg:pnwidth:bases´) and move both masses
+//! in hop.rs with rounding from digits.rs (´alg:pnwidth:rolling´). A Trial needs the residual bound in recover.rs.
+//! A `ZeroAnchor` needs only the intersection with the hulls (´arg:pnwidth:constant-path´).
 
 pub(super) mod accounts;
 pub(super) mod digits;
@@ -33,7 +32,7 @@ use super::values::Projection::{Causes as Input, Epoch};
 use super::values::{
     Admission, AfterSolvency, Aids, Assessment, Attempt, Barrier, Causes, Choice, Columns, Comparison, Evaluation, Fault,
     FaultKind, Fraction, Frame, Grid, Ideal, Image, InverseIdeal, Key, Ledger, NextPolicy, Operand, Operation, Personal, Place,
-    Quantity, RangeSupport, Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
+    Quantity, RangeSupport, Record, Relation, Schedule, Solution, Support, Value, Verdict,
 };
 use gates::{at_most, displays, gates, minimum};
 // Justified: the independent halving control enters here (´verif:pnwidth:grid´).
@@ -44,7 +43,7 @@ pub(super) use grid::select;
 #[allow(unused_imports)]
 pub(super) use price::choose;
 pub(super) use recover::recover;
-use refusal::{both, calculate, compared, evidence, show, unequal};
+use refusal::{both, calculate, compared, evidence, unequal};
 use request::{Subject, prepare};
 
 pub(super) fn run(causes: &Causes, limits: Limits) -> Reply<Evaluation> {

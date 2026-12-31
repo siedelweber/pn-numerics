@@ -248,7 +248,7 @@ fn leaves_cover_import() {
         assert_eq!(witnessed, [true; 4]);
         // The prior act is opaque. Only the two current acts lend children. A declared grid is one row more.
         let grids = u64::from(announced);
-        assert_eq!(visits.usage().work, 46 + grids);
+        assert_eq!(visits.usage().work, 52 + grids);
         let mut headers = Account::new(Operation::Check, AMPLE);
         assert_eq!(count(&mut headers, &c), Ok(seen.len()));
         assert_eq!(headers.usage().work, 30 + grids);

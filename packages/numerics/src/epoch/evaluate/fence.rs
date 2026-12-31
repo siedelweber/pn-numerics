@@ -208,7 +208,7 @@ mod tests {
     }
 
     /// Claim: Scratch follows the factor and precedes even the first gain argument.
-    /// Evidence: At W=2/5 the factor is one. The literal 5/2 costs three bytes, reading it three more and the factor
+    /// Evidence: At W=16/75 the factor is one. The literal 75/16 costs five bytes, reading it five more and the factor
     /// one. One byte too few for the reservation refuses it whole, before any visit. One byte to spare pays for the
     /// literal 1 of the gain after the first visit, and d=2 is refused. A split reservation or an early argument
     /// changes a refusal.
@@ -217,10 +217,10 @@ mod tests {
     #[test]
     fn fence_scratch_order() {
         let mut inputs = open(100);
-        let width = literal(&mut inputs, FENCE, "2/5").unwrap();
+        let width = literal(&mut inputs, FENCE, "16/75").unwrap();
         let wall = literal(&mut inputs, FENCE, "1").unwrap();
-        for (limit, spent, requested, visits) in [(16_777_222, 7, 16_777_216, 0), (16_777_224, 16_777_224, 1, 1)] {
-            let fault = fence(&mut open(limit), 1, &width, &wall).unwrap_err();
+        for (limit, spent, requested, visits) in [(16_777_226, 11, 16_777_216, 0), (16_777_228, 16_777_228, 1, 1)] {
+            let fault = fence(&mut open(limit), 4, &width, &wall).unwrap_err();
             assert_eq!(
                 fault.kind,
                 FaultKind::ResourceExhausted(Exhausted {
