@@ -321,7 +321,7 @@ fn mark(comparison: &Comparison) -> char {
     }
 }
 
-fn marks(judged: &Admission) -> String {
+pub(super) fn marks(judged: &Admission) -> String {
     let safety: String = judged.safety.iter().map(|person| mark(&person.comparison)).collect();
     let floor: String = judged.thresholds.iter().map(|person| mark(&person.door)).collect();
     format!("{safety} {floor} {}", mark(&judged.door))

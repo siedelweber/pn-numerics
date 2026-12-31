@@ -18,6 +18,8 @@ use operands::both;
 use replay::place;
 use trial::interval;
 
+mod epochs;
+
 const GRID: &str = "1 2/3 1/3 0";
 const FLOOR: &str = "3/37";
 const RUNGS: &str = "Profile.rungs";
@@ -163,6 +165,8 @@ fn prefix_lists() {
             depth::settings(&epoch(list), |profile| profile.rungs = rungs(copy), Some(want));
         });
     }
+    // The four-rung entry of `StillTooLong` is the whole NoWidth row (´verif:pnwidth:prefix´).
+    runs.row("StillTooLong", || epochs::no_width("1 2/3 0"));
     runs.row("StillOutOfOrder", || {
         let c = epoch("1 1 0");
         let equal = Shown::Compared(vec![failed("1 < 1", q)]);
@@ -224,6 +228,10 @@ const CHECK: &[Walk] = &[
         ("1 1 2", "48 547312454715164+1", Indecisive), ("18/35 1 2", "48 281474976710656+1", Indecisive)], ["0", "0"]),
     ("NoWidth", "0", GRID, &[("1 0 2", "0 0+0", Indecisive), ("2/3 0 0", "0 0+0", Pass)], ["2/3", "0"]),
 ];
+
+fn made(id: &str) -> &'static Made {
+    EVALUATE.iter().find(|r| r.0 == id).unwrap()
+}
 
 fn walk(name: &str) -> &'static Walk {
     CHECK.iter().find(|row| row.0 == name).unwrap()
@@ -302,7 +310,7 @@ fn follow(w: &str, wall: &str, list: &str, attempts: Vec<Attempt>, storage: u64,
 
 /// The whole walk of Evaluate with this much left, and the work that it takes.
 fn produced(name: &str, storage: u64, work: u64) -> u64 {
-    let (_, w, list, lines) = EVALUATE.iter().find(|row| row.0 == name).unwrap();
+    let (_, w, list, lines) = made(name);
     let want: Vec<_> = lines.iter().map(|(own, verdict)| (cell(own), verdict.clone())).collect();
     let reply = produce(w, FLOOR, list, storage, work);
     assert_eq!(reply.result, Ok(want));
