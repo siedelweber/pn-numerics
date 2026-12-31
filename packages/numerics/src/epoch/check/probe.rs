@@ -15,8 +15,6 @@ use super::{
 /// Read a Trial in both of its parts with the functions of the call and end before the stop `trial`
 /// (´conv:pnwidth:trial-join´). The account is open already. Only the call can show that it reads a Trial beside a zero
 /// selection too, and that its hulls are those of Allocation.
-// Justified: The cases of (´verif:pnwidth:trial-rows´) enter here, and the first of them removes this exception.
-#[expect(dead_code)]
 pub(in crate::epoch) fn trial(
     account: Account,
     image: &Image,

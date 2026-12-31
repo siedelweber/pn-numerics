@@ -39,6 +39,7 @@ mod priority;
 mod reference;
 mod registrations;
 mod replay;
+mod rows;
 mod sound;
 mod trial;
 mod verdict;
