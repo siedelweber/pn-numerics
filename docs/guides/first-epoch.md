@@ -171,7 +171,7 @@
 |Author with a negative balance|`Entering.F`|the author’s row|both operands|`solvency`|
 |More current acts than K|`Present.K`|none|both operands|`capacity`|
 |Wall above the policy|`Present.d`|none|both operands|`policy`|
-|Writer below the wall|`Present.w`|none|both operands with the writer in the comparison, no witness|`safety`|
+|Writer fails or stays indecisive at the wall|`Present.w`|none|both operands with the writer in the comparison, no witness|`safety`|
 |Door fails or stays indecisive|`Present.d`|none|both operands|`door`|
 |Next policy below the next wall|`Controller.policy` if announced, `Present.d` if carried|none|both operands|`next policy`|
 
@@ -301,7 +301,7 @@
 |Ledger with solvency|each author, then the totals|the person, then `Epoch.Ledger`|B ≥ 0, none for the totals|columns and acts, then the totals|one at `Epoch.Ledger`, `no authors`|
 |Allocation|each person, then W|the person, then `Epoch.width`|B ≥ pH, none for W|cells, source and hull, then W|one at `Epoch.width`, `no authors`|
 |Attempt|one|`Record.attempts.support`, position 0|at W=0 lower end ≤ 0, 0 ≤ upper end, support ≤ 1. At W>0 (`alg:pnwidth:contain`)|the selected rung|—|
-|Equilibrium|each person|the person|—|the standing|one at `Record.image`, `no authors`|
+|Equilibrium|each person|the person|none, for a Trial the two of its image (`alg:pnwidth:recover`)|the standing|one at `Record.image`, `no authors`|
 |Capacity|one|`Present.K`|k ≤ K|—|—|
 |Policy|one|`Present.d`|w ≤ d|—|—|
 |Certificate|one|`Epoch.certificate`|selected upper end (zero at rung zero) ≤ 1|—|`no acts`|
@@ -383,7 +383,7 @@
 |3b. Range and size (`alg:pnfirst:subject`), (`tab:pnfirst:stops`)|Two polarities 3/2 and −1/2 on one bundle add up to one. Both calls refuse the first act with `range` and 3/2 ≤ 1. With reaction zero two polarities 1/10⁶³² and 1/(10⁶³²+1) fit alone and their sum does not. Both calls stop at the second act with `add` and `polarity`, even if a third act takes the first back. Repeat both tests with polarity and reaction exchanged. Require `range` and 3/2 ≤ 1 for reaction, then `add` and `reaction`. A single polarity −4/3 fails −1 ≤ −4/3, with −1 on the left (`conv:pnfirst:comparisons`).|
 |3c. Ledger and cells (`dec:pnfirst:weights`)|Use (`def:pncase:inputs`) in the order of (`listing:pncase:acts`) and reversed. Require charges (6/37,3/37), B=H=(2,1), emission one, cells a and b at home without coordinates and c by A to B with (1,1), both hulls [1,1], W=0, standing (1,1), sum 3, mean 1, headroom 3/2, one free place and benchmarks (6/37,12/37,43/37) and (3/37,6/37,43/74). Duplicate c or drop its reaction and require a named defect on complete input.|
 |3c. Extrema and a stop|In (`def:pncase:inputs`) set A’s F to 6/37. The same cell c goes to B. A retains zero and exports nothing, B stays at one and W is zero. The write then fails A’s safety and the door with mean 1/3. A false exported edge would create width one. On the original inputs let Check’s work end between the last cell and the last hull. Require the closed ledger, one unresolved finding in Allocation without person or comparison and no state (`dec:pnfirst:hop`). The same holds in an epoch with a width, also after the first unequal hull has been read.|
-|3c. Two acts, one recipient|In (`def:pncase:inputs`) replace c by two Opinions on its bundle with (1,0) and (0,1). Require one cell to B with (1,1). Check shows hulls [71/111,71/111] and [71/111,1]. This is Q10 of (`tab:pnwidth:cases`), with K=3 Q19 and with d=1/20 Q20. With the original K and d, give A gross 9/37 and require the same cell, zero emission for A and W=0. At 8/37 insolvency blocks the hop. In each case removing reaction from the second act gives `missing` in step 3 instead.|
+|3c. Two acts, one recipient|In (`def:pncase:inputs`) replace c by two Opinions on its bundle with (1,0) and (0,1). Require one cell to B with (1,1). Check shows hulls [71/111,71/111] and [71/111,1]. This is Q10 of (`tab:pnwidth:cases`), with K=3 Q19 and with d=1/20 Q20. With (0,1/100) as the second it is Q11, whose cell (1,1/100) asks for a root. With the original K and d, give A gross 9/37 and require the same cell, zero emission for A and W=0. At 8/37 insolvency blocks the hop. In each case removing reaction from the second act gives `missing` in step 3 instead.|
 |3c. Only one hop|Give A, B and C one Registration each and add Opinions A→B and B→C with (1,1). Use (`def:pncase:inputs`) with gross (154/37,80/37,40/37) and K=5. Check shows [2,2], [1,2] and [1,1]. Reversed edges would widen A. Change only A’s gross to 9/37. Emission 1/2 still sends A’s rate 3/74 to B, whose hull becomes [3/74,1]. These are Q12 and Q13 (`tab:pnwidth:cases`).|
 |3c. The wider hull|Turn the chain round, with Opinions C→B and B→A, gross (40/37,154/37,302/37) and K=5. Check shows [1,2], [2,4] and [4,4]. B sets W=2. A second hop would give A [1,4]. This is Q33 (`tab:pnwidth:cases`).|
 |3c. Two senders|Give A, B and C one Registration each and add Opinions A→B and C→B with (1,1). Use (`def:pncase:inputs`) with gross (80/37,77/37,228/37) and K=5. The rates are 1, 2 and 3. Require [1,3] for B. A hull that takes only one of the two senders shows another end. This is Q15 (`tab:pnwidth:cases`).|
