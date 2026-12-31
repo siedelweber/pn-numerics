@@ -1,4 +1,5 @@
 //! Ordered independent replay (´tab:pnfirst:findings´).
+use super::super::grid::Direction;
 use super::*;
 use Part::*;
 use assessment::{assessment, point, q, schedule, test};
@@ -115,7 +116,11 @@ pub(super) fn attempt(id: &str) -> Finding {
         "8" => (Verdict::Fail, "0"),
         _ => (Verdict::Indecisive, "0"),
     };
-    let evidence = supported(id, ends, [except("X24"), except("Q10-Zero"), fence]);
+    let evidence = if declared::own(id) {
+        published(id)
+    } else {
+        supported(id, ends, [except("X24"), except("Q10-Zero"), fence])
+    };
     let mut attempt = closed(Attempts, "Record.attempts.support", Some(Detail::Selected(q(rung))), evidence);
     attempt.place.row = Some(0);
     attempt
@@ -297,29 +302,42 @@ fn probe(wall: &str, range: Support, relation: Relation, target: &str, verdict: 
     }))
 }
 
-/// The gain at H against a target inside the last range of a call (´verif:pnwidth:overlap´).
+/// The middle of the last range of Check at 861/10000, which leaves the split of `SplitOpen` open.
+const SPLIT: &str = "65550797652051839586532612368144708809620977/44601490397061246283071436545296723011960832";
+
+/// The gain against a target inside the last range of a call, at H or at a split (´verif:pnwidth:overlap´).
 pub(super) fn contact(id: &str, op: Operation) -> Comparison {
-    let target = match id {
-        "Sharp" => "3593963302805239736749619/2417851639229258349412352",
-        "Open144" => "66296921257152162856580254805021263191420645/44601490397061246283071436545296723011960832",
+    let (wall, target) = match id {
+        "Sharp" => ("63/740", "3593963302805239736749619/2417851639229258349412352"),
+        "Open144" => (
+            "63/740",
+            "66296921257152162856580254805021263191420645/44601490397061246283071436545296723011960832",
+        ),
+        "SplitOpen" => ("861/10000", SPLIT),
         _ => unreachable!(),
     };
-    let pair = match op {
-        Operation::Evaluate => write::range(
-            "1796981651402619868374809/1208925819614629174706176",
-            "898490825701309934187405/604462909807314587353088",
-        ),
-        Operation::Check => write::range(
-            "16574230314288040714145063701255315797855161/11150372599265311570767859136324180752990208",
-            "33148460628576081428290127402510631595710323/22300745198530623141535718272648361505980416",
-        ),
+    let (bits, verdict) = match op {
+        Operation::Evaluate => (80, Verdict::Indecisive),
+        Operation::Check if id == "Sharp" => (144, Verdict::Pass),
+        Operation::Check => (144, Verdict::Indecisive),
     };
-    let verdict = if id == "Sharp" && op == Operation::Check {
-        Verdict::Pass
+    cuts::proof((Direction::Up, target), wall, bits, verdict)
+}
+
+/// What Evaluate leaves open, with the range that it finds itself (´tab:pnwidth:price´).
+pub(super) fn undecided(id: &str) -> Barrier {
+    let evidence = if id == "UpInverse" {
+        let range = write::cell(6_092_593_664, 32);
+        probe("33/370", range, Relation::GreaterEqual, "40/27", Verdict::Fail)
     } else {
-        Verdict::Indecisive
+        contact(id, Operation::Evaluate)
     };
-    probe("63/740", pair, Relation::LessEqual, target, verdict)
+    let predicate = match registrations::named(id).word {
+        // Check decides Sharp, so that row names no reason.
+        "" => "branch",
+        word => word,
+    };
+    Barrier { predicate, evidence }
 }
 
 /// Rows whose comparisons in Delivery stand in `evidence`. The others hold at zero width, where `verdict` expects them.
@@ -327,26 +345,27 @@ fn branch_row(id: &str) -> bool {
     write::terms(id).is_some() || write::open(id) && registrations::named(id).check == "OK"
 }
 
-/// Everything that Check compares in Delivery, in order: the branch, the error limit and the next policy
-/// (´alg:pnwidth:show´). A row that stops at the choice ends with its last test.
+/// Everything that Check compares in Delivery, in order: the branch, the cuts beside the chosen price, the error limit and
+/// the next policy (´alg:pnwidth:show´). A row that stops at the choice ends with its last test.
 pub(super) fn evidence(id: &str) -> Vec<Comparison> {
+    use Direction::{Down, Up};
     use Relation::{GreaterEqual as Ge, LessEqual as Le};
     use Verdict::{Fail, Pass};
     let le = |x, y, pass| test(None, q(x), Le, q(y), pass);
     let from_above =
         |low, high, capped, reaches| vec![le(low, "3/37", false), le("3/37", high, true), le(capped, "3/37", reaches)];
-    let outward_cap = |target| {
+    let outward_cap = |target, reached| {
         vec![
             gain("63/740", Le, target, Fail),
             le("3/370", "3/740", false),
-            gain("33/370", Ge, target, Pass),
+            gain("33/370", Ge, target, reached),
         ]
     };
     #[rustfmt::skip]
     let mut list = match write::base_id(id) {
-        "Q9" | "Q12" | "Q14" => outward_cap("2/5"),
-        "Q10" => outward_cap("111/100"),
-        "Q15" | "Q16" | "Q17" | "Q18" | "Q33" | "Q38" | "Q39" => outward_cap("1/5"),
+        "Q9" | "Q12" | "Q14" => outward_cap("2/5", Pass),
+        "Q10" => outward_cap("111/100", Pass),
+        "Q15" | "Q16" | "Q17" | "Q18" | "Q33" | "Q38" | "Q39" => outward_cap("1/5", Pass),
         "Lead" | "Three" | "Equal" | "Announce" | "Carry" => vec![gain("861/10000", Le, "4/5", Fail), le("41/5000", "41/10000", false), gain("451/5000", Ge, "4/5", Pass)],
         "HoldNew" | "LowHold" | "HoldLow" => vec![gain("63/740", Le, "20/13", Pass), le("57/740", "3/37", true)],
         "Edge" | "EdgeEqual" | "EdgeLow" => vec![le("3/37", "3/37", true), le("3/37", "63/703", true)],
@@ -357,7 +376,8 @@ pub(super) fn evidence(id: &str) -> Vec<Comparison> {
         "Down" => vec![gain("21/200", Le, "4", Pass), le("19/200", "3/37", false), gain("19/200", Ge, "4", Fail), le("1/100", "1/200", false), le("9/100", "3/37", false), gain("9/100", Le, "4", Pass)],
         "Short" => vec![gain("21/40", Le, "4", Pass), le("19/40", "3/37", false), gain("19/40", Ge, "4", Fail), le("1/100", "1/40", true)],
         "Reach" => vec![gain("1827/20000", Le, "4", Pass), le("1653/20000", "3/37", false), gain("1653/20000", Ge, "4", Fail), le("87/10000", "87/20000", false), le("783/10000", "3/37", true), gain("3/37", Le, "4", Pass)],
-        "UpInverse" => vec![gain("63/740", Le, "40/27", Fail), le("3/370", "3/740", false), gain("33/370", Ge, "40/27", Fail)],
+        "UpInverse" => outward_cap("40/27", Fail),
+        "SplitOpen" => outward_cap(SPLIT, Fail),
         "DownInverse" => vec![gain("21/200", Le, "27/20", Pass), le("19/200", "3/37", false), gain("19/200", Ge, "27/20", Fail), le("1/100", "1/200", false), le("9/100", "3/37", false), gain("9/100", Le, "27/20", Fail)],
         "FloorInverse" => vec![gain("1827/20000", Le, "31/20", Pass), le("1653/20000", "3/37", false), gain("1653/20000", Ge, "31/20", Fail), le("87/10000", "87/20000", false), le("783/10000", "3/37", true), gain("3/37", Le, "31/20", Fail)],
         "ZeroByTenth" => from_above("361/4000", "399/4000", "171/2000", false),
@@ -366,18 +386,21 @@ pub(super) fn evidence(id: &str) -> Vec<Comparison> {
         "Sharp" => vec![contact(id, Operation::Check), le("57/740", "3/37", true)],
         "Open144" => vec![contact(id, Operation::Check)],
         "Twice" => from_above("19/200", "21/200", "9/100", false),
+        "WallFloor" | "WallFloorCoin" => from_above("1653/20000", "1827/20000", "783/10000", true),
         _ => vec![],
     };
+    let cut = |direction, target, wall, verdict| cuts::proof((direction, target), wall, 48, verdict);
+    match id {
+        "UpToGrid" => list.extend([cut(Up, "40/27", "631/7400", Fail), cut(Up, "40/27", "633/7400", Pass)]),
+        "DownToGrid" => list.extend([cut(Down, "27/20", "183/2000", Pass), cut(Down, "27/20", "189/2000", Fail)]),
+        "SplitOpen" => list.push(contact(id, Operation::Check)),
+        _ => {}
+    }
     let check = registrations::named(id).check;
-    if matches!(check, "Target" | "Open") {
+    if check == "Open" {
         return list;
     }
-    let limit = if id.starts_with("Metric") {
-        ratio("0", &inputs::s())
-    } else {
-        base::value(Quantity::AmountPerAct(assessment::unit(id)), "0", &inputs::s(), &inputs::s())
-    };
-    list.push(test(None, limit.clone(), Relation::LessEqual, limit, true));
+    list.push(verdict::error(&inputs::input(id).0.controller.next_representation));
     let next = schedule(id);
     list.push(test(None, next.wall, Relation::LessEqual, next.policy, check != "Barrier"));
     list

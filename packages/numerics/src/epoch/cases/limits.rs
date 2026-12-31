@@ -51,7 +51,7 @@ fn stop(c: &Causes, op: Operation, limits: Limits, category: Category) -> (Recei
     interrupt(c, &record(c), op, limits, category)
 }
 
-fn interrupt(c: &Causes, r: &Record, op: Operation, limits: Limits, category: Category) -> (Receipt, Fault) {
+pub(super) fn interrupt(c: &Causes, r: &Record, op: Operation, limits: Limits, category: Category) -> (Receipt, Fault) {
     match op {
         Operation::Evaluate => {
             let a = evaluate::run(c, limits);

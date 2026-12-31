@@ -67,6 +67,7 @@ pub(super) fn sides(id: &str, r: &mut Record) {
     sound::range(r, lower, upper);
     let c = &mut r.causes;
     match id {
+        _ if declared::own(id) => r.attempts[0].mc = write::fresh(id, Operation::Evaluate).expect("an open hull"),
         "Twice" => evidence::repeat(r),
         "Q8" => reverse_maps(c),
         "Q22" => {
@@ -85,22 +86,41 @@ pub(super) fn sides(id: &str, r: &mut Record) {
     }
 }
 
+/// A row with the numbers of `write::terms`, whose Representations may be declared anew.
+fn delivery(id: &str, [wall, price, u, next, policy, _]: [&str; 6], c: &mut Causes) {
+    if id == "WallFloorCoin" {
+        // Everything is exchanged, but A still stands first in F.
+        actors(c, &["B", "A"]);
+        profiles(c, &["PB", "PA"]);
+        writer(c, "c", "B");
+        target(c, "c", "PA");
+        c.entering.completed.reverse();
+    }
+    let data = write_books::numbers(id);
+    first_and_second(c, data.people[0].books[0], data.people[1].books[0]);
+    c.present.wall.number = fraction(wall);
+    supplied(c).number = fraction(price);
+    c.present.numeraire.number = fraction(u);
+    c.controller.next_numeraire.number = fraction(next);
+    c.present.policy.number = fraction(data.policy);
+    if !policy.is_empty() {
+        declarations::announce(c, policy, Quantity::Ratio);
+    }
+    if id.starts_with("Metric") {
+        sound::wall_metric(&mut c.controller.next_representation);
+    }
+    if let Some((.., [now, later])) = declared::find(id) {
+        declared::declare(&mut c.present.representation, now);
+        declared::declare(&mut c.controller.next_representation, later);
+    }
+    if id.starts_with("WallFloor") {
+        c.present.price = PriceForm::RecoverFromProduct;
+    }
+}
+
 pub(super) fn edit(id: &str, c: &mut Causes) {
-    if let Some([wall, price, u, next, policy, _]) = write::terms(id) {
-        let data = write_books::numbers(id);
-        first_and_second(c, data.people[0].books[0], data.people[1].books[0]);
-        c.present.wall.number = fraction(wall);
-        supplied(c).number = fraction(price);
-        c.present.numeraire.number = fraction(u);
-        c.controller.next_numeraire.number = fraction(next);
-        c.present.policy.number = fraction(data.policy);
-        if !policy.is_empty() {
-            declarations::announce(c, policy, Quantity::Ratio);
-        }
-        if id.starts_with("Metric") {
-            sound::wall_metric(&mut c.controller.next_representation);
-        }
-        return;
+    if let Some(terms) = write::terms(id) {
+        return delivery(id, terms, c);
     }
     match id {
         "Q1" => opinion(c, "c", "A", "PB", "1", "1"),

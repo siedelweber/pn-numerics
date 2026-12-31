@@ -36,7 +36,7 @@ impl Row {
     }
     pub(super) fn part(&self) -> Part {
         match self.check {
-            "OK" | "Target" | "Barrier" | "Open" | "Size N" => Delivery,
+            "OK" | "Barrier" | "Open" | "Size N" => Delivery,
             "M2" | "U2" | "C3" | "U3" | "Bind" => Association,
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
@@ -629,7 +629,7 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
         j.conclusion
     );
     let (last, previous) = j.findings.split_last().expect("deciding finding");
-    if row.check.starts_with('U') || row.check.starts_with("Size") || matches!(row.check, "Target" | "Trial" | "Root") {
+    if row.check.starts_with('U') || row.check.starts_with("Size") || matches!(row.check, "Trial" | "Root") {
         let Conclusion::NotEstablished(f) = &j.conclusion else {
             panic!("expected unresolved {j:?}")
         };
@@ -692,9 +692,8 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
             assert_eq!(before, [emission], "{} keeps", row.id);
         }
         // At a rate nothing of this person is decided yet, and what was decided for others belongs to their own
-        // findings. Stops within the attempt and hop precede their comparisons. Delivery keeps the probes already paid.
+        // findings. Stops within the attempt and hop precede their comparisons.
         Association | Allocation | Attempts | Equilibrium => assert!(before.is_empty(), "{} {before:?}", row.id),
-        Delivery if row.check == "Target" => assert_eq!(before, replay::evidence(row.id)),
         // The declarations are compared in one order, so a refusal keeps the beginning of the whole list.
         Declarations => {
             let whole = verdict::declaration_evidence(c);
@@ -719,7 +718,7 @@ fn established(row: &Row) -> Vec<Finding> {
         "Size E(A)" => replay::before_stop(base),
         "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
-        "MT" | "XT" | "CT" | "Target" | "Trial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
+        "MT" | "XT" | "CT" | "Trial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
         _ => recovered("R").findings,
     };
     findings.retain(|f| {
@@ -772,11 +771,7 @@ fn answer(id: &str, c: &Causes) -> Evaluation {
     let a = Box::new(assessment::assessment(id));
     match named(if id == "L17" { "P1" } else { id }).eval {
         "Barrier" => Evaluation::Undelivered(a, replay::barrier(id)),
-        "Open" => {
-            let evidence = replay::contact(id, Operation::Evaluate);
-            let predicate = "branch";
-            Evaluation::Undelivered(a, Barrier { predicate, evidence })
-        }
+        "Open" => Evaluation::Undelivered(a, replay::undecided(id)),
         refused if refused.starts_with("rejects") => Evaluation::Rejected(a),
         _ => {
             let mut proof = record(c);
@@ -795,6 +790,8 @@ pub(super) fn named(id: &str) -> &'static Row {
         .chain(outward::ROWS)
         .chain(write::ROWS)
         .chain(door_books::ROWS)
+        .chain(declared::ROWS)
+        .chain(declared::MEASURED)
         .find(|row| row.id == id)
         .unwrap_or_else(|| panic!("no row {id}"))
 }
@@ -841,7 +838,10 @@ pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
     }
     let e = evaluate::run(c, write_limits::room(id, Operation::Evaluate));
     runs.row(&format!("{id} Evaluate"), || caller(row, c, &e));
-    if let Evaluation::Delivered(_, _, out) = &e.result {
+    // An equal record would only repeat the run above.
+    if let Evaluation::Delivered(_, _, out) = &e.result
+        && **out != *r
+    {
         runs.row(&format!("{id} Check handoff"), || {
             let reply = check::run(c, out, room);
             verdict::receipt(c, &reply.receipt, Operation::Check);

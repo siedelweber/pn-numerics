@@ -3,6 +3,8 @@
 use super::super::account::Receipt;
 use super::*;
 use Part::{Association, Declarations, Delivery};
+use Relation::LessEqual;
+use assessment::test;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Class {
@@ -29,7 +31,6 @@ pub(super) enum Why {
     UnknownKind,
     Duplicate,
     Name,
-    Form,
     Missing,
     Extra,
     Positive,
@@ -57,6 +58,8 @@ pub(super) enum Why {
     Size,
     AttemptSize,
     AttemptSpelling,
+    Member,
+    Gap,
     HoldSize,
 }
 
@@ -83,9 +86,9 @@ pub(super) const fn expect(field: &'static str, row: Option<u32>, why: Why) -> E
         Why::UnknownKind => (Class::Unsupported, Part::Association, "kind"), // (´tab:pnfirst:priority´)
         Why::Duplicate => (Class::Malformed, Part::Association, "duplicate"), // (´tab:pnfirst:priority´)
         Why::Name => (Class::Unsupported, Part::Association, "name"), // (´tab:pnfirst:names´)
-        Why::Form => (Class::Unsupported, Part::Association, "form"), // (´tab:pnfirst:reasons´)
         Why::Missing => (Class::Malformed, Part::Association, "missing"), // (´tab:pnfirst:priority´)
         Why::Extra => (Class::Malformed, Part::Association, "extra"), // (´tab:pnfirst:priority´)
+        Why::Member => (Class::Malformed, Part::Declarations, "grid"), // (´alg:pnwidth:declarations´)
         Why::Positive => (Class::Malformed, Part::Declarations, "positive"), // (´alg:pnfirst:subject´)
         Why::Price => (Class::Malformed, Part::Declarations, "price"), // (´alg:pnfirst:subject´)
         Why::BelowFloor => (Class::Malformed, Part::Declarations, "below floor"), // (´alg:pnfirst:subject´)
@@ -99,6 +102,7 @@ pub(super) const fn expect(field: &'static str, row: Option<u32>, why: Why) -> E
         Why::Use => (Class::Malformed, Part::Declarations, "use"), // (´def:pnfirst:subjects´)
         Why::Vintage => (Class::Malformed, Part::Declarations, "vintage"), // (´def:pnfirst:subjects´)
         Why::NextPolicy => (Class::Impossible, Part::Delivery, "next policy"), // (´tab:pnwidth:price´)
+        Why::Gap => (Class::Impossible, Part::Delivery, "grid"), // (´tab:pnwidth:price´)
         Why::Gate => (Class::Policy, Part::Policy, "policy"), // (´alg:pnfirst:gates´)
         Why::Repeated => (Class::Defective, Part::Attempts, "extra"), // (´alg:pnfirst:attempt´)
         Why::Absent => (Class::Defective, Part::Attempts, "missing"), // (´alg:pnfirst:attempt´)
@@ -211,6 +215,9 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
     if e.field.starts_with("Profile.masses[") && e.reason == "setting" {
         assert_eq!(f.witness, None, "{e:?}");
     }
+    if e.part == Delivery {
+        assert_eq!(f.cause, Cause::Nrz, "{e:?}");
+    }
     if f.operation == Operation::Check {
         assert_eq!(f.phase, super::super::account::Phase::Verification);
     }
@@ -274,7 +281,7 @@ pub(super) fn verify_eval(c: &Causes, e: Expect, answer: &Reply<Evaluation>) {
         (Evaluation::Rejected(assessment), Class::Policy) => verify_assessment(c, assessment, false),
         (Evaluation::Undelivered(assessment, b), Class::Impossible) => {
             verify_assessment(c, assessment, true);
-            barrier(b);
+            barrier(c, e, b);
         }
         _ => panic!("expected {e:?}, got {:?}", answer.result),
     }
@@ -291,7 +298,10 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
             compare_delivery(c, ledger, schedule);
             assert!(answer.receipt.phases[2].work > 0);
         }
-        (Conclusion::Undelivered(b), Class::Impossible) => barrier(b),
+        (Conclusion::Undelivered(b), Class::Impossible) => {
+            barrier(c, e, b);
+            location(e, judgment.findings.last().unwrap().place, b.predicate);
+        }
         (Conclusion::NotEstablished(f), Class::Unsupported) => {
             fault(e, f, &answer.receipt);
             let deciding = judgment.findings.last().unwrap();
@@ -360,21 +370,22 @@ fn rung_evidence(input: &Record, last: &Finding) {
 
 fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
     use Part::{Allocation, Attempts, Capacity, Certificate, Door, Equilibrium, Ledger, Policy, Safety};
+    // Where each part of an epoch without acts stands once it is established (´tab:pnfirst:findings´).
     let parts = [
-        Association,
-        Declarations,
-        Ledger,
-        Allocation,
-        Attempts,
-        Equilibrium,
-        Capacity,
-        Policy,
-        Certificate,
-        Safety,
-        Door,
-        Delivery,
+        (Association, "Record.causes"),
+        (Declarations, "Present.price"),
+        (Ledger, "Epoch.Ledger"),
+        (Allocation, "Epoch.width"),
+        (Attempts, "Record.attempts.support"),
+        (Equilibrium, "Record.image"),
+        (Capacity, "Present.K"),
+        (Policy, "Present.d"),
+        (Certificate, "Epoch.certificate"),
+        (Safety, "Epoch.safety"),
+        (Door, "Epoch.door"),
+        (Delivery, "Epoch.Schedule"),
     ];
-    let reached = &parts[..=parts.iter().position(|part| *part == e.part).unwrap()];
+    let reached = &parts[..=parts.iter().position(|(part, _)| *part == e.part).unwrap()];
     // Check later evidence even if the answer supplied a spurious opening finding.
     let mut rest = judgment.findings.as_slice();
     let mut differences = Vec::new();
@@ -385,7 +396,7 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
         differences.push("opening has no finding");
         rest = &rest[1..];
     }
-    for &part in reached {
+    for &(part, field) in reached {
         let n = rest.iter().take_while(|f| f.part == part).count();
         let (group, tail) = rest.split_at(n);
         assert!(!group.is_empty(), "missing {part:?}");
@@ -406,6 +417,9 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
                     }
                 }
             }
+            if part != e.part || e.class == Class::Success {
+                assert_eq!(f.place, replay::place(field, (part == Attempts).then_some(0)));
+            }
             if part == Safety {
                 assert_eq!(f.state, FindingState::Inapplicable);
                 assert_eq!(f.reason, Some("no acts"));
@@ -420,13 +434,17 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
             match e.class {
                 Class::Unsupported => {
                     assert_eq!(last.state, FindingState::Unresolved);
+                    // The next grid is asked for only once the branch stands (´alg:pnwidth:grid´).
+                    if e.part == Delivery && e.field == "Controller.next-representation" {
+                        assert_eq!(evidence, branch(&input.causes));
+                    }
                 }
                 Class::Policy => assert!(evidence.contains(&policy_test(&input.causes, false))),
                 Class::Impossible => {
                     let Conclusion::Undelivered(b) = &judgment.conclusion else {
                         unreachable!()
                     };
-                    assert_eq!(last.reason, Some("next policy"));
+                    assert_eq!(last.reason, Some(e.reason));
                     assert_eq!(last.state, FindingState::Contradicted);
                     assert_eq!(last.evidence.last(), Some(&b.evidence));
                     delivery_evidence(&input.causes, false, &evidence);
@@ -484,9 +502,17 @@ pub(super) fn declaration_evidence(c: &Causes) -> Vec<Comparison> {
     for (person, amount) in people {
         expected.push(holds(Some(person), amount, Relation::GreaterEqual, &zero_like(amount)));
     }
-    let limit = &c.present.representation.limit;
-    expected.push(holds(None, &zero_like(limit), Relation::LessEqual, limit));
+    let present = &c.present.representation;
+    expected.extend(present.delivery.grid().map(|grid| positive(&grid.quantum)));
+    expected.push(error(present));
     expected
+}
+
+/// The quantum of a grid, or zero for Exact, against the limit (´alg:pnwidth:declarations´).
+pub(super) fn error(r: &Representation) -> Comparison {
+    let zero = zero_like(&r.limit);
+    let measured = r.delivery.grid().map_or(zero, |grid| grid.quantum.clone());
+    test(None, measured, LessEqual, r.limit.clone(), true)
 }
 
 fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {
@@ -537,39 +563,58 @@ fn attempt_evidence(input: &Record, evidence: &[Comparison]) {
     assert!(evidence.contains(&passed(q("0"), q(&high.0))));
 }
 
-/// At zero width a failed edge selects a step. Require every comparison in order, including the final policy
-/// (´alg:pnwidth:show´).
+/// Requires every comparison of Delivery at zero width in order.
 pub(super) fn delivery_evidence(c: &Causes, admitted: bool, evidence: &[Comparison]) {
-    let (broad_low, broad_high) = sound::brackets();
-    let (low, high) = match c.present.wall.number.0.as_str() {
-        "1/10" => return assert_eq!(evidence, replay::evidence("Twice")),
-        "61/703" => return assert_eq!(evidence, replay::evidence("Near")),
-        "60/703" => ("3/37", "63/703"),
-        n if n == sound::wide_wall() => (broad_low.as_str(), broad_high.as_str()),
-        _ => ("57/740", "63/740"),
+    assert_eq!(evidence, delivery(c, admitted), "delivery");
+}
+
+/// The branch, then the declared quantum or zero against the limit, and last the next policy (´alg:pnwidth:show´). Without a
+/// price between the two ends their failed comparison is the last (´alg:pnwidth:select´).
+fn delivery(c: &Causes, admitted: bool) -> Vec<Comparison> {
+    let numeraire = c.controller.next_numeraire.number.0.as_str();
+    let mut list = branch(c);
+    let end = match (c.present.wall.number.0.as_str(), quantum(c), numeraire) {
+        ("87/1000", "1/40", "2") => Some(["7", "6"]),
+        ("41/500", "1/500", "21/10") => Some(["87", "86"]),
+        _ => None,
     };
-    let t = &c.frame.current;
-    let now = |n: &str| exact(ratio(n, t));
-    let carried = |n: &Fraction| exact(base::value(Quantity::Ratio, &n.0, &c.frame.successor, t));
-    let policy = match &c.controller.next_policy {
-        NextPolicy::Carry => carried(&c.present.policy.number),
-        NextPolicy::Announced(v) => exact(v.clone()),
+    if let Some(ends) = end {
+        let [low, high] = ends.map(|n| ratio(n, &c.frame.successor));
+        list.push(test(None, low, LessEqual, high, false));
+        return list;
+    }
+    list.push(error(&c.controller.next_representation));
+    let plan = successor(c);
+    list.push(test(None, plan.wall, LessEqual, plan.policy, admitted));
+    list
+}
+
+/// The tests of the branch at zero width. A failed edge selects a step (´alg:pnfirst:hold´).
+fn branch(c: &Causes) -> Vec<Comparison> {
+    let (low, high) = sound::brackets();
+    let (low, high, step) = match c.present.wall.number.0.as_str() {
+        "1/10" => ("19/200", "21/200", Some(("9/100", false))),
+        "1/5" => ("19/100", "21/100", Some(("19/100", false))),
+        "87/1000" => ("1653/20000", "1827/20000", Some(("783/10000", true))),
+        "61/703" => ("61/740", "1281/14060", Some(("549/7030", true))),
+        "60/703" => ("3/37", "63/703", None),
+        "41/500" => ("779/10000", "861/10000", None),
+        n if n == sound::wide_wall() => (low.as_str(), high.as_str(), None),
+        _ => ("57/740", "63/740", None),
     };
-    let limit = &c.controller.next_representation.limit;
-    let scheduled = Comparison::Tested(Tested {
-        subject: None,
-        left: carried(&c.present.wall.number),
-        relation: Relation::LessEqual,
-        right: policy,
-        verdict: if admitted { Verdict::Pass } else { Verdict::Fail },
-    });
-    let expected = [
-        passed(now(low), now("3/37")),
-        passed(now("3/37"), now(high)),
-        passed(exact(zero_like(limit)), exact(limit.clone())),
-        scheduled,
+    let now = |n| ratio(n, &c.frame.current);
+    let mut list = vec![
+        test(None, now(low), LessEqual, now("3/37"), step.is_none()),
+        test(None, now("3/37"), LessEqual, now(high), true),
     ];
-    assert_eq!(evidence, expected, "delivery");
+    list.extend(step.map(|(capped, reaches)| test(None, now(capped), LessEqual, now("3/37"), reaches)));
+    list
+}
+
+/// The quantum of the next grid, or nothing for Exact.
+fn quantum(c: &Causes) -> &str {
+    let grid = c.controller.next_representation.delivery.grid();
+    grid.map_or("", |grid| grid.quantum.number.0.as_str())
 }
 
 fn passed(left: Support, right: Support) -> Comparison {
@@ -601,11 +646,31 @@ fn selection(comparison: &Comparison, mc: &Support) -> bool {
 
 // Inequalities keep the order of the guide, a failed equality shows the supplied operand first (´conv:pnfirst:comparisons´).
 fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
+    if let Some(failed) = rejected_test(c, e) {
+        assert_eq!(evidence.last(), Some(&failed), "failed declaration");
+    }
+}
+
+/// The failed comparison of this refusal, if it has one.
+pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
     let t = &c.frame.current;
     let next = &c.frame.successor;
     let price = |number: &str| amount_per_act(c, number, t);
-    let (left, relation, right) = match (e.field, e.reason) {
-        ("Present.u" | "Controller.next-u", "positive") => {
+    let declared = if e.field.starts_with("Present.") {
+        &c.present.representation
+    } else {
+        &c.controller.next_representation
+    };
+    let (left, relation, right) = match (e.field, e.reason, declared.delivery.grid()) {
+        (_, "positive", Some(grid)) if e.field.ends_with(".quantum") => (
+            exact(grid.quantum.clone()),
+            Relation::Greater,
+            exact(zero_like(&grid.quantum)),
+        ),
+        (_, "setting", Some(grid)) if e.field.ends_with("representation.limit") => {
+            (exact(grid.quantum.clone()), LessEqual, exact(declared.limit.clone()))
+        }
+        ("Present.u" | "Controller.next-u", "positive", _) => {
             let (given, at) = if e.field == "Present.u" {
                 (&c.present.numeraire.number.0, t)
             } else {
@@ -614,9 +679,9 @@ fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
             assert!(matches!(given.as_str(), "0" | "-1"));
             (amount_per_act(c, given, at), Relation::Greater, amount_per_act(c, "0", at))
         }
-        ("Present.w", "below floor") => (exact(ratio("3/37", t)), Relation::LessEqual, exact(ratio("2/37", t))),
-        ("Controller.floor", "floor") => (exact(ratio("2/37", t)), Relation::GreaterEqual, exact(ratio("3/37", t))),
-        (_, "zero limit") => {
+        ("Present.w", "below floor", _) => (exact(ratio("3/37", t)), Relation::LessEqual, exact(ratio("2/37", t))),
+        ("Controller.floor", "floor", _) => (exact(ratio("2/37", t)), Relation::GreaterEqual, exact(ratio("3/37", t))),
+        (_, "zero limit", _) => {
             let (representation, at) = match e.field {
                 "Present.representation.limit" => (&c.present.representation, t),
                 "Controller.next-representation.limit" => (&c.controller.next_representation, next),
@@ -627,13 +692,14 @@ fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
                 Metric::Price => amount_per_act(c, n, at),
             };
             let (n, op) = match representation.limit.number.0.as_str() {
-                "1/100" => ("1/100", Relation::LessEqual),
+                n @ ("1/100" | "1/500") => (n, Relation::LessEqual),
                 "-1/100" => ("-1/100", Relation::GreaterEqual),
                 n => panic!("unlisted limit {n}"),
             };
             (limit(n), op, limit("0"))
         }
-        ("Present.price", "price") => {
+        ("Present.price", "price", _) if c.present.wall.number.0 == "41/500" => (price("1/5"), LessEqual, price("41/250")),
+        ("Present.price", "price", _) => {
             let tiny = wide_denominator();
             if matches!(&c.present.price, PriceForm::Supplied(v) if v.number == tiny) {
                 (price(&tiny.0), Relation::GreaterEqual, price("3/37"))
@@ -641,28 +707,20 @@ fn failed_declaration(c: &Causes, e: Expect, evidence: &[Comparison]) {
                 (price("4/37"), Relation::LessEqual, price("3/37"))
             }
         }
-        _ => return,
+        _ => return None,
     };
-    let failed = Comparison::Tested(Tested {
+    Some(Comparison::Tested(Tested {
         subject: None,
         left,
         relation,
         right,
         verdict: Verdict::Fail,
-    });
-    assert_eq!(evidence.last(), Some(&failed), "failed declaration");
+    }))
 }
 
-fn barrier(b: &Barrier) {
-    assert_eq!(b.predicate, "next policy");
-    let Comparison::Tested(t) = &b.evidence else {
-        panic!("no pair")
-    };
-    assert_eq!(t.verdict, Verdict::Fail);
-    assert_eq!(t.relation, Relation::LessEqual);
-    let s = key(0, "1");
-    assert_eq!(t.left, exact(base::value(Quantity::Ratio, "3/37", &s, &key(0, "0"))));
-    assert_eq!(t.right, exact(ratio("1/20", &s)));
+fn barrier(c: &Causes, e: Expect, b: &Barrier) {
+    assert_eq!(b.predicate, e.reason);
+    assert_eq!(Some(&b.evidence), delivery(c, false).last());
 }
 
 fn zero(input: &Support, t: &Key) -> bool {
@@ -696,57 +754,71 @@ fn compare_output(c: &Causes, output: &Record) {
 }
 
 fn compare_delivery(c: &Causes, ledger: &Ledger, schedule: &Schedule) {
+    assert_eq!(*ledger, empty_ledger(c));
+    assert_eq!(*schedule, successor(c));
+}
+
+fn empty_ledger(c: &Causes) -> Ledger {
+    let current = &c.frame.current;
+    let zero = base::value(Quantity::Amount(c.frame.unit.clone()), "0", current, current);
+    let none = base::value(Quantity::Count, "0", current, current);
+    Ledger {
+        acts: Vec::new(),
+        authors: Vec::new(),
+        total: crate::epoch::values::Columns {
+            prior_gross: zero.clone(),
+            prior_debit: zero.clone(),
+            prior_count: none.clone(),
+            residual: zero.clone(),
+            increment: zero.clone(),
+            added: none.clone(),
+            charge: zero.clone(),
+            gross: zero.clone(),
+            debit: zero.clone(),
+            balance: zero,
+            count: none,
+        },
+    }
+}
+
+/// The Schedule at zero width. A grid moves wall and price and leaves the ideal (´alg:pnwidth:schedule´).
+fn successor(c: &Causes) -> Schedule {
     let current = &c.frame.current;
     let next = &c.frame.successor;
-    let zero = base::value(Quantity::Amount(c.frame.unit.clone()), "0", current, current);
-    assert_eq!(
-        *ledger,
-        Ledger {
-            acts: Vec::new(),
-            authors: Vec::new(),
-            total: crate::epoch::values::Columns {
-                prior_gross: zero.clone(),
-                prior_debit: zero.clone(),
-                prior_count: base::value(Quantity::Count, "0", current, current),
-                residual: zero.clone(),
-                increment: zero.clone(),
-                added: base::value(Quantity::Count, "0", current, current),
-                charge: zero.clone(),
-                gross: zero.clone(),
-                debit: zero.clone(),
-                balance: zero.clone(),
-                count: base::value(Quantity::Count, "0", current, current),
-            },
+    let numeraire = &c.controller.next_numeraire;
+    let (branch, ideal, wall, price) = match (c.present.wall.number.0.as_str(), quantum(c)) {
+        ("1/10", "19/1000") => ("cap", "9/100", "19/200", "19/100"),
+        ("1/10", _) => ("cap", "9/100", "9/100", "9/100"),
+        ("1/5", _) => ("cap", "19/100", "1/5", "2/5"),
+        ("87/1000", "1/500") => ("floor", "3/37", "41/500", "41/250"),
+        ("87/1000", _) => ("floor", "3/37", "3/37", "6/37"),
+        ("61/703", _) => ("floor", "3/37", "3/37", "3/37"),
+        (held, _) => {
+            let price = match (held, numeraire.number.0.as_str()) {
+                ("41/500", "2") => "41/250",
+                ("41/500", "3") => "123/500",
+                ("41/500", "1110") => "4551/50",
+                ("3/37", "2") => "6/37",
+                _ => held,
+            };
+            ("hold", held, held, price)
         }
-    );
-    let (branch, price, wall) = match c.present.wall.number.0.as_str() {
-        "1/10" => ("cap", "9/100", "9/100"),
-        "61/703" => ("floor", "3/37", "3/37"),
-        "60/703" => ("hold", "60/703", "60/703"),
-        n if n == sound::wide_wall() => ("hold", n, n),
-        _ if c.controller.next_numeraire.number.0 == "2" => ("hold", "6/37", "3/37"),
-        _ => ("hold", "3/37", "3/37"),
     };
     let carried = |n: &str| base::value(Quantity::Ratio, n, next, current);
     let dated = |n: &str| if branch == "hold" { carried(n) } else { ratio(n, next) };
-    let here = |n: &str| base::value(Quantity::AmountPerAct(c.frame.unit.clone()), n, next, next);
-    let policy = match &c.controller.next_policy {
-        NextPolicy::Carry => carried(&c.present.policy.number.0),
-        NextPolicy::Announced(v) => v.clone(),
-    };
-    assert_eq!(
-        *schedule,
-        Schedule {
-            boundary: next.clone(),
-            numeraire: c.controller.next_numeraire.clone(),
-            wall: dated(wall),
-            price: here(price),
-            floor: dated("3/37"),
-            policy,
-            branch: key(7, branch),
-            ideal: Ideal::Rational(dated(wall))
-        }
-    );
+    Schedule {
+        boundary: next.clone(),
+        numeraire: numeraire.clone(),
+        wall: dated(wall),
+        price: base::value(Quantity::AmountPerAct(c.frame.unit.clone()), price, next, next),
+        floor: dated("3/37"),
+        policy: match &c.controller.next_policy {
+            NextPolicy::Carry => carried(&c.present.policy.number.0),
+            NextPolicy::Announced(v) => v.clone(),
+        },
+        branch: key(7, branch),
+        ideal: Ideal::Rational(dated(ideal)),
+    }
 }
 
 fn policy_test(c: &Causes, allowed: bool) -> Comparison {
@@ -792,4 +864,10 @@ fn verify_assessment(c: &Causes, assessment: &Assessment, allowed: bool) {
     compare_attempts(c, &after.solution.attempts);
     assert_eq!(after.solution.image, Image::Unique);
     assert!(zero(&after.solution.width, t));
+    assert_eq!(assessment.ledger, empty_ledger(c));
+    assert!(assessment.solvency.is_empty() && assessment.balances.is_empty() && assessment.benchmarks.is_empty());
+    assert!(after.stamps.is_empty() && after.safety.is_empty() && after.thresholds.is_empty());
+    let solution = &after.solution;
+    assert!(solution.cells.is_empty() && solution.sources.is_empty());
+    assert!(solution.hulls.is_empty() && solution.standing.is_empty());
 }

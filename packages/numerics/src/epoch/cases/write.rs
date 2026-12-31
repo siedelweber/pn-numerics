@@ -44,9 +44,9 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("Announce", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
     Row::new("Carry", "Barrier", "Barrier", "Present.d", &[None], "–", "next policy"),
     Row::new("HoldLow", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
-    Row::new("UpInverse", "Target", "Target", "Present.w", &[None], "–", "target"),
-    Row::new("DownInverse", "Trial", "Target", "Present.w", &[None], "–", "target"),
-    Row::new("FloorInverse", "Trial", "Target", "Present.w", &[None], "–", "target"),
+    Row::new("UpInverse", "Open", "Open", "Present.w", &[None], "–", "target"),
+    Row::new("DownInverse", "Trial", "Open", "Present.w", &[None], "–", "target"),
+    Row::new("FloorInverse", "Trial", "Open", "Present.w", &[None], "–", "target"),
     Row::new("ZeroByTenth", "OK", "OK", "", &[None], "–", ""),
     Row::new("ZeroByHundredth", "OK", "OK", "", &[None], "–", ""),
     Row::new("Sharp", "Open", "OK", "", &[None], "–", ""),
@@ -69,13 +69,17 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("BigWall", "Size", "Size T", "Present.w", &[None], "–", "size"),
 ];
 
+/// The row that has the books of this one.
 pub(super) fn base_id(id: &str) -> &str {
-    id.strip_prefix("Metric").unwrap_or(id)
+    declared::find(id).map_or_else(|| id.strip_prefix("Metric").unwrap_or(id), |row| row.1)
 }
 
 /// Present wall, price, numeraire, next numeraire, announcement and next price. A carried policy leaves the
 /// announcement empty, a row without a delivery the next price.
 pub(super) fn terms(id: &str) -> Option<[&'static str; 6]> {
+    if let Some(row) = declared::find(id) {
+        return Some(row.2);
+    }
     Some(match base_id(id) {
         "Lead" => ["41/500", "41/250", "2", "2", "", "451/2500"],
         "Three" => ["41/500", "41/250", "2", "3", "", "1353/5000"],
@@ -127,7 +131,7 @@ fn fence(id: &str) -> Option<(&'static str, [u64; 2])> {
         "Down" => ("1/10", [0, 88_951_047_238_092]),
         "Short" => ("1/10", [0, 15_082_810_888_185]),
         "Reach" => ("1/10", [0, 102_346_112_245_028]),
-        "UpInverse" => ("27/100", [0, 296_584_977_295_142]),
+        "UpInverse" => ("27/100", [4_525_527_607, 296_584_977_295_142]),
         "DownInverse" => ("8/27", [0, 263_558_658_483_236]),
         "FloorInverse" => ("8/31", [0, 264_118_999_342_008]),
         "Sharp" => (
@@ -137,6 +141,10 @@ fn fence(id: &str) -> Option<(&'static str, [u64; 2])> {
         "Open144" => (
             "89202980794122492566142873090593446023921664/331484606285760814282901274025106315957103225",
             [4_510_466_444, 295_597_928_920_134],
+        ),
+        "SplitOpen" => (
+            "89202980794122492566142873090593446023921664/327753988260259197932663061840723544048104885",
+            [4_561_806_254, 298_962_534_695_899],
         ),
         _ => return None,
     })
@@ -233,6 +241,11 @@ const CHANGES: &[(&str, &str, &str, &str)] = &[
     ("PriceDate", "Lead", "Epoch.schedule", "identity"),
     ("Price", "Lead", "Epoch.schedule.price", "identity"),
     ("PriceHigh", "Lead", "Epoch.schedule.price", "identity"),
+    ("OtherTarget", "UpToGrid", "Epoch.schedule", "identity"),
+    ("OtherE", "UpToGrid", "Epoch.schedule", "identity"),
+    ("OtherLaw", "UpToGrid", "Epoch.schedule", "identity"),
+    ("OldIdeal", "UpToGrid", "Epoch.schedule", "identity"),
+    ("IdealAsNumber", "UpToGrid", "Epoch.schedule", "identity"),
 ];
 
 /// The row itself has shown that both calls give the schedule by hand. So the copy is made of that, without another call.
@@ -280,6 +293,19 @@ fn edit_copy(name: &str, copy: &mut Schedule, proof: &Schedule) -> Shown {
             let mut ideal = proof.wall.clone();
             ideal.number = fraction("9/100");
             copy.ideal = Ideal::Rational(ideal);
+            pair(Operand::Ideal(proof.ideal.clone()), Operand::Ideal(copy.ideal.clone()))
+        }
+        "OtherTarget" | "OtherE" | "OtherLaw" | "OldIdeal" | "IdealAsNumber" => {
+            let Ideal::Inverse(equation) = &mut copy.ideal else {
+                panic!("{name} needs an inverse")
+            };
+            match name {
+                "OtherTarget" => equation.target = fraction("3/2"),
+                "OtherE" => equation.bleed = fraction("1/200"),
+                "OtherLaw" => equation.gain = key(7, "WallGainX"),
+                "OldIdeal" => equation.vintage = t(),
+                _ => copy.ideal = Ideal::Rational(ratio("79/925", &s())),
+            }
             pair(Operand::Ideal(proof.ideal.clone()), Operand::Ideal(copy.ideal.clone()))
         }
         "Wall" => {

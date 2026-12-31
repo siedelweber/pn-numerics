@@ -27,6 +27,11 @@ fn beside(members: &[&str], polarity: &str, reaction: &str) -> Vec<Cell> {
 pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
     Some(match id {
         "H-P9" => return cells("Q1"),
+        "WallFloorCoin" => vec![
+            cell("B", &["a"], "B", None),
+            cell("A", &["b"], "A", None),
+            cell("B", &["c"], "A", Some(("1", "1"))),
+        ],
         "H1" => beside(&["c"], "1", "0"),
         "H2" => beside(&["c", "d"], "0", "1"),
         "H3" => beside(&["c"], "-1", "-1/2"),

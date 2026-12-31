@@ -361,7 +361,7 @@ fn at_open_hull(id: &str, causes: &Causes, reference: &OrdinaryPrepared, now: Re
         "OK" => price_pair(&assessment::schedule(id), &successor(id, causes, reference).unwrap()),
         "Barrier" => refused(id, causes, reference),
         // The closed controller encloses the inverse or the overlap and delivers neither as an exact number.
-        "Target" => {
+        "Open" if row.word == "target" => {
             let path = controller(id, causes, reference);
             assert!(path.delivered.is_none());
             assert_eq!(path.stopped_at, Some(Stage::Delivery));
@@ -451,7 +451,7 @@ fn reference_common() {
     runs.row("B", || compare("B"));
     let rows = registrations::ROWS.iter().chain(opinions::ROWS);
     for row in rows.chain(outward::ROWS).chain(write::ROWS) {
-        let answered = matches!(row.eval, "OK" | "Target" | "Trial" | "Root" | "Barrier" | "Open");
+        let answered = matches!(row.eval, "OK" | "Trial" | "Root" | "Barrier" | "Open");
         let common = answered || row.eval.starts_with("rejects") || (row.eval, row.check) == ("Size", "OK");
         if common && row.id != "S6" {
             runs.row(row.id, || compare(row.id));

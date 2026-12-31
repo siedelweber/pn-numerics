@@ -109,7 +109,7 @@ fn cases_priority() {
     runs.finish();
 }
 
-pub(super) const BARRIER: Expect = expect("", None, Why::NextPolicy);
+pub(super) const BARRIER: Expect = expect("Controller.policy", None, Why::NextPolicy);
 const REJECT: Expect = expect("Present.d", None, Why::Gate);
 const EXTRA: Expect = expect("Record.attempts", Some(1), Why::Repeated);
 

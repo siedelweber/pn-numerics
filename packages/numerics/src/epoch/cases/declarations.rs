@@ -203,9 +203,7 @@ const DECLARATIONS:&[Declaration]=&[
     ("D44c", |c| split(&mut c.standing,1,false), alternatives(&[("Profile.masses",Some(1),Why::Setting),("Profile.masses",Some(2),Why::Setting),("Profile.masses[Opinion]",None,Why::Setting)])),
     ("D44d", |c| split(&mut c.standing,0,false), alternatives(&[("Profile.masses",Some(0),Why::Setting),("Profile.masses",Some(2),Why::Setting),("Profile.masses[Registration]",None,Why::Setting)])),
     ("D46",|c|supplied(c).number=wide_denominator(),expect("Present.price",None,Why::Price)),
-    ("D47a", |c| {present(c);}, expect("Present.representation",None,Why::Form)),
-    ("D47b", |c| {successor(c);}, expect("Controller.next-representation",None,Why::Form)),
-    // A misplaced kind inside a grid is found before the grid is refused (´tab:pnfirst:priority´).
+    // A misplaced kind inside a grid is found before a price is formed (´tab:pnfirst:priority´).
     ("D48a", |c| present(c).origin.boundary.tag=1, expect("Present.representation.origin",None,Why::KnownKind)),
     ("D48b", |c| present(c).quantum.vintage.tag=1, expect("Present.representation.quantum",None,Why::KnownKind)),
     ("D48c", |c| present(c).selection.tag=1, expect("Present.representation.selection",None,Why::KnownKind)),

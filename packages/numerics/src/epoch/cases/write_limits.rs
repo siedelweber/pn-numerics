@@ -2,13 +2,13 @@
 //! (´verif:pnwidth:door-work´).
 use super::super::account::{Phase, Receipt};
 use super::*;
-use Category::{Storage, Work};
+use Category::{Read, Storage, Work};
 use Operation::{Check, Evaluate};
 use fence::ACCOUNT;
 
 const RESERVE: u64 = 1 << 24;
 /// Ample for an epoch without width, and too little for one reservation (´alg:pnwidth:reserve´).
-const SMALL: Limits = Usage {
+pub(super) const SMALL: Limits = Usage {
     storage: RESERVE / 2,
     ..AMPLE
 };
@@ -195,12 +195,12 @@ fn last_unit(id: &str, op: Operation, whole: Usage) {
     assert_eq!(spent.work + more, whole.work);
 }
 
-/// With 30,000,000 units less than it needs, Lead stops inside its last gain (´verif:pnwidth:work´). Check shows just the
-/// two failed tests before it.
-fn inside_gain(op: Operation, whole: Usage) {
+/// With 30,000,000 units less than it needs, a row stops inside its last gain (´verif:pnwidth:work´). Check shows just the
+/// first tests of the branch, and nothing of a search that has not ended (´alg:pnwidth:show´).
+fn inside_gain(id: &str, tests: usize, op: Operation, whole: Usage) {
     let work = whole.work - 30_000_000;
     let limits = Usage { work, ..AMPLE };
-    let (receipt, fault) = stopped("Lead", op, limits, Part::Delivery, &replay::evidence("Lead")[..2]);
+    let (receipt, fault) = stopped(id, op, limits, Part::Delivery, &replay::evidence(id)[..tests]);
     assert_eq!(fault.place, replay::place("Epoch.expression", None));
     assert_eq!((fault.predicate, fault.cause, fault.phase), ("limit", Cause::Nrz, phase(op)));
     assert_eq!(fault.spent, receipt.usage);
@@ -219,6 +219,41 @@ fn inside_certificate(paid: &Receipt) {
     let (receipt, fault) = stopped("Lead", Evaluate, limits, Part::Delivery, &[]);
     assert_eq!(fault.phase, Phase::Verification);
     limits::exhausted(&fault, &receipt, Work, limits);
+}
+
+/// The same answer at exactly its own spend in all three categories, and none at one unit less in any of them.
+fn exact_spend(id: &str, op: Operation) {
+    let whole = complete(id, op, AMPLE).usage;
+    assert_eq!(complete(id, op, whole).usage, whole);
+    last_unit(id, op, whole);
+    let limits = Usage {
+        storage: whole.storage - 1,
+        ..AMPLE
+    };
+    let (receipt, fault, _) = halted(id, op, limits);
+    let (spent, more) = asked(&receipt, &fault, Storage, limits);
+    assert_eq!(spent.storage + more, whole.storage);
+    // The import reads the last byte, so nothing is established by then.
+    let limits = Usage {
+        read: whole.read - 1,
+        ..AMPLE
+    };
+    let (c, r) = inputs::input(id);
+    let (receipt, fault) = limits::interrupt(&c, &r, op, limits, Read);
+    let (spent, more) = asked(&receipt, &fault, Read, limits);
+    assert_eq!(spent.read + more, whole.read);
+}
+
+/// Evaluate pays for the mean once more when the comparison of the door copies it. One byte below that payment refuses the
+/// box of the copy. Behind it come the texts of the copy, the threshold, the sum, the headroom and the keys of the slack.
+fn copied_mean(whole: Usage) {
+    let data = amounts::numbers("S13");
+    let keys = 5 * 2 * inputs::t().bytes.len();
+    let behind = 3 * size_of::<Value>() + keys + data.policy.len() + data.door[1].len();
+    let paid = whole.storage - behind as u64;
+    let storage = paid - 1;
+    let (spent, more) = refused("S13", Evaluate, Usage { storage, ..AMPLE }, Storage, Part::Door);
+    assert_eq!((spent.storage + more, more), (paid, size_of::<Value>() as u64));
 }
 
 // In Evaluate the last two rows are the gain and its Barrier. Both endpoints are prepaid.
@@ -273,7 +308,7 @@ fn verdict_order() {
             if id != "Lead" {
                 continue;
             }
-            runs.row(&format!("Lead gain {op:?}"), || inside_gain(op, paid.usage));
+            runs.row(&format!("Lead gain {op:?}"), || inside_gain("Lead", 2, op, paid.usage));
             runs.row(&format!("Lead storage {op:?}"), || {
                 let (before, more) = refused("Lead", op, SMALL, Storage, Part::Attempts);
                 assert_eq!(more, RESERVE);
@@ -305,8 +340,9 @@ fn door_debits() {
         runs.row(&format!("S13 {op:?}"), || {
             let whole = complete("S13", op, AMPLE).usage;
             last_unit("S13", op, whole);
-            if op == Check {
-                last_loans(whole);
+            match op {
+                Evaluate => copied_mean(whole),
+                Check => last_loans(whole),
             }
         });
     }
@@ -320,5 +356,24 @@ fn door_debits() {
         let r = record(&c);
         verify_check(&c, &r, delivered(), &check::run(&c, &r, limits));
     });
+    runs.finish();
+}
+
+/// Claim: Every split of a search uses the one reservation of the branch, and a grid gives no price before its last payment
+/// (´alg:pnwidth:show´), (´verif:pnwidth:order´).
+/// Evidence: `UpToGrid` at ample limits and again inside its last gain, which belongs to a split. `WallFloor` has no gain
+/// and recovers its price, so it can run at its own spend often.
+/// ´test:unit:grid-debits´
+#[test]
+fn grid_debits() {
+    let mut runs = Runs::default();
+    for op in [Evaluate, Check] {
+        runs.row(&format!("UpToGrid {op:?}"), || {
+            let whole = complete("UpToGrid", op, AMPLE).usage;
+            assert!((RESERVE..2 * RESERVE).contains(&whole.storage));
+            inside_gain("UpToGrid", 3, op, whole);
+        });
+        runs.row(&format!("WallFloor {op:?}"), || exact_spend("WallFloor", op));
+    }
     runs.finish();
 }

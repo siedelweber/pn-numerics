@@ -55,7 +55,7 @@ fn range(wall: &str, b: u32) -> Pair {
 type Aim<'a> = (Direction, &'a str);
 
 /// An ascent asks for ≤ and a descent for ≥ (´tab:pnwidth:halve´).
-fn proof((direction, target): Aim<'_>, wall: &str, b: u32, verdict: Verdict) -> Comparison {
+pub(super) fn proof((direction, target): Aim<'_>, wall: &str, b: u32, verdict: Verdict) -> Comparison {
     Comparison::Gain(Box::new(GainComparison {
         wall: q(wall),
         left: dated(range(wall, b)),

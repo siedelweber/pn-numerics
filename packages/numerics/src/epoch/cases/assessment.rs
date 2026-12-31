@@ -277,7 +277,6 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
 
 pub(super) fn schedule(id: &str) -> Schedule {
     let data = numbers(id);
-    let id = write::base_id(id);
     let (n, announced) = match id {
         "V20" | "V22" => ("37", ""),
         "V21" => ("370", ""),
@@ -289,7 +288,7 @@ pub(super) fn schedule(id: &str) -> Schedule {
     };
     let next = |x| base::value(Quantity::AmountPerAct(unit(id)), x, &s(), &s());
     let carried = |x| base::value(Quantity::Ratio, x, &s(), &t());
-    let (branch, ideal) = match id {
+    let (branch, ideal) = match write::base_id(id) {
         "Lead" | "Three" | "Equal" | "Announce" | "Carry" => ("cap", "451/5000"),
         "Near" | "Touch" | "Reach" => ("floor", "3/37"),
         "ZeroByTenth" => ("cap", "171/2000"),
@@ -300,12 +299,14 @@ pub(super) fn schedule(id: &str) -> Schedule {
         _ if write::open(id) && id.starts_with('Q') => ("cap", "33/370"),
         _ => ("hold", wall(id)),
     };
+    // A grid moves the wall and leaves the ideal update (´alg:pnwidth:schedule´).
+    let [branch, ideal, wall] = declared::find(id).map_or([branch, ideal, ideal], |row| row.3);
     // Only a hold keeps the date of the wall and of the floor (´alg:pnwidth:schedule´).
     let changed = |v| if branch == "hold" { carried(v) } else { ratio(v, &s()) };
     Schedule {
         boundary: s(),
         numeraire: next(n),
-        wall: changed(ideal),
+        wall: changed(wall),
         price: next(data.next_price),
         floor: changed("3/37"),
         policy: if announced.is_empty() {
@@ -314,6 +315,17 @@ pub(super) fn schedule(id: &str) -> Schedule {
             ratio(announced, &s())
         },
         branch: key(7, branch),
-        ideal: Ideal::Rational(changed(ideal)),
+        ideal: if branch == "inverse" {
+            Ideal::Inverse(Box::new(InverseIdeal {
+                quantity: Quantity::Ratio,
+                boundary: s(),
+                vintage: s(),
+                gain: key(7, "WallGain"),
+                bleed: fraction("1/400"),
+                target: fraction(ideal),
+            }))
+        } else {
+            Ideal::Rational(changed(ideal))
+        },
     }
 }
