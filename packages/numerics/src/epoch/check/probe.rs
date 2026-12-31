@@ -2,17 +2,61 @@
 //! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), into its stamp sum (´verif:pnwidth:side´) and
 //! into its reading of a Trial with given hulls (´verif:pnwidth:trial-rows´).
 //! Cases also ask for rounded ends (´verif:pnwidth:digits´), for scores (´verif:pnwidth:scores´), for one hop
-//! (´verif:pnwidth:chain´) and for reduced ranges (´verif:pnwidth:radii´), which no call needs before it proves an image.
+//! (´verif:pnwidth:chain´), for reduced ranges (´verif:pnwidth:radii´) and for one round or the whole proof of an image
+//! (´verif:pnwidth:box´), which no call asks for yet.
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Choice, Hull, Image, Pair};
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 pub(in crate::epoch) use super::hop::{Mass, Score, pass};
+#[allow(unused_imports, reason = "Trial cases enter here (´verif:pnwidth:box´)")]
+pub(in crate::epoch) use super::image::{Claim, Map, Proved, clip};
 pub(in crate::epoch) use super::scores::{bases, tilt};
 use super::{
     Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Pending,
     Relation, Reply, Support, Value, Verdict, door, trial,
 };
+
+type Examined<T> = Reply<(Vec<Finding>, Result<T, Conclusion>)>;
+
+/// Like the Trial row entry, with the form already proved (´alg:pnwidth:trial-values´).
+fn examine<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>) -> Examined<T> {
+    let mut check = Check {
+        account,
+        ..Check::new(Limits::default())
+    };
+    let answer = check
+        .begin(Part::Equilibrium, 1)
+        .map_err(Into::into)
+        .and_then(|()| question(&mut check));
+    let result = answer.map_err(|error| check.stop(error));
+    check.account.reply((check.findings, result))
+}
+
+/// One round alone, without a precision for the hulls and without pairs for a missing scalar.
+#[allow(dead_code, reason = "The first box cases enter here (´verif:pnwidth:box´)")]
+pub(in crate::epoch) fn judge(
+    account: Account,
+    now: &Key,
+    b: Option<u32>,
+    claims: &[Claim<'_>],
+    own: Option<&[Pair]>,
+) -> Examined<bool> {
+    examine(account, |check| check.judge(now, b, claims, own))
+}
+
+/// The caller has opened the account and reserved the scratch (´alg:pnwidth:reserve´).
+#[allow(dead_code, reason = "The first record cases enter here (´verif:pnwidth:box-record´)")]
+pub(in crate::epoch) fn prove(
+    account: Account,
+    now: &Key,
+    map: &Map<'_>,
+    hulls: &[Pair],
+    q: &Fraction,
+    claims: &[Claim<'_>],
+) -> Examined<Proved> {
+    examine(account, |check| check.prove(now, map, hulls, q, claims))
+}
 
 /// Read a Trial in both of its parts with the functions of the call and end before the stop `trial`
 /// (´conv:pnwidth:trial-join´). The account is open already. Only the call can show that it reads a Trial beside a zero

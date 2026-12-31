@@ -1,5 +1,5 @@
-//! One hop of Check's trial on given scores, before any hull (´alg:pnwidth:pass´). The reading of a trial will call it at
-//! the supplied point (´alg:pnwidth:read´).
+//! One hop of Check's trial on given scores, before any hull (´alg:pnwidth:pass´). The proof of an image calls it at the
+//! stated point (´alg:pnwidth:read´).
 //!
 //! A factor of one and a term of zero are calculated like any other, although their step could be left out. Where
 //! everybody emits everything to ten others that would save about a tenth of the hop, which the activations of the same

@@ -1,5 +1,5 @@
 //! Check's exact numbers and its questions to nrz. No Evaluate operation is used here.
-//! The trial will ask for a root at each weight that is not plain and for one activation at each clamped coordinate
+//! The trial asks for a root at each weight that is not plain and for one activation at each clamped coordinate
 //! (´alg:pnwidth:bases´), (´alg:pnwidth:tilt´).
 
 use std::cmp::Ordering;

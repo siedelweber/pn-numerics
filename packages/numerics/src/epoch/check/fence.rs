@@ -5,8 +5,9 @@ use super::super::arithmetic::{
     verifier::{difference, gain, order, product, quotient, read, sum, wide_difference, wide_order, wide_quotient, wide_sum},
 };
 use super::{
-    Account, Attempt, Check, Checked, Comparison, Detail, FaultKind, FindingState, Number, Place, Quantity, Refusal, Relation,
-    Support, Tested, Verdict, at, computed, computed_range, epoch, exact, literal, mistake, prove, record, support_subject,
+    Account, Attempt, Check, Checked, Comparison, Detail, Fault, FaultKind, FindingState, Number, Place, Quantity, Refusal,
+    Relation, Support, Tested, Verdict, at, computed, computed_range, epoch, exact, literal, mistake, prove, record,
+    support_subject,
 };
 use std::cmp::Ordering;
 
@@ -82,8 +83,26 @@ pub(super) fn round_end(
     }
 }
 
-fn precision(account: &Account, place: Place) -> Refusal {
+/// The end after the last precision (´tab:pnwidth:stops´).
+pub(super) fn precision(account: &Account, place: Place) -> Refusal {
     account.fault(FaultKind::PrecisionExhausted(160), place, "precision").into()
+}
+
+/// Whether left ≤ right holds for every two values of the ranges, for none or only for some (´alg:pnwidth:contain´).
+/// An exact side gives its number for both ends.
+pub(super) fn at_most(
+    account: &mut Account,
+    place: Place,
+    left: (&Number, &Number),
+    right: (&Number, &Number),
+) -> Result<Verdict, Fault> {
+    Ok(if order(place, left.1, right.0, account)?.is_le() {
+        Verdict::Pass
+    } else if order(place, left.0, right.1, account)?.is_gt() {
+        Verdict::Fail
+    } else {
+        Verdict::Indecisive
+    })
 }
 
 impl Check {
@@ -133,20 +152,8 @@ impl Check {
     ) -> Checked<Option<bool>> {
         let place = at(record("Record.attempts.support"), 0);
         let account = &mut self.account;
-        let left = if order(place, low, &a, account)?.is_le() {
-            Verdict::Pass
-        } else if order(place, low, &c, account)?.is_gt() {
-            Verdict::Fail
-        } else {
-            Verdict::Indecisive
-        };
-        let right = if order(place, &c, high, account)?.is_le() {
-            Verdict::Pass
-        } else if order(place, &a, high, account)?.is_gt() {
-            Verdict::Fail
-        } else {
-            Verdict::Indecisive
-        };
+        let left = at_most(account, place, (low, low), (&a, &c))?;
+        let right = at_most(account, place, (&a, &c), (high, high))?;
         let excluded = left == Verdict::Fail || right == Verdict::Fail;
         let overlap = !excluded && (left == Verdict::Indecisive || right == Verdict::Indecisive);
         if overlap && bits < 144 {
@@ -173,13 +180,7 @@ impl Check {
         // The fresh pair proves containment only. The published support decides (´rule:pnwidth:published´).
         let account = &mut self.account;
         let one = literal(account, place, "1")?;
-        let verdict = if order(place, high, &one, account)?.is_le() {
-            Verdict::Pass
-        } else if order(place, low, &one, account)?.is_gt() {
-            Verdict::Fail
-        } else {
-            Verdict::Indecisive
-        };
+        let verdict = at_most(account, place, (low, high), (&one, &one))?;
         let supplied = match &row.mc {
             Support::Exact(value) => exact(account, value)?,
             Support::Range(range) => Support::Range(Box::new(account.copy(range.as_ref())?)),
@@ -197,7 +198,7 @@ impl Check {
         Ok(Some(passes))
     }
 
-    fn less_equal(&mut self, left: Support, right: Support, verdict: Verdict) -> Checked {
+    pub(super) fn less_equal(&mut self, left: Support, right: Support, verdict: Verdict) -> Checked {
         self.witness(Comparison::Tested(Tested {
             subject: None,
             left,

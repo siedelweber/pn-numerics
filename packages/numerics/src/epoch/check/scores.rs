@@ -1,5 +1,5 @@
 //! The scores of Check's trial, built once per precision and tilted afresh at each point (´alg:pnwidth:transport´). The
-//! reading of a trial will supply the frozen cells and the point (´alg:pnwidth:read´). At zero tilt it hands the bases
+//! proof of an image supplies the frozen cells and the stated point (´alg:pnwidth:read´). At zero tilt it hands the bases
 //! to the hop as they are.
 
 use super::super::values::{Cell, Pair};

@@ -1,10 +1,10 @@
 //! Recover the ranges of the standings from a proved image (´alg:pninside:recover´).
-//! The reading of a trial will call this once it has proved every image interval (´alg:pnwidth:recover´).
+//! The reading of a trial calls this once it has proved every image interval (´alg:pnwidth:recover´).
 
 use super::super::values::Pair;
 use super::books::keep_list;
 use super::verifier::{difference, order, product, quotient, sum};
-use super::{Account, Checked, Fraction, Number, epoch, mistake};
+use super::{Account, Checked, Fault, Fraction, Number, epoch, mistake};
 
 /// A single extreme governs every coordinate. Even an end outside its hull contributes before clipping
 /// (´alg:pnwidth:radii´). The caller has proved every operand, so a paid copy is enough and no loan tests it again.
@@ -43,26 +43,33 @@ pub(super) fn recover(
     for &(hull, _, image) in rows {
         account.visit()?;
         let low = Number::paid(&image.lower.0, account)?;
-        let mut lower = difference(place, &low, &expansion, account)?;
+        let lower = difference(place, &low, &expansion, account)?;
         let high = Number::paid(&image.upper.0, account)?;
-        let mut upper = sum(place, &high, &expansion, account)?;
-        let left = Number::paid(&hull.lower.0, account)?;
-        if order(place, &left, &lower, account)?.is_gt() {
-            lower = left;
-        }
-        let right = Number::paid(&hull.upper.0, account)?;
-        if order(place, &right, &upper, account)?.is_lt() {
-            upper = right;
-        }
-        if order(place, &lower, &upper, account)?.is_gt() {
-            return Err(mistake(account, place));
-        }
-        reduced.push(Pair {
-            lower: lower.into_fraction(),
-            upper: upper.into_fraction(),
-        });
+        let upper = sum(place, &high, &expansion, account)?;
+        reduced.push(intersect(account, hull, (lower, upper))?);
     }
     Ok(([c.into_fraction(), r.into_fraction(), radius.into_fraction()], reduced))
+}
+
+/// The greater lower and then the lesser upper end (´alg:pnwidth:intersect´). Hull and range hold one common value, the
+/// image itself or the standing, so only a mistake of Check can cross them (´arg:pnwidth:image´).
+pub(super) fn intersect(account: &mut Account, hull: &Pair, (mut lower, mut upper): (Number, Number)) -> Result<Pair, Fault> {
+    let place = epoch("Epoch.trial");
+    let left = Number::paid(&hull.lower.0, account)?;
+    if order(place, &left, &lower, account)?.is_gt() {
+        lower = left;
+    }
+    let right = Number::paid(&hull.upper.0, account)?;
+    if order(place, &right, &upper, account)?.is_lt() {
+        upper = right;
+    }
+    if order(place, &lower, &upper, account)?.is_gt() {
+        return Err(*mistake(account, place).fault);
+    }
+    Ok(Pair {
+        lower: lower.into_fraction(),
+        upper: upper.into_fraction(),
+    })
 }
 
 #[cfg(test)]
