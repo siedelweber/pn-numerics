@@ -46,7 +46,7 @@ fn range(lo: &str, hi: &str) -> Support {
 }
 
 /// The sum of two whole numbers. Neither the second one nor the sum has more digits than the first.
-fn plus(a: &str, b: &str) -> String {
+pub(super) fn plus(a: &str, b: &str) -> String {
     let mut carry = 0;
     let padded = b.bytes().rev().chain(std::iter::repeat(b'0'));
     let digits = a.bytes().rev().zip(padded).map(|(x, y)| {

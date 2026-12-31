@@ -25,7 +25,7 @@ const H: &str = "63/740";
 
 /// Asks one side on an open account with this much left. Evaluate shows no comparisons, and its stop stays as it was
 /// raised. The fence has reserved the scratch before (´alg:pnwidth:reserve´).
-fn ask<T>(
+pub(super) fn ask<T>(
     half: Operation,
     (storage, work): (u64, u64),
     produce: impl FnOnce(&mut Account) -> Result<T, Fault>,

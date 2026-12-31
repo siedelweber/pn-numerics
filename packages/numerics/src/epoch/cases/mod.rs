@@ -11,6 +11,7 @@ mod assessment;
 mod charges;
 mod choice;
 mod competing;
+mod cuts;
 mod declarations;
 mod door;
 mod evidence;
