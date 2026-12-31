@@ -9,7 +9,6 @@ use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Choice, Hull, Image, Pair};
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 pub(in crate::epoch) use super::hop::{Mass, Score, pass};
-#[allow(unused_imports, reason = "Trial cases enter here (´verif:pnwidth:box´)")]
 pub(in crate::epoch) use super::image::{Claim, Map, Proved, clip};
 pub(in crate::epoch) use super::scores::{bases, tilt};
 use super::{
@@ -34,7 +33,6 @@ fn examine<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>)
 }
 
 /// One round alone, without a precision for the hulls and without pairs for a missing scalar.
-#[allow(dead_code, reason = "The first box cases enter here (´verif:pnwidth:box´)")]
 pub(in crate::epoch) fn judge(
     account: Account,
     now: &Key,
@@ -46,7 +44,6 @@ pub(in crate::epoch) fn judge(
 }
 
 /// The caller has opened the account and reserved the scratch (´alg:pnwidth:reserve´).
-#[allow(dead_code, reason = "The first record cases enter here (´verif:pnwidth:box-record´)")]
 pub(in crate::epoch) fn prove(
     account: Account,
     now: &Key,

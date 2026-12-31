@@ -34,16 +34,19 @@ pub(in crate::epoch) fn gain(half: Operation, s: &str, g: u32) -> (Result<Option
     (answer, account.reply(()).receipt)
 }
 
+/// The number in whole steps of 1/2ᵇ.
+pub(in crate::epoch) fn steps(number: &Fraction, b: u32) -> u128 {
+    let (p, q) = number.0.split_once('/').unwrap_or((&number.0, "1"));
+    let [p, q] = [p, q].map(|digits| digits.parse::<u128>().unwrap());
+    let one = 1_u128 << b;
+    assert_eq!(one % q, 0, "{number:?} is not on the grid");
+    p * (one / q)
+}
+
 /// The true value lies strictly inside the cell from k to k+1 in steps of 1/2^(g+2), and nrz answers in whole steps.
 /// So a right range contains the whole cell, and the width goal allows it four steps (´req:pnwidth:width´).
 pub(in crate::epoch) fn contains(ends: &Pair, g: u32, k: u128) {
-    let [i, j] = [&ends.lower, &ends.upper].map(|end| {
-        let (p, q) = end.0.split_once('/').unwrap_or((&end.0, "1"));
-        let [p, q] = [p, q].map(|digits| digits.parse::<u128>().unwrap());
-        let steps = 1_u128 << (g + 2);
-        assert_eq!(steps % q, 0, "{end:?} is not on the grid");
-        p * (steps / q)
-    });
+    let [i, j] = [&ends.lower, &ends.upper].map(|end| steps(end, g + 2));
     assert!(i <= k && k < j && j - i <= 4, "{i} to {j} around {k}");
 }
 

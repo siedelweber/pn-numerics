@@ -113,7 +113,7 @@ fn run(half: Operation, b: u32, call: Call<'_>) -> Answer {
 }
 
 /// `AD 1 1/4` is a cell of Opinions from A to D and `DD` a Registration. The first acts increase in the written order.
-fn cells(text: &str) -> Vec<Cell> {
+pub(super) fn cells(text: &str) -> Vec<Cell> {
     text.split(", ")
         .enumerate()
         .map(|(i, cell)| {

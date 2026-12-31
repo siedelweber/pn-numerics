@@ -122,7 +122,7 @@ const EPOCH: &[(&str, &str, Part, Edit, Last)] = &[
     ("StorageShort", "TrialFirst", Equilibrium, |_, v| v[B].point = q("2"), (P, Some(1), "B", "hull", "2 ≤ 1")),
 ];
 
-fn row(who: &str, point: &str, ends: &str) -> TrialRow {
+pub(super) fn row(who: &str, point: &str, ends: &str) -> TrialRow {
     TrialRow {
         actor: actor(who),
         point: q(point),

@@ -33,7 +33,7 @@ pub(in crate::epoch) struct Map<'a> {
 }
 
 /// The reduced ranges of the standings, and the pairs of the round that proved every claim.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(in crate::epoch) struct Proved {
     pub ranges: Vec<Pair>,
     pub pairs: Vec<Pair>,

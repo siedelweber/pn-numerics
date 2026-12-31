@@ -136,11 +136,17 @@ type Ranges = ([Fraction; 3], Vec<Pair>);
 /// Name, q and people, then the answer.
 type Case<'a> = (&'a str, &'a str, &'a [Person<'a>], [&'a str; 3], &'a [&'a str]);
 
+/// `3@20` is 3/2²⁰ in lowest terms, and every other text stands as it is.
+pub(super) fn number(text: &str) -> Fraction {
+    text.split_once('@')
+        .map_or_else(|| fraction(text), |(n, b)| fraction(&base::halved(n, b.parse().unwrap())))
+}
+
 pub(super) fn interval(text: &str) -> Pair {
     let (lower, upper) = text.split_once(' ').unwrap_or((text, text));
     Pair {
-        lower: fraction(lower),
-        upper: fraction(upper),
+        lower: number(lower),
+        upper: number(upper),
     }
 }
 

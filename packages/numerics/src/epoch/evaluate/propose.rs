@@ -64,6 +64,7 @@ fn ordered(a: &mut Account, scores: &[Score]) -> Result<(), Fault> {
 
 /// The point and the clipped image go out. The ranges recovered from them contain that image, and the outgoing check
 /// compares its own with them (´alg:pnwidth:goal´).
+#[derive(Debug, PartialEq)]
 pub(in crate::epoch) struct Accepted {
     pub(in crate::epoch) point: Vec<Fraction>,
     pub(in crate::epoch) image: Vec<Pair>,
@@ -71,6 +72,7 @@ pub(in crate::epoch) struct Accepted {
 }
 
 /// A correction owns its coordinates because the discarded pass need not survive (´alg:pnwidth:correct´).
+#[derive(Debug, PartialEq)]
 pub(in crate::epoch) enum Step {
     Accepted(Accepted),
     Again { b: u32, nth: u32, point: Vec<Fraction> },

@@ -140,7 +140,7 @@ pub(super) fn dated(Pair { lower, upper }: Pair) -> RangeSupport {
     }
 }
 
-fn support(pair: Pair) -> Support {
+pub(super) fn support(pair: Pair) -> Support {
     Support::Range(Box::new(dated(pair)))
 }
 
@@ -207,7 +207,7 @@ pub(super) fn loan_spent<T: std::fmt::Debug>(r: &Receipt, left: u64, answer: &Re
 }
 
 /// As many of L ≤ H, H ≤ U and S ≤ 1 as there are verdicts (´alg:pnwidth:contain´), (´rule:pnwidth:published´).
-fn comparisons(s: &Support, h: &Pair, verdicts: &[Verdict]) -> Vec<Comparison> {
+pub(super) fn comparisons(s: &Support, h: &Pair, verdicts: &[Verdict]) -> Vec<Comparison> {
     let (low, high) = bounds(s);
     let h = support(h.clone());
     let sides = [(point(&low.0), h.clone()), (h, point(&high.0)), (s.clone(), point("1"))];
@@ -226,7 +226,7 @@ fn comparisons(s: &Support, h: &Pair, verdicts: &[Verdict]) -> Vec<Comparison> {
         .collect()
 }
 
-fn finding(place: Place, state: FindingState, reason: Option<&'static str>, evidence: Vec<Comparison>) -> Finding {
+pub(super) fn finding(place: Place, state: FindingState, reason: Option<&'static str>, evidence: Vec<Comparison>) -> Finding {
     Finding {
         part: Part::Attempts,
         place,
