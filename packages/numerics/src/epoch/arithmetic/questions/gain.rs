@@ -1,4 +1,5 @@
-//! The gain at one wall and the size of its term (´verif:pnwidth:gain´), (´calc:pnwidth:gain-memory´).
+//! The gain at one wall (´verif:pnwidth:gain´) and the size of both closed terms (´calc:pnwidth:gain-memory´),
+//! (´calc:pnwidth:activation-memory´).
 use super::super::{producer, verifier};
 use super::*;
 use crate::epoch::{fixtures::power, tests::Runs};
@@ -33,9 +34,9 @@ pub(in crate::epoch) fn gain(half: Operation, s: &str, g: u32) -> (Result<Option
     (answer, account.reply(()).receipt)
 }
 
-/// The true gain lies strictly inside the cell from k to k+1 in steps of 1/2^(g+2), and nrz answers in whole steps.
+/// The true value lies strictly inside the cell from k to k+1 in steps of 1/2^(g+2), and nrz answers in whole steps.
 /// So a right range contains the whole cell, and the width goal allows it four steps (´req:pnwidth:width´).
-fn contains(ends: &Pair, g: u32, k: u128) {
+pub(in crate::epoch) fn contains(ends: &Pair, g: u32, k: u128) {
     let [i, j] = [&ends.lower, &ends.upper].map(|end| {
         let (p, q) = end.0.split_once('/').unwrap_or((&end.0, "1"));
         let [p, q] = [p, q].map(|digits| digits.parse::<u128>().unwrap());
@@ -96,22 +97,25 @@ fn gain_rows() {
     runs.finish();
 }
 
-/// Nodes, logarithms, sigmoids and hyperbolic tangents, each counted wherever it occurs.
-fn written_out(question: &Question) -> [usize; 4] {
-    let mut counts: Vec<[usize; 4]> = Vec::new();
+/// Nodes, logarithms, sigmoids, hyperbolic tangents, square roots and powers, each counted wherever it occurs. A root or
+/// a power also inserts its exponent as a node (´alg:pnfirst:admission´).
+fn written_out(question: &Question) -> [usize; 6] {
+    let mut counts: Vec<[usize; 6]> = Vec::new();
     for node in &question.nodes {
         let (family, links) = match node {
             Node::Literal(_) => (0, vec![]),
             Node::Logarithm(x) => (1, vec![x]),
             Node::Sigmoid(x) => (2, vec![x]),
             Node::Tanh(x) => (3, vec![x]),
+            Node::SquareRoot(x) => (4, vec![x]),
+            Node::PositivePower(p) => (5, vec![&p.base]),
             Node::Add(n) => (0, vec![&n.left, &n.right]),
             Node::Subtract(n) => (0, vec![&n.minuend, &n.subtrahend]),
             Node::Multiply(n) => (0, vec![&n.left, &n.right]),
             Node::Divide(n) => (0, vec![&n.dividend, &n.divisor]),
-            _ => panic!("the gain has no {node:?}"),
+            _ => panic!("neither term has {node:?}"),
         };
-        let mut count = [1, 0, 0, 0];
+        let mut count = [1 + usize::from(family > 3), 0, 0, 0, 0, 0];
         count[family] = 1;
         for link in links {
             for (sum, part) in count.iter_mut().zip(counts[*link as usize]) {
@@ -134,9 +138,28 @@ fn gain_term_size() {
     let mut account = opened(Operation::Evaluate);
     let n = producer::read(WALL, &one, &mut account).unwrap();
     let term = producer::gain_term(n.clone(), n, &mut account).unwrap();
-    assert_eq!(written_out(&term), [50, 2, 1, 6]);
+    assert_eq!(written_out(&term), [50, 2, 1, 6, 0, 0]);
     let mut account = opened(Operation::Check);
     let n = verifier::read(WALL, &one, &mut account).unwrap();
     let term = verifier::gain_term(n.clone(), n.clone(), n, &mut account).unwrap();
-    assert_eq!(written_out(&term), [50, 2, 1, 6]);
+    assert_eq!(written_out(&term), [50, 2, 1, 6, 0, 0]);
+}
+
+/// Claim: Written out, the activation of either half has 41 nodes, two logarithms, two sigmoids, four hyperbolic
+/// tangents, two square roots and one further power.
+/// Evidence: Counted by hand in (´alg:pnwidth:one-activation´). The bound on the memory of nrz holds for these numbers
+/// alone (´calc:pnwidth:activation-memory´).
+/// ´claim:pnwidth:activation-term-size´
+/// ´test:unit:activation-term-size´
+#[test]
+fn activation_term_size() {
+    let one = Fraction("1".into());
+    let mut account = opened(Operation::Evaluate);
+    let n = producer::read(WALL, &one, &mut account).unwrap();
+    let term = producer::activation_term(n.clone(), n, &mut account).unwrap();
+    assert_eq!(written_out(&term), [41, 2, 2, 4, 2, 1]);
+    let mut account = opened(Operation::Check);
+    let n = verifier::read(WALL, &one, &mut account).unwrap();
+    let term = verifier::activation_term(n.clone(), n, &mut account).unwrap();
+    assert_eq!(written_out(&term), [41, 2, 2, 4, 2, 1]);
 }

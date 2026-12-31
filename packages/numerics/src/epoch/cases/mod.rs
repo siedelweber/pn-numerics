@@ -39,6 +39,7 @@ mod reference;
 mod registrations;
 mod replay;
 mod sound;
+mod trial;
 mod verdict;
 mod wide;
 mod write;
