@@ -1,6 +1,6 @@
 //! Producer controls for refusal priority and exact-operation fault places.
 
-use super::super::values::{Act, Anchor, Completed, Completion, Incidence, Named, PriceForm, Tested, Within};
+use super::super::values::{Act, Anchor, Cause, Completed, Completion, Incidence, Named, PriceForm, Tested, Within};
 use super::*;
 use crate::epoch::fixtures::empty_causes;
 
@@ -923,17 +923,31 @@ fn evaluate_scores() -> Result<(), Fault> {
     Ok(())
 }
 
-/// The refusal of a copy whose branch and dated wall ought to be those of `expected`.
+/// The refusal of a copy whose branch, ideal and dated wall ought to be those of `expected`.
 pub(in crate::epoch) fn certify_copy(c: &Causes, expected: &Schedule, copy: &Schedule) -> Fault {
     let mut a = Account::new(Operation::Evaluate, wide());
     let subject = prepare(&mut a, c).unwrap();
     let proof = Proof {
         branch: expected.branch.clone(),
+        ideal: expected.ideal.clone(),
         wall: expected.wall.clone(),
-        hold: expected.branch.bytes == b"hold",
+        // Every copy is refused before the direction of a step is asked for.
+        side: if expected.branch.bytes == b"hold" {
+            Ordering::Equal
+        } else {
+            Ordering::Greater
+        },
     };
     a.phase(Phase::Verification);
     certify(&mut a, &subject, &proof, copy).unwrap_err()
+}
+
+// The old wall is 10/111, so a step in either direction stays above the floor.
+fn above_floor() -> Causes {
+    let mut c = empty_causes();
+    c.present.wall.number = Fraction("10/111".into());
+    c.present.price = PriceForm::RecoverFromProduct;
+    c
 }
 
 /// Claim: Certification binds the declared numeraire and floor even when the arithmetic still works (´conv:pnwidth:schedule´).
@@ -943,21 +957,17 @@ pub(in crate::epoch) fn certify_copy(c: &Causes, expected: &Schedule, copy: &Sch
 #[test]
 fn evaluate_schedule() -> Result<(), Fault> {
     use crate::epoch::fixtures::{fraction, key, ratio};
-    let mut c = empty_causes();
-    c.present.wall.number = fraction("10/111");
-    let PriceForm::Supplied(price) = &mut c.present.price else {
-        panic!("supplied price")
-    };
-    price.number = fraction("10/111");
+    let c = above_floor();
     let mut a = Account::new(Operation::Evaluate, wide());
     let subject = prepare(&mut a, &c)?;
     let proof = Proof {
         branch: key(Key::DECLARATION, "floor"),
+        ideal: Ideal::Rational(ratio("3/37", &c.frame.successor)),
         wall: ratio("3/37", &c.frame.successor),
-        hold: false,
+        side: Ordering::Less,
     };
     a.phase(Phase::Production);
-    let valid = schedule(&mut a, &subject, &proof)?;
+    let valid = schedule(&mut a, &subject, &proof, None)?;
     a.phase(Phase::Verification);
     assert!(certify(&mut a, &subject, &proof, &valid)?);
     let mut reject = |copy: &Schedule, field| {
@@ -1001,10 +1011,11 @@ fn evaluate_schedule_bounds() -> Result<(), Fault> {
     ] {
         let proof = Proof {
             branch: key(Key::DECLARATION, "cap"),
+            ideal: Ideal::Rational(ratio(wall, next)),
             wall: ratio(wall, next),
-            hold: false,
+            side: Ordering::Greater,
         };
-        let wrong = schedule(&mut a, &subject, &proof)?;
+        let wrong = schedule(&mut a, &subject, &proof, None)?;
         let stop = certify(&mut a, &subject, &proof, &wrong).unwrap_err();
         assert_eq!(stop.kind, FaultKind::BackendFailure);
         assert_eq!((stop.place, stop.predicate), (place(Epoch, field), reason));
@@ -1016,6 +1027,50 @@ fn evaluate_schedule_bounds() -> Result<(), Fault> {
             verdict: Verdict::Fail,
         });
         assert_eq!(stop.witness.unwrap().shown, Shown::Compared(vec![failed]));
+    }
+    Ok(())
+}
+
+/// Claim: A selected wall never moves against the ideal (´alg:pnwidth:certify´).
+/// Evidence: Every field agrees with the given proof, and the floor and both caps admit each wall. Only its side of the old
+/// wall 10/111 is wrong. An inverse has no number to compare, so there the proved direction alone tells.
+/// ´claim:pnwidth:evaluate-schedule-direction´
+/// ´test:unit:evaluate-schedule-direction´
+#[test]
+fn evaluate_schedule_direction() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{key, ratio};
+    let c = above_floor();
+    let next = &c.frame.successor;
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let subject = prepare(&mut a, &c)?;
+    let rational = |n| Ideal::Rational(ratio(n, next));
+    let inverse = equation(&mut a, &c, Fraction("40/27".into()))?;
+    for (branch, ideal, side, wall, required) in [
+        ("floor", rational("3/37"), Ordering::Less, "1/11", Relation::LessEqual),
+        ("cap", rational("11/111"), Ordering::Greater, "1/12", Relation::GreaterEqual),
+        ("inverse", inverse, Ordering::Greater, "1/12", Relation::GreaterEqual),
+    ] {
+        let proof = Proof {
+            branch: key(Key::DECLARATION, branch),
+            ideal,
+            wall: ratio(wall, next),
+            side,
+        };
+        let wrong = schedule(&mut a, &subject, &proof, None)?;
+        let stop = certify(&mut a, &subject, &proof, &wrong).unwrap_err();
+        assert_eq!((stop.kind, stop.cause), (FaultKind::BackendFailure, Cause::Nrz));
+        assert_eq!(
+            (stop.place, stop.predicate),
+            (place(Epoch, "Epoch.schedule.wall"), "identity")
+        );
+        let failed = Comparison::Tested(Tested {
+            subject: None,
+            left: Support::Exact(Box::new(ratio(wall, next))),
+            relation: required,
+            right: Support::Exact(Box::new(c.present.wall.clone())),
+            verdict: Verdict::Fail,
+        });
+        assert_eq!(stop.witness.unwrap().shown, Shown::Compared(vec![failed]), "{branch}");
     }
     Ok(())
 }
@@ -1032,11 +1087,12 @@ fn evaluate_hold_copy() -> Result<(), Fault> {
     let subject = prepare(&mut a, &c)?;
     let proof = Proof {
         branch: key(Key::DECLARATION, "hold"),
+        ideal: Ideal::Rational(value(Quantity::Ratio, "3/37", &c.frame.successor, &c.frame.current)),
         wall: value(Quantity::Ratio, "3/37", &c.frame.successor, &c.frame.current),
-        hold: true,
+        side: Ordering::Equal,
     };
     a.phase(Phase::Production);
-    let valid = schedule(&mut a, &subject, &proof)?;
+    let valid = schedule(&mut a, &subject, &proof, None)?;
     a.phase(Phase::Verification);
     assert!(certify(&mut a, &subject, &proof, &valid)?);
     let mut changed = valid;
@@ -1045,5 +1101,53 @@ fn evaluate_hold_copy() -> Result<(), Fault> {
     changed.ideal = Ideal::Rational(ideal);
     let stop = certify(&mut a, &subject, &proof, &changed).unwrap_err();
     assert_eq!(stop.predicate, "identity");
+    Ok(())
+}
+
+/// Claim: Certification compares the complete inverse before the selected wall (´conv:pnwidth:schedule´).
+/// Evidence: A changed target leaves the selected pair intact. A second defect in the wall would hide a skipped target
+/// if the test looked only at the reason. The supplied proof tests the copy alone.
+/// ´claim:pnwidth:evaluate-inverse-copy´
+/// ´test:unit:evaluate-inverse-copy´
+#[test]
+fn evaluate_inverse_copy() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{fraction, key, ratio};
+    let c = empty_causes();
+    let next = &c.frame.successor;
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let subject = prepare(&mut a, &c)?;
+    let proof = Proof {
+        branch: key(Key::DECLARATION, "inverse"),
+        ideal: Ideal::Inverse(Box::new(InverseIdeal {
+            quantity: Quantity::Ratio,
+            boundary: next.clone(),
+            vintage: next.clone(),
+            gain: c.standing.gain.clone(),
+            bleed: fraction("1/400"),
+            target: fraction("40/27"),
+        })),
+        wall: ratio("79/925", next),
+        side: Ordering::Greater,
+    };
+    a.phase(Phase::Production);
+    let mut copy = schedule(&mut a, &subject, &proof, Some(fraction("79/925")))?;
+    a.phase(Phase::Verification);
+    assert!(certify(&mut a, &subject, &proof, &copy)?);
+    assert_eq!(copy.ideal, proof.ideal);
+    let Ideal::Inverse(inverse) = &mut copy.ideal else {
+        panic!("lost inverse")
+    };
+    inverse.target = fraction("3/2");
+    copy.wall.number = fraction("3/37");
+    let stop = certify(&mut a, &subject, &proof, &copy).unwrap_err();
+    assert_eq!(stop.predicate, "identity");
+    assert_eq!(stop.place, place(Epoch, "Epoch.schedule"));
+    assert_eq!(
+        stop.witness.unwrap().shown,
+        Shown::Both {
+            expected: Some(Operand::Ideal(proof.ideal)),
+            actual: Some(Operand::Ideal(copy.ideal)),
+        }
+    );
     Ok(())
 }

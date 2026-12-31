@@ -111,7 +111,7 @@ fn search(
         };
         let passed = match price::probe(a, &x, relation, &target, boundary)? {
             ChoiceProbe::Pass => true,
-            ChoiceProbe::Fail => false,
+            ChoiceProbe::Fail(_) => false,
             ChoiceProbe::Open(test) => {
                 a.row::<Comparison>()?;
                 return Ok(Search::Ended(Comparison::Gain(test)));

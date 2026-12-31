@@ -2,8 +2,7 @@
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
-//! (´alg:pnwidth:grid´). That file waits for the piece that uses it (´tab:pnwidth:controls´). Both ends of the stamp sum
-//! in wide arithmetic stand in door.rs.
+//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs.
 
 mod accounts;
 pub(super) mod door;
@@ -19,17 +18,19 @@ use std::cmp::Ordering;
 
 use super::account::{Account, Limits, Measure, Phase, Reply};
 use super::arithmetic::producer;
+use super::grid::{Branch, Direction, Inverse, Search, Selection, Winner};
 use super::leaves::{at, place};
 use super::values::Projection::{Causes as Input, Epoch};
 use super::values::{
     Admission, AfterSolvency, Aids, Assessment, Attempt, Barrier, Causes, Choice, Columns, Comparison, Evaluation, Fault,
-    FaultKind, Fraction, Frame, Ideal, Image, Key, Ledger, NextPolicy, Operand, Operation, Personal, Place, Quantity,
-    RangeSupport, Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
+    FaultKind, Fraction, Frame, Grid, Ideal, Image, InverseIdeal, Key, Ledger, NextPolicy, Operand, Operation, Personal, Place,
+    Quantity, RangeSupport, Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
 };
 use gates::{at_most, displays, gates, minimum};
-// Justified: only the cases call these until the schedule does, and then the allowance goes (´verif:pnwidth:grid´).
+// Justified: the independent halving control enters here (´verif:pnwidth:grid´).
 #[allow(unused_imports)]
-pub(super) use grid::{halve, select};
+pub(super) use grid::halve;
+pub(super) use grid::select;
 pub(super) use price::choose;
 use refusal::{both, calculate, compared, evidence, show, unequal};
 use request::{Subject, prepare};
@@ -141,44 +142,143 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     let Support::Exact(width) = &answer.solution.width else {
         return Err(account.fault(FaultKind::BackendFailure, place(Input, "Present.w"), "identity"));
     };
+    let controller = &subject.causes.controller;
+    let grid = controller.next_representation.delivery.grid();
+    let present = &subject.causes.present;
     let choice = if account.equal(width.number.0.as_bytes(), b"0")? {
-        price::choose_at_zero(account, &subject.wall, &subject.causes.present.wall)?
+        price::choose_at_zero(account, &subject.wall, &present.wall)?
+    } else if grid.is_some() {
+        choose(account, &width.number, &present.wall)?
     } else {
-        choose(account, &width.number, &subject.causes.present.wall)?
+        price::decide(account, &width.number, &present.wall, true)?
     };
-    match choice {
-        Choice::Undecided(test) => {
+    let frame = &subject.causes.frame;
+    let next = &frame.successor;
+    let (proof, price) = match choice {
+        Choice::Undecided(evidence) => {
+            let predicate = match &evidence {
+                Comparison::Gain(gain) if gain.verdict == Verdict::Fail => "target",
+                _ => "branch",
+            };
             account.row::<Barrier>()?;
-            Ok(Evaluation::Undelivered(
-                Box::new(assessment),
-                Barrier {
-                    predicate: "branch",
-                    evidence: test,
-                },
-            ))
+            return Ok(Evaluation::Undelivered(Box::new(assessment), Barrier { predicate, evidence }));
         }
-        Choice::Inverse { .. } => Err(account.fault(FaultKind::Unsupported, place(Input, "Present.w"), "target")),
         Choice::Chosen { branch, ideal } => {
-            let frame = &subject.causes.frame;
-            let hold = account.equal(&branch.bytes, b"hold")?;
-            let vintage = if hold { &frame.current } else { &frame.successor };
-            let wall = account.value(&Quantity::Ratio, &frame.successor, vintage, ideal)?;
-            let proof = Proof { branch, wall, hold };
-            let schedule = schedule(account, subject, &proof)?;
-            deliver(account, subject, assessment, schedule, &proof)
+            let loc = place(Input, "Present.w");
+            let number = producer::read(loc, &ideal, account)?;
+            let side = producer::order(loc, &number, &subject.wall, account)?;
+            let vintage = if side.is_eq() { &frame.current } else { next };
+            let ideal = account.value(&Quantity::Ratio, next, vintage, ideal)?;
+            let question = Branch::Rational { ideal: &ideal.number };
+            let found = grid.map(|grid| winner(account, subject, grid, question)).transpose()?;
+            let (wall, price) = match found {
+                None => (account.keep(&ideal)?, None),
+                Some(Search::Chosen(pair)) => {
+                    // On a hold the old wall is the proof, so the product tests the selected price (´alg:pnwidth:certify´).
+                    let wall = if side.is_eq() {
+                        account.keep(&ideal)?
+                    } else {
+                        account.value(&Quantity::Ratio, next, next, pair.wall)?
+                    };
+                    (wall, Some(pair.price))
+                }
+                Some(Search::Ended(test)) => return refused_grid(account, assessment, test),
+            };
+            let ideal = Ideal::Rational(ideal);
+            let proof = Proof {
+                branch,
+                ideal,
+                wall,
+                side,
+            };
+            (proof, price)
         }
-    }
+        Choice::Inverse {
+            branch,
+            direction,
+            target,
+        } => {
+            // Exact has ended at its last probe (´alg:pnwidth:show´).
+            let Some(grid) = grid else {
+                return Err(account.fault(FaultKind::BackendFailure, place(Input, "Present.w"), "identity"));
+            };
+            let question = Branch::Inverse(Inverse {
+                direction,
+                target: &target,
+            });
+            let pair = match winner(account, subject, grid, question)? {
+                Search::Chosen(pair) => pair,
+                Search::Ended(test) => return refused_grid(account, assessment, test),
+            };
+            let proof = Proof {
+                branch,
+                ideal: equation(account, subject.causes, target)?,
+                wall: account.value(&Quantity::Ratio, next, next, pair.wall)?,
+                side: match direction {
+                    Direction::Up => Ordering::Greater,
+                    Direction::Down => Ordering::Less,
+                },
+            };
+            (proof, Some(pair.price))
+        }
+    };
+    let schedule = schedule(account, subject, &proof, price)?;
+    deliver(account, subject, assessment, schedule, &proof)
+}
+
+// The search has paid for its comparison, so only the reason beside it is due (´conv:pnwidth:cuts´).
+fn refused_grid(a: &mut Account, assessment: Assessment, evidence: Comparison) -> Result<Evaluation, Fault> {
+    let predicate = match &evidence {
+        Comparison::Tested(_) => "grid",
+        _ => "selection",
+    };
+    a.row::<&'static str>()?;
+    Ok(Evaluation::Undelivered(Box::new(assessment), Barrier { predicate, evidence }))
+}
+
+fn winner(a: &mut Account, subject: &Subject<'_>, grid: &Grid, branch: Branch<'_>) -> Result<Search<Winner>, Fault> {
+    let controller = &subject.causes.controller;
+    let question = Selection {
+        metric: &controller.next_representation.metric,
+        origin: &grid.origin.number,
+        quantum: &grid.quantum.number,
+        numeraire: &controller.next_numeraire,
+        wall: &subject.causes.present.wall,
+        branch,
+    };
+    select(a, &question)
+}
+
+// The ideal of an inverse is the equation that defines it (´alg:pnwidth:schedule´).
+fn equation(a: &mut Account, causes: &Causes, target: Fraction) -> Result<Ideal, Fault> {
+    let next = &causes.frame.successor;
+    let profile = &causes.standing;
+    // Admission proves the single parameter e.
+    let [bleed] = profile.parameters.as_slice() else {
+        return Err(a.fault(FaultKind::BackendFailure, place(Input, "Profile.parameters"), "identity"));
+    };
+    a.row::<InverseIdeal>()?;
+    Ok(Ideal::Inverse(Box::new(InverseIdeal {
+        quantity: Quantity::Ratio,
+        boundary: a.keep(next)?,
+        vintage: a.keep(next)?,
+        gain: a.keep(&profile.gain)?,
+        bleed: a.keep(&bleed.value.number)?,
+        target,
+    })))
 }
 
 // Keep the choice apart from all fields of the assembled copy (´conv:pnwidth:schedule´).
 struct Proof {
     branch: Key,
+    ideal: Ideal,
     wall: Value,
-    hold: bool,
+    /// Where the ideal lies from the old wall, on it only on a hold.
+    side: Ordering,
 }
 
 // The price is always new, even when the wall keeps its vintage (´alg:pnwidth:schedule´).
-fn schedule(account: &mut Account, subject: &Subject<'_>, proof: &Proof) -> Result<Schedule, Fault> {
+fn schedule(account: &mut Account, subject: &Subject<'_>, proof: &Proof, selected: Option<Fraction>) -> Result<Schedule, Fault> {
     let causes = subject.causes;
     let frame = &causes.frame;
     let present = &causes.present;
@@ -191,25 +291,24 @@ fn schedule(account: &mut Account, subject: &Subject<'_>, proof: &Proof) -> Resu
         }
         NextPolicy::Announced(value) => account.keep(value)?,
     };
-    let loc = place(Input, "Controller.next-u");
-    let wall = producer::read(loc, &proof.wall.number, account)?;
-    let next_price = producer::product(loc, &subject.next_u, &wall, account)?;
+    let next_price = if let Some(price) = selected {
+        price
+    } else {
+        let loc = place(Input, "Controller.next-u");
+        let wall = producer::read(loc, &proof.wall.number, account)?;
+        producer::product(loc, &subject.next_u, &wall, account)?.into_fraction()
+    };
     let floor = account.keep(&controller.floor.number)?;
     account.row::<Schedule>()?;
     Ok(Schedule {
         boundary: account.keep(&frame.successor)?,
         numeraire: account.keep(&controller.next_numeraire)?,
         wall: account.keep(&proof.wall)?,
-        price: account.value(
-            &subject.quantities.per_act,
-            &frame.successor,
-            &frame.successor,
-            next_price.into_fraction(),
-        )?,
+        price: account.value(&subject.quantities.per_act, &frame.successor, &frame.successor, next_price)?,
         floor: account.value(&ratio, &frame.successor, &proof.wall.vintage, floor)?,
         policy: next_policy,
         branch: account.keep(&proof.branch)?,
-        ideal: Ideal::Rational(account.keep(&proof.wall)?),
+        ideal: account.keep(&proof.ideal)?,
     })
 }
 
@@ -236,11 +335,10 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
     let frame = &causes.frame;
     let next = &frame.successor;
     let controller = &causes.controller;
-    let moved = if proof.hold { "hold" } else { "identity" };
+    let moved = if proof.side.is_eq() { "hold" } else { "identity" };
     field(account, next, &schedule.boundary, Operand::Key, moved)?;
     field(account, &proof.branch, &schedule.branch, Operand::Key, "identity")?;
-    let ideal = Ideal::Rational(account.keep(&proof.wall)?);
-    field(account, &ideal, &schedule.ideal, Operand::Ideal, "identity")?;
+    field(account, &proof.ideal, &schedule.ideal, Operand::Ideal, "identity")?;
     field(account, &proof.wall, &schedule.wall, Operand::Value, moved)?;
     field(
         account,
@@ -298,34 +396,54 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
             ..own
         });
     }
-    // The branch proves direction. Both caps constrain the magnitude from the old wall (´alg:pnwidth:certify´).
-    let loc = place(Epoch, "Epoch.schedule.wall");
-    let old = &subject.wall;
-    let step = if producer::order(loc, &wall, old, account)?.is_lt() {
-        producer::difference(loc, old, &wall, account)?
-    } else {
-        producer::difference(loc, &wall, old, account)?
-    };
-    let one = literal(account, loc, "1")?;
-    for (cap, scale) in [(&controller.absolute_cap, &one), (&controller.relative_cap, old)] {
-        let share = producer::read(loc, &cap.number, account)?;
-        let limit = producer::product(loc, &share, scale, account)?;
-        if producer::order(loc, &step, &limit, account)? == Ordering::Greater {
-            let step = current(account, subject, &Quantity::Ratio, &step)?;
-            let bound = account.value(&cap.quantity, &cap.boundary, &cap.vintage, limit.into_fraction())?;
-            let fault = account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule.wall"), "cap");
-            return Err(compared(account, fault, None, &step, Relation::LessEqual, &bound)?);
-        }
-    }
-    // The ideal wall and product have both been recovered exactly, in either metric (´alg:pnwidth:certify´).
+    motion(account, subject, proof, &schedule.wall, &wall)?;
+    // One quantum bounds the error even for an inverse (´arg:pnwidth:quantum´).
     let loc = place(Input, "Controller.next-representation.limit");
-    let zero = literal(account, loc, "0")?;
-    let limit = producer::read(loc, &controller.next_representation.limit.number, account)?;
-    if producer::order(loc, &zero, &limit, account)?.is_gt() {
+    let rep = &controller.next_representation;
+    let error = match rep.delivery.grid() {
+        Some(grid) => producer::read(loc, &grid.quantum.number, account)?,
+        None => literal(account, loc, "0")?,
+    };
+    let limit = producer::read(loc, &rep.limit.number, account)?;
+    if producer::order(loc, &error, &limit, account)?.is_gt() {
         return Err(account.fault(FaultKind::BackendFailure, loc, "identity"));
     }
     let policy = producer::read(policy_place, &schedule.policy.number, account)?;
     Ok(producer::order(policy_place, &wall, &policy, account)?.is_le())
+}
+
+// A selected wall may stay at the old one but never moves against the ideal. Both caps constrain the magnitude from the old
+// wall (´alg:pnwidth:certify´).
+fn motion(a: &mut Account, subject: &Subject<'_>, proof: &Proof, given: &Value, wall: &producer::Number) -> Result<(), Fault> {
+    let loc = place(Epoch, "Epoch.schedule.wall");
+    let (old, controller) = (&subject.wall, &subject.causes.controller);
+    let side = producer::order(loc, wall, old, a)?;
+    if side.is_ne() && side != proof.side {
+        let required = if side.is_lt() {
+            Relation::GreaterEqual
+        } else {
+            Relation::LessEqual
+        };
+        let fault = a.fault(FaultKind::BackendFailure, loc, "identity");
+        return Err(compared(a, fault, None, given, required, &subject.causes.present.wall)?);
+    }
+    let step = if side.is_lt() {
+        producer::difference(loc, old, wall, a)?
+    } else {
+        producer::difference(loc, wall, old, a)?
+    };
+    let one = literal(a, loc, "1")?;
+    for (cap, scale) in [(&controller.absolute_cap, &one), (&controller.relative_cap, old)] {
+        let share = producer::read(loc, &cap.number, a)?;
+        let limit = producer::product(loc, &share, scale, a)?;
+        if producer::order(loc, &step, &limit, a)? == Ordering::Greater {
+            let step = current(a, subject, &Quantity::Ratio, &step)?;
+            let bound = a.value(&cap.quantity, &cap.boundary, &cap.vintage, limit.into_fraction())?;
+            let fault = a.fault(FaultKind::BackendFailure, loc, "cap");
+            return Err(compared(a, fault, None, &step, Relation::LessEqual, &bound)?);
+        }
+    }
+    Ok(())
 }
 
 // The finished schedule is tested again, then the record is copied or the barrier named (´alg:pnfirst:finish´).

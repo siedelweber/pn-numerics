@@ -8,13 +8,45 @@ use super::super::leaves::{self, Field, Leaf, at, place};
 use super::super::ordering::{Index, compare_leg, legs, sorted};
 use super::super::values::Projection::Causes as Input;
 use super::super::values::{
-    Act, Anchor, Causes, Completed, Completion, Coordinate, DeliveryTag, Fault, FaultKind, Fraction, Granularity, Incidence, Key,
-    Mass, Metric, Named, NextPolicy, Operand, Place, PriceForm, Profile, Quantity, Relation, Rule, Shown, Value, Within,
+    Act, Anchor, Causes, Completed, Completion, Coordinate, Fault, FaultKind, Fraction, Granularity, Incidence, Key, Mass,
+    Metric, Named, NextPolicy, Operand, Place, PriceForm, Profile, Quantity, Relation, Representation, Rule, Shown, Value,
+    Within,
 };
 use super::refusal::{
     both, compared, context, coordinate, inside, key_stop, leg_stop, position, positions, show, unequal, unit, value_failure,
 };
 use super::{CURRENT, FUNDS, current_zero, literal};
+
+struct Declaration<'a> {
+    rep: &'a Representation,
+    root: &'static str,
+    selection: &'static str,
+    tie: &'static str,
+    quantum: &'static str,
+    limit: &'static str,
+}
+
+// Keep the present before the successor in every pass (´alg:pnwidth:declare´).
+fn representations(c: &Causes) -> [Declaration<'_>; 2] {
+    [
+        Declaration {
+            rep: &c.present.representation,
+            root: "Present.representation",
+            selection: "Present.representation.selection",
+            tie: "Present.representation.tie",
+            quantum: "Present.representation.quantum",
+            limit: "Present.representation.limit",
+        },
+        Declaration {
+            rep: &c.controller.next_representation,
+            root: "Controller.next-representation",
+            selection: "Controller.next-representation.selection",
+            tie: "Controller.next-representation.tie",
+            quantum: "Controller.next-representation.quantum",
+            limit: "Controller.next-representation.limit",
+        },
+    ]
+}
 
 const ANCHORS: &str = "Frame.anchors";
 
@@ -461,16 +493,6 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         let operand = Operand::Granularity(account.keep(&frame.granularity)?);
         return Err(show(account, fault, None, Shown::One(operand))?);
     }
-    for (field, form) in [
-        ("Present.representation", &causes.present.representation.delivery),
-        ("Controller.next-representation", &controller.next_representation.delivery),
-    ] {
-        if !account.same(form.tag(), &DeliveryTag::Exact)? {
-            let fault = account.fault(FaultKind::Unsupported, place(Input, field), "form");
-            let operand = Operand::Delivery(account.keep(form.tag())?);
-            return Err(show(account, fault, None, Shown::One(operand))?);
-        }
-    }
     let mut families = [false; 2];
     for &(index, key) in family_order {
         account.visit()?;
@@ -484,18 +506,20 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         }
     }
     let coordinate_gap = profile_names(account, profile, families[0])?;
-    related(
-        account,
-        &causes.present.representation.endpoint,
-        &Relation::LessEqual,
-        place(Input, "Present.representation"),
-    )?;
-    related(
-        account,
-        &controller.next_representation.endpoint,
-        &Relation::LessEqual,
-        place(Input, "Controller.next-representation"),
-    )?;
+    for Declaration {
+        rep,
+        root,
+        selection,
+        tie,
+        ..
+    } in representations(causes)
+    {
+        related(account, &rep.endpoint, &Relation::LessEqual, place(Input, root))?;
+        if let Some(grid) = rep.delivery.grid() {
+            name(account, &grid.selection, b"nearest", place(Input, selection))?;
+            name(account, &grid.tie, b"wall-then-lower", place(Input, tie))?;
+        }
+    }
     let controller_gap = ruled(account, "Controller.rules", &controller.rules, &RULES)?;
     let threshold_gap = ruled(account, "Profile.thresholds", &profile.thresholds, &THRESHOLDS)?;
     if let Some((location, surplus)) = coordinate_gap {
@@ -818,13 +842,7 @@ fn bounds_and_identities<'a>(
     ] {
         binding(account, place(Input, field), expected, actual, reason)?;
     }
-    for (field, limit) in [
-        ("Present.representation.limit", &here.limit),
-        ("Controller.next-representation.limit", &next.limit),
-    ] {
-        let nil = current_zero(account, limit)?;
-        unequal(account, place(Input, field), "zero limit", limit, &nil)?;
-    }
+    check_limits(account, causes)?;
     let repeated = account.same(&frame.current, &frame.successor)?;
     if repeated {
         let fault = account.fault(FaultKind::InvalidRequest, place(Input, "Frame.successor"), "successor");
@@ -882,6 +900,7 @@ fn bounds_and_identities<'a>(
         )?;
         unequal(account, loc, "price", value, &amount)?;
     }
+    membership(account, here, &expected, &w)?;
     Ok(Subject {
         profiles,
         causes,
@@ -893,6 +912,57 @@ fn bounds_and_identities<'a>(
         price: expected,
         _sealed: (),
     })
+}
+
+fn check_limits(account: &mut Account, causes: &Causes) -> Result<(), Fault> {
+    for Declaration {
+        rep,
+        quantum: field,
+        limit,
+        ..
+    } in representations(causes)
+    {
+        if let Some(grid) = rep.delivery.grid() {
+            let at = place(Input, field);
+            let q = producer::read(at, &grid.quantum.number, account)?;
+            if producer::order(at, &q, &literal(account, at, "0")?, account)?.is_le() {
+                let zero = current_zero(account, &grid.quantum)?;
+                let fault = account.fault(FaultKind::InvalidRequest, at, "positive");
+                return Err(compared(account, fault, None, &grid.quantum, Relation::Greater, &zero)?);
+            }
+        } else {
+            let nil = current_zero(account, &rep.limit)?;
+            unequal(account, place(Input, limit), "zero limit", &rep.limit, &nil)?;
+        }
+    }
+    Ok(())
+}
+
+// Every signed index is eligible at entry (´alg:pnwidth:declarations´).
+fn membership(
+    account: &mut Account,
+    here: &Representation,
+    price: &producer::Number,
+    wall: &producer::Number,
+) -> Result<(), Fault> {
+    if let Some(grid) = here.delivery.grid() {
+        let loc = place(Input, "Present.representation");
+        let value = match here.metric {
+            Metric::Price => price,
+            Metric::Wall => wall,
+        };
+        let origin = producer::read(loc, &grid.origin.number, account)?;
+        let quantum = producer::read(loc, &grid.quantum.number, account)?;
+        let offset = producer::difference(loc, value, &origin, account)?;
+        let index = producer::quotient(loc, &offset, &quantum, account)?;
+        account.visit()?;
+        if index.text().contains('/') {
+            let fault = account.fault(FaultKind::InvalidRequest, loc, "grid");
+            let index = Operand::Number(index.into_fraction());
+            return Err(show(account, fault, None, Shown::One(index))?);
+        }
+    }
+    Ok(())
 }
 
 fn binding(a: &mut Account, loc: Place, left: &Key, right: &Key, reason: &'static str) -> Result<(), Fault> {
@@ -1036,6 +1106,25 @@ fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
 fn settings(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
     let causes = subject.causes;
     let quantities = &subject.quantities;
+    // A small limit must hide no contradiction (´alg:pnwidth:declarations´).
+    for Declaration { rep, limit: field, .. } in representations(causes) {
+        if let Some(grid) = rep.delivery.grid() {
+            let loc = place(Input, field);
+            let quantum = producer::read(loc, &grid.quantum.number, account)?;
+            let limit = producer::read(loc, &rep.limit.number, account)?;
+            if producer::order(loc, &quantum, &limit, account)?.is_gt() {
+                let fault = account.fault(FaultKind::Unsupported, loc, "setting");
+                return Err(compared(
+                    account,
+                    fault,
+                    None,
+                    &grid.quantum,
+                    Relation::LessEqual,
+                    &rep.limit,
+                )?);
+            }
+        }
+    }
     supporting_domains(account, &subject.maps.masses)?;
     list_lengths(account, &causes.standing)?;
     // The subject and spelling pass has already established canonical fractions.

@@ -63,8 +63,34 @@ fn rounded(a: &mut Account, ends: &Pair, step: &'static str) -> Result<Pair, Fau
     Ok(Pair { lower, upper })
 }
 
-// Only an overlap needs its dated comparison in Evaluate (´tab:pnwidth:delivery´). Its payload is paid here. A branch
-// has the row around it in its Barrier, and a split pays for one of its own (´conv:pnwidth:cuts´).
+// The caller has paid for this row and then for both numbers, which move in. The row around it belongs to the Barrier of a
+// branch or to the split (´conv:pnwidth:cuts´).
+fn dated(
+    a: &mut Account,
+    now: &Key,
+    wall: Fraction,
+    relation: Relation,
+    target: Fraction,
+    ends: Pair,
+    verdict: Verdict,
+) -> Result<Box<GainComparison>, Fault> {
+    Ok(Box::new(GainComparison {
+        wall: a.value(&Quantity::Ratio, now, now, wall)?,
+        left: RangeSupport {
+            quantity: Quantity::Ratio,
+            boundary: a.keep(now)?,
+            vintage: a.keep(now)?,
+            lower: ends.lower,
+            upper: ends.upper,
+        },
+        relation,
+        right: a.value(&Quantity::Ratio, now, now, target)?,
+        verdict,
+    }))
+}
+
+// Only an overlap needs its dated comparison here (´tab:pnwidth:delivery´). A failure keeps its ends, because Exact shows
+// the last one (´alg:pnwidth:show´).
 pub(super) fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Number, now: &Key) -> Result<ChoiceProbe, Fault> {
     for (b, step) in PRECISIONS {
         a.visit()?;
@@ -72,7 +98,10 @@ pub(super) fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Nu
         match compare(a, pair.as_ref(), &relation, target, b)? {
             None => {}
             Some(Verdict::Pass) => return Ok(ChoiceProbe::Pass),
-            Some(Verdict::Fail) => return Ok(ChoiceProbe::Fail),
+            Some(Verdict::Fail) => {
+                let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, "identity"))?;
+                return Ok(ChoiceProbe::Fail(ends));
+            }
             Some(Verdict::Indecisive) => {
                 let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, "identity"))?;
                 a.row::<GainComparison>()?;
@@ -80,19 +109,8 @@ pub(super) fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Nu
                 let point = Fraction(x.text().into());
                 a.text(target.text().len())?;
                 let threshold = Fraction(target.text().into());
-                return Ok(ChoiceProbe::Open(Box::new(GainComparison {
-                    wall: a.value(&Quantity::Ratio, now, now, point)?,
-                    left: RangeSupport {
-                        quantity: Quantity::Ratio,
-                        boundary: a.keep(now)?,
-                        vintage: a.keep(now)?,
-                        lower: ends.lower,
-                        upper: ends.upper,
-                    },
-                    relation,
-                    right: a.value(&Quantity::Ratio, now, now, threshold)?,
-                    verdict: Verdict::Indecisive,
-                })));
+                let test = dated(a, now, point, relation, threshold, ends, Verdict::Indecisive)?;
+                return Ok(ChoiceProbe::Open(test));
             }
         }
     }
@@ -101,7 +119,7 @@ pub(super) fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Nu
 
 pub(super) enum ChoiceProbe {
     Pass,
-    Fail,
+    Fail(Pair),
     Open(Box<GainComparison>),
 }
 
@@ -157,6 +175,11 @@ pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Resul
 /// Once H fails, D ≤ w/20 proves the cap without a second gain. Both step caps count from the old wall
 /// (´tab:pnwidth:probe´).
 pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) -> Result<Choice, Fault> {
+    decide(a, width, wall, false)
+}
+
+// Only Exact needs the last failure as evidence (´alg:pnwidth:show´). Grid uses the proved direction and T.
+pub(super) fn decide(a: &mut Account, width: &Fraction, wall: &Value, exact: bool) -> Result<Choice, Fault> {
     let width = read(WALL, width, a)?;
     let target = quotient(WALL, &literal(a, WALL, "2/5")?, &width, a)?;
     let w = read(WALL, &wall.number, a)?;
@@ -167,7 +190,7 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
             let ideal = a.keep(&wall.number)?;
             return chosen(a, b"hold", ideal);
         }
-        ChoiceProbe::Fail => {}
+        ChoiceProbe::Fail(_) => {}
     }
     let step = largest_step(a, WALL, &w)?;
     let edge = product(WALL, &w, &literal(a, WALL, "1/20")?, a)?;
@@ -176,7 +199,13 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
     if !clipped {
         match probe(a, &cap, Relation::GreaterEqual, &target, &wall.boundary)? {
             ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
-            ChoiceProbe::Fail => {
+            ChoiceProbe::Fail(ends) if exact => {
+                a.row::<GainComparison>()?;
+                let (cap, target) = (cap.into_fraction(), target.into_fraction());
+                let test = dated(a, &wall.boundary, cap, Relation::GreaterEqual, target, ends, Verdict::Fail)?;
+                return Ok(Choice::Undecided(Comparison::Gain(test)));
+            }
+            ChoiceProbe::Fail(_) => {
                 return Ok(Choice::Inverse {
                     branch: named(a, b"inverse")?,
                     direction: Direction::Up,
