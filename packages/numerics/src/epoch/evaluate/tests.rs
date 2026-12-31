@@ -1127,3 +1127,21 @@ fn evaluate_open_settings() {
     let stop = request::settings(&mut a, &c).unwrap_err();
     assert_eq!((stop.place.field, stop.predicate), ("Profile.depth-masses", "setting"));
 }
+
+/// Claim: The entry refuses a longer list for its length alone, and only after the order in it (´open:pnwidth:first-power´).
+/// Evidence: The same list with a half passes the private settings. A repeated one is named before the length, which a
+/// refusal on import or ahead of the identities would hide.
+/// ´claim:pnwidth:evaluate-rung-entry´
+/// ´test:unit:evaluate-rung-entry´
+#[test]
+fn evaluate_rung_entry() {
+    let mut c = empty_causes();
+    let half = crate::epoch::fixtures::ratio("1/2", &c.frame.current);
+    c.standing.rungs.insert(1, half);
+    let mut a = Account::new(Operation::Evaluate, limits());
+    a.open().unwrap();
+    request::settings(&mut a, &c).unwrap();
+    assert_eq!(fault(&c).predicate, "rungs");
+    c.standing.rungs[1].number = Fraction("1".into());
+    assert_eq!(fault(&c).predicate, "order");
+}

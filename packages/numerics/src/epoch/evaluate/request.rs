@@ -89,18 +89,19 @@ pub(super) struct Quantities {
 // (´alg:pnwidth:join-four´).
 pub(super) const DEPTH: usize = 4;
 
-// The four steps in their order. Each finishes before the next.
+// The four steps in their order. Each finishes before the next. The entry takes at most two strengths, because the power
+// between them is still open (´open:pnwidth:first-power´).
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
-    prepared(account, causes)
+    prepared(account, causes, 2)
 }
 
-/// Four hops behind the opening debit (´alg:pnwidth:settings´).
+/// Four hops behind the opening debit, with no greatest number of strengths (´alg:pnwidth:settings´).
 pub(in crate::epoch) fn settings(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
-    prepared(a, causes).map(drop)
+    prepared(a, causes, usize::MAX).map(drop)
 }
 
-fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
+fn prepared<'a>(account: &mut Account, causes: &'a Causes, most: usize) -> Result<Subject<'a>, Fault> {
     account.import(causes)?;
     account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
     for (field, key, edition) in [
@@ -128,7 +129,7 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>
     act_coverage(account, &maps)?;
     profile_coverage(account, &causes.standing, families, &maps)?;
     let subject = bounds_and_identities(account, causes, maps, quantities)?;
-    supported(account, &subject)?;
+    supported(account, &subject, most)?;
     Ok(subject)
 }
 
@@ -236,13 +237,15 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         F::Lower(v) => Magnitude(v, &Quantity::Ratio, now, Some("-1")),
         F::Parameter(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/400")),
         F::Depth(v) => Magnitude(v, &Quantity::Count, now, Some("4")),
-        // The settings pass checks the grid length before comparing either position.
-        F::Rung(v) => Magnitude(
-            v,
-            &Quantity::Ratio,
-            now,
-            Some(if leaf.place.row == Some(0) { "1" } else { "0" }),
-        ),
+        F::Rung(v) => {
+            // Only the two ends have one supported number (´alg:pnwidth:fixed´).
+            let fixed = match leaf.place.row {
+                Some(0) => Some("1"),
+                Some(i) if i as usize + 1 == causes.standing.rungs.len() => Some("0"),
+                _ => None,
+            };
+            Magnitude(v, &Quantity::Ratio, now, fixed)
+        }
         F::Margin(v) => Magnitude(v, &Quantity::Ratio, now, Some("5/4")),
     }
 }
@@ -921,6 +924,7 @@ fn bounds_and_identities<'a>(
         unequal(account, loc, "price", value, &amount)?;
     }
     membership(account, here, &expected, &w)?;
+    interior(account, &causes.standing.rungs)?;
     Ok(Subject {
         profiles,
         causes,
@@ -1123,7 +1127,7 @@ fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
 }
 
 // Step 4, settings.
-fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
+fn supported(account: &mut Account, subject: &Subject<'_>, most: usize) -> Result<(), Fault> {
     let causes = subject.causes;
     let quantities = &subject.quantities;
     // A small limit must hide no contradiction (´alg:pnwidth:declarations´).
@@ -1146,7 +1150,7 @@ fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> 
         }
     }
     supporting_domains(account, &subject.maps.masses)?;
-    list_lengths(account, &causes.standing)?;
+    list_lengths(account, &causes.standing, most)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
         if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
@@ -1188,17 +1192,46 @@ fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result
 }
 
 // Four hops ask for the rungs first and name a list with too many of them (´alg:pnwidth:settings´).
-fn list_lengths(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
-    let rungs = ("Profile.rungs", profile.rungs.len(), 2);
-    let masses = ("Profile.depth-masses", profile.depth_masses.len(), DEPTH);
-    let shape = ("Profile.shape", profile.hop_shape.len(), DEPTH);
-    for (field, actual, expected) in [rungs, masses, shape] {
-        if actual != expected {
-            let crowded = field == rungs.0 && actual > expected;
-            let reason = if crowded { "rungs" } else { "setting" };
+fn list_lengths(account: &mut Account, profile: &Profile, most: usize) -> Result<(), Fault> {
+    for (field, actual, supported, excess) in [
+        ("Profile.rungs", profile.rungs.len(), 2..=most, "rungs"),
+        ("Profile.depth-masses", profile.depth_masses.len(), DEPTH..=DEPTH, "setting"),
+        ("Profile.shape", profile.hop_shape.len(), DEPTH..=DEPTH, "setting"),
+    ] {
+        if !supported.contains(&actual) {
+            let reason = if actual > *supported.end() { excess } else { "setting" };
             let fault = account.fault(FaultKind::Unsupported, place(Input, field), reason);
             return Err(show(account, fault, None, Shown::One(Operand::Length(actual)))?);
         }
+    }
+    Ok(())
+}
+
+// Each strength between the two ends, first against zero and then against the one supplied before it. The first may still
+// be another number than one here, which only the settings name (´alg:pnwidth:rungs´).
+fn interior(a: &mut Account, rungs: &[Value]) -> Result<(), Fault> {
+    let mut previous = None;
+    for (i, triple) in rungs.windows(3).enumerate() {
+        let before = &triple[0];
+        let rung = &triple[1];
+        a.visit()?;
+        let loc = at(place(Input, "Profile.rungs"), i + 1);
+        let number = producer::read(loc, &rung.number, a)?;
+        let zero = literal(a, loc, "0")?;
+        if !producer::order(loc, &zero, &number, a)?.is_lt() {
+            let fault = a.fault(FaultKind::InvalidRequest, loc, "order");
+            let nil = a.value(&Quantity::Ratio, &rung.boundary, &rung.vintage, zero.into_fraction())?;
+            return Err(compared(a, fault, None, &nil, Relation::Less, rung)?);
+        }
+        let upper = match previous {
+            Some(value) => value,
+            None => producer::read(loc, &before.number, a)?,
+        };
+        if !producer::order(loc, &number, &upper, a)?.is_lt() {
+            let fault = a.fault(FaultKind::InvalidRequest, loc, "order");
+            return Err(compared(a, fault, None, rung, Relation::Less, before)?);
+        }
+        previous = Some(number);
     }
     Ok(())
 }
