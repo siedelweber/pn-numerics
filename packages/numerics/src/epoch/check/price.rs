@@ -182,13 +182,13 @@ impl Check {
 
     /// Follow (´tab:pnwidth:probe´) from H. A supplied support can select zero although the fence holds, so nothing is
     /// known about the side of the target and each edge needs its own proof (´alg:pnwidth:probe´).
-    pub(in crate::epoch) fn choose(&mut self, width: &Fraction, wall: &Value) -> Checked<Choice> {
+    pub(in crate::epoch) fn choose(&mut self, depth: usize, width: &Fraction, wall: &Value) -> Checked<Choice> {
         let place = field("Present.w");
         let now = &wall.boundary;
         let account = &mut self.account;
         let w = number(account, place, wall)?;
         let width = read(place, width, account)?;
-        let target = target(account, 1, &width)?;
+        let target = target(account, depth, &width)?;
         let high = literal(account, place, "21/20")?;
         let upper = product(place, &w, &high, account)?;
         // Only a step down can end at the floor. Without one the step goes up.

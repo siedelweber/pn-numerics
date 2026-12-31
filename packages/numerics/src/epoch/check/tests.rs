@@ -883,7 +883,7 @@ fn one_hop_columns() {
             });
         }
         // The fence judges by the returned number, and the finding shows a copy of it.
-        let (_, returned) = check.width(&units, columns).ok().unwrap();
+        let (_, returned) = check.width(&units, columns, 1).ok().unwrap();
         assert_eq!(returned.as_ref().map(super::Number::text), (width != "0").then_some(width));
         let close = check.findings.last().unwrap();
         assert!(close.subject.is_none());
@@ -1269,7 +1269,7 @@ fn hop_payments() {
     let stopped = |work| {
         let (mut check, units, columns) = hop();
         check.account = Account::new(Operation::Check, Limits { work, ..AMPLE });
-        let Err(stop) = check.width(&units, columns) else {
+        let Err(stop) = check.width(&units, columns, 1) else {
             panic!("work covered the first personal finding");
         };
         let (place, spent) = (stop.fault.place, stop.fault.spent.work);

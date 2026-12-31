@@ -295,7 +295,11 @@ impl Check {
         self.gates(causes, &recovered, &standing, &certificate)?;
         self.begin(Part::Delivery, 1)?;
         let choice = match width {
-            Some(width) => self.choose(&width.into_fraction(), &causes.present.wall)?,
+            Some(width) => self.choose(
+                causes.standing.depth_masses.len(),
+                &width.into_fraction(),
+                &causes.present.wall,
+            )?,
             None => self.zero_width(&causes.present.wall, &causes.controller.floor)?,
         };
         match choice {
@@ -1541,7 +1545,7 @@ impl Check {
             // The fence of rung zero is exactly zero.
             let zero = literal(account, place, "0")?.into_fraction();
             let zero = account.value(&Quantity::Ratio, current, current, zero)?;
-            let one = self.fence(width, &wall, row, (&lower, &upper))?;
+            let one = self.fence(causes.standing.depth_masses.len(), width, &wall, row, (&lower, &upper))?;
             return Ok((zero, one.then_some(high)));
         }
         // Width is zero and the declared gain cap is finite. Thus zero is an independent identity
@@ -1642,8 +1646,13 @@ impl Check {
             a.visit()?;
             points.push(a.keep(&row.point.number)?);
         }
+        let mut hops = keep_list(a, causes.standing.depth_masses.len())?;
+        for mass in &causes.standing.depth_masses {
+            a.visit()?;
+            hops.push(a.keep(&mass.number)?);
+        }
         let map = image::Map {
-            hops: &[literal(a, epoch("Epoch.trial"), "1")?.into_fraction()],
+            hops: &hops,
             actors: &actors,
             cells: &cells,
             masses: &masses,

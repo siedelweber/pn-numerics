@@ -635,7 +635,7 @@ impl Check {
             account.order(column.cells.len(), longest)?;
             column.cells.sort_unstable_by(|a, b| a.acts[0].cmp(&b.acts[0]));
         }
-        self.width(&units, columns)
+        self.width(&units, columns, causes.standing.depth_masses.len())
     }
 
     // Each comparison waits in its column until the hull is known (´alg:pnfirst:width´). Until the emission stands it
@@ -689,13 +689,18 @@ impl Check {
     }
 
     // Beside the points give back the width that the closing finding shows, or nothing if it is zero.
-    pub(super) fn width(&mut self, units: &Units<'_>, columns: Vec<Column>) -> Checked<(Vec<Value>, Option<Number>)> {
+    pub(super) fn width(
+        &mut self,
+        units: &Units<'_>,
+        columns: Vec<Column>,
+        depth: usize,
+    ) -> Checked<(Vec<Value>, Option<Number>)> {
         let account = &mut self.account;
         if columns.is_empty() {
             self.vacuous(epoch("Epoch.width"), "no authors")?;
             return Ok((Vec::new(), None));
         }
-        let hulls = reach(account, 1, &columns)?;
+        let hulls = reach(account, depth, &columns)?;
         let mut points = keep_list(account, columns.len())?;
         let start = self.findings.len();
         for hull in &hulls {

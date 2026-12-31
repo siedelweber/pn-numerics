@@ -117,7 +117,8 @@ pub(in crate::epoch) enum Question {
 /// The findings, and beside them whether rung one is selected, the call for the next precision or the end.
 pub(in crate::epoch) type Judged = (Vec<Finding>, Result<Option<bool>, Conclusion>);
 
-/// The account is open already, and the attempt and its ends are read. A stop ends here as in every call of Check.
+/// The account is open already, and the attempt and its ends are read. The hand calculations are those of one hop
+/// (´conv:pnwidth:earlier´). A stop ends here as in every call of Check.
 pub(in crate::epoch) fn ask(account: Account, question: Question, row: &Attempt, ends: (&Number, &Number)) -> Reply<Judged> {
     let mut check = Check {
         account,
@@ -125,7 +126,7 @@ pub(in crate::epoch) fn ask(account: Account, question: Question, row: &Attempt,
         ..Check::new(Limits::default())
     };
     let result = match question {
-        Question::Whole(width, wall) => check.fence(&width, &wall, row, ends).map(Some),
+        Question::Whole(width, wall) => check.fence(1, &width, &wall, row, ends).map(Some),
         Question::Rounded(pair, bits) => check.contain(pair, row, ends, bits),
     }
     .map_err(|refusal| check.stop(refusal));
@@ -149,9 +150,10 @@ fn decide<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>) 
     check.account.reply((evidence, result))
 }
 
-/// The account is open already, and the scratch of (´alg:pnwidth:reserve´) is not charged here.
+/// The account is open already, and the scratch of (´alg:pnwidth:reserve´) is not charged here. The target is that of one
+/// hop (´conv:pnwidth:earlier´).
 pub(in crate::epoch) fn choose(account: Account, width: &Fraction, wall: &Value) -> Decision<Choice> {
-    decide(account, |check| check.choose(width, wall))
+    decide(account, |check| check.choose(1, width, wall))
 }
 
 /// Search evidence travels with the answer alone (´conv:pnwidth:cuts´).

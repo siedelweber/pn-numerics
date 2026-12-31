@@ -115,10 +115,17 @@ pub(super) fn factor(account: &mut Account, depth: usize, width: &Number) -> Che
 impl Check {
     /// Return whether rung one is selected. The caller has opened the attempt finding, established that the support is a
     /// current ratio, and read and ordered both ends (´alg:pnwidth:reserve´).
-    pub(super) fn fence(&mut self, width: &Number, wall: &Number, row: &Attempt, ends: (&Number, &Number)) -> Checked<bool> {
+    pub(super) fn fence(
+        &mut self,
+        depth: usize,
+        width: &Number,
+        wall: &Number,
+        row: &Attempt,
+        ends: (&Number, &Number),
+    ) -> Checked<bool> {
         let place = fence();
         let account = &mut self.account;
-        let factor = factor(account, 1, width)?;
+        let factor = factor(account, depth, width)?;
         // All gains below use this scratch one after the other, so it is paid once.
         account.debit(0, 16_777_216, 0)?;
         for (bits, step) in [
