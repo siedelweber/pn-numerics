@@ -207,15 +207,20 @@ fn ends(want: &Finding, end: &Conclusion, receipt: &Receipt, spent: Option<(Cate
     assert_eq!(fault.phase, if import { Phase::Preparation } else { Phase::Verification });
 }
 
-/// The reader alone with the hull of A and this second one. It answers with the work of the reader.
-fn read(image: &Image, positive: bool, (who, low): (&str, &str), work: u64, last: Last) -> u64 {
+/// The reader alone with the hull of A and this second one.
+fn ask(image: &Image, positive: bool, (who, low): (&str, &str), work: u64) -> Reply<(Vec<Finding>, Result<(), Conclusion>)> {
     let hull = |who, low| Hull {
         actor: actor(who),
         least: q(low),
         greatest: q("1"),
     };
     let account = fence::opened(Check, ROOM - OPENING.storage, work);
-    let reply = check::probe::trial(account, image, positive, &t(), &[hull("A", "1"), hull(who, low)]);
+    check::probe::trial(account, image, positive, &t(), &[hull("A", "1"), hull(who, low)])
+}
+
+/// The reader against the last finding of a row. It answers with the work of the reader.
+fn read(image: &Image, positive: bool, hull: (&str, &str), work: u64, last: Last) -> u64 {
+    let reply = ask(image, positive, hull, work);
     let paid = fence::charged(&reply.receipt).work;
     if last == ACCEPTED {
         assert_eq!(reply.result, (vec![], Ok(())));
@@ -258,8 +263,9 @@ fn call(id: &str, part: Part, edit: Edit, last: Last, spent: Option<(Category, L
 }
 
 /// Claim: Check reads the tag, the Actors and every number of a Trial in this order and compares only then
-/// (´alg:pnwidth:trial-form´), (´alg:pnwidth:trial-values´).
-/// Evidence: One or two changes by hand for each test, three Trials that pass and one unit of work too little.
+/// (´alg:pnwidth:trial-form´), (´alg:pnwidth:trial-values´). A limit on work names the person whose row is next or being read
+/// (´conv:pnfirst:witness´).
+/// Evidence: One or two changes by hand for each test, three Trials that pass and every amount of work too little for the first.
 /// ´test:unit:trial-reader´
 #[test]
 fn trial_reader() {
@@ -285,6 +291,21 @@ fn trial_reader() {
         let image = Image::Trial(trial());
         let work = read(&image, true, ("B", "9/10"), room, ACCEPTED);
         read(&image, true, ("B", "9/10"), work - 1, (P, Some(1), "", "limit", ""));
+    });
+    // The amounts at which the person changes belong to the reader. Only their order is demanded.
+    runs.row("WorkShort", || {
+        let image = Image::Trial(trial());
+        let work = read(&image, true, ("B", "9/10"), room, ACCEPTED);
+        let mut named: Vec<_> = (0..work)
+            .map(|left| {
+                let [found]: [Finding; 1] = ask(&image, true, ("B", "9/10"), left).result.0.try_into().unwrap();
+                let shown = (found.state, found.reason, found.evidence, found.detail);
+                assert_eq!(shown, (Unresolved, Some("limit"), vec![], None), "with {left} left");
+                found.subject
+            })
+            .collect();
+        named.dedup();
+        assert_eq!(named, [None, Some(actor("A")), Some(actor("B")), None]);
     });
     runs.finish();
 }
