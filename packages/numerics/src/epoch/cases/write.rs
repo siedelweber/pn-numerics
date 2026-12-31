@@ -57,6 +57,7 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("MetricAnnounce", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
     Row::new("MetricCarry", "Barrier", "Barrier", "Present.d", &[None], "–", "next policy"),
     // record: the attempt twice. Check alone is asked
+    // The first established attempt survives the extra row (´alg:pnwidth:prefix´).
     Row::new("Twice", "–", "XT", "Record.attempts", &[Some(1)], "1", "extra"),
     // Q11 · K = 3
     Row::new("RootFirst", "rejects K", "K", "Present.K", &[None], "4 ≤ 3", "capacity"),

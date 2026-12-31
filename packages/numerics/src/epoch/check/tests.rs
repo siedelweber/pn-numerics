@@ -1490,9 +1490,58 @@ fn entry_rungs() {
     assert_eq!(last(&causes, spent - 1).0, (Some("limit"), None, 4));
 }
 
+/// Claim: Three strengths share one gain and pay for all findings before the first visit (´alg:pnwidth:ladder´),
+/// (´alg:pnwidth:prefix´).
+/// Evidence: Three straddles spend less than two loans for the first gain alone at the same wall, and each extra question
+/// would repeat that loan. One byte short of three rows, even the first visit must wait. Two attempts need three rows as
+/// well, the last for the missing one, so paying only for the attempts given goes on to that visit.
+/// ´claim:pnwidth:prefix-payment´
+/// ´test:unit:prefix-payment´
+#[test]
+fn prefix_payment() {
+    use crate::epoch::fixtures::fraction;
+    let mut causes = empty_causes();
+    let now = &causes.frame.current;
+    causes.standing.rungs = ["1", "2/3", "1/3", "0"].map(|s| ratio(s, now)).to_vec();
+    let mut record = empty_record(&causes);
+    let mut row = record.attempts[0].clone();
+    let Support::Range(range) = &mut row.mc else {
+        panic!("missing range");
+    };
+    range.upper = fraction("4");
+    record.attempts = vec![row; 3];
+    for (attempt, rung) in record.attempts.iter_mut().zip(&causes.standing.rungs) {
+        attempt.rung = rung.clone();
+    }
+    let ask = |input: &super::Record, storage| {
+        let mut check = Check::new(Limits { storage, ..AMPLE });
+        let width = super::literal(&mut check.account, super::epoch("Epoch.width"), "1/10").unwrap();
+        let before = check.account.usage();
+        let answer = check.attempts(&causes, input, Some(&width)).ok();
+        (answer, check.findings.len(), before, check.account.reply(()).receipt)
+    };
+    let (answer, rows, before, spent) = ask(&record, AMPLE.storage);
+    assert_eq!(
+        (answer.map(|(v, q)| (v.number, q)), rows),
+        (Some((fraction("0"), fraction("0"))), 3)
+    );
+    let bytes = u64::try_from(size_of::<super::Finding>()).unwrap();
+    let mut cut = record.clone();
+    cut.attempts.pop();
+    for input in [&record, &cut] {
+        let (answer, rows, _, stop) = ask(input, before.storage + 3 * bytes - 1);
+        assert_eq!((answer, rows, stop.usage.work), (None, 0, before.work + 2));
+    }
+    let mut check = Check::new(AMPLE);
+    let wall = super::number(&mut check.account, super::field("Present.w"), &causes.present.wall).unwrap();
+    super::verifier::gain(&wall, 64, &mut check.account).unwrap().unwrap();
+    let one = check.account.reply(()).receipt.child_work;
+    assert!((one..2 * one).contains(&spent.child_work));
+}
+
 /// Claim: Nothing is left to pay once the attempt has its finding, whether a trial follows or not (´tab:pnfirst:findings´).
-/// Evidence: One byte less than the attempt spends has to stop it before the finding. A certificate that is paid for behind
-/// the finding would put a stop beside an established attempt. Only a positive width hands the published end to a trial.
+/// Evidence: Both widths select one and return the published upper end. A late copy of either value would leave a
+/// completed finding beside the stop one byte short.
 /// ´claim:pnwidth:attempt-paid-first´
 /// ´test:unit:attempt-paid-first´
 #[test]
@@ -1506,20 +1555,20 @@ fn attempt_paid_first() {
     let upper = fraction("13/24");
     support.upper = upper.clone();
     let place = super::epoch("Epoch.width");
-    for (width, expected) in [
-        (None, (upper.clone(), None)),
-        (Some("4/75"), (fraction("0"), Some(upper.clone()))),
-    ] {
+    for width in [None, Some("4/75")] {
         let ask = |storage| {
             let mut check = Check::new(Limits { storage, ..AMPLE });
-            check.begin(Part::Attempts, 1).unwrap();
             let width = width.map(|text| super::literal(&mut check.account, place, text).unwrap());
-            let answer = check.attempt(&causes, &record, width.as_ref()).ok();
-            let answer = answer.map(|(certificate, end)| (certificate.number, end.cloned()));
+            let answer = check.attempts(&causes, &record, width.as_ref()).ok();
+            let answer = answer.map(|(selected, q)| (selected.number, q));
             (answer, check.findings.len(), check.account.usage().storage)
         };
         let (answer, findings, storage) = ask(AMPLE.storage);
-        assert_eq!((answer, findings), (Some(expected), 1), "width {width:?}");
+        assert_eq!(
+            (answer, findings),
+            (Some((fraction("1"), upper.clone())), 1),
+            "width {width:?}"
+        );
         let (answer, findings, _) = ask(storage - 1);
         assert_eq!((answer, findings), (None, 0), "width {width:?}");
     }

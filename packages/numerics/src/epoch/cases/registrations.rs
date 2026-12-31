@@ -729,6 +729,8 @@ fn established(row: &Row) -> Vec<Finding> {
         }
         // The total of S2 stops after every person, the balance of B after A.
         match row.check {
+            // Keep the established selection before a surplus (´alg:pnwidth:prefix´).
+            "XT" => true,
             "Size L" => f.subject.is_some(),
             "Size L(B)" => f.subject == Some(inputs::actor("A")),
             _ => false,

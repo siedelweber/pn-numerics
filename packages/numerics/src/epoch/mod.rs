@@ -22,6 +22,10 @@
 //! `settings` accepts the profile of four hops and no other (´alg:pnwidth:join-four´). `reach` gives the hulls over them, and
 //! `factor` and `target` scale fence and price by the depth. Only cases ask for one hop, and for `pass`, which is one step
 //! alone (´conv:pnwidth:earlier´).
+//!
+//! `evaluate::fence::fence` goes down the strengths to the first that passes, and `check::probe::attempts` follows the
+//! attempts of a record (´sec:pnwidth:prefix´). They and `settings` take any number of strengths, the two entries still
+//! only one and zero (´open:pnwidth:first-power´).
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;

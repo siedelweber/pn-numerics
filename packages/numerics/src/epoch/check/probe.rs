@@ -126,9 +126,27 @@ pub(in crate::epoch) fn ask(account: Account, question: Question, row: &Attempt,
         ..Check::new(Limits::default())
     };
     let result = match question {
-        Question::Whole(width, wall) => check.fence(1, &width, &wall, row, ends).map(Some),
-        Question::Rounded(pair, bits) => check.contain(pair, row, ends, bits),
+        Question::Whole(width, wall) => super::fence::Gains::new(&mut check.account, 1, &width, wall)
+            .and_then(|mut gains| {
+                let one = super::literal(&mut check.account, super::epoch("Epoch.fence"), "1")?;
+                check.fence(&mut gains, &one, row, ends, 0)
+            })
+            .map(Some),
+        Question::Rounded(pair, bits) => check.contain(pair, row, ends, bits, 0),
     }
+    .and_then(|answer| {
+        if let Some(passes) = answer {
+            let place = super::at(super::record("Record.attempts.support"), 0);
+            let selected = if passes {
+                check.account.keep(&row.rung)?
+            } else {
+                super::zero_like(&mut check.account, place, &row.rung)?
+            };
+            let finding = check.finding(place, super::FindingState::Established, None);
+            finding.detail = Some(super::Detail::Selected(selected));
+        }
+        Ok(answer)
+    })
     .map_err(|refusal| check.stop(refusal));
     assert!(check.evidence.is_empty(), "a comparison is left for a later finding");
     check.account.reply((check.findings, result))
@@ -199,6 +217,27 @@ pub(in crate::epoch) fn settings(account: Account, causes: &Causes, record: &Rec
     let result = check
         .through_settings(causes, record, usize::MAX)
         .map(|_| ())
+        .map_err(|error| check.stop(error));
+    check.account.reply((check.findings, result))
+}
+
+/// Read the published prefix after Allocation on the open account (´alg:pnwidth:prefix´).
+pub(in crate::epoch) fn attempts(
+    account: Account,
+    causes: &Causes,
+    record: &Record,
+    width: Option<&Fraction>,
+) -> Examined<(Value, Fraction)> {
+    let mut check = Check {
+        account,
+        part: Part::Attempts,
+        ..Check::new(Limits::default())
+    };
+    let result = width
+        .map(|w| super::verifier::read(super::epoch("Epoch.width"), w, &mut check.account))
+        .transpose()
+        .map_err(Into::into)
+        .and_then(|width| check.attempts(causes, record, width.as_ref()))
         .map_err(|error| check.stop(error));
     check.account.reply((check.findings, result))
 }

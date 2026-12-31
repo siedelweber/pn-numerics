@@ -1,6 +1,6 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
-//! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
+//! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, one attempt at a positive width in
 //! fence.rs, the rows of an image in trial.rs, their proof in image.rs, the scores for it in scores.rs, the hops in hop.rs
 //! and their arithmetic in digits.rs, the ranges of the standings after it in recover.rs, the choice of the next wall in
 //! price.rs, the price on a grid in grid.rs, the stamp sum and the door in door.rs and all else that is calculated for
@@ -258,13 +258,15 @@ impl Check {
         let recovered = self.books(causes, &maps)?;
         let start = self.findings.len();
         let (points, width) = self.allocation(causes, &recovered)?;
-        self.begin(Part::Attempts, 1)?;
-        let (mut certificate, end) = self.attempt(causes, recorded, width.as_ref())?;
+        let (selected, q) = self.attempts(causes, recorded, width.as_ref())?;
+        let positive = selected.number.0 != "0";
+        // The certificate and the recovery take the same published end (´rule:pnwidth:published´).
+        let certificate = Value { number: q, ..selected };
         self.begin(Part::Equilibrium, recovered.ledger.authors.len().max(1))?;
-        let required = match (&width, end) {
+        let required = match (&width, positive) {
             (None, _) => ImageTag::Unique,
-            (Some(_), Some(_)) => ImageTag::Trial,
-            (Some(_), None) => ImageTag::ZeroAnchor,
+            (Some(_), true) => ImageTag::Trial,
+            (Some(_), false) => ImageTag::ZeroAnchor,
         };
         // The personal findings of Allocation own the hulls and stand before its closing one (´alg:pnwidth:join´).
         let hulls = self.findings[start..].iter().map_while(|finding| match &finding.detail {
@@ -282,12 +284,7 @@ impl Check {
         )?;
         let standing = match &recorded.image {
             Image::Unique => self.equilibrium(causes, &recovered, &points)?,
-            Image::Trial(rows) => {
-                let q = end.ok_or_else(|| mistake(&self.account, epoch("Epoch.trial")))?;
-                // The certificate and the recovery take the same published end (´rule:pnwidth:published´).
-                certificate.number = self.account.keep(q)?;
-                self.read_standings(causes, &recovered, start, rows, Some(q))?
-            }
+            Image::Trial(rows) => self.read_standings(causes, &recovered, start, rows, Some(&certificate.number))?,
             Image::ZeroAnchor(rows) => self.read_standings(causes, &recovered, start, rows, None)?,
         };
         self.capacity_and_policy(causes, &recovered.ledger)?;
@@ -1400,14 +1397,8 @@ fn computed_range(account: &mut Account, at: &Key, lower: Number, upper: Number)
     })))
 }
 
-// Count the attempts before reading their numbers. There has to be exactly one (´alg:pnfirst:attempt´).
-fn only_attempt<'a>(account: &mut Account, recorded: &'a Record, required: &Value) -> Checked<&'a Attempt> {
-    account.visit()?;
-    let (position, why, rung) = match recorded.attempts.as_slice() {
-        [row] => return Ok(row),
-        [] => (0, "missing", required),
-        [_, extra, ..] => (1, "extra", &extra.rung),
-    };
+// A required attempt that is absent, or one behind the last required (´conv:pnwidth:attempt´).
+fn wrong_count<T>(account: &mut Account, position: usize, why: &'static str, rung: &Value) -> Checked<T> {
     account.row::<Witness>()?;
     let shown = Shown::One(Operand::Value(account.keep(rung)?));
     let place = at(record("Record.attempts"), position);
@@ -1419,6 +1410,7 @@ fn read_support<'a>(
     account: &mut Account,
     support: &'a Support,
     place: Place,
+    position: usize,
 ) -> Checked<(Option<Number>, Option<Number>, &'a Fraction, Pending)> {
     let mut pending = Pending::default();
     let mut parse = |point: Place, text: &Fraction| pending.parse(account, point, text);
@@ -1431,8 +1423,8 @@ fn read_support<'a>(
             (point.clone(), point, &value.number)
         }
         Support::Range(range) => (
-            parse(at(record("Record.attempts.support.low"), 0), &range.lower)?,
-            parse(at(record("Record.attempts.support.high"), 0), &range.upper)?,
+            parse(at(record("Record.attempts.support.low"), position), &range.lower)?,
+            parse(at(record("Record.attempts.support.high"), position), &range.upper)?,
             &range.upper,
         ),
     };
@@ -1475,10 +1467,16 @@ impl Check {
 
     // Read the rung and both ends in one pass, before anything is judged by them. An end that is too large hides
     // neither a misspelled other end nor a wrong rung (´alg:pnfirst:attempt´).
-    fn read_attempt<'a>(&mut self, row: &'a Attempt, required: &Value, now: &Key) -> Checked<(Number, Number, &'a Fraction)> {
+    fn read_attempt<'a>(
+        &mut self,
+        row: &'a Attempt,
+        required: &Value,
+        now: &Key,
+        position: usize,
+    ) -> Checked<(Number, Number, &'a Fraction, Number)> {
         let account = &mut self.account;
-        let rung = at(record("Record.attempts.rung"), 0);
-        let place = at(record("Record.attempts.support"), 0);
+        let rung = at(record("Record.attempts.rung"), position);
+        let place = at(record("Record.attempts.support"), position);
         judge_subject(
             account,
             rung,
@@ -1501,7 +1499,7 @@ impl Check {
             FindingState::Defective,
             now,
         )?;
-        let (lower, upper, high, pending) = read_support(account, &row.mc, place)?;
+        let (lower, upper, high, pending) = read_support(account, &row.mc, place, position)?;
         if !readable {
             // A rung that is too large is a wrong one. nrz cannot order it, so both stand there without a relation.
             account.row::<Witness>()?;
@@ -1511,13 +1509,13 @@ impl Check {
             };
             return Err(refusal(account, rung, "rung", FindingState::Defective, None, shown));
         }
-        let one = number(account, rung, required)?;
-        identity(
+        let expected = number(account, rung, required)?;
+        let strength = identity(
             account,
             &mut self.evidence,
             rung,
             &row.rung,
-            one,
+            expected,
             "rung",
             FindingState::Defective,
         )?;
@@ -1526,63 +1524,96 @@ impl Check {
         let (Some(lower), Some(upper)) = (lower, upper) else {
             return Err(mistake(account, place));
         };
-        Ok((lower, upper, high))
+        Ok((lower, upper, high, strength))
     }
 
-    // Judge order and containment of the one support, then select the rung. Return the upper end that the certificate
-    // tests, or zero if zero is selected (´alg:pnfirst:gates´). If a positive width selects one, that end stands beside a
-    // zero and is not paid yet, because the trial asks for it first (´conv:pnwidth:trial-join´). Whatever is returned is
-    // paid before the finding, so that no stop follows the finding of this part (´tab:pnfirst:findings´).
-    fn attempt<'a>(
-        &mut self,
-        causes: &Causes,
-        recorded: &'a Record,
-        width: Option<&Number>,
-    ) -> Checked<(Value, Option<&'a Fraction>)> {
+    // Follow the published attempts through the first that passes (´alg:pnwidth:prefix´). At any width their own upper
+    // ends decide how far, and the reader only proves them (´rule:pnwidth:published´). Return the selected strength and
+    // the end that the certificate tests. Both are paid before the finding that shows the selection, so only a surplus
+    // row can still stop behind it (´tab:pnfirst:findings´).
+    fn attempts(&mut self, causes: &Causes, recorded: &Record, width: Option<&Number>) -> Checked<(Value, Fraction)> {
+        let rungs = &causes.standing.rungs;
+        let Some((zero, strengths)) = rungs.split_last() else {
+            return Err(mistake(&self.account, field("Profile.rungs")));
+        };
+        let positive = strengths.len();
+        let rows = &recorded.attempts;
+        // Unequal numbers leave room for a missing or surplus row and judge nothing yet.
+        self.begin(Part::Attempts, rows.len().min(positive) + usize::from(rows.len() != positive))?;
         let current = &causes.frame.current;
-        // The settings have fixed both rungs.
-        let Some(required) = causes.standing.rungs.first() else {
-            return Err(mistake(&self.account, at(record("Record.attempts.rung"), 0)));
-        };
-        let place = at(record("Record.attempts.support"), 0);
-        let row = only_attempt(&mut self.account, recorded, required)?;
-        let (lower, upper, high) = self.read_attempt(row, required, current)?;
-        let account = &mut self.account;
-        if verifier::order(place, &lower, &upper, account)?.is_gt() {
-            let left = computed(account, current, lower)?;
-            let right = computed(account, current, upper)?;
-            self.witness(Comparison::Tested(Tested {
-                subject: None,
-                left,
-                relation: Relation::LessEqual,
-                right,
-                verdict: Verdict::Fail,
-            }))?;
-            return Err(invalid(&self.account, place, "order", FindingState::Defective));
-        }
+        let mut gains = None;
+        for (position, required) in strengths.iter().enumerate() {
+            self.account.visit()?;
+            let Some(row) = rows.get(position) else {
+                return wrong_count(&mut self.account, position, "missing", required);
+            };
+            let place = at(record("Record.attempts.support"), position);
+            let (lower, upper, high, strength) = self.read_attempt(row, required, current, position)?;
+            let account = &mut self.account;
+            if verifier::order(place, &lower, &upper, account)?.is_gt() {
+                let left = computed(account, current, lower)?;
+                let right = computed(account, current, upper)?;
+                self.witness(Comparison::Tested(Tested {
+                    subject: None,
+                    left,
+                    relation: Relation::LessEqual,
+                    right,
+                    verdict: Verdict::Fail,
+                }))?;
+                return Err(invalid(&self.account, place, "order", FindingState::Defective));
+            }
 
-        if let Some(width) = width {
-            let wall = number(account, field("Present.w"), &causes.present.wall)?;
-            // The fence of rung zero is exactly zero.
-            let zero = literal(account, place, "0")?.into_fraction();
-            let zero = account.value(&Quantity::Ratio, current, current, zero)?;
-            let one = self.fence(causes.standing.depth_masses.len(), width, &wall, row, (&lower, &upper))?;
-            return Ok((zero, one.then_some(high)));
+            let passes = if let Some(width) = width {
+                let cache = if let Some(cache) = &mut gains {
+                    cache
+                } else {
+                    let wall = number(account, field("Present.w"), &causes.present.wall)?;
+                    let depth = causes.standing.depth_masses.len();
+                    gains.insert(fence::Gains::new(account, depth, width, wall)?)
+                };
+                self.fence(cache, &strength, row, (&lower, &upper), position)?
+            } else {
+                self.zero_support(place, current, row, (lower, upper), high)?
+            };
+            if !passes && position + 1 < positive {
+                self.establish(place);
+                continue;
+            }
+
+            // Strength zero has no attempt, and its fence is exactly zero, its own number (´alg:pnfirst:gates´).
+            let (chosen, end) = if passes { (required, high) } else { (zero, &zero.number) };
+            let account = &mut self.account;
+            let selected = account.keep(chosen)?;
+            let q = account.keep(end)?;
+            let shown = account.keep(chosen)?;
+            self.finding(place, FindingState::Established, None).detail = Some(Detail::Selected(shown));
+            if let Some(extra) = rows.get(position + 1) {
+                self.account.visit()?;
+                return wrong_count(&mut self.account, position + 1, "extra", &extra.rung);
+            }
+            return Ok((selected, q));
         }
-        // Width is zero and the declared gain cap is finite. Thus zero is an independent identity
-        // for mC, even when the supplied range is wider (´alg:pnfirst:attempt´).
-        let zero = literal(account, place, "0")?;
-        let ceiling = literal(account, place, "1")?;
-        // Do not silently narrow the supplied range before judging its upper end.
-        let passes = verifier::order(place, &upper, &ceiling, account)?.is_le();
-        let certificate = if passes {
-            account.keep(high)?
-        } else {
-            literal(account, place, "0")?.into_fraction()
-        };
+        Err(mistake(&self.account, field("Profile.rungs")))
+    }
+
+    // Width is zero and the declared gain cap is finite. Thus zero is an independent identity for mC, even when the
+    // supplied range is wider (´alg:pnfirst:attempt´).
+    fn zero_support(
+        &mut self,
+        place: Place,
+        current: &Key,
+        row: &Attempt,
+        (lower, upper): (Number, Number),
+        high: &Fraction,
+    ) -> Checked<bool> {
+        let zero = literal(&mut self.account, place, "0")?;
         let contained = self.bounded(place, current, lower, zero, upper)?;
         prove(&self.account, contained, place, "support")?;
+        // Only a support that contains zero is compared with one (´conv:pnwidth:attempt´).
         let account = &mut self.account;
+        let ceiling = literal(account, place, "1")?;
+        let end = Number::paid(&high.0, account)?;
+        let passes = verifier::order(place, &end, &ceiling, account)?.is_le();
         let right = computed(account, current, ceiling)?;
         let supplied = match &row.mc {
             Support::Exact(value) => exact(account, value)?,
@@ -1596,17 +1627,7 @@ impl Check {
             verdict: if passes { Verdict::Pass } else { Verdict::Indecisive },
         });
         self.witness(selection)?;
-        // The finding row already includes its inline detail. A straddle selects zero, which has no attempt.
-        let selected = if passes {
-            self.account.keep(&row.rung)?
-        } else {
-            let zero = literal(&mut self.account, place, "0")?.into_fraction();
-            self.account.value(&Quantity::Ratio, current, current, zero)?
-        };
-        let certificate = self.account.value(&Quantity::Ratio, current, current, certificate)?;
-        let finding = self.finding(place, FindingState::Established, None);
-        finding.detail = Some(Detail::Selected(selected));
-        Ok((certificate, None))
+        Ok(passes)
     }
 
     // The findings of Allocation lend their frozen rows, and the proof writes only into the evidence of the next finding.

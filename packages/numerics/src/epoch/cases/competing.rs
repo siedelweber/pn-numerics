@@ -59,7 +59,8 @@ const COPY: &[Replay] = &[
     ("E16", |r| interval(r, "2/2"), expect("Record.attempts.support.high", Some(0), AttemptSpelling)),
     ("E17", |r| interval(r, "0"), LOW),
     ("E19", |r| { r.attempts[0].rung.number = fraction("2"); interval(r, "0"); }, RUNG),
-    ("E20", |r| { evidence::repeat(r); interval(r, "0"); }, expect("Record.attempts", Some(1), Repeated)),
+    // The pending size of the first row precedes the surplus (´alg:pnwidth:prefix´).
+    ("E20", |r| { evidence::repeat(r); interval(r, "0"); }, LOW),
     ("E21", |r| interval(r, "-1"), LOW),
     ("N24-rung", |r| r.attempts[0].rung.number = oversized(), RUNG),
 ];
@@ -92,8 +93,7 @@ fn shown(id: &str) -> Option<Shown> {
         "E15" => number(format!("0{}", "1".repeat(2470))),
         "E18" => number(format!("{}/4", "2".repeat(1300))),
         "E7" | "E9" | "E16" => number("2/2".into()),
-        "E17" | "E21" => number(format!("-1{}", "0".repeat(2470))),
-        "E20" => One(Operand::Value(ratio("1", &t))),
+        "E17" | "E20" | "E21" => number(format!("-1{}", "0".repeat(2470))),
         _ => return None,
     })
 }

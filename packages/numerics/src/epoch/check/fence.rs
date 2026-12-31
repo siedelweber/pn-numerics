@@ -5,9 +5,8 @@ use super::super::arithmetic::{
     verifier::{difference, gain, order, product, quotient, read, sum, wide_difference, wide_order, wide_quotient, wide_sum},
 };
 use super::{
-    Account, Attempt, Check, Checked, Comparison, Detail, Fault, FaultKind, FindingState, Number, Place, Quantity, Refusal,
-    Relation, Support, Tested, Verdict, at, computed, computed_range, epoch, exact, literal, mistake, prove, record,
-    support_subject,
+    Account, Attempt, Check, Checked, Comparison, Fault, FaultKind, Number, Place, Refusal, Relation, Support, Tested, Verdict,
+    at, computed, computed_range, epoch, exact, literal, mistake, prove, record, support_subject,
 };
 use std::cmp::Ordering;
 
@@ -112,43 +111,76 @@ pub(super) fn factor(account: &mut Account, depth: usize, width: &Number) -> Che
     Ok(product(place, width, &scale, account)?)
 }
 
+/// What the strengths of one fence share, the wall, the factor at full strength and the unrounded answers by precision
+/// (´alg:pnwidth:ladder´). An insufficient answer leaves its slot empty and counts as asked.
+pub(super) struct Gains {
+    wall: Number,
+    full: Number,
+    answers: [Option<(Number, Number)>; 3],
+    asked: usize,
+}
+
+impl Gains {
+    /// Form the factor, then pay once for the scratch that all gains use one after the other (´alg:pnwidth:reserve´).
+    pub(super) fn new(account: &mut Account, depth: usize, width: &Number, wall: Number) -> Checked<Self> {
+        let full = factor(account, depth, width)?;
+        account.debit(0, 16_777_216, 0)?;
+        Ok(Self {
+            wall,
+            full,
+            answers: [None, None, None],
+            asked: 0,
+        })
+    }
+}
+
 impl Check {
-    /// Return whether rung one is selected. The caller has opened the attempt finding, established that the support is a
-    /// current ratio, and read and ordered both ends (´alg:pnwidth:reserve´).
+    /// Prove the support at one strength and return whether it passes. The caller has established that it is a current
+    /// ratio and has read and ordered both ends. Every strength starts at the first precision and rounds its own
+    /// products (´alg:pnwidth:ladder´).
     pub(super) fn fence(
         &mut self,
-        depth: usize,
-        width: &Number,
-        wall: &Number,
+        gains: &mut Gains,
+        strength: &Number,
         row: &Attempt,
         ends: (&Number, &Number),
+        position: usize,
     ) -> Checked<bool> {
         let place = fence();
-        let account = &mut self.account;
-        let factor = factor(account, depth, width)?;
-        // All gains below use this scratch one after the other, so it is paid once.
-        account.debit(0, 16_777_216, 0)?;
-        for (bits, step) in [
+        let scale = product(place, &gains.full, strength, &mut self.account)?;
+        for (index, (bits, step)) in [
             (48, "1/281474976710656"),
             (80, "1/1208925819614629174706176"),
             (144, "1/22300745198530623141535718272648361505980416"),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let account = &mut self.account;
             account.visit()?;
-            let Some(pair) = gain(wall, bits + 16, account)? else {
+            if index == gains.asked {
+                let answer = match gain(&gains.wall, bits + 16, account)? {
+                    Some(pair) => Some((read(place, &pair.lower, account)?, read(place, &pair.upper, account)?)),
+                    None => None,
+                };
+                account.row::<Option<(Number, Number)>>()?;
+                gains.answers[index] = answer;
+                gains.asked += 1;
+            } else {
+                account.visit()?;
+            }
+            let Some((lower, upper)) = &gains.answers[index] else {
                 continue;
             };
-            let lower = read(place, &pair.lower, account)?;
-            let upper = read(place, &pair.upper, account)?;
-            let low = product(place, &lower, &factor, account)?;
-            let high = product(place, &upper, &factor, account)?;
+            let low = product(place, lower, &scale, account)?;
+            let high = product(place, upper, &scale, account)?;
             let step = literal(account, place, step)?;
             let a = outward(account, place, &low, &step, false)?;
             let c = outward(account, place, &high, &step, true)?;
             if order(place, &a, &c, account)?.is_gt() {
                 return Err(mistake(account, place));
             }
-            if let Some(selected) = self.contain((a, c), row, ends, bits)? {
+            if let Some(selected) = self.contain((a, c), row, ends, bits, position)? {
                 return Ok(selected);
             }
         }
@@ -162,8 +194,9 @@ impl Check {
         row: &Attempt,
         (low, high): (&Number, &Number),
         bits: u32,
+        position: usize,
     ) -> Checked<Option<bool>> {
-        let place = at(record("Record.attempts.support"), 0);
+        let place = at(record("Record.attempts.support"), position);
         let account = &mut self.account;
         let left = at_most(account, place, (low, low), (&a, &c))?;
         let right = at_most(account, place, (&a, &c), (high, high))?;
@@ -201,13 +234,6 @@ impl Check {
         let ceiling = computed(account, now, one)?;
         let passes = verdict == Verdict::Pass;
         self.less_equal(supplied, ceiling, verdict)?;
-        let selected = if passes {
-            self.account.keep(&row.rung)?
-        } else {
-            let zero = literal(&mut self.account, place, "0")?.into_fraction();
-            self.account.value(&Quantity::Ratio, now, now, zero)?
-        };
-        self.finding(place, FindingState::Established, None).detail = Some(Detail::Selected(selected));
         Ok(Some(passes))
     }
 
@@ -224,8 +250,43 @@ impl Check {
 
 #[cfg(test)]
 mod tests {
-    use super::{Check, fence, literal, outward};
-    use crate::epoch::account::Limits;
+    use super::{Check, Gains, Number, epoch, fence, literal, outward};
+    use crate::epoch::{
+        account::Limits,
+        fixtures::{empty_causes, empty_record},
+    };
+
+    const AMPLE: Limits = Limits {
+        read: u64::MAX,
+        storage: u64::MAX,
+        work: u64::MAX,
+    };
+
+    /// Claim: An insufficient gain is asked for once, like any other (´alg:pnwidth:ladder´), (´conv:pnwidth:roots´).
+    /// Evidence: At the wall 2⁻⁴⁰ no precision suffices (´tab:pnwidth:fence´), so the first strength asks for three gains
+    /// and stops. The walk ends there. Here the same answers are lent once more, and the next strength has to reach the
+    /// same stop for a product and its visits alone. Keeping only the pairs would repeat all three loans.
+    /// ´claim:pnwidth:insufficient-once´
+    /// ´test:unit:insufficient-once´
+    #[test]
+    fn insufficient_once() {
+        let record = empty_record(&empty_causes());
+        let mut check = Check::new(AMPLE);
+        let account = &mut check.account;
+        account.open().unwrap();
+        let [width, wall, zero, four, full, part] =
+            ["1/2", "1/1099511627776", "0", "4", "1", "2/3"].map(|text| literal(account, fence(), text).unwrap());
+        let mut gains = Gains::new(account, 1, &width, wall).ok().unwrap();
+        let mut ask = |strength: &Number| {
+            let before = check.account.usage().work;
+            let answer = check.fence(&mut gains, strength, &record.attempts[0], (&zero, &four), 0);
+            let fault = answer.err().unwrap().fault;
+            assert_eq!((fault.predicate, fault.place), ("precision", epoch("Epoch.expression")));
+            check.account.usage().work - before
+        };
+        let (first, next) = (ask(&full), ask(&part));
+        assert!(10 * next < first, "{next} after {first}");
+    }
 
     /// Claim: However often the bracket doubles, rounding ends one step apart or not at all (´alg:pnwidth:adjacent´).
     /// Evidence: At step 1/4, 13/4 is exact and 10/3 lies strictly between 13/4 and 7/2 after two doublings. Stopping a
@@ -235,11 +296,7 @@ mod tests {
     /// ´test:unit:outward-after-doubling´
     #[test]
     fn outward_after_doubling() {
-        let mut check = Check::new(Limits {
-            read: u64::MAX,
-            storage: u64::MAX,
-            work: u64::MAX,
-        });
+        let mut check = Check::new(AMPLE);
         let account = &mut check.account;
         account.open().unwrap();
         let step = literal(account, fence(), "1/4").unwrap();
