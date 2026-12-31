@@ -350,7 +350,8 @@ pub(crate) enum Operand {
 
 /// Ledger and totals belong to Ledger, allocation and width to Allocation,
 /// Selected to Attempts, Equilibrium to Equilibrium and Safety to Safety.
-/// Selected is the rung that follows from the attempt, one if its support ends at or below one and zero otherwise.
+/// Selected stands with the attempt that decides, as its rung if its support ends at or below one, and otherwise as zero
+/// behind the last positive rung (´alg:pnwidth:prefix´).
 /// Refusal belongs to the deciding part (´tab:pnfirst:findings´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Detail {
@@ -473,8 +474,8 @@ pub(crate) enum Projection {
 /// position. Its text keeps every key, as in `Controller.rules[deadband]`,
 /// `Profile.clips[Opinion].coordinates[reaction]` or, without a domain, `Profile.masses[Opinion]`.
 /// A row that the copy lacks stands at its position in the caller's list.
-/// A missing weight stands at the mass row that requires it; a missing attempt is row zero at
-/// `Record.attempts`. Support ends are `Record.attempts.support.low` and `.high`.
+/// A missing weight stands at the mass row that requires it; a missing attempt stands at its own position in
+/// `Record.attempts` (´conv:pnwidth:attempt´). Support ends are `Record.attempts.support.low` and `.high`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Place {
     pub projection: Projection,
