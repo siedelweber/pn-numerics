@@ -1471,3 +1471,128 @@ fn check_arrival_payment() {
     };
     assert_eq!(fault.witness, Some(Box::new(Witness { within: None, shown })));
 }
+
+/// Claim: A standing whose lower end is the wall passes, and one that reaches the wall only from below stays undecided
+/// (´verif:pnwidth:safety´).
+/// Evidence: A strict test of the lower end loses the first contact, a weak rejection by the upper end the second. The
+/// comparison shows both ends every time.
+/// ´claim:pnwidth:wall-contact´
+/// ´test:unit:wall-contact´
+#[test]
+fn wall_contact() {
+    use super::Verdict::{Fail, Indecisive, Pass};
+    use super::{Fraction, RangeSupport};
+    let causes = registrations();
+    let now = &causes.frame.current;
+    for (low, high, expected) in [("0", "1/20", Fail), ("0", "3/37", Indecisive), ("3/37", "1", Pass)] {
+        let (mut check, books, _) = prepared(&causes);
+        let (points, _) = check.allocation(&causes, &books).ok().unwrap();
+        let mut rows = check.equilibrium(&causes, &books, &points).ok().unwrap();
+        let rate = Support::Range(Box::new(RangeSupport {
+            quantity: Quantity::Ratio,
+            boundary: now.clone(),
+            vintage: now.clone(),
+            lower: Fraction(low.into()),
+            upper: Fraction(high.into()),
+        }));
+        rows[1].reduced = rate.clone();
+        let result = check.gates(&causes, &books, &rows, &ratio("0", now));
+        assert_eq!(result.is_ok(), expected == Pass);
+        let evidence = if let Err(stop) = result {
+            assert_eq!(stop.fault.predicate, "safety");
+            &check.evidence
+        } else {
+            &check.findings.iter().rev().find(|f| f.part == Part::Safety).unwrap().evidence
+        };
+        let [Comparison::Tested(test)] = evidence.as_slice() else {
+            panic!("missing personal comparison");
+        };
+        assert_eq!((&test.left, &test.verdict), (&rate, &expected));
+    }
+}
+
+/// Claim: Every full standing is formed before the first finding of a person. Equal recovered ends become Exact, while the
+/// own pair beside a claim stays a Range (´verif:pnwidth:standing´).
+/// Evidence: The rows of F run against the Actor order, so a place counted along the claims shows. Take back the last
+/// payments until only the first comparison of B is paid. It has to stay, beside the finding of A from the full run. If
+/// only the last product is too large, B is named and A has no finding.
+/// ´claim:pnwidth:personal-pairs´
+/// ´test:unit:personal-pairs´
+#[test]
+fn personal_pairs() {
+    use super::image::Proved;
+    use crate::epoch::{
+        fixtures::{fraction, value},
+        values::{Pair, RangeSupport, TrialRow},
+    };
+    let mut causes = registrations();
+    causes.present.numeraire.number = fraction("2");
+    let now = &causes.frame.current;
+    let pair = |low, high| Pair {
+        lower: fraction(low),
+        upper: fraction(high),
+    };
+    let range = |quantity, lower, upper| RangeSupport {
+        quantity,
+        boundary: now.clone(),
+        vintage: now.clone(),
+        lower: fraction(lower),
+        upper: fraction(upper),
+    };
+    let claims = ["A", "B"].map(|name| TrialRow {
+        actor: key(Key::ACTOR, name),
+        point: ratio("1", now),
+        range: range(Quantity::Ratio, "0", "1"),
+    });
+    let issue = |input: &Causes, storage, high| {
+        let (mut check, books, _) = prepared(&causes);
+        check.account = super::Account::new(super::Operation::Check, Limits { storage, ..AMPLE });
+        check.begin(Part::Equilibrium, 2).unwrap();
+        let proof = Proved {
+            ranges: vec![pair("1", "1"), pair("1/2", high)],
+            pairs: vec![pair("1", "1"), pair("2/3", "7/10")],
+        };
+        let result = check.standings(input, &books, &claims, &proof);
+        (check, result)
+    };
+    let (check, rows) = issue(&causes, u64::MAX, "3/4");
+    let rows = rows.ok().unwrap();
+    assert_eq!(rows[0].reduced, Support::Exact(Box::new(ratio("1", now))));
+    let money = Quantity::Amount(causes.frame.unit.clone());
+    let two = value(money.clone(), "2", now, now);
+    assert_eq!(rows[0].full, Support::Exact(Box::new(two)));
+    assert_eq!(
+        rows[1].reduced,
+        Support::Range(Box::new(range(Quantity::Ratio, "1/2", "3/4")))
+    );
+    assert_eq!(rows[1].full, Support::Range(Box::new(range(money, "1", "3/2"))));
+    let [.., first, last] = check.findings.as_slice() else {
+        panic!("missing standings");
+    };
+    assert_eq!((first.place.row, last.place.row), (Some(1), Some(0)));
+    let [Comparison::Tested(x), Comparison::Tested(y)] = first.evidence.as_slice() else {
+        panic!("missing proof");
+    };
+    let singleton = Support::Range(Box::new(range(Quantity::Ratio, "1", "1")));
+    assert_eq!((&x.right, &y.left), (&singleton, &singleton));
+    let mut storage = check.account.usage().storage;
+    loop {
+        let (cut, result) = issue(&causes, storage - 1, "3/4");
+        let stop = result.err().unwrap();
+        assert_eq!(cut.subject, Some(claims[1].actor.clone()));
+        if cut.evidence.len() == 1 {
+            assert_eq!(cut.evidence, last.evidence[..1]);
+            assert_eq!(cut.findings.last(), Some(first));
+            break;
+        }
+        storage = stop.fault.spent.storage;
+    }
+    let mut huge = causes.clone();
+    huge.present.numeraire.number.0 = format!("1{}", "0".repeat(1233));
+    let (failed, result) = issue(&huge, u64::MAX, "10");
+    let stop = result.err().unwrap();
+    assert_eq!(stop.fault.predicate, "size");
+    assert_eq!(stop.fault.place.row, Some(0));
+    assert_eq!(failed.subject, Some(claims[1].actor.clone()));
+    assert_eq!(failed.findings.len(), check.findings.len() - 2);
+}

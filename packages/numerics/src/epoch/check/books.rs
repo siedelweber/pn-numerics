@@ -1,12 +1,13 @@
 //! Independent ledger and incoming columns (´alg:pnfirst:books´).
 
 use super::super::ordering::{self, CellIndex, CellKey};
-use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Named, Source, Stamp, Standing};
+use super::super::values::{AuthorColumns, Cell, Charge, Detail, Hull, Named, Pair, Source, Stamp, Standing, TrialRow};
+use super::image::Proved;
 use super::{
     Account, Act, Anchor, Causes, Check, Checked, Columns, Comparison, Fault, FindingState, Fraction, Key, Ledger, Maps, Number,
-    Operand, Part, Place, PriceForm, Quantity, Refusal, Relation, Shown, Support, Value, Witness, acts, at, compare_values,
-    computed, empty_ledger, epoch, exact, field, literal, mistake, number, prove, record, sorted, verifier, zero_columns,
-    zero_like,
+    Operand, Part, Place, PriceForm, Quantity, RangeSupport, Refusal, Relation, Shown, Support, Tested, Value, Verdict, Witness,
+    acts, at, compare_values, computed, computed_range, empty_ledger, epoch, exact, field, literal, mistake, number, prove,
+    record, sorted, verifier, zero_columns, zero_like,
 };
 use std::fmt::Write;
 
@@ -403,6 +404,39 @@ impl Check {
         prove(&self.account, pass, place, reason)
     }
 
+    // The lower end alone can establish safety. If only the upper one reaches the wall, safety stays open, and that
+    // defeats the write as well (´alg:pnwidth:write´), (´alg:pninside:gates´).
+    fn safety(&mut self, rate: &Support, wall: &Value) -> Checked {
+        let place = field("Present.w");
+        let range = match rate {
+            Support::Exact(value) => return self.gate(place, value, Relation::GreaterEqual, wall, "safety"),
+            Support::Range(range) => range,
+        };
+        let account = &mut self.account;
+        let low = Number::paid(&range.lower.0, account)?;
+        let least = number(account, place, wall)?;
+        let verdict = if verifier::order(place, &low, &least, account)?.is_ge() {
+            Verdict::Pass
+        } else {
+            let high = Number::paid(&range.upper.0, account)?;
+            if verifier::order(place, &high, &least, account)?.is_lt() {
+                Verdict::Fail
+            } else {
+                Verdict::Indecisive
+            }
+        };
+        let passes = verdict == Verdict::Pass;
+        let evidence = Comparison::Tested(Tested {
+            subject: None,
+            left: Support::Range(Box::new(account.copy(range.as_ref())?)),
+            relation: Relation::GreaterEqual,
+            right: exact(account, wall)?,
+            verdict,
+        });
+        self.witness(evidence)?;
+        prove(&self.account, passes, place, "safety")
+    }
+
     pub(super) fn books(&mut self, causes: &Causes, maps: &Maps<'_>) -> Checked<Books> {
         let authors = maps.completed.rows();
         self.begin(Part::Ledger, authors.len() + 1)?;
@@ -715,6 +749,60 @@ impl Check {
         Ok(result)
     }
 
+    // The standings after a proved Trial. The last product can still defeat the whole part, so every full standing is
+    // formed before the first person gets a finding (´alg:pnwidth:verdict´). A proving pair only stands beside the claim
+    // that it proves and enters no standing (´inv:evidence:supplied-verdict´).
+    pub(super) fn standings(
+        &mut self,
+        causes: &Causes,
+        books: &Books,
+        claims: &[TrialRow],
+        proof: &Proved,
+    ) -> Checked<Vec<Standing>> {
+        let now = &causes.frame.current;
+        let account = &mut self.account;
+        let units = Units {
+            amount: Quantity::Amount(account.keep(&causes.frame.unit)?),
+            boundary: now,
+        };
+        let u = Number::paid(&causes.present.numeraire.number.0, account)?;
+        let mut result = keep_list(account, claims.len())?;
+        for ((claim, rate), &index) in claims.iter().zip(&proof.ranges).zip(&books.offsets) {
+            self.account.visit()?;
+            let place = at(field("Entering.F"), index);
+            let standing = expand(&mut self.account, &units, &u, place, &claim.actor, rate);
+            // A stop at the row belongs to its person, one at the account to nobody.
+            if standing.as_ref().is_err_and(|stop| stop.fault.place == place) {
+                self.person(&claim.actor)?;
+            }
+            result.push(standing?);
+        }
+        for (((claim, pair), standing), &index) in claims.iter().zip(&proof.pairs).zip(&result).zip(&books.offsets) {
+            self.person(&standing.actor)?;
+            self.account.visit()?;
+            // The own pair stays a Range even if its ends are equal (´verif:pnwidth:standing´).
+            for (end, above) in [(&claim.range.lower, false), (&claim.range.upper, true)] {
+                let account = &mut self.account;
+                let end = Number::paid(&end.0, account)?;
+                let claimed = computed(account, now, end)?;
+                let low = Number::paid(&pair.lower.0, account)?;
+                let high = Number::paid(&pair.upper.0, account)?;
+                let own = computed_range(account, now, low, high)?;
+                let (left, right) = if above { (own, claimed) } else { (claimed, own) };
+                self.witness(Comparison::Tested(Tested {
+                    subject: None,
+                    left,
+                    relation: Relation::LessEqual,
+                    right,
+                    verdict: Verdict::Pass,
+                }))?;
+            }
+            let detail = Detail::Equilibrium(self.account.keep(standing)?);
+            self.detail(at(field("Entering.F"), index), detail);
+        }
+        Ok(result)
+    }
+
     // The standing r and ur from each point, with B = uHr as the check (´alg:pnfirst:image´).
     pub(super) fn equilibrium(&mut self, causes: &Causes, books: &Books, points: &[Value]) -> Checked<Vec<Standing>> {
         let authors = &books.ledger.authors;
@@ -782,9 +870,6 @@ impl Check {
             let place = at(field("Entering.F"), index);
             let account = &mut self.account;
             account.visit()?;
-            let Support::Exact(rate) = &person.reduced else {
-                return Err(mistake(account, place));
-            };
             let mut stamps = keep_list(account, group.len())?;
             for &offset in group {
                 account.visit()?;
@@ -795,8 +880,7 @@ impl Check {
                     reduced: account.keep(&person.reduced)?,
                 });
             }
-            let wall = field("Present.w");
-            self.gate(wall, rate, Relation::GreaterEqual, &causes.present.wall, "safety")?;
+            self.safety(&person.reduced, &causes.present.wall)?;
             self.detail(place, Detail::Safety(stamps));
         }
         self.begin(Part::Door, 1)?;
@@ -1027,4 +1111,37 @@ pub(in crate::epoch) fn hop(
         });
     }
     Ok(result)
+}
+
+// The lower end is multiplied first, and equal ends need only that one product (´alg:pnwidth:recover´).
+fn expand(account: &mut Account, units: &Units<'_>, u: &Number, place: Place, actor: &Key, rate: &Pair) -> Checked<Standing> {
+    let now = units.boundary;
+    let product = |account: &mut Account, end: &Number| {
+        verifier::product(place, u, end, account).map_err(|f| calculation(account, f, "multiply", "full", None))
+    };
+    let low = Number::paid(&rate.lower.0, account)?;
+    let least = product(account, &low)?;
+    let (reduced, full) = if account.same(&rate.lower, &rate.upper)? {
+        let reduced = computed(account, now, low)?;
+        account.row::<Value>()?;
+        (reduced, Support::Exact(Box::new(units.amount(account, least)?)))
+    } else {
+        let high = Number::paid(&rate.upper.0, account)?;
+        let greatest = product(account, &high)?;
+        let reduced = computed_range(account, now, low, high)?;
+        account.row::<RangeSupport>()?;
+        let full = RangeSupport {
+            quantity: account.keep(&units.amount)?,
+            boundary: account.keep(now)?,
+            vintage: account.keep(now)?,
+            lower: least.into_fraction(),
+            upper: greatest.into_fraction(),
+        };
+        (reduced, Support::Range(Box::new(full)))
+    };
+    Ok(Standing {
+        actor: account.keep(actor)?,
+        reduced,
+        full,
+    })
 }
