@@ -147,7 +147,6 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     if !gates_pass {
         return Ok(Evaluation::Rejected(Box::new(assessment)));
     }
-    // W decides here, not the rung. At a positive W the fence has failed (´arg:pnwidth:upper´).
     let AfterSolvency::Judged(answer) = &assessment.after else {
         return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
     };
@@ -157,12 +156,16 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     let controller = &subject.causes.controller;
     let grid = controller.next_representation.delivery.grid();
     let present = &subject.causes.present;
+    // W is asked before the rung, which is one at W=0 too, where T would divide by zero (´alg:pnwidth:controller´). At a
+    // positive W the rung tells which side the fence has settled (´arg:pnwidth:upper´).
     let choice = if account.equal(width.number.0.as_bytes(), b"0")? {
         price::choose_at_zero(account, &subject.wall, &present.wall)?
+    } else if account.equal(answer.solution.rung.number.0.as_bytes(), b"1")? {
+        price::decide(account, &width.number, &present.wall, grid.is_none(), Direction::Down)?
     } else if grid.is_some() {
         choose(account, &width.number, &present.wall)?
     } else {
-        price::decide(account, &width.number, &present.wall, true)?
+        price::decide(account, &width.number, &present.wall, true, Direction::Up)?
     };
     let frame = &subject.causes.frame;
     let next = &frame.successor;

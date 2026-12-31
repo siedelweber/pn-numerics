@@ -175,16 +175,42 @@ pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Resul
 /// Once H fails, D ≤ w/20 proves the cap without a second gain. Both step caps count from the old wall
 /// (´tab:pnwidth:probe´).
 pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) -> Result<Choice, Fault> {
-    decide(a, width, wall, false)
+    decide(a, width, wall, false, Direction::Up)
 }
 
-// Only Exact needs the last failure as evidence (´alg:pnwidth:show´). Grid uses the proved direction and T.
-pub(super) fn decide(a: &mut Account, width: &Fraction, wall: &Value, exact: bool) -> Result<Choice, Fault> {
+// The fence has settled one side of the band, so only the edge on the other side is asked: H upward after a failure, L
+// downward after a pass (´arg:pnwidth:upper´). The last question stands at the cap, or at the floor where the cap reaches
+// it. Only Exact needs its failure as evidence (´alg:pnwidth:show´). Grid uses the proved direction and T.
+pub(in crate::epoch) fn decide(
+    a: &mut Account,
+    width: &Fraction,
+    wall: &Value,
+    exact: bool,
+    direction: Direction,
+) -> Result<Choice, Fault> {
     let width = read(WALL, width, a)?;
     let target = quotient(WALL, &literal(a, WALL, "2/5")?, &width, a)?;
     let w = read(WALL, &wall.number, a)?;
-    let h = product(WALL, &w, &literal(a, WALL, "21/20")?, a)?;
-    match probe(a, &h, Relation::LessEqual, &target, &wall.boundary)? {
+    let (edge, inside, reached) = match direction {
+        Direction::Up => ("21/20", Relation::LessEqual, Relation::GreaterEqual),
+        Direction::Down => ("19/20", Relation::GreaterEqual, Relation::LessEqual),
+    };
+    let edge = product(WALL, &w, &literal(a, WALL, edge)?, a)?;
+    let floor = match direction {
+        Direction::Up => None,
+        Direction::Down => Some(literal(a, WALL, "3/37")?),
+    };
+    // L on the floor or below it holds without a gain (´tab:pnwidth:probe´).
+    let floored = match &floor {
+        Some(floor) => order(WALL, &edge, floor, a)?.is_le(),
+        None => false,
+    };
+    let test = if floored {
+        ChoiceProbe::Pass
+    } else {
+        probe(a, &edge, inside, &target, &wall.boundary)?
+    };
+    match test {
         ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
         ChoiceProbe::Pass => {
             let ideal = a.keep(&wall.number)?;
@@ -193,29 +219,39 @@ pub(super) fn decide(a: &mut Account, width: &Fraction, wall: &Value, exact: boo
         ChoiceProbe::Fail(_) => {}
     }
     let step = largest_step(a, WALL, &w)?;
-    let edge = product(WALL, &w, &literal(a, WALL, "1/20")?, a)?;
-    let clipped = order(WALL, &step, &edge, a)?.is_le();
-    let cap = sum(WALL, &w, &step, a)?;
+    let margin = product(WALL, &w, &literal(a, WALL, "1/20")?, a)?;
+    let clipped = order(WALL, &step, &margin, a)?.is_le();
+    let mut end = match direction {
+        Direction::Up => sum(WALL, &w, &step, a)?,
+        Direction::Down => difference(WALL, &w, &step, a)?,
+    };
+    let mut branch: &[u8] = b"cap";
     if !clipped {
-        match probe(a, &cap, Relation::GreaterEqual, &target, &wall.boundary)? {
+        if let Some(floor) = floor
+            && order(WALL, &end, &floor, a)?.is_le()
+        {
+            end = floor;
+            branch = b"floor";
+        }
+        match probe(a, &end, reached.clone(), &target, &wall.boundary)? {
             ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
             ChoiceProbe::Fail(ends) if exact => {
                 a.row::<GainComparison>()?;
-                let (cap, target) = (cap.into_fraction(), target.into_fraction());
-                let test = dated(a, &wall.boundary, cap, Relation::GreaterEqual, target, ends, Verdict::Fail)?;
+                let (end, target) = (end.into_fraction(), target.into_fraction());
+                let test = dated(a, &wall.boundary, end, reached, target, ends, Verdict::Fail)?;
                 return Ok(Choice::Undecided(Comparison::Gain(test)));
             }
             ChoiceProbe::Fail(_) => {
                 return Ok(Choice::Inverse {
                     branch: named(a, b"inverse")?,
-                    direction: Direction::Up,
+                    direction,
                     target: target.into_fraction(),
                 });
             }
             ChoiceProbe::Pass => {}
         }
     }
-    chosen(a, b"cap", cap.into_fraction())
+    chosen(a, branch, end.into_fraction())
 }
 
 #[cfg(test)]
