@@ -7,7 +7,7 @@ use super::digits::{Powers, identity};
 use super::fence::{exhausted, outward};
 use super::hop::{Mass, pass};
 use super::producer::{Number, difference, order, quotient, sum};
-use super::scores::{Score, bases, tilt};
+use super::scores::{Roots, Score, bases, tilt};
 use super::{
     Account, Epoch, Fault, FaultKind, Fraction, Image, Key, Measure, Phase, Place, Quantity, RangeSupport, place, recover, rows,
 };
@@ -37,7 +37,7 @@ fn image(
         *base = bases(a, &mut p, b, map.actors, map.cells)?;
     }
     let Some(scores) = base else { return Ok(None) };
-    let Some(scores) = tilt(a, &mut p, b, scores, map.wall, point)? else {
+    let Some(scores) = tilt(a, &mut p, b, scores, map.wall, point, &mut Roots::default())? else {
         return Ok(None);
     };
     ordered(a, &scores)?;

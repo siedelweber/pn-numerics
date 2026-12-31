@@ -17,20 +17,17 @@ pub(in crate::epoch) struct Score {
 }
 
 // The keys borrow canonical text. Offsets into the answers survive insertion of an earlier key (´conv:pnwidth:scores´).
-#[derive(Default)]
-struct Questions<'a> {
+struct Questions<'a, T> {
     keys: Vec<([&'a str; 2], usize)>,
-    answers: Vec<Digits>,
+    answers: Vec<T>,
 }
 
-impl<'a> Questions<'a> {
+impl<'a, T> Questions<'a, T> {
     fn ask(
         &mut self,
         a: &mut Account,
-        p: &mut Powers,
-        bits: u32,
         key: [&'a str; 2],
-        question: impl FnOnce(&mut Account) -> Result<Option<Pair>, Fault>,
+        question: impl FnOnce(&mut Account) -> Result<Option<T>, Fault>,
     ) -> Result<Option<usize>, Fault> {
         a.visit()?;
         let (mut low, mut high) = (0, self.keys.len());
@@ -50,15 +47,12 @@ impl<'a> Questions<'a> {
                 Greater => low = mid + 1,
             }
         }
-        let Some(pair) = question(a)? else {
+        let Some(answer) = question(a)? else {
             return Ok(None);
         };
-        let lower = Number::paid(&pair.lower.0, a)?;
-        let upper = Number::paid(&pair.upper.0, a)?;
-        let answer = enclose(a, p, bits, (&lower, &upper))?;
         let index = self.answers.len();
         a.row::<([&str; 2], usize)>()?;
-        a.row::<Digits>()?;
+        a.row::<T>()?;
         // One more place can move a whole list, and that grows with the square of the different keys. Paid by blocks it stays
         // far below the question just asked. One sort of all keys would avoid it, but then a hit would need storage.
         a.order(1, size_of_val(self.keys.as_slice()))?;
@@ -72,6 +66,12 @@ impl<'a> Questions<'a> {
     }
 }
 
+fn rounded(a: &mut Account, p: &mut Powers, bits: u32, pair: &Pair) -> Result<Digits, Fault> {
+    let lower = Number::paid(&pair.lower.0, a)?;
+    let upper = Number::paid(&pair.upper.0, a)?;
+    enclose(a, p, bits, (&lower, &upper))
+}
+
 /// Cells already stand in first-act order. The frozen recipient survives removal of the signs (´alg:pnwidth:bases´).
 pub(in crate::epoch) fn bases(
     a: &mut Account,
@@ -81,9 +81,11 @@ pub(in crate::epoch) fn bases(
     cells: &[&Cell],
 ) -> Result<Option<Vec<Score>>, Fault> {
     let people = sorted(a, actors, |key| (key, None))?;
-    let mut weights = Questions::default();
     let unit = Number::paid("1", a)?;
-    weights.answers = rows(a, 1)?;
+    let mut weights = Questions {
+        keys: Vec::new(),
+        answers: rows(a, 1)?,
+    };
     weights.answers.push(enclose(a, p, bits, (&unit, &unit))?);
     let mut terms = rows::<(usize, usize, usize)>(a, actors.len() + cells.len())?;
     for home in 0..actors.len() {
@@ -103,8 +105,9 @@ pub(in crate::epoch) fn bases(
         let weight = if a.equal(x.as_bytes(), b"1")? && a.equal(y.as_bytes(), b"1")? {
             0
         } else {
-            let Some(index) = weights.ask(a, p, bits, key, |a| {
-                root(&Number::paid(x, a)?, &Number::paid(y, a)?, bits + 16, a)
+            let Some(index) = weights.ask(a, key, |a| {
+                let answer = root(&Number::paid(x, a)?, &Number::paid(y, a)?, bits + 16, a)?;
+                answer.map(|pair| rounded(a, p, bits, &pair)).transpose()
             })?
             else {
                 return Ok(None);
@@ -135,6 +138,29 @@ pub(in crate::epoch) fn bases(
     Ok(Some(result))
 }
 
+/// The pairs as nrz gave them, in order of first recipient, and for each person the place of theirs (´alg:pnwidth:roots´).
+#[derive(Default)]
+pub(in crate::epoch) struct Roots {
+    pairs: Vec<Pair>,
+    targets: Vec<Option<usize>>,
+}
+
+/// Equal ends need just one question (´conv:pnwidth:roots´).
+pub(in crate::epoch) fn next(a: &mut Account, g: u32, pair: &Pair) -> Result<Option<Pair>, Fault> {
+    let one = Number::paid("1", a)?;
+    let ask = |a: &mut Account, x: &Fraction| root(&Number::paid(&x.0, a)?, &one, g, a);
+    let Some(mut answer) = ask(a, &pair.lower)? else {
+        return Ok(None);
+    };
+    if !a.equal(pair.lower.0.as_bytes(), pair.upper.0.as_bytes())? {
+        let Some(last) = ask(a, &pair.upper)? else {
+            return Ok(None);
+        };
+        answer.upper = last.upper;
+    }
+    Ok(Some(answer))
+}
+
 /// Only incoming off-diagonal entries need an activation. At zero tilt the caller passes the bases directly
 /// (´alg:pnwidth:tilt´).
 pub(in crate::epoch) fn tilt(
@@ -144,7 +170,42 @@ pub(in crate::epoch) fn tilt(
     bases: &[Score],
     wall: &Fraction,
     point: &[Fraction],
+    roots: &mut Roots,
 ) -> Result<Option<Vec<Score>>, Fault> {
+    if roots.targets.is_empty() {
+        let Some(first) = activate(a, bits + 16, bases, wall, point)? else {
+            return Ok(None);
+        };
+        *roots = first;
+    } else {
+        for pair in &mut roots.pairs {
+            a.visit()?;
+            let Some(answer) = next(a, bits + 16, pair)? else {
+                return Ok(None);
+            };
+            *pair = answer;
+        }
+    }
+    // Only this hop sees the rounded powers. The next root is taken of the pair (´arg:pninside:roots´).
+    let mut powers = rows::<Digits>(a, roots.pairs.len())?;
+    for pair in &roots.pairs {
+        a.visit()?;
+        powers.push(rounded(a, p, bits, pair)?);
+    }
+    let mut result = rows::<Score>(a, bases.len())?;
+    for score in bases {
+        a.visit()?;
+        a.order(1, size_of::<usize>())?;
+        let weight = match roots.targets[score.to] {
+            Some(index) if score.from != score.to => product(a, p, bits, &score.weight, &powers[index])?,
+            _ => score.weight.copy(a)?,
+        };
+        result.push(Score { weight, ..*score });
+    }
+    Ok(Some(result))
+}
+
+fn activate(a: &mut Account, g: u32, bases: &[Score], wall: &Fraction, point: &[Fraction]) -> Result<Option<Roots>, Fault> {
     let mut targets = rows::<Option<usize>>(a, point.len())?;
     targets.resize(point.len(), None);
     for score in bases {
@@ -154,7 +215,10 @@ pub(in crate::epoch) fn tilt(
             targets[score.to] = Some(0);
         }
     }
-    let mut cache = Questions::default();
+    let mut cache = Questions {
+        keys: Vec::new(),
+        answers: Vec::new(),
+    };
     let w = Number::paid(&wall.0, a)?;
     for (slot, z) in targets.iter_mut().zip(point) {
         a.visit()?;
@@ -165,23 +229,16 @@ pub(in crate::epoch) fn tilt(
             } else {
                 (&wall.0, &w)
             };
-            *slot = cache.ask(a, p, bits, [text, ""], |a| activation(s, bits + 16, a))?;
+            *slot = cache.ask(a, [text, ""], |a| activation(s, g, a))?;
             if slot.is_none() {
                 return Ok(None);
             }
         }
     }
-    let mut result = rows::<Score>(a, bases.len())?;
-    for score in bases {
-        a.visit()?;
-        a.order(1, size_of::<usize>())?;
-        let weight = match targets[score.to] {
-            Some(index) if score.from != score.to => product(a, p, bits, &score.weight, &cache.answers[index])?,
-            _ => score.weight.copy(a)?,
-        };
-        result.push(Score { weight, ..*score });
-    }
-    Ok(Some(result))
+    Ok(Some(Roots {
+        pairs: cache.answers,
+        targets,
+    }))
 }
 
 #[cfg(test)]
@@ -189,6 +246,29 @@ mod tests {
     use super::*;
     use crate::epoch::account::Usage;
     use crate::epoch::values::Operation;
+
+    /// Claim: Equal ends take the work of one root (´conv:pnwidth:roots´).
+    /// Evidence: Asking twice gives the same pair. Compare work against one direct loan with the literal
+    /// and one equality test. A second loan or an unpaid comparison changes the spend.
+    /// ´claim:pnwidth:evaluate-single-root´
+    /// ´test:unit:equal-ends-take-one-root´
+    #[test]
+    fn equal_ends_take_one_root() -> Result<(), Fault> {
+        let limits = super::super::tests::wide();
+        let mut a = Account::new(Operation::Evaluate, limits);
+        let mut reference = Account::new(Operation::Evaluate, limits);
+        let pair = Pair {
+            lower: Fraction("1/256".into()),
+            upper: Fraction("1/256".into()),
+        };
+        let one = Number::paid("1", &mut reference)?;
+        let x = Number::paid("1/256", &mut reference)?;
+        let expected = root(&x, &one, 64, &mut reference)?;
+        reference.equal(b"1/256", b"1/256")?;
+        assert_eq!(next(&mut a, 64, &pair)?, expected);
+        assert_eq!(a.usage(), reference.usage());
+        Ok(())
+    }
 
     /// Claim: A repeated key finds its own answer again, without a question, storage or a loan.
     /// Evidence: Each of the three keys goes before the earlier ones, and two share their first magnitude. In the second round
@@ -205,22 +285,18 @@ mod tests {
             ..Usage::default()
         };
         let mut a = Account::new(Operation::Evaluate, limits);
-        let mut other = Account::new(Operation::Evaluate, limits);
-        let mut p = Powers::new(4);
-        let mut questions = Questions::default();
+        let mut questions = Questions {
+            keys: Vec::new(),
+            answers: Vec::new(),
+        };
         let keys = [(["1/4", "1/2"], "3/8"), (["1/2", "1/8"], "1/4"), (["1/2", "1/4"], "5/16")];
         for (key, text) in keys {
-            let pair = Pair {
-                lower: Fraction(text.into()),
-                upper: Fraction(text.into()),
-            };
-            questions.ask(&mut a, &mut p, 4, key, |_| Ok(Some(pair))).unwrap();
+            questions.ask(&mut a, key, |_| Ok(Some(text))).unwrap();
         }
         let first = a.usage();
         for (key, text) in keys {
-            let index = questions.ask(&mut a, &mut p, 4, key, |_| Ok(None)).unwrap().unwrap();
-            let answer = questions.answers[index].copy(&mut other).unwrap().into_pair();
-            assert_eq!(answer.lower.0, text);
+            let index = questions.ask(&mut a, key, |_| Ok(None)).unwrap().unwrap();
+            assert_eq!(questions.answers[index], text);
         }
         let second = a.usage();
         assert_eq!((second.storage, second.work - first.work), (first.storage, 6 + 4 + 7));

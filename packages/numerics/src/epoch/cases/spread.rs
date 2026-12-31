@@ -50,7 +50,7 @@ mod forward {
 fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Reply<Result<Answer, Fault>> {
     let mut a = opened(half, storage, work);
     macro_rules! enter {
-        ($route:path, $numbers:path) => {{
+        ($route:path, $numbers:path $(, $roots:expr)?) => {{
             use $numbers as numbers;
             use $route as route;
             let mut powers = route::Powers::new(32);
@@ -81,7 +81,7 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
                 }
                 Tilt(edges, wall, point) => {
                     let point: Vec<_> = point.iter().copied().map(fraction).collect();
-                    route::tilt(&mut a, &mut powers, b, &supplied(edges), &fraction(wall), &point).map(show)
+                    route::tilt(&mut a, &mut powers, b, &supplied(edges), &fraction(wall), &point $(, $roots)?).map(show)
                 }
                 Pass(unit, people, edges) => {
                     let values: Vec<_> = people.iter().map(|person| person.map(fraction)).collect();
@@ -102,7 +102,7 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
         }};
     }
     let result = match half {
-        Evaluate => enter!(forward, producer),
+        Evaluate => enter!(forward, producer, &mut evaluate::scores::Roots::default()),
         Check => enter!(check::probe, verifier),
     };
     closed(half, a, result)
