@@ -1,4 +1,5 @@
 //! Check's exact numbers and its questions to nrz. No Evaluate operation is used here.
+//! The transport of the trial will ask for one activation at each clamped coordinate (´alg:pnwidth:transport´).
 
 use std::cmp::Ordering;
 
@@ -6,6 +7,7 @@ use super::{Permit, lend, lend_question, lend_wide};
 use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
+    leaves::place,
     values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Pair, Place, Projection, Quantity, Question, Value},
 };
 use nrz_cas::{
@@ -24,6 +26,13 @@ use nrz_cas::{
 pub(crate) struct Number(String);
 
 impl Number {
+    /// A paid copy of a text that Check has proved or writes itself. `read` would open a loan to test it once more
+    /// (´tab:pnfirst:charges´).
+    pub fn paid(text: &str, account: &mut Account) -> Result<Self, Fault> {
+        account.text(text.len())?;
+        Ok(Self(text.into()))
+    }
+
     pub fn text(&self) -> &str {
         &self.0
     }
@@ -501,6 +510,72 @@ pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<
     ask_width(&question, precision, account)
 }
 
+/// Pay for one node and return its number. Doubling the list would request rows that nobody has paid
+/// (´dec:pnfirst:charges´).
+fn push_node(nodes: &mut Vec<Node>, node: Node, account: &mut Account) -> Result<u32, Fault> {
+    account.row::<Node>()?;
+    let index = u32::try_from(nodes.len()).map_err(|_| identity(account))?;
+    nodes.reserve_exact(1);
+    nodes.push(node);
+    Ok(index)
+}
+
+/// The fourth root of Q(t)/Q(1) with Q(x)=√(h(1−h/400))·sigmoid(2 ln(2)x) and h=tanh(x). One question holds every root
+/// and the division, so nrz checks them together (´alg:pnwidth:one-activation´).
+pub(super) fn activation_term(one: Number, t: Number, account: &mut Account) -> Result<Question, Fault> {
+    use crate::epoch::values::{Difference, Power, Product, Quotient};
+    use Node::{Divide, Literal, Logarithm, Multiply, PositivePower, Sigmoid, SquareRoot, Subtract, Tanh};
+
+    account.row::<Question>()?;
+    account.text("2".len() + "1/400".len() + "1/4".len())?;
+    let mut nodes = Vec::new();
+    let mut push = |node| push_node(&mut nodes, node, account);
+    let times = |left, right| Multiply(Product { left, right });
+    let one = push(Literal(one.into_fraction()))?;
+    let t = push(Literal(t.into_fraction()))?;
+    let two = push(Literal(Fraction("2".into())))?;
+    let bleed = push(Literal(Fraction("1/400".into())))?;
+    let log = push(Logarithm(two))?;
+    let beta = push(times(two, log))?;
+    let mut influence = |x| -> Result<u32, Fault> {
+        let argument = push(times(beta, x))?;
+        let z = push(Sigmoid(argument))?;
+        let h = push(Tanh(x))?;
+        let loss = push(times(h, bleed))?;
+        let remaining = push(Subtract(Difference {
+            minuend: one,
+            subtrahend: loss,
+        }))?;
+        let base = push(times(h, remaining))?;
+        let root = push(SquareRoot(base))?;
+        push(times(root, z))
+    };
+    let dividend = influence(t)?;
+    let divisor = influence(one)?;
+    let base = push(Divide(Quotient { dividend, divisor }))?;
+    push(PositivePower(Power {
+        base,
+        exponent: Fraction("1/4".into()),
+    }))?;
+    Ok(Question {
+        pairs: vec![],
+        nodes,
+        goal: Goal::Width,
+    })
+}
+
+/// The argument t=s/(1+s) comes first, so a standing that is too large stops before the question is paid
+/// (´conv:pnwidth:activation´).
+pub(crate) fn activation(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    check_precision(precision, account)?;
+    let trial = place(Projection::Epoch, "Epoch.trial");
+    let one = Number::paid("1", account)?;
+    let denominator = sum(trial, &one, s, account)?;
+    let t = quotient(trial, s, &denominator, account)?;
+    let question = activation_term(one, t, account)?;
+    ask_width(&question, precision, account)
+}
+
 /// The two occurrences of 1−t² share a link. The last product scales all three terms (´alg:pnwidth:term´).
 pub(super) fn gain_term(one: Number, p: Number, slope: Number, account: &mut Account) -> Result<Question, Fault> {
     use crate::epoch::values::{Difference, Product, Quotient, Sum};
@@ -513,14 +588,7 @@ pub(super) fn gain_term(one: Number, p: Number, slope: Number, account: &mut Acc
     // The three numbers moved in are paid, so only 2, 4, 8 and 1/400 are new texts (´tab:pnfirst:charges´).
     account.text("248".len() + "1/400".len())?;
     let mut nodes = Vec::new();
-    let mut push = |node: Node| -> Result<u32, Fault> {
-        account.row::<Node>()?;
-        let index = u32::try_from(nodes.len()).map_err(|_| identity(account))?;
-        // Doubling the list would request rows that nobody has paid (´dec:pnfirst:charges´).
-        nodes.reserve_exact(1);
-        nodes.push(node);
-        Ok(index)
-    };
+    let mut push = |node| push_node(&mut nodes, node, account);
     let one = push(Literal(one.into_fraction()))?;
     let p = push(Literal(p.into_fraction()))?;
     let slope = push(Literal(slope.into_fraction()))?;
@@ -700,6 +768,38 @@ mod tests {
             let result = wide_sum(EXPRESSION, &nine, &Number(addend.into()), &permit, &mut account).unwrap();
             assert_eq!(result.text(), expected);
             assert_eq!(result.0.capacity(), expected.len());
+        }
+    }
+
+    /// Claim: Only the new literals 2 and 1/400 and the exponent cost text beside the exact argument and the two ends
+    /// (´conv:pnwidth:activation´).
+    /// Evidence: Count six shared or input nodes, eight per Q and two for the ratio and power. Charging either
+    /// moved literal twice changes the total. Charging the question before addition changes the first refusal.
+    /// ´claim:pnwidth:check-activation-storage´
+    /// ´test:unit:check-activation-storage´
+    #[test]
+    fn check_activation_storage() {
+        for (s, precision, texts) in [("1", 64, "121/2"), ("1/3", 48, "14/31/4")] {
+            let limits = Usage {
+                storage: 1 << 20,
+                work: 1 << 40,
+                read: 0,
+            };
+            let mut account = Account::new(Operation::Check, limits);
+            let input = Number(s.into());
+            let ends = activation(&input, precision, &mut account).unwrap().unwrap();
+            let receipt = account.reply(()).receipt;
+            let bytes = texts.len() + "21/4001/4".len() + ends.lower.0.len() + ends.upper.0.len();
+            assert_eq!(
+                receipt.usage.storage,
+                (size_of::<Question>() + 24 * size_of::<Node>() + bytes) as u64
+            );
+            assert_eq!(receipt.usage.work - receipt.child_work, 49);
+            let mut short = Account::new(Operation::Check, Usage { storage: 1, ..limits });
+            let stop = activation(&input, precision, &mut short).unwrap_err();
+            assert_eq!(stop.predicate, "limit");
+            assert_eq!(short.usage().storage, 1);
+            assert!(short.usage().work > 0);
         }
     }
 
