@@ -37,6 +37,9 @@ pub(super) fn opening() -> Vec<Finding> {
 }
 
 fn offset(id: &str, a: &Key) -> u32 {
+    if let Some(row) = wire::find(id) {
+        return u32::try_from(row.people().rev().position(|who| actor(who) == *a).unwrap()).unwrap();
+    }
     let order = match id {
         "V2" => &["B"][..],
         "Q3" => &["D", "C", "B", "A"][..],
@@ -45,7 +48,7 @@ fn offset(id: &str, a: &Key) -> u32 {
         "W1" | "V19" | "W9" | "W10" | "W11" => &["C", "A", "B"][..],
         "Q18" => &["B", "A", "C"][..],
         "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "Q2" | "Q4" | "Q7" | "Q8" | "Q23" | "Q31" | "Q34"
-        | "BigFull" | "DownToGrid" => &["B", "A"][..],
+        | "DownToGrid" => &["B", "A"][..],
         "W6" => &["B", "AB"][..],
         _ if whole::epoch(id) == Some("Chain") => &["B", "C", "A"][..],
         _ if whole::epoch(id).is_some() => &["B", "A"][..],
@@ -95,8 +98,7 @@ pub(super) fn emission(id: &str, p: &amounts::Person, pass: bool) -> Comparison 
     )
 }
 
-fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
-    let data = amounts::numbers(id);
+fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>, data: &Numbers) {
     for ((source, hull), p) in sol.sources.iter().zip(&sol.hulls).zip(&data.people) {
         let cells = sol.cells.iter().filter(|x| x.author == source.actor).cloned().collect();
         let d = Detail::Allocation(cells, Box::new(source.clone()), Box::new(hull.clone()));
@@ -144,7 +146,7 @@ fn supported(id: &str, [lower, upper]: [&str; 2], [above, below, fence]: [Verdic
 }
 
 /// The same for the record that Evaluate delivers at an open hull. Its own range lies above one.
-pub(super) fn published(id: &str) -> Vec<Comparison> {
+fn published(id: &str) -> Vec<Comparison> {
     use Verdict::{Fail, Pass};
     let Some(Support::Range(own)) = write::fresh(id, Operation::Evaluate) else {
         panic!("{id} has no range")
@@ -173,7 +175,13 @@ fn gates(id: &str, data: &Numbers, a: &Assessment, b: &Admission, findings: &mut
     }
     let door = assessment::door(data, data.door[0], data.door[3]);
     findings.push(closed(Door, "Epoch.door", None, vec![door]));
-    let compared = if branch_row(id) { evidence(id) } else { vec![] };
+    let compared = if let Some(row) = wire::find(id) {
+        wire::delivery(row)
+    } else if branch_row(id) {
+        evidence(id)
+    } else {
+        vec![]
+    };
     findings.push(closed(Delivery, "Epoch.Schedule", None, compared));
 }
 
@@ -228,21 +236,25 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
 }
 
 pub(super) fn recovered(id: &str) -> Judgment {
-    finish(
-        id,
-        complete(id, &amounts::numbers(id), write::support(id), &whole::proofs(id)),
-    )
+    beside(id, &[])
+}
+
+/// The same beside the findings of a call, whose own ranges meet numbers from outside before they stand here.
+pub(super) fn beside(id: &str, found: &[Finding]) -> Judgment {
+    let proofs = whole::proofs(id, found);
+    finish(id, complete(id, &amounts::numbers(id), write::support(id), &proofs))
 }
 
 /// Check with these books and this support, as if nothing failed. The comparisons of a Trial stand beside the standings of
 /// its persons, and without them the image is Unique.
 pub(super) fn complete(id: &str, data: &Numbers, support: [&str; 2], proofs: &[Vec<Comparison>]) -> Judgment {
-    let a = assessment::filled(id, data, (!proofs.is_empty()).then_some(support[1]));
+    let trial = !proofs.is_empty() && !whole::less("1", support[1]);
+    let a = assessment::filled(id, data, trial.then_some(support[1]));
     let mut findings = opening();
     accounts(id, &a, &mut findings);
     let mut conclusion = Conclusion::Invalid;
     if let AfterSolvency::Judged(b) = &a.after {
-        allocation(id, &b.solution, &mut findings);
+        allocation(id, &b.solution, &mut findings, data);
         findings.push(attempt(id, support));
         for (i, row) in b.solution.standing.iter().enumerate() {
             let proof = proofs.get(i).cloned().unwrap_or_default();
@@ -272,13 +284,13 @@ pub(super) fn before_stop(id: &str) -> Vec<Finding> {
         panic!("{id} does not reach allocation")
     };
     let mut findings = books(id);
-    allocation(id, &b.solution, &mut findings);
+    allocation(id, &b.solution, &mut findings, &amounts::numbers(id));
     findings.push(attempt(id, write::support(id)));
     findings
 }
 
 // The gain at a wall lies between this multiple of 1/2⁴⁸ and the next, calculated by hand (´calc:pnwidth:gain´).
-fn gain(x: &str, relation: Relation, target: &str, verdict: Verdict) -> Comparison {
+pub(super) fn gain(x: &str, relation: Relation, target: &str, verdict: Verdict) -> Comparison {
     let i = match x {
         "3/37" => 439_385_151_548_358,
         "1653/20000" => 431_019_776_824_252,
@@ -373,12 +385,14 @@ pub(super) fn evidence(id: &str) -> Vec<Comparison> {
     };
     #[rustfmt::skip]
     let mut list = match write::base_id(id) {
-        "Door" | "Doubled" => vec![gain("63/740", Le, "4", Pass), le("57/740", "3/37", true)],
-        "Q9" | "Q12" | "Q14" => outward_cap("2/5", Pass),
-        "Q10" => outward_cap("111/100", Pass),
-        "Q15" | "Q16" | "Q17" | "Q18" | "Q33" | "Q38" | "Q39" => outward_cap("1/5", Pass),
-        "Lead" | "Three" | "Equal" | "Announce" | "Carry" => vec![gain("861/10000", Le, "4/5", Fail), le("41/5000", "41/10000", false), gain("451/5000", Ge, "4/5", Pass)],
+        "Door" | "Doubled" => vec![gain("63/740", Le, "32/15", Pass), le("57/740", "3/37", true)],
+        "Q9" | "Q12" | "Q14" => outward_cap("16/75", Pass),
+        "Q10" | "Q11" => outward_cap("74/125", Pass),
+        "Q15" | "Q16" | "Q17" | "Q18" | "Q38" | "Q39" => outward_cap("8/75", Pass),
+        "Q33" => outward_cap("16/225", Pass),
+        "Lead" | "Three" | "Equal" | "Announce" | "Carry" => vec![gain("861/10000", Le, "32/75", Fail), le("41/5000", "41/10000", false), gain("451/5000", Ge, "32/75", Pass)],
         "HoldNew" | "LowHold" | "HoldLow" => vec![gain("63/740", Le, "20/13", Pass), le("57/740", "3/37", true)],
+        "SettledStraddle" => vec![gain("63/740", Le, "3515081212386869/2251799813685248", Pass), le("57/740", "3/37", true)],
         "Edge" | "EdgeEqual" | "EdgeLow" => vec![le("3/37", "3/37", true), le("3/37", "63/703", true)],
         "Near" => from_above("61/740", "1281/14060", "549/7030", true),
         "Touch" => from_above("19/222", "7/74", "3/37", true),
@@ -393,7 +407,7 @@ pub(super) fn evidence(id: &str) -> Vec<Comparison> {
         "FloorInverse" => vec![gain("1827/20000", Le, "31/20", Pass), le("1653/20000", "3/37", false), gain("1653/20000", Ge, "31/20", Fail), le("87/10000", "87/20000", false), le("783/10000", "3/37", true), gain("3/37", Le, "31/20", Fail)],
         "ZeroByTenth" => from_above("361/4000", "399/4000", "171/2000", false),
         "ZeroByHundredth" => from_above("19/40", "21/40", "49/100", false),
-        "TargetFirst" => vec![gain("21/200", Le, "4/5", Fail), le("1/100", "1/200", false), gain("11/100", Ge, "4/5", Pass)],
+        "TargetFirst" => vec![gain("21/200", Le, "32/75", Fail), le("1/100", "1/200", false), gain("11/100", Ge, "32/75", Pass)],
         "Sharp" => vec![contact(id, Operation::Check), le("57/740", "3/37", true)],
         "Open144" => vec![contact(id, Operation::Check)],
         "Twice" => from_above("19/200", "21/200", "9/100", false),

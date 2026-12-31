@@ -94,9 +94,10 @@ pub(super) fn wall(id: &str) -> &'static str {
         return wall;
     }
     match id {
+        "GridCap" | "TrueEquality" | "ForeignWidth" | "Weight" => "41/500",
         "S13" => "1/12",
         "W12" => "60/703",
-        "BigFull" | "BigWall" => numbers(id).policy,
+        "BigWall" => numbers(id).policy,
         _ => "3/37",
     }
 }
@@ -106,6 +107,7 @@ pub(super) fn price(id: &str) -> &'static str {
         return row[1];
     }
     match id {
+        "GridCap" | "TrueEquality" | "ForeignWidth" | "Weight" => "41/250",
         "S4" | "S12" => large::S4_P,
         "Q36" | "H-P25" | "S5" | "S14" => large::S5_P,
         "S15" => large::S15_P,
@@ -117,7 +119,7 @@ pub(super) fn price(id: &str) -> &'static str {
         "Q31" | "V23" | "W1" | "W9" | "W10" | "W11" => "6/37",
         "W12" => "120/703",
         // The debit of B, who has one act.
-        "BigFull" | "BigWall" | "LongMean" | "Policy" => numbers(id).people[1].books[2],
+        "BigWall" | "LongMean" | "Policy" => numbers(id).people[1].books[2],
         _ if whole::epoch(id).is_some() => numbers(id).people[1].books[2],
         _ => wall(id),
     }
@@ -267,7 +269,7 @@ fn solution(id: &str, data: &Numbers, u: &Key, fence: Option<&str>) -> Solution 
         width: point(write::width(id)),
         attempts,
         rung: q(if write::open(id) && fence.is_none() { "0" } else { "1" }),
-        image: Image::Unique,
+        image: if wire::anchored(id) { wire::hand(data) } else { Image::Unique },
     }
 }
 
@@ -311,6 +313,9 @@ fn admission(id: &str, data: &Numbers, u: &Key, fence: Option<&str>) -> Admissio
 }
 
 pub(super) fn schedule(id: &str) -> Schedule {
+    if let Some(row) = wire::find(id) {
+        return wire::schedule(row);
+    }
     let data = numbers(id);
     let (n, announced) = match id {
         "V20" | "V22" => ("37", ""),

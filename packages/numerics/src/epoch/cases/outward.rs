@@ -27,7 +27,7 @@ pub(super) const ROWS: &[Row] = &[
     // R · +c A→PB(1,0); +d A→PB(0,1); order acts = d,b,a,c; order anchors = B,A
     Row::new("Q10", "OK", "OK", "", &[None], "–", ""),
     // Q10 · order acts = b,a,d,c; d.y = 1/100
-    Row::new("Q11", "Root", "Root", "Epoch.anchor", &[None], "A", "root"),
+    Row::new("Q11", "OK", "OK", "", &[None], "–", ""),
     // R · acts + c C→PC; anchors + C→PC,c; +d A→PB(1,1); +e B→PC(1,1); F A = 154/37; F B = 80/37; F + C 40/37; K = 5
     Row::new("Q12", "OK", "OK", "", &[None], "–", ""),
     // Q12 · F A = 9/37
@@ -124,7 +124,7 @@ pub(super) fn comparison(row: &Row) -> Comparison {
     })
 }
 
-/// Claim: Both calls use one hop. After the exact anchor and the gates a passing open row delivers the capped price.
+/// Claim: Both calls use four hops. Behind a proved image and the gates an open row delivers the capped price.
 /// Evidence: Compare both answers and every finding with the literal rows (´tab:pnwidth:cases´) (´alg:pnwidth:cases´).
 /// ´test:unit:outward´
 #[test]

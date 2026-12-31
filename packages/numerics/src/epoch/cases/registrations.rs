@@ -41,7 +41,7 @@ impl Row {
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
             "Size H(A)" | "Size H(B)" => Allocation,
-            "MissingTrial" | "Root" | "E(A)" | "E(B)" | "Size E(A)" | "Size E(B)" => Equilibrium,
+            "E(A)" | "E(B)" | "Size E(A)" => Equilibrium,
             "MT" | "XT" | "CT" | "Size T" => Attempts,
             "K" => Capacity,
             "P" => Policy,
@@ -630,7 +630,7 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
         j.conclusion
     );
     let (last, previous) = j.findings.split_last().expect("deciding finding");
-    if row.check.starts_with('U') || row.check.starts_with("Size") || row.check == "Root" {
+    if row.check.starts_with('U') || row.check.starts_with("Size") {
         let Conclusion::NotEstablished(f) = &j.conclusion else {
             panic!("expected unresolved {j:?}")
         };
@@ -642,7 +642,7 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
         assert_eq!(last.state, FindingState::Unresolved);
     } else {
         assert_eq!(j.conclusion, Conclusion::Invalid);
-        let state = if matches!(row.check, "M2" | "M4" | "MT" | "XT" | "MissingTrial") {
+        let state = if matches!(row.check, "M2" | "M4" | "MT" | "XT") {
             FindingState::Defective
         } else {
             FindingState::Contradicted
@@ -720,7 +720,7 @@ fn established(row: &Row) -> Vec<Finding> {
         "Size E(A)" => replay::before_stop(base),
         "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
-        "MT" | "XT" | "CT" | "MissingTrial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
+        "MT" | "XT" | "CT" | "Size T" => recovered(base).findings,
         _ => recovered("R").findings,
     };
     findings.retain(|f| {
@@ -755,7 +755,7 @@ pub(super) fn compare_prefix(c: &Causes, found: &[Finding], expected: &[Finding]
 }
 
 fn compare_check(id: &str, c: &Causes, j: &Judgment) {
-    let want = recovered(if id == "X28" { "W12" } else { id });
+    let want = replay::beside(if id == "X28" { "W12" } else { id }, &j.findings);
     assert_eq!(
         j.reached, want.reached,
         "{id} expected {:?}, found {:?}",
@@ -804,6 +804,10 @@ pub(super) fn named(id: &str) -> &'static Row {
 }
 
 pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
+    if write::positive(row.id) || wire::anchored(row.id) {
+        whole::compare_evaluation(row, c, reply);
+        return;
+    }
     verdict::receipt(c, &reply.receipt, Operation::Evaluate);
     let expected = if let Some(id) = row.eval.strip_prefix("as ") {
         named(id)
@@ -847,14 +851,11 @@ pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
         runs.row(&format!("{id} causes"), || assert_eq!(*c, input(same).0));
         return;
     }
-    if write::positive(id) {
-        runs.row(&format!("{id} Evaluate"), || whole::produce(row, c));
-        return;
-    }
     let e = evaluate::run(c, write_limits::room(id, Operation::Evaluate));
     runs.row(&format!("{id} Evaluate"), || caller(row, c, &e));
     // An equal record would only repeat the run above.
     if let Evaluation::Delivered(_, _, out) = &e.result
+        && !write::open(id)
         && **out != *r
     {
         runs.row(&format!("{id} Check handoff"), || {
@@ -862,11 +863,7 @@ pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
             verdict::receipt(c, &reply.receipt, Operation::Check);
             let delivered = row.eval.strip_prefix("as ").unwrap_or(id);
             let handoff = if matches!(delivered, "V26" | "V29") { "R" } else { delivered };
-            let mut want = recovered(handoff);
-            if write::open(handoff) {
-                let attempt = want.findings.iter_mut().find(|f| f.part == Attempts).unwrap();
-                attempt.evidence = replay::published(handoff);
-            }
+            let want = recovered(handoff);
             assert_eq!(reply.result.reached, want.reached);
             assert_eq!(reply.result.conclusion, want.conclusion);
             compare_prefix(c, &reply.result.findings, &want.findings);
@@ -1009,7 +1006,7 @@ const FINDINGS: &[Change<Judgment>] = &[
         let Some(Detail::Allocation(_, _, hull)) = &mut j.findings[8].detail else {
             panic!("no hull of C")
         };
-        hull.greatest = assessment::q("2");
+        hull.greatest = assessment::q("3/2");
     }),
 ];
 

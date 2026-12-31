@@ -156,7 +156,7 @@ fn four_scales() {
 }
 
 /// The four hops of (´def:pniface:charter´).
-fn charter(p: &mut Profile) {
+pub(super) fn charter(p: &mut Profile) {
     p.depth.number = fraction("4");
     p.depth_masses = ["1/2", "1/4", "1/8", "1/8"].map(q).to_vec();
     p.hop_shape = ["1", "1/2", "1/4", "1/8"].map(q).to_vec();
@@ -218,8 +218,7 @@ fn settings(c: &Causes, change: fn(&mut Profile), want: Option<(Place, &'static 
 }
 
 /// Claim: Four hops require the listed numbers in position, with copy and spelling first (´verif:pnwidth:settings´).
-/// Evidence: Exchanging entries preserves their sum, while an extra or missing copy defeats even a bad depth. The entries
-/// still refuse the whole profile, since they would answer it for one hop.
+/// Evidence: Exchanging entries preserves their sum, while an extra or missing copy defeats even a bad depth.
 /// ´claim:pnwidth:four-settings´
 /// ´test:unit:four-settings´
 #[test]
@@ -286,9 +285,7 @@ fn four_settings() {
     ];
     let mut runs = Runs::default();
     runs.row("FourAccepted", || settings(&causes(), |_| (), None));
-    let mut calls = base();
-    charter(&mut calls.standing);
-    matched(&mut runs, "CharterWaits", &calls, expect(MASSES, None, Why::Setting));
+
     for (name, edit, field, row, reason, shown) in table {
         runs.row(&format!("{name} {field} {row:?}"), || {
             let mut c = causes();

@@ -19,12 +19,12 @@ use registrations::Row;
 #[rustfmt::skip]
 pub(super) const ROWS: &[Row] = &[
     Row::new("OpenDoor", "–", "O", "Present.d", &[None], "29/10:3 ≥ 117/40 ?", "door"),
-    Row::new("SharpDoorFails", "–", "O", "Present.d", &[None], "1361431/463420:28973/9860 ≥ 5877/2000", "door"),
-    Row::new("AlmostThere", "–", "O", "Present.d", &[None], "144463/49300:235381/79900 ≥ 733/250 ?", "door"),
+    Row::new("SharpDoorFails", "–", "O", "Present.d", &[None], "11793/4000:2359/800 ≥ 2949/1000", "door"),
+    Row::new("AlmostThere", "–", "O", "Present.d", &[None], "2933/1000:741/250 ≥ 5867/2000 ?", "door"),
     Row::new("ZeroTiltPasses", "–", "OK", "", &[None], "–", ""),
-    Row::new("BelowTheWall", "–", "S(B)", "Present.w", &[None], "B: 1/20:2/25 ≥ 3/37", "safety"),
+    Row::new("BelowTheWall", "–", "S(B)", "Present.w", &[None], "B: 53/800:63/800 ≥ 3/37", "safety"),
     Row::new("AcrossTheWall", "–", "S(B)", "Present.w", &[None], "B: 1/20:1/10 ≥ 3/37 ?", "safety"),
-    Row::new("MiddlePersonOpen", "–", "S(B)", "Present.w", &[None], "B: 1/20:1/5 ≥ 3/37 ?", "safety"),
+    Row::new("MiddlePersonOpen", "–", "S(B)", "Present.w", &[None], "B: 1/20:13/100 ≥ 3/37 ?", "safety"),
     Row::new("FalseClaimForA", "–", "E(A)", "Record.image", &[Some(0)], "A: 11/10 ≤ 1:1", "support"),
     Row::new("FalseClaimForB", "–", "E(B)", "Record.image", &[Some(1)], "B: 9/10:1 ≤ 0", "support"),
     Row::new("WholeHulls", "–", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
@@ -48,7 +48,7 @@ const EPOCHS: &[Epoch] = &[
     ("Poor", ["3/37", "1"], &[("A", "a c", ["67/185", "6/37", "1/5", "1/10", "1"]), ("B", "b", ["97/740", "3/37", "1/20", "1/20", "37/60"])], ["73/148", "3", "9/37", "1/4"]),
     ("Crowded", ["1/10", "2"], &[("A", "a c", ["16/25", "2/5", "6/25", "3/50", "3/5"]), ("B", "b", ["39/100", "1/5", "19/100", "19/200", "19/20"])], ["103/100", "3", "3/5", "43/100"]),
     // C writes on A and A on B.
-    ("Chain", ["3/37", "1"], &[("A", "a d", ["104/185", "6/37", "2/5", "1/5", "1"]), ("B", "b", ["97/740", "3/37", "1/20", "1/20", "37/60"]), ("C", "c e", ["67/185", "6/37", "1/5", "1/10", "1"])], ["781/740", "5", "15/37", "13/20"]),
+    ("Chain", ["3/37", "1"], &[("A", "a d", ["781/1850", "6/37", "13/50", "13/100", "1"]), ("B", "b", ["97/740", "3/37", "1/20", "1/20", "37/60"]), ("C", "c e", ["67/185", "6/37", "1/5", "1/10", "1"])], ["3387/3700", "5", "15/37", "51/100"]),
 ];
 
 /// Name, epoch, policy and capacity, the support, the standings, and for each person the point, the claim and the range that
@@ -64,26 +64,30 @@ type Case = (
 const ONE: [&str; 3] = ["1"; 3];
 const TENTH: [&str; 3] = ["1/10"; 3];
 const HULL: [&str; 3] = ["9/10", "9/10 1", "9/10 1"];
-const SHARP: [&str; 3] = ["25573/27260", "136/145 441/470", "528142236539984@49 528142236539998@49"];
+const SHARP: [&str; 3] = [
+    "1897/2000",
+    "2371/2500 4743/5000",
+    "948516719073189367682848371971/1000000000000000000000000000000",
+];
 const NO_RECORD: [&str; 2] = ["0", "0"];
 #[rustfmt::skip]
 const CASES: &[Case] = &[
-    ("OpenDoor", "Door", ["39/40", "4"], ["0", "13/24"], &["1", "9/10:1"], &[ONE, HULL]),
-    ("SharpDoorFails", "Door", ["1959/2000", "4"], ["0", "13/24"], &["1", "434591/463420:9253/9860"], &[ONE, SHARP]),
-    ("AlmostThere", "Doubled", ["733/750", "4"], ["0", "13/24"], &["1", "45863/49300:75581/79900"], &[["1", "1 101/100", "1"], SHARP]),
-    ("ZeroTiltPasses", "Door", ["1959/2000", "4"], ["0", "4"], &["1", "47/50"], &[]),
-    ("BelowTheWall", "Poor", ["3/37", "4"], ["0", "5/12"], &["1/10", "1/20:2/25"], &[TENTH, ["1/20", "1/20 7/100", "37580957875439@49 37580957875441@49"]]),
+    ("OpenDoor", "Door", ["39/40", "4"], ["0", "3/4"], &["1", "9/10:1"], &[ONE, HULL]),
+    ("SharpDoorFails", "Door", ["983/1000", "4"], ["0", "3/4"], &["1", "3793/4000:759/800"], &[ONE, SHARP]),
+    ("AlmostThere", "Doubled", ["5867/6000", "4"], ["0", "3/4"], &["1", "933/1000:241/250"], &[["1", "1 101/100", "1"], [SHARP[0],"237/250 949/1000",SHARP[2]]]),
+    ("ZeroTiltPasses", "Door", ["983/1000", "4"], ["0", "4"], &["1", "949/1000:19/20"], &[]),
+    ("BelowTheWall", "Poor", ["3/37", "4"], ["0", "3/4"], &["1/10", "53/800:63/800"], &[TENTH, ["29/400", "7/100 3/40", "72734837019406367512058498034/1000000000000000000000000000000"]]),
     ("AcrossTheWall", "Poor", ["3/37", "4"], ["0", "5/12"], &["1/10", "1/20:1/10"], &[TENTH, ["1/20", "1/20 1/10", "1/20 1/10"]]),
-    ("MiddlePersonOpen", "Chain", ["3/37", "5"], ["0", "1"], &["1/10:1/5", "1/20:1/5", "1/10"], &[["1/5", "1/10 1/5", "1/10 1/5"], ["1/20", "1/20 1/5", "1/20 1/5"], TENTH]),
+    ("MiddlePersonOpen", "Chain", ["3/37", "5"], ["0", "3/4"], &["1/10:13/100", "1/20:13/100", "1/10"], &[["13/100", "1/10 13/100", "1/10 13/100"], ["1/20", "1/20 13/100", "1/20 13/100"], TENTH]),
     // A refused image shows nobody's standing.
     ("FalseClaimForA", "Door", ["1/2", "4"], ["0", "1"], &["1", "9/10:1"], &[["1", "11/10 6/5", "1"], HULL]),
     ("FalseClaimForB", "Door", ["39/40", "2"], ["0", "1"], &["1", "9/10:1"], &[ONE, ["9/10", "0", "9/10 1"]]),
     ("WholeHulls", "Door", ["39/40", "2"], ["0", "1"], &["1", "9/10:1"], &[ONE, HULL]),
     // Only Check knows its range of B here.
-    ("StillOpen", "Crowded", ["1/20", "2"], ["0", "1"], &["3/50", "3/50:19/200"], &[["3/50"; 3], ["9/100", "3/50 9364947033892956948224735068427417659568161320783/100000000000000000000000000000000000000000000000000", ""]]),
+    ("StillOpen", "Crowded", ["1/20", "2"], ["0", "1"], &["3/50", "3/50:19/200"], &[["3/50"; 3], ["9/100", "3/50 9236235683826124459010717215059043448316874831277/100000000000000000000000000000000000000000000000000", ""]]),
     ("DoorPasses", "Doubled", ["39/40", "3"], NO_RECORD, &["1", "9/10"], &[]),
     // One third of 2+s, where s is the first number of `standing`.
-    ("DoorStaysOpen", "Doubled", ["2938169154575431702548572420741/3000000000000000000000000000000", "4"], NO_RECORD, &["1", "9/10"], &[]),
+    ("DoorStaysOpen", "Doubled", ["589703346951844985727985411019/600000000000000000000000000000", "4"], NO_RECORD, &["1", "9/10"], &[]),
     ("OnlySafetyFails", "Poor", ["3/37", "4"], NO_RECORD, &["1/10", "1/20"], &[]),
     ("EveryGateFails", "Crowded", ["1/20", "2"], NO_RECORD, &["3/50", "19/200"], &[]),
 ];
@@ -126,7 +130,7 @@ pub(super) fn less(left: &str, right: &str) -> bool {
     op(left, '-', right).starts_with('-')
 }
 
-fn ends(text: &str) -> [&str; 2] {
+pub(super) fn ends(text: &str) -> [&str; 2] {
     text.split_once(':').map_or([text; 2], |(lower, upper)| [lower, upper])
 }
 
@@ -148,12 +152,11 @@ fn line(x: &str, k: &str, y: &str) -> String {
     if lower == upper { lower } else { format!("{lower}:{upper}") }
 }
 
-/// These books with the standings that a trial or the hop gives. What follows from them is calculated exactly
+/// These books with the standings that an image gives. What follows from them is calculated exactly
 /// (´alg:pnwidth:write´), and benchmarks by hand stay.
-fn recover(mut data: Numbers, standings: &[&str], [wall, numeraire]: [&str; 2]) -> Numbers {
+pub(super) fn recover(mut data: Numbers, standings: &[&str], [wall, numeraire]: [&str; 2]) -> Numbers {
     let floor = if less(data.policy, wall) { wall } else { data.policy };
-    // The debit of B, who has one act.
-    let price = data.people[1].books[2];
+    let price = op(data.people[1].books[2], '/', data.people[1].books[1]);
     let count = data.totals[1];
     let mut sum = "0".to_owned();
     for (person, rate) in data.people.iter_mut().zip(standings) {
@@ -164,7 +167,8 @@ fn recover(mut data: Numbers, standings: &[&str], [wall, numeraire]: [&str; 2]) 
             person.amounts = [debit, level(wall), level(floor)];
         }
         person.standing[1] = kept(line(rate, numeraire, "0"));
-        person.passes = [("0", balance), (price, balance), (wall, *rate), (floor, *rate)].map(|(x, y)| at_most(x, y) == Pass);
+        person.passes =
+            [("0", balance), (price.as_str(), balance), (wall, *rate), (floor, *rate)].map(|(x, y)| at_most(x, y) == Pass);
         sum = line(rate, acts, &sum);
     }
     let people = &data.people;
@@ -181,7 +185,7 @@ fn recover(mut data: Numbers, standings: &[&str], [wall, numeraire]: [&str; 2]) 
     data
 }
 
-fn books(name: &str, [policy, capacity]: [&'static str; 2], standings: &[&str]) -> Numbers {
+pub(super) fn books(name: &str, [policy, capacity]: [&'static str; 2], standings: &[&str]) -> Numbers {
     let &(_, wall_and_unit, people, totals) = terms(name);
     let count = |acts: &str| if acts.contains(' ') { "2" } else { "1" };
     let persons = people.iter().map(|&(who, acts, [gross, debit, balance, rate, emission])| {
@@ -232,8 +236,14 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
     supplied(c).number = fraction(assessment::price(id));
 }
 
-/// The Trial of a record by hand.
+/// The image of a record by hand.
 pub(super) fn image(id: &str) -> Image {
+    match id {
+        "ZeroTiltPasses" => return Image::ZeroAnchor(vec![rows::zero_row("A", "1"), rows::zero_row("B", "949/1000 19/20")]),
+        "TrialFirst" | "TrialRoot" | "NoAttempt" => return Image::Trial(rows::trial()),
+        _ if wire::anchored(id) => return wire::hand(&amounts::numbers(id)),
+        _ => {}
+    }
     let Some(case) = find(id).filter(|case| !case.5.is_empty()) else {
         return Image::Unique;
     };
@@ -246,27 +256,58 @@ pub(super) fn image(id: &str) -> Image {
 }
 
 /// Both comparisons of a person, with the claim around the range that Check finds (´conv:pnwidth:box´).
-fn within(row: &TrialRow, own: &RangeSupport) -> Vec<Comparison> {
+pub(super) fn within(row: &TrialRow, own: &RangeSupport) -> Vec<Comparison> {
+    comparisons(&row.actor, &row.range, own)
+}
+
+pub(super) fn comparisons(who: &Key, claim: &RangeSupport, own: &RangeSupport) -> Vec<Comparison> {
     let found = format!("{}:{}", own.lower.0, own.upper.0);
     let compare = |left: &str, right: &str| {
         Comparison::Tested(Tested {
-            subject: Some(row.actor.clone()),
+            subject: Some(who.clone()),
             left: aggregate(left),
             relation: Relation::LessEqual,
             right: aggregate(right),
             verdict: at_most(left, right),
         })
     };
-    vec![compare(&row.range.lower.0, &found), compare(&found, &row.range.upper.0)]
+    vec![compare(&claim.lower.0, &found), compare(&found, &claim.upper.0)]
 }
 
-/// The same for everybody in a record by hand.
-pub(super) fn proofs(id: &str) -> Vec<Vec<Comparison>> {
-    let (Some(case), Image::Trial(rows)) = (find(id), image(id)) else {
-        return vec![];
+/// The same for everybody in a record by hand. The ranges that Check finds itself come from its findings, if there are any.
+pub(super) fn proofs(id: &str, findings: &[Finding]) -> Vec<Vec<Comparison>> {
+    if id == "ZeroTiltPasses" {
+        let own = own(findings);
+        wire::contains([&own.lower.0, &own.upper.0], "1529/1610", "1/1099511627776");
+        return vec![
+            within(&rows::row("A", "1", "1"), &rows::row("A", "1", "1").range),
+            within(&rows::row("B", "1", "949/1000 19/20"), &own),
+        ];
+    }
+    let rows = match image(id) {
+        Image::ZeroAnchor(claims) if !findings.is_empty() => {
+            return wire::proofs(id, &amounts::numbers(id), &claims, findings);
+        }
+        Image::Trial(rows) => rows,
+        _ => return vec![],
     };
-    let own = case.5.iter().map(|claim| fence::dated(trial::interval(claim[2])));
-    rows.iter().zip(own).map(|(row, own)| within(row, &own)).collect()
+    let Some(case) = find(id) else {
+        // These claims are the hulls, which prove them.
+        return rows.iter().map(|row| within(row, &row.range)).collect();
+    };
+    rows.iter()
+        .zip(case.5)
+        .map(|(row, claim)| {
+            if claim[2].len() > 45 {
+                let range = own(findings);
+                let fixed = op(claim[2], '+', "0");
+                wire::contains([&range.lower.0, &range.upper.0], &fixed, "1/1099511627776");
+                within(row, &range)
+            } else {
+                within(row, &fence::dated(trial::interval(claim[2])))
+            }
+        })
+        .collect()
 }
 
 fn mark(comparison: &Comparison) -> char {
@@ -288,14 +329,15 @@ fn marks(judged: &Admission) -> String {
 
 /// The standing of B lies between these two numbers, one unit of the last of 30 decimals apart. Behind them stands a bound
 /// for the slope of the image of B (´verif:pnwidth:trial-door´).
-fn standing(id: &str) -> ([String; 2], &'static str) {
+pub(super) fn standing(id: &str) -> ([String; 2], &'static str) {
     let (digits, slope) = match write::base_id(id) {
-        "TrialRoot" => ("907855095404977770614733709934", "1/500"),
-        "Poor" => ("66757191553250741804317052393", "0"),
-        "Crowded" => ("93649470338929569482247350684", "0"),
-        "DownInverse" => ("816208188753495804050118135675", "1/100"),
-        "FloorInverse" => ("840032055291601661486747936859", "1/100"),
-        _ => ("938169154575431702548572420741", "1/500"),
+        "Down" | "Short" | "Reach" => ("972554050141916396065199016004", "1/400"),
+        "TrialRoot" => ("913782085814708900864236545104", "1/400"),
+        "Poor" => ("72734837019406367512058498034", "0"),
+        "Crowded" => ("92362356838261244590107172150", "0"),
+        "DownInverse" => ("918598336746144599115161949206", "1/400"),
+        "FloorInverse" => ("929115892667387983152609879405", "1/400"),
+        _ => ("948516734759224928639927055095", "1/400"),
     };
     let unit = format!("1/1{}", "0".repeat(30));
     let least = op(digits, '*', &unit);
@@ -304,7 +346,7 @@ fn standing(id: &str) -> ([String; 2], &'static str) {
 }
 
 /// Whether the true image of B at this point can lie between these ends.
-fn holds(id: &str, point: &str, lower: &str, upper: &str) -> bool {
+pub(super) fn holds(id: &str, point: &str, lower: &str, upper: &str) -> bool {
     let ([least, most], slope) = standing(id);
     let moved = |from: &str, to: &str| {
         if less(from, to) {
@@ -320,7 +362,7 @@ fn holds(id: &str, point: &str, lower: &str, upper: &str) -> bool {
 
 /// What a reader has to recover for B from this Trial and this end of the fence (´lem:pnnum:residual-bound´). The point is
 /// free, so the Trial meets its bounds first.
-fn range_of_b(id: &str, data: &Numbers, image: &[TrialRow], fence: &str) -> String {
+pub(super) fn range_of_b(id: &str, data: &Numbers, image: &[TrialRow], fence: &str) -> String {
     let [first, second] = [0, 1].map(|i| data.people[i].standing[0]);
     let [least, greatest] = outward_books::ends(id, "B", second);
     let [_, TrialRow { point, range, .. }] = image else {
@@ -352,6 +394,21 @@ fn range_of_b(id: &str, data: &Numbers, image: &[TrialRow], fence: &str) -> Stri
     if from == to { from.to_owned() } else { format!("{from}:{to}") }
 }
 
+/// Both Trial claims on the delivered record. A is fixed, B must contain the image at the supplied point.
+pub(super) fn trial_proofs(id: &str, data: &Numbers, image: &[TrialRow], findings: &[Finding]) -> Vec<Vec<Comparison>> {
+    let mine = own(findings);
+    let point = &image[1].point.number.0;
+    assert!(holds(id, point, &mine.lower.0, &mine.upper.0), "{mine:?}");
+    let [least, greatest] = outward_books::ends(id, "B", data.people[1].standing[0]);
+    // When the hull itself proves the claim Check must present both hull ends.
+    if [image[1].range.lower.0.as_str(), image[1].range.upper.0.as_str()] == [least, greatest] {
+        assert_eq!(mine, image[1].range);
+    } else {
+        assert!(!less("1/1099511627776", &op(&mine.upper.0, '-', &mine.lower.0)));
+    }
+    vec![within(&image[0], &image[0].range), within(&image[1], &mine)]
+}
+
 /// The receipt of a call that has reserved its scratch only once (´alg:pnwidth:reserve´).
 fn reserved_once(c: &Causes, receipt: &Receipt, half: Operation) {
     verdict::receipt(c, receipt, half);
@@ -359,7 +416,7 @@ fn reserved_once(c: &Causes, receipt: &Receipt, half: Operation) {
 }
 
 /// The range that Check has found for the last person whose image it shows.
-fn own(findings: &[Finding]) -> RangeSupport {
+pub(super) fn own(findings: &[Finding]) -> RangeSupport {
     let last = findings.iter().rfind(|finding| finding.part == Part::Equilibrium);
     let evidence = last.and_then(|finding| finding.evidence.first());
     let Some(Comparison::Tested(Tested {
@@ -375,39 +432,52 @@ fn own(findings: &[Finding]) -> RangeSupport {
 /// Evaluate at rung one, and Check on the record that it delivers (´verif:pnwidth:trial-door´). Both answers are compared
 /// whole. What a free point leaves open follows from the Trial in the answer.
 pub(super) fn produce(row: &Row, c: &Causes) {
+    let reply = evaluate::run(c, write_limits::room(row.id, Evaluate));
+    compare_evaluation(row, c, &reply);
+}
+
+pub(super) fn compare_evaluation(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
     let id = row.id;
-    let Reply { result, receipt } = evaluate::run(c, AMPLE);
-    reserved_once(c, &receipt, Evaluate);
+    let Reply { result, receipt } = reply;
+    let result = result.clone();
+    reserved_once(c, receipt, Evaluate);
     let (Evaluation::Rejected(found) | Evaluation::Undelivered(found, _) | Evaluation::Delivered(found, ..)) = &result else {
         panic!("{result:?}")
     };
     let AfterSolvency::Judged(found) = &found.after else {
         panic!("{found:?}")
     };
-    let Image::Trial(image) = &found.solution.image else {
-        panic!("{:?}", found.solution.image)
-    };
     let Some(Support::Range(published)) = write::fresh(id, Evaluate) else {
         panic!("no fence of {id}")
     };
     let fence = [published.lower.0.as_str(), published.upper.0.as_str()];
     let given = amounts::numbers(id);
-    let second = range_of_b(id, &given, image, fence[1]);
-    let first = given.people[0].standing[0];
     let present = [&c.present.wall, &c.present.numeraire].map(|value| value.number.0.as_str());
-    let data = recover(given, &[first, second.as_str()], present);
-    let mut want = assessment::filled(id, &data, Some(fence[1]));
+    let (data, trial) = match &found.solution.image {
+        Image::Trial(image) if write::positive(id) => {
+            let second = range_of_b(id, &given, image, fence[1]);
+            let first = given.people[0].standing[0];
+            (recover(given, &[first, &second], present), Some(fence[1]))
+        }
+        Image::ZeroAnchor(claims) if !write::positive(id) => {
+            let rates = wire::verified(id, &given, claims, None);
+            let rates = rates.iter().map(String::as_str).collect::<Vec<_>>();
+            (recover(given, &rates, present), None)
+        }
+        image => panic!("{id} {image:?}"),
+    };
+    let mut want = assessment::filled(id, &data, trial);
     let AfterSolvency::Judged(judged) = &mut want.after else {
         unreachable!()
     };
-    judged.solution.image = Image::Trial(image.clone());
+    judged.solution.image = found.solution.image.clone();
     // The operand of these two is the wrong image that Check finds (´verif:pnwidth:order´).
     let marked = match id {
         "TrialFirst" => "++ +! +",
         "TrialRoot" => "++ +! !",
         _ => row.operand,
     };
-    if marked != "–" {
+    if marked != "–" && trial.is_some() {
         assert_eq!(marks(judged), marked);
     }
     assert_eq!(result, registrations::answer(id, c, want), "{id} Evaluate");
@@ -415,10 +485,11 @@ pub(super) fn produce(row: &Row, c: &Causes) {
     let Evaluation::Delivered(_, _, out) = &result else { return };
     let Reply { result, receipt } = check::run(c, out, AMPLE);
     reserved_once(c, &receipt, Check);
-    // The range of Check is its own. It lies in the claim and can hold the same image.
-    let mine = own(&result.findings);
-    assert!(holds(id, &image[1].point.number.0, &mine.lower.0, &mine.upper.0), "{mine:?}");
-    let proofs = [within(&image[0], &image[0].range), within(&image[1], &mine)];
+    let proofs = match &out.image {
+        Image::ZeroAnchor(claims) => wire::proofs(id, &data, claims, &result.findings),
+        Image::Trial(image) => trial_proofs(id, &data, image, &result.findings),
+        Image::Unique => unreachable!(),
+    };
     assert!(
         proofs.iter().flatten().all(|comparison| mark(comparison) == '+'),
         "{proofs:?}"

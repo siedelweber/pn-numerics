@@ -21,7 +21,7 @@ pub(super) fn room(id: &str, op: Operation) -> Limits {
             storage: wide::RESERVE,
             ..AMPLE
         },
-        ("SilentRoot", _) | ("NoAttempt", Check) => SMALL,
+        ("NoAttempt", Check) => SMALL,
         _ if write::terms(id).is_some() && !write::open(id) => SMALL,
         _ => AMPLE,
     }
@@ -75,7 +75,9 @@ fn halted(id: &str, op: Operation, limits: Limits) -> (Receipt, Fault, Vec<Findi
 fn stopped(id: &str, op: Operation, limits: Limits, part: Part, paid: &[Comparison]) -> (Receipt, Fault) {
     let (receipt, fault, findings) = halted(id, op, limits);
     if op == Check {
-        let mut known = replay::recovered(id).findings;
+        // Before the image is proved nobody has a range of their own.
+        let ranged: &[Finding] = if part > Part::Equilibrium { &findings } else { &[] };
+        let mut known = replay::beside(id, ranged).findings;
         known.retain(|finding| finding.part < part);
         let (last, before) = findings.split_last().expect("the unpaid finding");
         registrations::compare_prefix(&inputs::input(id).0, before, &known);
@@ -212,9 +214,9 @@ fn inside_gain(id: &str, tests: usize, op: Operation, whole: Usage) {
     assert!(event.requested == 0 || receipt.usage.work + event.requested > work);
 }
 
-/// Half of the spend in verification is missing. Evaluate gives no price that it has not certified.
+/// Cut the work budget inside verification (´verif:pnwidth:order´).
 fn inside_certificate(paid: &Receipt) {
-    let work = paid.usage.work - paid.phases[2].work / 2;
+    let work = paid.usage.work - paid.phases[2].work / 32;
     let limits = Usage { work, ..AMPLE };
     let (receipt, fault) = stopped("Lead", Evaluate, limits, Part::Delivery, &[]);
     assert_eq!(fault.phase, Phase::Verification);

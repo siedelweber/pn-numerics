@@ -85,15 +85,22 @@ pub(super) fn project(causes: &Causes, numeric: &mut NumericContext) -> Preparat
     let mut declaration = crate::tests::epoch::parameter_causes();
     declaration.input.numeraire = nu.clone();
     declaration.edition.numeraire = nu.clone();
-    declaration.input.hop_limit = "one".into();
-    declaration.input.depth_mass = vec!["one".into()];
-    let standing = &causes.standing;
-    let mut ones = [&standing.depth, &standing.self_base]
-        .into_iter()
-        .chain(&standing.depth_masses)
-        .chain(standing.masses.iter().map(|mass| &mass.value))
-        .chain(standing.weights.iter().map(|weight| &weight.value));
-    assert!(ones.all(|value| value.number.0 == "1"), "{standing:?}");
+    let mut profile = causes.standing.clone();
+    super::super::depth::charter(&mut profile);
+    assert_eq!(profile, causes.standing);
+    let mut names = vec![];
+    for (name, value) in [("half", "1/2"), ("quarter", "1/4"), ("eighth", "1/8")] {
+        declaration
+            .edition
+            .constants
+            .push(crate::evidence::legacy_input::LiteralDefinition {
+                name: name.into(),
+                value: value.into(),
+            });
+        names.push(name.to_owned());
+    }
+    names.push("eighth".into());
+    declaration.input.depth_mass = names;
     let parameters = parameters::bind(declaration, bounds()).unwrap();
     let literal = numeric.literal(&causes.present.wall.number.0).unwrap();
     let wall = numeric.computed(&literal).unwrap();
@@ -156,7 +163,10 @@ fn reference_projection() {
     assert_eq!(price.numeraire().amount().exact(), "2");
     assert_eq!(price.wall().exact(), "3/37");
     assert_eq!((price.price().exact(), price.price().unit()), ("6/37", "U"));
-    assert_eq!(boundary.parameters.input().depth_mass, ["one"]);
+    assert_eq!(
+        boundary.parameters.input().depth_mass,
+        ["half", "quarter", "eighth", "eighth"]
+    );
     let [before, now] = projection.ledger.markers.as_slice() else {
         panic!("two markers")
     };

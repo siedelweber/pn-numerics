@@ -87,6 +87,12 @@ pub(super) fn exchange_dates(c: &mut Causes) {
     for &(_, _, get) in &MAGNITUDES[..28] {
         exchange(get(c));
     }
+    for value in &mut c.standing.depth_masses[1..] {
+        exchange(value);
+    }
+    for value in &mut c.standing.hop_shape[1..] {
+        exchange(value);
+    }
     for &(_, _, get) in KEYS {
         let k = get(c);
         if k.tag == 0 {

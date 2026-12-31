@@ -189,16 +189,17 @@ fn effective(boundary: u64, wall: &str, nu: &Value, policy: &Value) -> Result<Ef
 }
 
 // Mean and headroom, or the gate that refuses. Each author has the range that the closed support has found, or at an open
-// hull the point written by hand that the anchor recovers.
+// hull the standing that the record by hand claims.
 fn gates(id: &str, reference: &OrdinaryPrepared, now: &Effective) -> Result<[(String, String); 2], GateError> {
     let recovered = write::open(id).then(|| amounts::numbers(id));
     let sequence: Vec<_> = reference.view.ledger.debits.keys().cloned().collect();
     let ranges = reference.view.support.ranges.iter();
     let standing: BTreeMap<_, _> = ranges
         .map(|(actor, range)| {
-            let point = recovered.as_ref().map(|numbers| numbers.stamp(actor).to_owned());
+            let span = recovered.as_ref().map(|numbers| whole::ends(numbers.stamp(actor)));
+            let point = span.map(|ends| ends[0].to_owned());
             let lower = point.clone().unwrap_or_else(|| range.minimum.clone());
-            let upper = point.unwrap_or_else(|| range.maximum.clone());
+            let upper = span.map_or_else(|| range.maximum.clone(), |ends| ends[1].to_owned());
             (actor.clone(), crate::evidence::solve::Bounds { lower, upper })
         })
         .collect();
@@ -231,11 +232,9 @@ fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: 
     let (Ok(now), Some(mean)) = (now, &admission.mean) else {
         return;
     };
-    let point = |support: &Support| {
-        let Support::Exact(value) = support else {
-            panic!("expected an exact aggregate, got {support:?}")
-        };
-        (value.number.0.clone(), value.number.0.clone())
+    let point = |support: &Support| match support {
+        Support::Exact(value) => (value.number.0.clone(), value.number.0.clone()),
+        Support::Range(range) => (range.lower.0.clone(), range.upper.0.clone()),
     };
     let found = gates(id, reference, &now);
     // The closed gates have no room for the sum of S9, the headroom of S3 and the product 5d of S13.
@@ -243,7 +242,10 @@ fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: 
         assert!(matches!(found, Err(GateError::Arithmetic(_))), "{found:?}");
         return;
     }
-    let expected = if admission.safety.iter().any(|row| failed(&row.comparison)) {
+    // The closed adapter still visits the floor behind a failed capacity test.
+    let expected = if matches!(id, "TrialFirst" | "TrialRoot" | "WideSupport" | "NoAttempt") {
+        Err(GateError::Indecisive(old::gates::Comparison::EpochPolicy))
+    } else if admission.safety.iter().any(|row| failed(&row.comparison)) {
         Err(GateError::Failed(FailedGate::IndividualSafety))
     } else if failed(&admission.door) {
         Err(GateError::Failed(FailedGate::EpochPolicy))
@@ -261,11 +263,12 @@ fn controller(id: &str, causes: &Causes, reference: &OrdinaryPrepared) -> crate:
     assert_eq!(rules.floor.number.0, "3/37");
     let mut question = fixture::input();
     question.width = write::width(id).into();
-    question.cumulative_tilt = "1".into();
-    // At W=1/10 the target is 4, with both ends of the bracket below the floor. At the widths without an arm the target
-    // lies between 1/5 and 20/13, or the floor is used directly.
+    question.cumulative_tilt = "15/8".into();
+    // At W=4/75 the target is 4, with both ends of the bracket below the floor. At the widths without an arm the target
+    // lies between 16/225 and 4, or the floor is used directly.
+    let close = matches!(id, "Sharp" | "SettledStraddle");
     let (low, high, stop, reductions) = match question.width.as_str() {
-        "1/10" => ("1/32", "1/16", "1/16", 7),
+        "4/75" => ("1/32", "1/16", "1/16", 7),
         // Sharp straddles the band edge at 80 bits. The old code must prove strict signs at both ends of a bracket inside
         // the band. The high end is H - 2⁻⁹² (´verif:pnwidth:overlap´).
         _ if id == "Sharp" => (
@@ -274,7 +277,10 @@ fn controller(id: &str, causes: &Causes, reference: &OrdinaryPrepared) -> crate:
             "1/32",
             5,
         ),
-        "8/31" => ("1/16", "1/8", "1/8192", 5),
+        // The target lies right above the floor, inside the band.
+        _ if id == "SettledStraddle" => ("3/37", "1/12", "1/32", 5),
+        "64/465" => ("1/16", "1/8", "1/8192", 5),
+        "3" => ("1/2", "2", "1/64", 5),
         _ => ("1/16", "1", "1/1024", 5),
     };
     question.bracket.lower = low.into();
@@ -285,10 +291,10 @@ fn controller(id: &str, causes: &Causes, reference: &OrdinaryPrepared) -> crate:
     question.absolute_cap = "1/100".into();
     question.relative_cap = "1/10".into();
     question.delivery = crate::evidence::controller::Delivery::ExactRational;
-    let mut policy = fixture::policy(if id == "Sharp" { 96 } else { 16 });
+    let mut policy = fixture::policy(if close { 96 } else { 16 });
     let bounds = policy.enclosure.as_mut().unwrap();
     bounds.refinement.reduction_ceiling = reductions;
-    if question.width == "1/10" || id == "Sharp" {
+    if question.width == "4/75" || close {
         bounds.refinement.term_ceiling = 256;
         bounds.refinement.grid_ceiling = 256;
         bounds.operation.work = 10_000_000_000;
@@ -353,10 +359,7 @@ fn at_open_hull(id: &str, causes: &Causes, reference: &OrdinaryPrepared, now: Re
     use crate::evidence::controller::Stage;
     let row = registrations::named(id);
     Answer::checked(&replay::recovered(id)).agree(reference);
-    // Behind a missing Trial nothing is recovered at zero tilt.
-    if !matches!(row.check, "MissingTrial" | "Root") {
-        judged(id, &assessment::assessment(id), reference, now);
-    }
+    judged(id, &assessment::assessment(id), reference, now);
     match row.check {
         "OK" => price_pair(&assessment::schedule(id), &successor(id, causes, reference).unwrap()),
         "Barrier" => refused(id, causes, reference),
@@ -451,7 +454,7 @@ fn reference_common() {
     runs.row("B", || compare("B"));
     let rows = registrations::ROWS.iter().chain(opinions::ROWS);
     for row in rows.chain(outward::ROWS).chain(write::ROWS) {
-        let answered = matches!(row.eval, "OK" | "Root" | "Barrier" | "Open");
+        let answered = matches!(row.eval, "OK" | "Barrier" | "Open");
         let common = answered || row.eval.starts_with("rejects") || (row.eval, row.check) == ("Size", "OK");
         if common && row.id != "S6" {
             runs.row(row.id, || compare(row.id));

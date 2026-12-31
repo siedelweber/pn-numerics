@@ -13,8 +13,8 @@ fn on_b(members: &[&str], polarity: &str, reaction: &str) -> Vec<Cell> {
 #[rustfmt::skip]
 pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
     Some(match whole::epoch(id).or(write::terms(id).map(|_| "Q1")).unwrap_or(id) {
-        "Q1" | "Q2" | "Q5" | "Q8" | "Q9" | "Straddle" | "SettledStraddle" | "HalfEmission" | "LargeUnit" | "TrialFirst" | "WideSupport"
-        | "BigFull" | "BigWall" | "Door" | "Doubled" | "Poor" => on_b(&["c"], "1", "1"),
+        "Q1" | "Q2" | "Q5" | "Q8" | "Q9" | "Straddle" | "HalfEmission" | "LargeUnit" | "TrialFirst" | "WideSupport"
+        | "BigWall" | "Door" | "Doubled" | "Poor" => on_b(&["c"], "1", "1"),
         "Q3" => vec![
             cell("A", &["a"], "A", None),
             cell("B", &["b"], "B", None),
@@ -33,7 +33,7 @@ pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
             cell("B", &["b"], "B", None),
             cell("B", &["c"], "A", Some(("1/2", "1/3"))),
         ],
-        "Q11" | "RootFirst" | "SilentRoot" => on_b(&["c", "d"], "1", "1/100"),
+        "Q11" | "RootFirst" => on_b(&["c", "d"], "1", "1/100"),
         "Q12" | "Q13" => vec![
             cell("A", &["a"], "A", None),
             cell("B", &["b"], "B", None),

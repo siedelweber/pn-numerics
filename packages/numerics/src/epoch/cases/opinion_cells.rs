@@ -25,6 +25,9 @@ fn beside(members: &[&str], polarity: &str, reaction: &str) -> Vec<Cell> {
 }
 
 pub(super) fn cells(id: &str) -> Option<Vec<Cell>> {
+    if let Some(row) = wire::find(id) {
+        return Some(row.cells());
+    }
     Some(match id {
         "H-P9" => return cells("Q1"),
         "WallFloorCoin" => vec![

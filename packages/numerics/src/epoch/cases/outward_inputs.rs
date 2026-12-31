@@ -7,14 +7,13 @@ pub(super) fn parent(id: &str) -> &'static str {
     match id {
         _ if whole::epoch(id) == Some("Chain") => "V3",
         _ if whole::epoch(id).is_some() || write::terms(id).is_some() => "Q1",
-        "Q2" | "Q5" | "Q9" | "Q31" | "H-P9" | "H-P10" | "H-P22" | "Straddle" | "SettledStraddle" | "HalfEmission"
-        | "TrialFirst" | "BigFull" => "Q1",
+        "Q2" | "Q5" | "Q9" | "Q31" | "H-P9" | "H-P10" | "H-P22" | "Straddle" | "HalfEmission" | "TrialFirst" => "Q1",
         "LargeUnit" | "BigWall" => "Straddle",
         "One" => "V3",
         "Lower" | "Upper" | "Beyond" | "Fit" | "Halves" | "Full" | "Announced" => "One",
         "Policy" => "S9",
         "TrialRoot" | "WideSupport" | "NoAttempt" => "TrialFirst",
-        "RootFirst" | "SilentRoot" => "Q11",
+        "RootFirst" => "Q11",
         "Q8" | "Q24" => "Q2",
         "Q6" | "Q11" | "Q19" | "Q20" | "Q21" | "Q22" | "Q23" | "Q30" | "Q10-Zero" => "Q10",
         "Q13" | "Q14" | "Q15" | "Q16" | "Q18" => "Q12",
@@ -159,7 +158,7 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
             c.entering.completed.reverse();
         }
         "Q5" => gross_of(c, "A", "6/37"),
-        "Q6" | "Q13" | "HalfEmission" | "SilentRoot" => gross_of(c, "A", "9/37"),
+        "Q6" | "Q13" | "HalfEmission" => gross_of(c, "A", "9/37"),
         "Q7" => {
             opinion(c, "c", "B", "PA", "1/2", "1/3");
             gross_of(c, "B", "6/37");
@@ -325,10 +324,6 @@ fn verdicts(id: &str, c: &mut Causes) {
             first_and_second(c, "252/185", "67/370");
             c.present.policy.number = fraction("3/5");
         }
-        "SettledStraddle" => {
-            gross_of(c, "B", "8366009/10142625");
-            c.present.policy.number = fraction("1");
-        }
         "LargeUnit" => {
             c.present.numeraire.number = fraction("37");
             supplied(c).number = fraction("3");
@@ -352,17 +347,12 @@ fn verdicts(id: &str, c: &mut Causes) {
         }
         "TrialRoot" => member(c, "c").mandatory[1].value.number = fraction("1/100"),
         // Their numbers are too long to spell out and stand only in `write_books`.
-        "BigFull" | "BigWall" => {
+        "BigWall" => {
             let books = write_books::numbers(id);
             first_and_second(c, books.people[0].books[0], books.people[1].books[0]);
             c.present.wall.number = fraction(assessment::wall(id));
             c.present.policy.number = fraction(books.policy);
             supplied(c).number = fraction(assessment::price(id));
-            if id == "BigFull" {
-                // At the wall one the numeraire is the price.
-                c.present.numeraire.number = fraction(assessment::price(id));
-                c.entering.completed.reverse();
-            }
         }
         _ => door_books::edit(id, c),
     }

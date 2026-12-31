@@ -5,24 +5,22 @@ use registrations::Row;
 #[rustfmt::skip]
 pub(super) const ROWS: &[Row] = &[
     // Q1 · F A = 252/185; F B = 67/370; d = 3/5; record: support = [0,4]
-    Row::new("Straddle", "rejects O", "O", "Present.d", &[None], "3/2 ≥ 9/5", "door"),
-    // Q1 · F B = 8366009/10142625; d = 1; record: support = [0,4]
-    Row::new("SettledStraddle", "rejects O", "O", "Present.d", &[None], "1300382/456875 ≥ 3", "door"),
-    // Q1 · F A = 9/37; record: support = [5/4,8]
-    Row::new("HalfEmission", "rejects S(A), O", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
+    Row::new("Straddle", "rejects O", "O", "Present.d", &[None], "77/50:31/20 ≥ 9/5", "door"),
+    // Q1 · F A = 9/37; record: support = [5/4,24]
+    Row::new("HalfEmission", "rejects S(A)", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
     // Straddle · u = 37; p = 3; F A = 252/5; F B = 67/10
-    Row::new("LargeUnit", "rejects O", "O", "Present.d", &[None], "3/2 ≥ 9/5", "door"),
-    // R · acts + c C→PC; anchors + C→PC,c; +d C→PB(1,1); +e C→PA(1,1); +f A→PC(1,1); F A = 80/37; F B = 151/37; F + C 231/37; K = 5; d = 1/20; order acts = f,e,d,c,b,a; order F = B,C,A; record: support = [5/4,8]
+    Row::new("LargeUnit", "rejects O", "O", "Present.d", &[None], "77/50:31/20 ≥ 9/5", "door"),
+    // R · acts + c C→PC; anchors + C→PC,c; +d C→PB(1,1); +e C→PA(1,1); +f A→PC(1,1); F A = 80/37; F B = 151/37; F + C 231/37; K = 5; d = 1/20; order acts = f,e,d,c,b,a; order F = B,C,A; record: support = [5/4,24]
     Row::new("ThreeHulls", "rejects K, P", "K", "Present.K", &[None], "6 ≤ 5", "capacity"),
     // Q1 · F B = 363/370; d = 39/40; K = 2; record: support = [0,1]
-    Row::new("TrialFirst", "rejects K", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
+    Row::new("TrialFirst", "rejects K", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · c.y = 1/100
-    Row::new("TrialRoot", "rejects K, O", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
+    Row::new("TrialRoot", "rejects K, O", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · record: support = [0,4]
     Row::new("WideSupport", "as TrialFirst", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · record: attempts = []; the short storage limit
     Row::new("NoAttempt", "as TrialFirst", "MT", "Record.attempts", &[Some(0)], "1", "missing"),
-    // Q1 · w = 1/10; p = 1/10; F A = 11/5; F B = 3/5; record: support = [5/4,8]
+    // Q1 · w = 1/10; p = 1/10; F A = 11/5; F B = 3/5; record: support = [5/4,24]
     Row::new("TargetFirst", "OK", "OK", "", &[None], "–", ""),
     // Q1 · from here to Twice with the numbers of `terms`, and F A, F B and d from `write_books`; record: support = [0,4], and
     // [0,0] at W=0
@@ -36,6 +34,7 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("Near", "OK", "OK", "", &[None], "–", ""),
     Row::new("Touch", "OK", "OK", "", &[None], "–", ""),
     Row::new("LowHold", "OK", "OK", "", &[None], "–", ""),
+    Row::new("SettledStraddle", "OK", "OK", "", &[None], "–", ""),
     Row::new("Double", "OK", "OK", "", &[None], "–", ""),
     Row::new("Band", "OK", "OK", "", &[None], "–", ""),
     Row::new("Down", "OK", "OK", "", &[None], "–", ""),
@@ -60,11 +59,7 @@ pub(super) const ROWS: &[Row] = &[
     // record: the attempt twice. Check alone is asked
     Row::new("Twice", "–", "XT", "Record.attempts", &[Some(1)], "1", "extra"),
     // Q11 · K = 3
-    Row::new("RootFirst", "Root", "Root", "Epoch.anchor", &[None], "A", "root"),
-    // Q11 · F A = 9/37; record: support = [0,2]; the short storage limit
-    Row::new("SilentRoot", "rejects S(A), O", "S(A)", "Present.w", &[None], "A: 0 ≥ 3/37", "safety"),
-    // Q1 · with x = 2^2045 and y = 16x-1: w = 1; u = 1/y; p = 1/y; d = 1; F A = (18x-1)/(xy); F B = 2/y; order F = B,A; record: support = [5/4,8]
-    Row::new("BigFull", "Size", "Size E(B)", "Entering.F", &[Some(0)], "multiply full", "size"),
+    Row::new("RootFirst", "rejects K", "K", "Present.K", &[None], "4 ≤ 3", "capacity"),
     // Straddle · with z = 2^2048: w = z; p = z; d = z; F A = 2z+6/5; F B = z+1/10
     Row::new("BigWall", "Size", "Size T", "Present.w", &[None], "–", "size"),
 ];
@@ -96,7 +91,7 @@ pub(super) fn terms(id: &str) -> Option<[&'static str; 6]> {
         "EdgeLow" => ["60/703", "60/703", "1", "1", "1/20", ""],
         "Near" => ["61/703", "61/703", "1", "1", "", "3/37"],
         "Touch" => ["10/111", "10/111", "1", "1", "", "3/37"],
-        "LowHold" | "Sharp" => ["3/37", "3/37", "1", "1", "", "3/37"],
+        "LowHold" | "SettledStraddle" | "Sharp" => ["3/37", "3/37", "1", "1", "", "3/37"],
         "UpInverse" | "Open144" => ["3/37", "3/37", "1", "1", "", ""],
         "Double" => ["1/5", "1/5", "1", "1", "", "21/100"],
         "TargetFirst" => ["1/10", "1/10", "1", "1", "", "11/100"],
@@ -111,47 +106,52 @@ pub(super) fn terms(id: &str) -> Option<[&'static str; 6]> {
     })
 }
 
-/// The width of a row with an open hull, and the multiples of 1/2³² and 1/2⁴⁸ just below its fence 5WG/2, calculated by
+/// The width of a row with an open hull, and the multiples of 1/2³² and 1/2⁴⁸ just below its fence 75WG/16, calculated by
 /// hand (´calc:pnwidth:gain´). Zero stands where the row shows no such range.
 fn fence(id: &str) -> Option<(&'static str, [u64; 2])> {
     Some(match base_id(id) {
-        "Straddle" | "LargeUnit" => ("1/2", [8_380_606_680, 549_231_439_435_448]),
-        "SettledStraddle" => ("70243/274125", [4_294_967_296, 281_474_976_746_113]),
-        "HalfEmission" | "Q13" => ("71/74", [16_081_704_711, 1_053_930_599_997_752]),
+        "Second" => ("18/37", [15_288_944_620, 1_001_976_274_645_750]),
+        "Relay" => ("180/37", [152_889_446_204, 10_019_762_746_457_503]),
+        "MiddleFails" | "LastFails" => ("6/37", [5_096_314_873, 333_992_091_548_583]),
+        "GridCap" | "TrueEquality" | "ForeignWidth" | "Weight" | "Lead" | "Three" | "Equal" | "Announce" | "Carry" => {
+            ("1/2", [15_537_041_875, 1_018_235_576_331_246])
+        }
+        "Straddle" | "LargeUnit" => ("1/2", [15_713_637_526, 1_029_808_948_941_465]),
+        "SettledStraddle" => ("36028797018963968/263631090929015175", [4_294_967_296, 281_474_976_710_656]),
+        "HalfEmission" | "Q13" => ("71/74", [30_153_196_334, 1_976_119_874_995_785]),
         "Q10" | "Q10-Zero" | "Q11" | "Q19" | "Q20" | "Q22" | "Q30" | "RootFirst" => {
-            ("40/111", [6_040_076_887, 395_842_478_872_395])
+            ("40/111", [11_325_144_163, 742_204_647_885_740])
         }
-        "Q9" | "Q12" | "Q14" => ("1", [16_761_213_361, 1_098_462_878_870_896]),
-        "ThreeHulls" | "Q15" | "Q16" | "Q17" | "Q18" | "Q33" | "Q38" | "Q39" => ("2", [33_522_426_723, 2_196_925_757_741_793]),
-        "TrialFirst" | "TrialRoot" | "WideSupport" | "NoAttempt" | "Door" | "Doubled" => {
-            ("1/10", [1_676_121_336, 109_846_287_887_089])
+        "Q9" | "Q12" | "Q14" => ("1", [31_427_275_053, 2_059_617_897_882_931]),
+        "ThreeHulls" | "Q33" => ("3", [94_281_825_159, 6_178_853_693_648_793]),
+        "Q15" | "Q16" | "Q17" | "Q18" | "Q38" | "Q39" => ("2", [62_854_550_106, 4_119_235_795_765_862]),
+        "TrialFirst" | "TrialRoot" | "WideSupport" | "NoAttempt" | "Door" | "Doubled" | "FourDoor" => {
+            ("1/10", [3_142_727_505, 205_961_789_788_293])
         }
-        "Poor" => ("1/20", [838_060_668, 54_923_143_943_544]),
-        "Crowded" => ("7/200", [475_049_843, 31_132_866_533_332]),
-        "Chain" => ("3/20", [2_514_182_004, 164_769_431_830_634]),
-        "TargetFirst" => ("1/2", [6_786_426_333, 444_755_236_190_461]),
-        "BigFull" => (write_books::big_width(), [0, 403_926_459_185_452]),
+        "Poor" => ("1/20", [1_571_363_752, 102_980_894_894_146]),
+        "Crowded" => ("7/200", [890_718_456, 58_374_124_749_998]),
+        "Chain" => ("2/25", [2_514_182_004, 164_769_431_830_634]),
+        "TargetFirst" => ("1/2", [12_724_549_375, 833_916_067_857_115]),
         "BigWall" => ("1/2", [0, 0]),
-        "Lead" | "Three" | "Equal" | "Announce" | "Carry" => ("1/2", [8_286_422_333, 543_058_974_043_331]),
-        "HoldNew" | "LowHold" | "HoldLow" => ("13/50", [4_357_915_474, 285_600_348_506_433]),
-        "Double" => ("7/10", [4_641_987_431, 304_217_288_320_690]),
-        "Band" => ("8/25", [4_343_312_853, 284_643_351_161_895]),
-        "Down" => ("1/10", [1_357_285_266, 88_951_047_238_092]),
-        "Short" => ("1/10", [230_145_429, 15_082_810_888_185]),
-        "Reach" => ("1/10", [1_561_677_738, 102_346_112_245_028]),
-        "UpInverse" => ("27/100", [4_525_527_607, 296_584_977_295_142]),
-        "DownInverse" => ("8/27", [4_021_585_975, 263_558_658_483_236]),
-        "FloorInverse" => ("8/31", [4_030_136_098, 264_118_999_342_008]),
+        "HoldNew" | "LowHold" | "HoldLow" => ("52/375", [4_357_915_474, 285_600_348_506_433]),
+        "Double" => ("28/75", [4_641_987_431, 304_217_288_320_690]),
+        "Band" => ("64/375", [4_343_312_853, 284_643_351_161_895]),
+        "Down" => ("4/75", [1_357_285_266, 88_951_047_238_092]),
+        "Short" => ("4/75", [230_145_429, 15_082_810_888_185]),
+        "Reach" => ("4/75", [1_561_677_738, 102_346_112_245_028]),
+        "UpInverse" => ("18/125", [4_525_527_607, 296_584_977_295_142]),
+        "DownInverse" => ("64/405", [4_021_585_975, 263_558_658_483_236]),
+        "FloorInverse" => ("64/465", [4_030_136_098, 264_118_999_342_008]),
         "Sharp" => (
-            "4835703278458516698824704/17969816514026198683748095",
+            "38685626227668133590597632/269547247710392980256221425",
             [4_510_466_444, 295_597_928_920_134],
         ),
         "Open144" => (
-            "89202980794122492566142873090593446023921664/331484606285760814282901274025106315957103225",
+            "713623846352979940529142984724747568191373312/4972269094286412214243519110376594739356548375",
             [4_510_466_444, 295_597_928_920_134],
         ),
         "SplitOpen" => (
-            "89202980794122492566142873090593446023921664/327753988260259197932663061840723544048104885",
+            "713623846352979940529142984724747568191373312/4916309823903887968989945927610853160721573275",
             [4_561_806_254, 298_962_534_695_899],
         ),
         _ => return None,
@@ -177,13 +177,14 @@ pub(super) fn support(id: &str) -> [&'static str; 2] {
         return ends;
     }
     match id {
-        "TargetFirst" => ["5/4", "8"],
+        "TargetFirst" => ["5/4", "24"],
+        // It selects zero even where the fence of Evaluate passes (´verif:pnwidth:delivery´).
         _ if terms(id).is_some() && open(id) => ["0", "4"],
-        "V29" | "TrialFirst" | "TrialRoot" => ["0", "1"],
-        "V26" | "SilentRoot" => ["0", "2"],
+        "V29" | "TrialFirst" | "TrialRoot" | "NoAttempt" => ["0", "1"],
+        "V26" => ["0", "2"],
         "X24" => ["1", "2"],
-        "Straddle" | "SettledStraddle" | "LargeUnit" | "WideSupport" | "BigWall" => ["0", "4"],
-        _ if open(id) && id != "Q10-Zero" => ["5/4", "8"],
+        "Straddle" | "LargeUnit" | "WideSupport" | "BigWall" => ["0", "4"],
+        _ if open(id) && id != "Q10-Zero" => ["5/4", "24"],
         _ => ["0", "0"],
     }
 }
@@ -202,8 +203,9 @@ pub(super) fn range(lower: &str, upper: &str) -> Support {
 pub(super) fn fresh(id: &str, op: Operation) -> Option<Support> {
     let (_, [coarse, fine]) = fence(id)?;
     let (below, bits) = match op {
-        Operation::Evaluate => (coarse, 32),
-        Operation::Check => (fine, 48),
+        // The cell at 32 bits straddles one here, so Evaluate goes on to 48 (´verif:pnwidth:verdict´).
+        Operation::Evaluate if id != "SettledStraddle" => (coarse, 32),
+        Operation::Evaluate | Operation::Check => (fine, 48),
     };
     Some(cell(below, bits))
 }
