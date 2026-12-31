@@ -9,7 +9,7 @@ use super::digits::Powers;
 use super::fence::{at_most, precision};
 use super::hop::{Mass, pass};
 use super::recover::{intersect, recover};
-use super::scores::{bases, tilt};
+use super::scores::{Roots, bases, tilt};
 use super::{
     Account, Check, Checked, Fault, FindingState, Fraction, Key, Number, Verdict, at, computed, computed_range, epoch, invalid,
     mistake, record,
@@ -61,7 +61,7 @@ impl Map<'_> {
         let Some(bases) = bases(a, &mut powers, b, self.actors, self.cells)? else {
             return Ok(None);
         };
-        let Some(scores) = tilt(a, &mut powers, b, &bases, self.wall, point)? else {
+        let Some(scores) = tilt(a, &mut powers, b, &bases, self.wall, point, &mut Roots::default())? else {
             return Ok(None);
         };
         let rows = pass(a, &mut powers, b, self.u, self.masses, &scores)?;

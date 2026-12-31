@@ -17,6 +17,8 @@ type Answer<T> = Result<T, Fault>;
 struct Questions<'a> {
     keys: Vec<((&'a str, &'a str), usize)>,
     answers: Vec<Digits>,
+    // As nrz gave them, because the next root starts from there. A weight has no next root (´alg:pnwidth:roots´).
+    activations: Vec<Pair>,
 }
 
 impl<'a> Questions<'a> {
@@ -47,11 +49,15 @@ impl<'a> Questions<'a> {
             let y = Number::paid(key.1, a)?;
             verifier::root(&x, &y, b + 16, a)?
         };
-        let Some(Pair { lower, upper }) = answer else {
+        let Some(pair) = answer else {
             return Ok(None);
         };
-        let ends = (Number::paid(&lower.0, a)?, Number::paid(&upper.0, a)?);
-        let answer = enclose(a, powers, b, (&ends.0, &ends.1))?;
+        let answer = rounded(a, powers, b, &pair)?;
+        if key.1.is_empty() {
+            a.row::<Pair>()?;
+            self.activations.reserve_exact(1);
+            self.activations.push(pair);
+        }
         a.row::<Digits>()?;
         a.row::<((&str, &str), usize)>()?;
         let index = self.answers.len();
@@ -119,8 +125,41 @@ pub(in crate::epoch) fn bases(
     Ok(Some(scores))
 }
 
-/// A recipient counts as reached by any score of somebody else, even if that person emits nothing. The point itself is
-/// not raised to the wall (´alg:pnwidth:tilt´).
+/// Both ends at g, enclosed directly in b digits (´alg:pnwidth:tilt´).
+fn rounded(a: &mut Account, powers: &mut Powers, b: u32, pair: &Pair) -> Answer<Digits> {
+    let ends = (Number::paid(&pair.lower.0, a)?, Number::paid(&pair.upper.0, a)?);
+    enclose(a, powers, b, (&ends.0, &ends.1))
+}
+
+/// The square root of a pair as nrz gave it, or nothing if either end is insufficient. Equal ends need one question
+/// (´conv:pnwidth:roots´).
+pub(in crate::epoch) fn next(a: &mut Account, g: u32, pair: &Pair) -> Answer<Option<Pair>> {
+    let one = Number::paid("1", a)?;
+    let x = Number::paid(&pair.lower.0, a)?;
+    let Some(mut range) = verifier::root(&x, &one, g, a)? else {
+        return Ok(None);
+    };
+    if !a.same(&pair.lower, &pair.upper)? {
+        let y = Number::paid(&pair.upper.0, a)?;
+        let Some(high) = verifier::root(&y, &one, g, a)? else {
+            return Ok(None);
+        };
+        range.upper = high.upper;
+    }
+    Ok(Some(range))
+}
+
+/// What one pass keeps from hop to hop, for each person the position of their pair and the pairs themselves at g, never
+/// their digits (´arg:pninside:roots´). After a stop it serves no further call (´conv:pnwidth:roots´).
+#[derive(Default)]
+pub(in crate::epoch) struct Roots {
+    targets: Vec<Option<usize>>,
+    pairs: Vec<Pair>,
+}
+
+/// The first call of a pass asks for the activations, each later one for the roots of what the last one left
+/// (´alg:pnwidth:roots´). A recipient counts as reached by any score of somebody else, even if that person emits nothing.
+/// The point itself is not raised to the wall (´alg:pnwidth:tilt´).
 pub(in crate::epoch) fn tilt(
     a: &mut Account,
     powers: &mut Powers,
@@ -128,36 +167,57 @@ pub(in crate::epoch) fn tilt(
     bases: &[Score],
     wall: &Fraction,
     point: &[Fraction],
+    roots: &mut Roots,
 ) -> Answer<Option<Vec<Score>>> {
-    // Whoever is reached gets a position here, and below that of their activation.
-    let mut targets = keep_list(a, point.len())?;
-    targets.resize(point.len(), None);
-    for score in bases {
-        a.visit()?;
-        if score.from != score.to {
-            targets[score.to] = Some(0);
-        }
-    }
-    let mut questions = Questions::default();
-    let w = Number::paid(&wall.0, a)?;
-    for (target, z) in targets.iter_mut().zip(point) {
-        a.visit()?;
-        if target.is_some() {
-            let coordinate = Number::paid(&z.0, a)?;
-            let below = verifier::order(epoch("Epoch.trial"), &coordinate, &w, a)?.is_lt();
-            let s = if below { wall } else { z };
-            *target = questions.ask(a, powers, b, (&s.0, ""))?;
-            if target.is_none() {
-                return Ok(None);
+    let answers = if roots.targets.is_empty() {
+        // Whoever is reached gets a position here, and below that of their activation.
+        let mut targets = keep_list(a, point.len())?;
+        targets.resize(point.len(), None);
+        for score in bases {
+            a.visit()?;
+            if score.from != score.to {
+                targets[score.to] = Some(0);
             }
         }
-    }
+        let mut questions = Questions::default();
+        let w = Number::paid(&wall.0, a)?;
+        for (target, z) in targets.iter_mut().zip(point) {
+            a.visit()?;
+            if target.is_some() {
+                let coordinate = Number::paid(&z.0, a)?;
+                let below = verifier::order(epoch("Epoch.trial"), &coordinate, &w, a)?.is_lt();
+                let s = if below { wall } else { z };
+                *target = questions.ask(a, powers, b, (&s.0, ""))?;
+                if target.is_none() {
+                    return Ok(None);
+                }
+            }
+        }
+        roots.targets = targets;
+        roots.pairs = questions.activations;
+        questions.answers
+    } else {
+        // In the order of their first recipients, all roots before any digits.
+        for pair in &mut roots.pairs {
+            a.visit()?;
+            let Some(root) = next(a, b + 16, pair)? else {
+                return Ok(None);
+            };
+            *pair = root;
+        }
+        let mut answers = keep_list(a, roots.pairs.len())?;
+        for pair in &roots.pairs {
+            a.visit()?;
+            answers.push(rounded(a, powers, b, pair)?);
+        }
+        answers
+    };
     let mut scores = keep_list(a, bases.len())?;
     for score in bases {
         a.visit()?;
         let (from, to) = (score.from, score.to);
-        let weight = match targets[to] {
-            Some(index) if from != to => product(a, powers, b, &score.weight, &questions.answers[index])?,
+        let weight = match roots.targets[to] {
+            Some(index) if from != to => product(a, powers, b, &score.weight, &answers[index])?,
             _ => score.weight.duplicate(a)?,
         };
         scores.push(Score { from, to, weight });
@@ -169,6 +229,64 @@ pub(in crate::epoch) fn tilt(
 mod tests {
     use super::*;
     use crate::epoch::{account::Limits, values::Operation};
+
+    /// Claim: Every hop of a pass keeps one pair for each clamped key, however many people share it (´alg:pnwidth:roots´).
+    /// Evidence: B and C stand below the wall and share its key, D stands at one. Each kept pair is one question at the
+    /// next hop. A pair for each recipient or new ones at each hop would give the same scores and only cost more, so no
+    /// result shows them (´conv:pnwidth:roots´).
+    /// ´claim:pnwidth:check-root-rows´
+    /// ´test:unit:check-root-rows´
+    #[test]
+    fn check_root_rows() {
+        let limits = Limits {
+            read: 0,
+            storage: u64::MAX,
+            work: u64::MAX,
+        };
+        let a = &mut Account::new(Operation::Check, limits);
+        let powers = &mut Powers::new(9);
+        let one = Number::paid("1", a).unwrap();
+        let mut from_first = |to| Score {
+            from: 0,
+            to,
+            weight: enclose(a, powers, 32, (&one, &one)).unwrap(),
+        };
+        let bases = [from_first(0), from_first(1), from_first(2), from_first(3)];
+        let wall = Fraction("1/3".into());
+        let point = ["1/2", "1/8", "1/4", "1"].map(|z| Fraction(z.into()));
+        let mut roots = Roots::default();
+        for hop in 1..=4 {
+            let scores = tilt(a, powers, 32, &bases, &wall, &point, &mut roots).unwrap();
+            assert!(scores.is_some(), "no scores at hop {hop}");
+            assert_eq!(roots.pairs.len(), 2, "hop {hop}");
+        }
+    }
+
+    /// Claim: Equal ends take the work of one root and a comparison (´conv:pnwidth:roots´).
+    /// Evidence: Asking twice gives identical ends but pays a second loan.
+    /// ´claim:pnwidth:check-single-root´
+    /// ´test:unit:check-single-root´
+    #[test]
+    fn check_single_root() {
+        let limits = Limits {
+            read: 0,
+            storage: u64::MAX,
+            work: u64::MAX,
+        };
+        let mut a = Account::new(Operation::Check, limits);
+        let mut single = Account::new(Operation::Check, limits);
+        let one = Number::paid("1", &mut single).unwrap();
+        let x = Number::paid("1/4", &mut single).unwrap();
+        let expected = verifier::root(&x, &one, 64, &mut single).unwrap();
+        let end = x.into_fraction();
+        single.same(&end, &end).unwrap();
+        let pair = Pair {
+            lower: end.clone(),
+            upper: end,
+        };
+        assert_eq!(next(&mut a, 64, &pair).unwrap(), expected);
+        assert_eq!(a.usage(), single.usage());
+    }
 
     /// Claim: A weight that was asked for before costs its lookup alone, wherever its key stands by now
     /// (´conv:pnwidth:scores´).

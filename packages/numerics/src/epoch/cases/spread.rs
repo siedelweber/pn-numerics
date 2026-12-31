@@ -42,7 +42,7 @@ enum Answer {
 mod forward {
     pub(super) use super::evaluate::digits::{Digits, Powers, enclose};
     pub(super) use super::evaluate::hop::{Mass, pass};
-    pub(super) use super::evaluate::scores::{Score, bases, tilt};
+    pub(super) use super::evaluate::scores::{Roots, Score, bases, tilt};
 }
 
 // Only the private types and the imports differ. Supplied scores are enclosed on another account, so the receipt shows
@@ -50,7 +50,7 @@ mod forward {
 fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Reply<Result<Answer, Fault>> {
     let mut a = opened(half, storage, work);
     macro_rules! enter {
-        ($route:path, $numbers:path $(, $roots:expr)?) => {{
+        ($route:path, $numbers:path) => {{
             use $numbers as numbers;
             use $route as route;
             let mut powers = route::Powers::new(32);
@@ -81,7 +81,8 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
                 }
                 Tilt(edges, wall, point) => {
                     let point: Vec<_> = point.iter().copied().map(fraction).collect();
-                    route::tilt(&mut a, &mut powers, b, &supplied(edges), &fraction(wall), &point $(, $roots)?).map(show)
+                    let roots = &mut route::Roots::default();
+                    route::tilt(&mut a, &mut powers, b, &supplied(edges), &fraction(wall), &point, roots).map(show)
                 }
                 Pass(unit, people, edges) => {
                     let values: Vec<_> = people.iter().map(|person| person.map(fraction)).collect();
@@ -102,7 +103,7 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
         }};
     }
     let result = match half {
-        Evaluate => enter!(forward, producer, &mut evaluate::scores::Roots::default()),
+        Evaluate => enter!(forward, producer),
         Check => enter!(check::probe, verifier),
     };
     closed(half, a, result)
