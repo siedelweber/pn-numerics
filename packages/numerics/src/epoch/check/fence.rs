@@ -4,10 +4,9 @@ use super::super::arithmetic::{
     Permit,
     verifier::{difference, gain, order, product, quotient, read, sum, wide_difference, wide_order, wide_quotient, wide_sum},
 };
-use super::super::values::RangeSupport;
 use super::{
     Account, Attempt, Check, Checked, Comparison, Detail, FaultKind, FindingState, Number, Place, Quantity, Refusal, Relation,
-    Support, Tested, Verdict, at, computed, epoch, exact, literal, mistake, prove, record, support_subject,
+    Support, Tested, Verdict, at, computed, computed_range, epoch, exact, literal, mistake, prove, record, support_subject,
 };
 use std::cmp::Ordering;
 
@@ -155,14 +154,7 @@ impl Check {
         }
 
         let (_, now, _) = support_subject(&row.mc);
-        account.row::<RangeSupport>()?;
-        let fresh = Support::Range(Box::new(RangeSupport {
-            quantity: Quantity::Ratio,
-            boundary: account.keep(now)?,
-            vintage: account.keep(now)?,
-            lower: a.into_fraction(),
-            upper: c.into_fraction(),
-        }));
+        let fresh = computed_range(account, now, a, c)?;
         account.text(low.text().len())?;
         let lower = computed(account, now, low.clone())?;
         self.less_equal(lower, fresh, left)?;

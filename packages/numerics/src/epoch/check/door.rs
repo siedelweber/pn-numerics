@@ -1,15 +1,14 @@
-//! Recover Check's two stamp totals before comparing with the scaled threshold (´alg:pnwidth:side´).
-//! The entry still takes its ordinary sum from books.rs (´tab:pnwidth:controls´).
+//! Recover both ends of Check's stamp sum (´alg:pnwidth:side´) and judge the door by them (´alg:pnwidth:door-test´).
 
 use super::super::arithmetic::{
     Permit,
     verifier::{fits, read, wide_order, wide_product, wide_sum},
 };
+use super::books::keep_list;
+use super::fence::round_end;
 use super::{
-    Account, Checked, Fraction, Key, Number, Support, Value,
-    books::{by_product, keep_list},
-    fence::round_end,
-    field, literal, mistake, number,
+    Account, Check, Checked, Comparison, Fraction, Key, Number, Relation, Support, Tested, Value, Verdict, computed,
+    computed_range, field, literal, mistake, number, prove,
 };
 
 type Row<'a> = (&'a Key, &'a Support, &'a Value);
@@ -50,6 +49,41 @@ fn all_points(account: &mut Account, rows: &[Row<'_>]) -> Checked<bool> {
     Ok(true)
 }
 
+/// The rows arrive in Actor order and the merge takes the left one on a tie, so that no key has to be compared
+/// (´alg:pninside:stamp-size´).
+fn by_product<'a>(
+    account: &mut Account,
+    permit: &Permit,
+    products: &'a [(Number, &'a Key)],
+) -> Checked<Vec<&'a (Number, &'a Key)>> {
+    let place = field("Entering.current");
+    let mut order: Vec<&(Number, &Key)> = keep_list(account, products.len())?;
+    order.extend(products);
+    let mut buffer = keep_list(account, products.len())?;
+    let mut width = 1;
+    while width < order.len() {
+        for run in order.chunks(2 * width) {
+            let (mut left, mut right) = run.split_at(width.min(run.len()));
+            while let (Some((&x, after_x)), Some((&y, after_y))) = (left.split_first(), right.split_first()) {
+                account.visit()?;
+                if wide_order(place, &x.0, &y.0, permit, account)?.is_gt() {
+                    buffer.push(y);
+                    right = after_y;
+                } else {
+                    buffer.push(x);
+                    left = after_x;
+                }
+            }
+            buffer.extend_from_slice(left);
+            buffer.extend_from_slice(right);
+        }
+        std::mem::swap(&mut order, &mut buffer);
+        buffer.clear();
+        width *= 2;
+    }
+    Ok(order)
+}
+
 /// Only a completed size test on a reduced answer can discard the prefix (´tab:pnwidth:side´).
 fn first_pass(account: &mut Account, permit: &Permit, rows: &[Row<'_>], side: Side) -> Checked<Option<Number>> {
     let place = field("Entering.current");
@@ -67,7 +101,7 @@ fn first_pass(account: &mut Account, permit: &Permit, rows: &[Row<'_>], side: Si
         products.push((product, actor));
     }
     account.order(products.len(), longest)?;
-    let order = by_product(account, &products, |account, x, y| wide_order(place, x, y, permit, account))?;
+    let order = by_product(account, permit, &products)?;
     let mut total = literal(account, place, "0")?;
     for (product, _) in order {
         account.visit()?;
@@ -149,6 +183,38 @@ pub(in crate::epoch) fn sum_ends(
     Ok((lower, upper))
 }
 
+impl Check {
+    /// The upper end is asked only after the lower one misses. If both are one number, that miss is a failure already
+    /// (´tab:pnwidth:door´). Whether they are one also gives the sum its form (´def:pnwidth:aggregates´).
+    pub(super) fn door(&mut self, permit: &Permit, now: &Key, (low, high): (Number, Number), limit: Number) -> Checked {
+        let place = field("Present.d");
+        let account = &mut self.account;
+        let single = account.equal(low.text().as_bytes(), high.text().as_bytes())?;
+        let verdict = if wide_order(place, &low, &limit, permit, account)?.is_ge() {
+            Verdict::Pass
+        } else if single || wide_order(place, &high, &limit, permit, account)?.is_lt() {
+            Verdict::Fail
+        } else {
+            Verdict::Indecisive
+        };
+        let left = if single {
+            computed(account, now, low)?
+        } else {
+            computed_range(account, now, low, high)?
+        };
+        let right = computed(account, now, limit)?;
+        let passes = verdict == Verdict::Pass;
+        self.witness(Comparison::Tested(Tested {
+            subject: None,
+            left,
+            relation: Relation::GreaterEqual,
+            right,
+            verdict,
+        }))?;
+        prove(&self.account, passes, place, "door")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{probe, verifier::reserve_wide};
@@ -156,12 +222,65 @@ mod tests {
     use crate::epoch::{
         account::Usage,
         fixtures::{key, power, ratio, value},
-        values::{Operation, Quantity},
+        values::{Operation, Quantity, RangeSupport},
     };
+
+    /// Claim: The door asks for the upper end only where it can change the verdict, and pays once for all that it shows
+    /// (´alg:pnwidth:door-test´), (´tab:pnfirst:charges´).
+    /// Evidence: The comparisons that are due are measured alone on another account. An upper end that is asked in
+    /// advance, or asked although it is the lower one, adds to them, and one that is left out is missing. Beside them one
+    /// work reads whether both ends are one number, and one each builds the two operands and the comparison. The storage
+    /// is that of these three rows and of four boundary names, because the numbers were paid before.
+    /// ´claim:pnwidth:check-door-orders´
+    /// ´test:unit:check-door-orders´
+    #[test]
+    fn check_door_orders() {
+        let now = key(Key::BOUNDARY, "now");
+        let place = field("Present.d");
+        let limits = Usage {
+            storage: 2_000_000,
+            work: 1_000_000,
+            read: 0,
+        };
+        for (high, d, expected, due) in [
+            ("2", "1", Verdict::Pass, 1),
+            ("2", "2", Verdict::Indecisive, 2),
+            ("2", "3", Verdict::Fail, 2),
+            ("1", "2", Verdict::Fail, 1),
+        ] {
+            let sum = if high == "1" {
+                size_of::<Value>()
+            } else {
+                size_of::<RangeSupport>()
+            };
+            let mut meter = Account::new(Operation::Check, limits);
+            let loan = reserve_wide(&mut meter).unwrap();
+            let [low, high, limit] = ["1", high, d].map(|n| literal(&mut meter, place, n).unwrap());
+            let start = meter.usage().work;
+            for end in [&low, &high].into_iter().take(due) {
+                let _ = wide_order(place, end, &limit, &loan, &mut meter).unwrap();
+            }
+            let orders = meter.usage().work - start;
+            let mut check = Check::new(limits);
+            let permit = reserve_wide(&mut check.account).unwrap();
+            let reserved = check.account.usage().storage;
+            let result = check.door(&permit, &now, (low, high), limit);
+            assert_eq!(result.is_ok(), expected == Verdict::Pass);
+            let [Comparison::Tested(test)] = check.evidence.as_slice() else {
+                panic!("expected one door comparison");
+            };
+            assert_eq!(test.verdict, expected);
+            let receipt = check.account.reply(()).receipt;
+            assert_eq!(receipt.child_work, orders, "threshold {d}");
+            assert_eq!(receipt.usage.work - orders, 4);
+            let rows = sum + size_of::<Value>() + size_of::<Comparison>();
+            assert_eq!(receipt.usage.storage - reserved, (rows + 4 * "now".len()) as u64);
+        }
+    }
 
     /// Claim: Equal products keep Actor order across merge runs (´tab:pnwidth:side´).
     /// Evidence: The two ones meet at the last merge. Choosing the right one first leaves every sum as it is but puts the
-    /// third Actor ahead of the second. The ordinary sum names the Actor at which it stops (´tab:pnfirst:stops´).
+    /// third Actor ahead of the second.
     /// ´claim:pnwidth:check-product-ties´
     /// ´test:unit:check-product-ties´
     #[test]
@@ -179,9 +298,7 @@ mod tests {
         let actors = ["A", "B", "C"].map(|name| key(Key::ACTOR, name));
         let products = [("2", &actors[0]), ("1", &actors[1]), ("1", &actors[2])]
             .map(|(text, actor)| (literal(&mut account, place, text).unwrap(), actor));
-        let Ok(order) = by_product(&mut account, &products, |account, x, y| {
-            wide_order(place, x, y, &permit, account)
-        }) else {
+        let Ok(order) = by_product(&mut account, &permit, &products) else {
             panic!("ordering three small products stopped");
         };
         let observed: Vec<_> = order.iter().map(|row| row.1).collect();

@@ -1,7 +1,7 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
 //! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
-//! fence.rs, the choice of the next wall in price.rs, the price on a grid in grid.rs, both ends of the stamp sum in
+//! fence.rs, the choice of the next wall in price.rs, the price on a grid in grid.rs, the stamp sum and the door in
 //! door.rs and all that is calculated for persons in books.rs.
 
 use super::{
@@ -12,8 +12,8 @@ use super::{
     values::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
         Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Judgment, Key, Ledger, Mass, Metric,
-        Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, Record, Relation, Rule, Schedule,
-        Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
+        Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, RangeSupport, Record, Relation,
+        Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
     },
 };
 use copy::{Copied, within};
@@ -1193,6 +1193,18 @@ fn computed(account: &mut Account, at: &Key, number: Number) -> Checked<Support>
         at,
         number.into_fraction(),
     )?)))
+}
+
+/// The same for a range between two calculated ends.
+fn computed_range(account: &mut Account, at: &Key, lower: Number, upper: Number) -> Checked<Support> {
+    account.row::<RangeSupport>()?;
+    Ok(Support::Range(Box::new(RangeSupport {
+        quantity: Quantity::Ratio,
+        boundary: account.keep(at)?,
+        vintage: account.keep(at)?,
+        lower: lower.into_fraction(),
+        upper: upper.into_fraction(),
+    })))
 }
 
 // Count the attempts before reading their numbers. There has to be exactly one (´alg:pnfirst:attempt´).

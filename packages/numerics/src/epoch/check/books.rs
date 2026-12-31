@@ -800,83 +800,26 @@ impl Check {
             self.detail(place, Detail::Safety(stamps));
         }
         self.begin(Part::Door, 1)?;
-        let place = field("Entering.current");
         let account = &mut self.account;
-        let sum = stamp_sum(account, books, standing)?;
+        // Paid before the first product, even beside the scratch of a gain (´alg:pnwidth:start´).
+        let permit = verifier::reserve_wide(account)?;
+        // Every author has a current act (´alg:pnfirst:coverage´), so each row is a writer and its count is positive.
+        let mut rows = keep_list(account, standing.len())?;
+        for (row, person) in books.ledger.authors.iter().zip(standing) {
+            account.visit()?;
+            rows.push((&person.actor, &person.reduced, &row.columns.added));
+        }
+        let total = &books.ledger.total.added;
+        let ends = super::door::sum_ends(account, &permit, &rows, total)?;
+        // Policy has proved w ≤ d, so f = d (´alg:pnwidth:door-test´).
+        let place = field("Entering.current");
+        let k = number(account, place, total)?;
         let policy = number(account, place, &causes.present.policy)?;
-        // The policy gate has shown w ≤ d, so d is the greater of the two that the door asks for.
-        let k = number(account, place, &books.ledger.total.added)?;
-        let threshold =
-            verifier::product(place, &k, &policy, account).map_err(|f| calculation(account, f, "multiply", "door", None))?;
-        let unit = Units {
-            amount: Quantity::Ratio,
-            boundary: now,
-        };
-        let amount = unit.ratio(account, sum)?;
-        let limit = unit.ratio(account, threshold)?;
-        self.gate(field("Present.d"), &amount, Relation::GreaterEqual, &limit, "door")?;
+        let limit = verifier::wide_product(place, &k, &policy, &permit, account)?;
+        self.door(&permit, now, ends, limit)?;
         self.establish(epoch("Epoch.door"));
         Ok(())
     }
-}
-
-// Current counts weight the recovered standing. It is exact on both routes, so lower and upper side are one.
-fn stamp_sum(account: &mut Account, books: &Books, standing: &[Standing]) -> Checked<Number> {
-    let place = field("Entering.current");
-    let mut products = keep_list(account, standing.len())?;
-    for (row, person) in books.ledger.authors.iter().zip(standing) {
-        account.visit()?;
-        let Support::Exact(value) = &person.reduced else {
-            return Err(mistake(account, place));
-        };
-        let rate = number(account, place, value)?;
-        let count = number(account, place, &row.columns.added)?;
-        let product = verifier::product(place, &rate, &count, account)
-            .map_err(|f| calculation(account, f, "multiply", "stamp-sum", Some(&person.actor)))?;
-        products.push((product, &person.actor));
-    }
-    let order = by_product(account, &products, |account, x, y| verifier::order(place, x, y, account))?;
-    let mut total = literal(account, place, "0")?;
-    for (product, actor) in order {
-        account.visit()?;
-        total = verifier::sum(place, &total, product, account)
-            .map_err(|f| calculation(account, f, "add", "stamp-sum", Some(actor)))?;
-    }
-    Ok(total)
-}
-
-/// Both stamp sums sort here, each with its own exact order. The rows arrive in Actor order and the merge takes the left
-/// one on a tie, so that no key has to be compared (´alg:pninside:stamp-size´).
-pub(super) fn by_product<'a>(
-    account: &mut Account,
-    products: &'a [(Number, &'a Key)],
-    compare_products: impl Fn(&mut Account, &Number, &Number) -> Result<std::cmp::Ordering, Fault>,
-) -> Checked<Vec<&'a (Number, &'a Key)>> {
-    let mut order: Vec<&(Number, &Key)> = keep_list(account, products.len())?;
-    order.extend(products);
-    let mut buffer = keep_list(account, products.len())?;
-    let mut width = 1;
-    while width < order.len() {
-        for run in order.chunks(2 * width) {
-            let (mut left, mut right) = run.split_at(width.min(run.len()));
-            while let (Some((&x, after_x)), Some((&y, after_y))) = (left.split_first(), right.split_first()) {
-                account.visit()?;
-                if compare_products(account, &x.0, &y.0)?.is_gt() {
-                    buffer.push(y);
-                    right = after_y;
-                } else {
-                    buffer.push(x);
-                    left = after_x;
-                }
-            }
-            buffer.extend_from_slice(left);
-            buffer.extend_from_slice(right);
-        }
-        std::mem::swap(&mut order, &mut buffer);
-        buffer.clear();
-        width *= 2;
-    }
-    Ok(order)
 }
 
 /// What the hop reads of one person, with the place of their row in F (´alg:pnwidth:hop´).
