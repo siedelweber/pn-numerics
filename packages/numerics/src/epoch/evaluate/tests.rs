@@ -1195,3 +1195,17 @@ pub(in crate::epoch) fn on_standings(c: &Causes, solution: Solution) -> Result<(
     let s = prepare(a, c)?;
     assess(a, &s, |_, _, _, _| Ok(solution))
 }
+
+/// Claim: Private settings start after the opening (´alg:pnwidth:settings´).
+/// Evidence: A second opening would exceed the storage limit before even the first setting.
+/// ´claim:pnwidth:evaluate-open-settings´
+/// ´test:unit:evaluate-open-settings´
+#[test]
+fn evaluate_open_settings() {
+    let mut budget = limits();
+    budget.storage = 262_143;
+    let mut a = Account::new(Operation::Evaluate, budget);
+    a.open().unwrap();
+    let stop = request::settings(&mut a, &empty_causes()).unwrap_err();
+    assert_eq!((stop.place.field, stop.predicate), ("Profile.depth-masses", "setting"));
+}

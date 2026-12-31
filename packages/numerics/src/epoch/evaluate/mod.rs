@@ -19,7 +19,7 @@ pub(super) mod price;
 pub(super) mod propose;
 mod recover;
 mod refusal;
-mod request;
+pub(super) mod request;
 pub(super) mod scores;
 pub(super) mod standing;
 

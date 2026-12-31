@@ -81,6 +81,15 @@ pub(super) struct Quantities {
 // The four steps in their order. Each finishes before the next.
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
+    prepared(account, causes, 1)
+}
+
+/// Four hops behind the opening debit (´alg:pnwidth:settings´).
+pub(in crate::epoch) fn settings(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
+    prepared(a, causes, 4).map(drop)
+}
+
+fn prepared<'a>(account: &mut Account, causes: &'a Causes, depth: usize) -> Result<Subject<'a>, Fault> {
     account.import(causes)?;
     account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
     for (field, key, edition) in [
@@ -108,7 +117,7 @@ pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<S
     act_coverage(account, &maps)?;
     profile_coverage(account, &causes.standing, families, &maps)?;
     let subject = bounds_and_identities(account, causes, maps, quantities)?;
-    settings(account, &subject)?;
+    supported(account, &subject, depth)?;
     Ok(subject)
 }
 
@@ -1103,7 +1112,7 @@ fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
 }
 
 // Step 4, settings.
-fn settings(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
+fn supported(account: &mut Account, subject: &Subject<'_>, depth: usize) -> Result<(), Fault> {
     let causes = subject.causes;
     let quantities = &subject.quantities;
     // A small limit must hide no contradiction (´alg:pnwidth:declarations´).
@@ -1126,10 +1135,18 @@ fn settings(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
         }
     }
     supporting_domains(account, &subject.maps.masses)?;
-    list_lengths(account, &causes.standing)?;
+    list_lengths(account, &causes.standing, depth)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
         if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
+            // Both lists have their four entries by now, so each position exists (´alg:pnwidth:fixed´).
+            let row = leaf.place.row.unwrap_or_default() as usize;
+            let text = match (depth, &leaf.field) {
+                (4, Field::Depth(_)) => "4",
+                (4, Field::DepthMass(_)) => ["1/2", "1/4", "1/8", "1/8"][row],
+                (4, Field::Hop(_)) => ["1", "1/2", "1/4", "1/8"][row],
+                _ => text,
+            };
             let supported = account.equal(value.number.0.as_bytes(), text.as_bytes())?;
             if !supported {
                 let fault = account.fault(FaultKind::Unsupported, leaf.place, "setting");
@@ -1160,14 +1177,21 @@ fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result
     Ok(())
 }
 
-fn list_lengths(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
-    for (field, actual, expected) in [
-        ("Profile.depth-masses", profile.depth_masses.len(), 1),
-        ("Profile.shape", profile.hop_shape.len(), 1),
-        ("Profile.rungs", profile.rungs.len(), 2),
-    ] {
+// Four hops ask for the rungs first and name a list with too many of them (´alg:pnwidth:settings´).
+fn list_lengths(account: &mut Account, profile: &Profile, depth: usize) -> Result<(), Fault> {
+    let rungs = ("Profile.rungs", profile.rungs.len(), 2);
+    let masses = ("Profile.depth-masses", profile.depth_masses.len(), depth);
+    let shape = ("Profile.shape", profile.hop_shape.len(), depth);
+    let lengths = if depth == 4 {
+        [rungs, masses, shape]
+    } else {
+        [masses, shape, rungs]
+    };
+    for (field, actual, expected) in lengths {
         if actual != expected {
-            let fault = account.fault(FaultKind::Unsupported, place(Input, field), "setting");
+            let crowded = depth == 4 && field == rungs.0 && actual > expected;
+            let reason = if crowded { "rungs" } else { "setting" };
+            let fault = account.fault(FaultKind::Unsupported, place(Input, field), reason);
             return Err(show(account, fault, None, Shown::One(Operand::Length(actual)))?);
         }
     }
