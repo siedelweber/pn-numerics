@@ -15,7 +15,7 @@ const TRIAL: Place = place(Projection::Epoch, "Epoch.trial");
 type Answer<T> = Reply<Result<T, Fault>>;
 
 /// The phase is the caller's and has to stay as it is.
-fn closed<T>(half: Operation, a: Account, result: T) -> Reply<T> {
+pub(super) fn closed<T>(half: Operation, a: Account, result: T) -> Reply<T> {
     let reply = a.reply(result);
     assert_eq!(reply.receipt.phase, phase(half));
     reply
@@ -136,7 +136,7 @@ type Ranges = ([Fraction; 3], Vec<Pair>);
 /// Name, q and people, then the answer.
 type Case<'a> = (&'a str, &'a str, &'a [Person<'a>], [&'a str; 3], &'a [&'a str]);
 
-fn interval(text: &str) -> Pair {
+pub(super) fn interval(text: &str) -> Pair {
     let (lower, upper) = text.split_once(' ').unwrap_or((text, text));
     Pair {
         lower: fraction(lower),

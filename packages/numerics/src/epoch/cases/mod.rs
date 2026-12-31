@@ -14,6 +14,7 @@ mod competing;
 mod cuts;
 mod declarations;
 mod declared;
+mod digits;
 mod door;
 mod door_books;
 mod evidence;
@@ -53,6 +54,9 @@ use verdict::{Expect, Why, alternatives, delivered, expect, verify_check, verify
 
 /// Change the final two digits where the table needs a neighbour. No carry reaches the prefix.
 fn shift(n: &str, by: i32) -> String {
+    if n.len() == 1 {
+        return (n.parse::<i32>().unwrap() + by).to_string();
+    }
     let (start, end) = n.split_at(n.len() - 2);
     format!("{start}{:02}", end.parse::<i32>().unwrap() + by)
 }

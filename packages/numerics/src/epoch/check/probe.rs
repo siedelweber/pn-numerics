@@ -5,7 +5,6 @@
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Choice, Pair};
-#[allow(unused_imports, reason = "The trial cases will enter here (´verif:pnwidth:digits´)")]
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 use super::{
     Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Relation,
