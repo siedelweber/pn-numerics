@@ -71,6 +71,15 @@ fn power(a: &mut Account, j: u32) -> Answer<Number> {
 pub(in crate::epoch) struct Digits(Number, Number);
 
 impl Digits {
+    /// Only a mistake of Check itself divides by a range whose lower end is not positive (´arg:pnwidth:divisors´).
+    pub(super) fn divisor(self, a: &mut Account) -> Answer<Self> {
+        a.visit()?;
+        if self.0.text().starts_with(['0', '-']) {
+            return Err(*mistake(a, epoch("Epoch.trial")).fault);
+        }
+        Ok(self)
+    }
+
     pub(in crate::epoch) fn into_pair(self) -> Pair {
         Pair {
             lower: self.0.into_fraction(),

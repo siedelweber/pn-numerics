@@ -24,7 +24,7 @@ impl Books {
     }
 }
 
-pub(super) fn keep_list<T>(account: &mut Account, count: usize) -> Checked<Vec<T>> {
+pub(super) fn keep_list<T>(account: &mut Account, count: usize) -> Result<Vec<T>, Fault> {
     for _ in 0..count {
         account.row::<T>()?;
     }
