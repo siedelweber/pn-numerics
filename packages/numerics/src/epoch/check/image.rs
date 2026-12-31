@@ -1,5 +1,5 @@
-//! Check proves the images that a Trial claims for everybody (´alg:pnwidth:read´). The call will ask for this after it has
-//! read the rows and before it tests the standings.
+//! Check proves the images that a Trial claims for everybody (´alg:pnwidth:read´). The call asks for this after it has read
+//! the rows and before it tests the standings.
 //!
 //! Check's own pairs only prove or refute a claim. The standings come from the claimed ends (´arg:pnwidth:image´).
 
@@ -145,6 +145,10 @@ impl Check {
         q: &Fraction,
         claims: &[Claim<'_>],
     ) -> Checked<Proved> {
+        // A person without a claim would drop out of every round unseen.
+        if claims.len() != hulls.len() {
+            return Err(mistake(&self.account, epoch("Epoch.trial")));
+        }
         let mut proof = None;
         if self.judge(now, None, claims, Some(hulls))? {
             let mut pairs = keep_list(&mut self.account, hulls.len())?;
@@ -189,9 +193,10 @@ mod tests {
         fixtures::{fraction, key},
     };
 
-    /// Claim: Nobody is proved without a pair, and a claim that 48 leaves open is proved by the pass at 80, whose pairs come
-    /// back (´alg:pnwidth:read´).
+    /// Claim: Nobody is proved without a pair or left out without a claim, and a claim that 48 leaves open is proved by the
+    /// pass at 80, whose pairs come back (´alg:pnwidth:read´).
     /// Evidence: With one hull for two people A passes and B has to stop the round, where a shorter walk would prove both.
+    /// With one claim for two hulls the hulls alone would prove A and end the proof without B.
     /// On the epoch of (´verif:pnwidth:own-image´) B's claim lies one unit of 2⁻⁴⁹ inside both ends of the pair at 48. The
     /// same steps in exact fractions give the pair at 80, wherever the four steps of the activation lie. A round that
     /// repeats 48, takes a scalar at another b or returns an earlier pair stays open or gives other ends. A's hull is one
@@ -244,6 +249,11 @@ mod tests {
         assert!(
             short.is_err_and(|stop| stop.fault.predicate == "identity"),
             "B passed without a pair"
+        );
+        let missing = check.prove(&now, &map, &hulls, &one, &claims[..1]);
+        assert!(
+            missing.is_err_and(|stop| stop.fault.predicate == "identity"),
+            "B dropped out without a claim"
         );
         let Ok(proved) = check.prove(&now, &map, &hulls, &one, &claims) else {
             panic!("the pass at 80 proved nothing");

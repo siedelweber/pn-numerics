@@ -3,7 +3,7 @@
 //! into its reading of a Trial with given hulls (´verif:pnwidth:trial-rows´).
 //! Cases also ask for rounded ends (´verif:pnwidth:digits´), for scores (´verif:pnwidth:scores´), for one hop
 //! (´verif:pnwidth:chain´), for reduced ranges (´verif:pnwidth:radii´) and for one round or the whole proof of an image
-//! (´verif:pnwidth:box´), which no call asks for yet.
+//! (´verif:pnwidth:box´) without a record.
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Choice, Hull, Image, Pair};
@@ -55,7 +55,7 @@ pub(in crate::epoch) fn prove(
     examine(account, |check| check.prove(now, map, hulls, q, claims))
 }
 
-/// Read a Trial in both of its parts with the functions of the call and end before the stop `trial`
+/// Read a Trial in both of its parts with the functions of the call and end where its proof would begin
 /// (´conv:pnwidth:trial-join´). The account is open already. Only the call can show that it reads a Trial beside a zero
 /// selection too, and that its hulls are those of Allocation.
 pub(in crate::epoch) fn trial(

@@ -1,9 +1,9 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
 //! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
-//! fence.rs, the rows of a Trial in trial.rs, the proof of their images in image.rs, the scores of a trial in scores.rs,
-//! its hop in hop.rs and their arithmetic in digits.rs, the ranges of the standings after it in recover.rs, the choice of
-//! the next wall in price.rs, the price on a grid in grid.rs, the stamp sum and the door in door.rs and all else that is
+//! fence.rs, the rows of a Trial in trial.rs, the proof of its images in image.rs, the scores for it in scores.rs, the
+//! hop in hop.rs and their arithmetic in digits.rs, the ranges of the standings after it in recover.rs, the choice of the
+//! next wall in price.rs, the price on a grid in grid.rs, the stamp sum and the door in door.rs and all else that is
 //! calculated for persons in books.rs.
 
 use super::{
@@ -14,8 +14,9 @@ use super::{
     values::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
         DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, Judgment, Key,
-        Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, RangeSupport,
-        Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
+        Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm, Projection, Quantity,
+        RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, TrialRow, Value, Verdict, Within,
+        Witness,
     },
 };
 use copy::{Copied, within};
@@ -250,10 +251,10 @@ impl Check {
         let start = self.findings.len();
         let (points, width) = self.allocation(causes, &recovered)?;
         self.begin(Part::Attempts, 1)?;
-        let certificate = self.attempt(causes, recorded, width.as_ref())?;
+        let (mut certificate, end) = self.attempt(causes, recorded, width.as_ref())?;
         // Unique beside a zero selection is right. The standings below then begin this part, so that it is paid once.
-        if certificate.is_none() || matches!(recorded.image, Image::Trial(_)) {
-            self.begin(Part::Equilibrium, 1)?;
+        if end.is_some() || matches!(recorded.image, Image::Trial(_)) {
+            self.begin(Part::Equilibrium, recovered.ledger.authors.len().max(1))?;
             // The personal findings of Allocation own the hulls and stand before its closing one (´alg:pnwidth:join´).
             let hulls = self.findings[start..].iter().map_while(|finding| match &finding.detail {
                 Some(Detail::Allocation(_, _, hull)) => Some(hull.as_ref()),
@@ -264,18 +265,21 @@ impl Check {
                 &mut self.subject,
                 &mut self.evidence,
                 &recorded.image,
-                certificate.is_none(),
+                end.is_some(),
                 &causes.frame.current,
                 hulls,
             )?;
         }
-        let Some(certificate) = certificate else {
-            return Err(self
-                .account
-                .fault(FaultKind::Unsupported, epoch("Epoch.trial"), "trial")
-                .into());
-        };
-        let standing = if width.is_some() {
+        let standing = if let (Some(end), Image::Trial(rows)) = (end, &recorded.image) {
+            // The certificate and the recovery take the same published end (´rule:pnwidth:published´).
+            certificate.number = self.account.keep(end)?;
+            // The findings of Allocation lend their frozen rows, and the proof writes only into the evidence of the next
+            // finding. They are back before a stop adds its own (´conv:pnwidth:trial-join´).
+            let findings = std::mem::take(&mut self.findings);
+            let proof = self.read_map(causes, &recovered.ledger, &findings[start..], rows, end);
+            self.findings = findings;
+            self.standings(causes, &recovered, rows, &proof?)?
+        } else if width.is_some() {
             self.anchor(causes, &recovered, start)?
         } else {
             self.equilibrium(causes, &recovered, &points)?
@@ -1478,9 +1482,15 @@ impl Check {
     }
 
     // Judge order and containment of the one support, then select the rung. Return the upper end that the certificate
-    // tests, or zero if zero is selected (´alg:pnfirst:gates´). If a positive width selects one, return nothing, because
-    // its certificate comes with the trial (´alg:pnwidth:verdict´).
-    fn attempt(&mut self, causes: &Causes, recorded: &Record, width: Option<&Number>) -> Checked<Option<Value>> {
+    // tests, or zero if zero is selected (´alg:pnfirst:gates´). If a positive width selects one, that end stands beside a
+    // zero and is not paid yet, because the trial asks for it first (´conv:pnwidth:trial-join´). Whatever is returned is
+    // paid before the finding, so that no stop follows the finding of this part (´tab:pnfirst:findings´).
+    fn attempt<'a>(
+        &mut self,
+        causes: &Causes,
+        recorded: &'a Record,
+        width: Option<&Number>,
+    ) -> Checked<(Value, Option<&'a Fraction>)> {
         let current = &causes.frame.current;
         // The settings have fixed both rungs.
         let Some(required) = causes.standing.rungs.first() else {
@@ -1505,11 +1515,11 @@ impl Check {
 
         if let Some(width) = width {
             let wall = number(account, field("Present.w"), &causes.present.wall)?;
-            // The fence of rung zero is exactly zero. Build it first, so that no stop follows the finding of this part.
+            // The fence of rung zero is exactly zero.
             let zero = literal(account, place, "0")?.into_fraction();
             let zero = account.value(&Quantity::Ratio, current, current, zero)?;
             let one = self.fence(width, &wall, row, (&lower, &upper))?;
-            return Ok((!one).then_some(zero));
+            return Ok((zero, one.then_some(high)));
         }
         // Width is zero and the declared gain cap is finite. Thus zero is an independent identity
         // for mC, even when the supplied range is wider (´alg:pnfirst:attempt´).
@@ -1545,9 +1555,74 @@ impl Check {
             let zero = literal(&mut self.account, place, "0")?.into_fraction();
             self.account.value(&Quantity::Ratio, current, current, zero)?
         };
+        let certificate = self.account.value(&Quantity::Ratio, current, current, certificate)?;
         let finding = self.finding(place, FindingState::Established, None);
         finding.detail = Some(Detail::Selected(selected));
-        Ok(Some(self.account.value(&Quantity::Ratio, current, current, certificate)?))
+        Ok((certificate, None))
+    }
+
+    // Lend the map its rows in Actor order, from the ledger, the findings of Allocation and the Trial, and prove every
+    // claim with it (´conv:pnwidth:trial-join´).
+    fn read_map(
+        &mut self,
+        causes: &Causes,
+        ledger: &Ledger,
+        findings: &[Finding],
+        rows: &[TrialRow],
+        q: &Fraction,
+    ) -> Checked<image::Proved> {
+        use books::keep_list;
+        let a = &mut self.account;
+        // The persons below end with the rows, so the proof could not tell that somebody has none (´alg:pnwidth:read´).
+        if rows.len() != ledger.authors.len() {
+            return Err(mistake(a, epoch("Epoch.trial")));
+        }
+        let mut actors = keep_list(a, rows.len())?;
+        let mut cells = keep_list(a, ledger.acts.len())?;
+        let mut masses = keep_list(a, rows.len())?;
+        let mut hulls = keep_list(a, rows.len())?;
+        let mut images = keep_list(a, rows.len())?;
+        for ((author, finding), row) in ledger.authors.iter().zip(findings).zip(rows) {
+            a.visit()?;
+            let Some(Detail::Allocation(group, source, hull)) = &finding.detail else {
+                return Err(mistake(a, epoch("Epoch.trial")));
+            };
+            actors.push(&author.actor);
+            for cell in group {
+                a.visit()?;
+                cells.push(cell);
+            }
+            masses.push(hop::Mass {
+                balance: &author.columns.balance.number,
+                count: &author.columns.count.number,
+                emission: &source.emission.number,
+            });
+            hulls.push(Pair {
+                lower: a.keep(&hull.least.number)?,
+                upper: a.keep(&hull.greatest.number)?,
+            });
+            images.push(Pair {
+                lower: a.keep(&row.range.lower)?,
+                upper: a.keep(&row.range.upper)?,
+            });
+        }
+        let mut claims = keep_list(a, rows.len())?;
+        for (row, image) in rows.iter().zip(&images) {
+            a.visit()?;
+            claims.push(image::Claim {
+                actor: &row.actor,
+                point: &row.point.number,
+                image,
+            });
+        }
+        let map = image::Map {
+            actors: &actors,
+            cells: &cells,
+            masses: &masses,
+            u: &causes.present.numeraire.number,
+            wall: &causes.present.wall.number,
+        };
+        self.prove(&causes.frame.current, &map, &hulls, q, &claims)
     }
 
     fn capacity_and_policy(&mut self, causes: &Causes, ledger: &Ledger) -> Checked {

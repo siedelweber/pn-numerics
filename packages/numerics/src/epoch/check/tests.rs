@@ -1596,3 +1596,38 @@ fn personal_pairs() {
     assert_eq!(failed.subject, Some(claims[1].actor.clone()));
     assert_eq!(failed.findings.len(), check.findings.len() - 2);
 }
+
+/// Claim: Nothing is left to pay once the attempt has its finding, whether a trial follows or not (´tab:pnfirst:findings´).
+/// Evidence: One byte less than the attempt spends has to stop it before the finding. A certificate that is paid for behind
+/// the finding would put a stop beside an established attempt. Only a positive width hands the published end to a trial.
+/// ´claim:pnwidth:attempt-paid-first´
+/// ´test:unit:attempt-paid-first´
+#[test]
+fn attempt_paid_first() {
+    use crate::epoch::fixtures::fraction;
+    let causes = registrations();
+    let mut record = empty_record(&causes);
+    let Support::Range(support) = &mut record.attempts[0].mc else {
+        panic!("missing attempt");
+    };
+    let upper = fraction("13/24");
+    support.upper = upper.clone();
+    let place = super::epoch("Epoch.width");
+    for (width, expected) in [
+        (None, (upper.clone(), None)),
+        (Some("1/10"), (fraction("0"), Some(upper.clone()))),
+    ] {
+        let ask = |storage| {
+            let mut check = Check::new(Limits { storage, ..AMPLE });
+            check.begin(Part::Attempts, 1).unwrap();
+            let width = width.map(|text| super::literal(&mut check.account, place, text).unwrap());
+            let answer = check.attempt(&causes, &record, width.as_ref()).ok();
+            let answer = answer.map(|(certificate, end)| (certificate.number, end.cloned()));
+            (answer, check.findings.len(), check.account.usage().storage)
+        };
+        let (answer, findings, storage) = ask(AMPLE.storage);
+        assert_eq!((answer, findings), (Some(expected), 1), "width {width:?}");
+        let (answer, findings, _) = ask(storage - 1);
+        assert_eq!((answer, findings), (None, 0), "width {width:?}");
+    }
+}
