@@ -47,6 +47,7 @@ mod trial;
 mod verdict;
 mod whole;
 mod wide;
+mod wire;
 mod write;
 mod write_books;
 mod write_limits;

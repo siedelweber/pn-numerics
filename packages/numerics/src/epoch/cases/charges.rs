@@ -81,6 +81,17 @@ fn trial_import() {
     one(Operation::Check, &Image::Unique, usage(16, root, 1));
     one(Operation::Check, &Image::Trial(vec![]), usage(32, root, 2));
     let full = usage(200, root + size_of::<TrialRow>() as u64 + 8, 12);
+    let empty = usage(32, root, 2);
+    boundaries(Operation::Check, &Image::ZeroAnchor(vec![]), empty);
+    let anchor = ZeroRow {
+        actor: row.actor.clone(),
+        range: row.range.clone(),
+    };
+    boundaries(
+        Operation::Check,
+        &Image::ZeroAnchor(vec![anchor]),
+        usage(133, root + size_of::<ZeroRow>() as u64 + 5, 8),
+    );
     boundaries(Operation::Check, &Image::Trial(vec![row]), full);
 }
 

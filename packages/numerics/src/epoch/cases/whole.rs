@@ -122,7 +122,7 @@ pub(super) fn op(left: &str, sign: char, right: &str) -> String {
     result.unwrap().exact_string(&mut budget).unwrap()
 }
 
-fn less(left: &str, right: &str) -> bool {
+pub(super) fn less(left: &str, right: &str) -> bool {
     op(left, '-', right).starts_with('-')
 }
 

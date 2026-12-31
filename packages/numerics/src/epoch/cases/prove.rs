@@ -1,7 +1,7 @@
 //! A claimed image has to be proved for everybody, on both sides (´arg:pnwidth:image´). In every table a comma stands
 //! between people and a space between two ends or two points. One number is a range of one point, and n@b is n/2ᵇ.
 use super::super::account::{Account, Phase, Receipt};
-use super::super::arithmetic::questions::gain::{ROOM, steps};
+use super::super::arithmetic::questions::gain::{OPENING, ROOM, steps};
 use super::super::arithmetic::questions::{ascending, stop};
 use super::super::leaves::{at, place};
 use super::*;
@@ -25,7 +25,7 @@ const LITTLE: u64 = 10_000_000;
 /// The names of Evaluate in one place, as the probe has those of Check.
 mod forward {
     pub(super) use super::evaluate::hop::Mass;
-    pub(super) use super::evaluate::propose::{Accepted, Map, Step, clip, middle, outgoing, propose, step, trial};
+    pub(super) use super::evaluate::propose::{Accepted, Map, Step, clip, constant, middle, outgoing, propose, raw, step, trial};
 }
 
 fn points(text: &str) -> Vec<Fraction> {
@@ -229,6 +229,12 @@ const MAPS: &[(&str, [&str; 8])] = &[
     ("Tiny", ["aa, bb, ab 1 1", "2", "4 1@999", "2 1", "1 1", "1@1000", "1, 1@1000 1", "13/24"]),
     ("Poor", ["aa, bb, ab 1 1", "1", "1/5 1/20", "2 1", "1 37/60", "3/37", "1/10, 1/20 1/10", "5/12"]),
     ("Own", ["aa, bb, ab 1 1", "1", "3 2/5", "5 1", "3/5 2/5", "1", "3/5, 2/5 3/5", "1/80"]),
+    ("HugeGrid", ["aa, bb, ab 1 1", "2", "4835703278458516698824704 1208925819614629174706176", "2 1", "1 1", "41/500", "1208925819614629174706176, 604462909807314587353088 1208925819614629174706176", "0"]),
+    ("Raw", ["aa, bb, ab 1 1", "2", "4 1", "2 1", "1 1/2", "1", "1, 1/2 1", "0"]),
+    ("Grid", ["aa, bb, ab 1 1", "2", "4 1", "2 1", "1 1", "41/500", "1, 1/2 1", "0"]),
+    ("FourDoor", ["aa, bb, ab 1 1", "1", "2 9/10", "2 1", "1 1", "3/37", "1, 9/10 1", "3/4"]),
+    ("Ring", ["aa, bb, cc, ab 1 1, bc 1 1, ca 1 1", "1", "6/37 0 12/37", "2 2 2", "1 0 1", "3/37", "3/37 6/37, 0 6/37, 3/37 6/37", "0"]),
+    ("Loner", ["aa, bb, cc, ab 1 1/2", "2", "4 1 4", "2 1 1", "1 1 1", "41/500", "1, 1/2 1, 2", "0"]),
     ("Narrow", ["aa, bb, ab 1 1", "1", "2 1048575@20", "2 1", "1 1", "3/37", "1, 1048575@20 1", "1"]),
     ("Homes", ["aa, bb, cc", "2", "2 2 2", "3 5 7", "1 1 1", "3/37", "0 1, 0 1, 0 1", "5/12"]),
     ("Alone", ["aa", "2", "2", "3", "1", "3/37", "0 1", "5/12"]),
@@ -242,13 +248,18 @@ const MAPS: &[(&str, [&str; 8])] = &[
 /// Calls one side with a map of the table. Only the private types of the two sides differ.
 macro_rules! with_map {
     ($side:ident, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
-        let (_, columns) = MAPS.iter().find(|(known, _)| *known == $name).unwrap();
+        let name = $name;
+        let (_, columns) = MAPS.iter().find(|(known, _)| *known == name).unwrap();
         let [cells, u, balances, counts, emissions, wall, hulls, q] = columns;
         let [balances, counts, emissions] = [balances, counts, emissions].map(|text| points(text));
         let ($hulls, $q, cells, keys) = (pairs(hulls), number(q), spread::cells(cells), people());
         let masses = balances.iter().zip(&counts).zip(&emissions);
         let $map = $side::Map {
-            hops: &points("1"),
+            hops: &if matches!(name, "Grid" | "Ring" | "Loner" | "FourDoor" | "Weak" | "Raw" | "HugeGrid") {
+                points("1/2 1/4 1/8 1/8")
+            } else {
+                points("1")
+            },
             actors: &keys.iter().take($hulls.len()).collect::<Vec<_>>(),
             cells: &cells.iter().collect::<Vec<_>>(),
             masses: &masses
@@ -579,5 +590,327 @@ fn proof_proposal() {
         runs.row(name, || answers((Evaluate, Production), |a| propose(a, map), want));
     }
     runs.row("Door", || door(&propose(&mut opened(Evaluate, ROOM, ROOM), "Door").unwrap()));
+    runs.finish();
+}
+
+const RAW48: &str = "210669159587785@48 210669159587793@48";
+const RAW80: &str = "904817150705359102808034@80 904817150705359102808043@80";
+const OWN144: &str = "16690930412564845270528286036361040754476020@144 16690930412564845270528286036361040754476030@144";
+
+/// The image of each person of Ring at 5/37, 6/37 and 3/37, calculated apart from both sides to thirty decimals.
+const POWERS: [&str; 3] = [
+    "111096928169934230230344423393",
+    "28362356978991940063800449838",
+    "152877792417185419164412567035",
+];
+
+/// Claim: Each map works without tilt or with the point clamped at the wall (´alg:pnwidth:map-four´).
+/// Evidence: The retained amount changes the last bit, and tilted powers move both channels. In `RingPowers` everybody is also
+/// reached through somebody else, and with three points a tilt by the wrong person or power moves every image.
+/// ´test:unit:wire-raw´
+#[test]
+fn wire_raw() {
+    #[rustfmt::skip]
+    let inputs=[
+        ("Raw48",48,None,3,RAW48),
+        ("Raw80",80,None,4,RAW80),
+        ("Raw144",144,None,3,"16690930412564845270528286036361040754476021@144 16690930412564845270528286036361040754476030@144"),
+        ("ClampedPowers",48,Some("1 1/2"),10,"209083973615918@48 209083973615932@48"),
+        ("SmallWall",48,Some("1@1000 1@1000"),0,""),
+    ];
+    let mut runs = Runs::default();
+    for (name, b, z, j, right) in inputs {
+        let point = z.map(points);
+        let unit = super::base::halved("1", if j == 10 { 48 } else { b - 1 });
+        let d = whole::op(&j.to_string(), '*', &unit);
+        let want = (j != 0).then(|| pairs(&format!("{} {}, {right}", whole::op("1", '-', &d), whole::op("1", '+', &d))));
+        for half in [Check, Evaluate] {
+            if half == Evaluate && b == 144 {
+                continue;
+            }
+            runs.row(&format!("{name} {half:?}"), || {
+                let mut a = opened(half, ROOM, ROOM);
+                macro_rules! read {
+                    ($route:ident,$pass:expr) => {
+                        with_map!($route, "Raw", |map, _h, _q| {
+                            let mut map = map;
+                            let tiny = number("1@1000");
+                            if j == 0 {
+                                map.wall = &tiny;
+                            }
+                            ($pass)(&mut a, &map, b, point.as_deref())
+                        })
+                    };
+                }
+                let got = match half {
+                    Check => read!(probe, probe::raw),
+                    Evaluate => read!(forward, |account, map, b, p| forward::raw(account, map, b, p, &mut None)),
+                };
+                assert_eq!(got.as_ref(), Ok(&want));
+            });
+        }
+    }
+    for half in [Check, Evaluate] {
+        runs.row(&format!("RingPowers {half:?}"), || {
+            let (mut a, point) = (opened(half, ROOM, ROOM), points("5/37 6/37 3/37"));
+            let z = Some(point.as_slice());
+            let got = match half {
+                Check => with_map!(probe, "Ring", |map, _h, _q| probe::raw(&mut a, &map, 80, z)),
+                Evaluate => with_map!(forward, "Ring", |map, _h, _q| forward::raw(&mut a, &map, 80, z, &mut None)),
+            };
+            let got = got.unwrap().expect("a range for everybody");
+            assert_eq!(got.len(), POWERS.len());
+            for (own, digits) in got.iter().zip(POWERS) {
+                let real = whole::op(digits, '/', &format!("1{}", "0".repeat(30)));
+                wire::contains([&own.lower.0, &own.upper.0], &real, "1/1099511627776");
+            }
+        });
+    }
+    runs.finish();
+}
+
+fn anchor(work: u64, storage: u64) -> Reply<Result<Accepted, Fault>> {
+    let mut a = opened(Evaluate, storage, work);
+    let result = with_map!(forward, "Grid", |map, hulls, _q| forward::constant(&mut a, &map, &hulls));
+    a.reply(result)
+}
+
+/// Claim: One producer image at 80, no coordinate and no retry (´alg:pnwidth:constant-out´).
+/// Evidence: On a larger scale the grid has no acceptable width. A wrong vintage leaves the numbers unchanged.
+/// ´test:unit:anchor-out´
+#[test]
+fn anchor_out() {
+    let mut runs = Runs::default();
+    let pass = anchor(ROOM, ROOM).result.unwrap();
+    let want = pairs(&format!("1, {RAW80}"));
+    runs.row("Make80", || {
+        assert_eq!((&pass.point, &pass.image, &pass.ranges), (&None, &want, &want));
+    });
+    runs.row("TooWide", || {
+        answers::<Accepted>(
+            (Evaluate, Production),
+            |a| with_map!(forward, "HugeGrid", |map, hulls, _q| forward::constant(a, &map, &hulls)),
+            Err("NotNarrow"),
+        );
+    });
+    runs.row("CountBeforeMap", || {
+        for which in [0, 1] {
+            answers::<Accepted>(
+                (Evaluate, Production),
+                |a| {
+                    with_map!(forward, "Grid", |map, hulls, _q| {
+                        let mut m = map;
+                        if which == 0 {
+                            m.masses = &m.masses[..1];
+                        }
+                        forward::constant(a, &m, &hulls[..=usize::from(which == 0)])
+                    })
+                },
+                Err("Identity"),
+            );
+        }
+    });
+    runs.row("Outgoing", || {
+        let keys = people();
+        let image = forward::trial(&mut opened(Evaluate, ROOM, ROOM), &t(), &[&keys[0], &keys[1]], &pass).unwrap();
+        let Image::ZeroAnchor(list) = &image else {
+            panic!("{image:?}")
+        };
+        for edit in 0..4 {
+            let mut rows = list.clone();
+            if edit == 1 {
+                rows[1].range.vintage = s();
+            }
+            if edit == 2 {
+                rows[1].range.upper = fraction("1");
+            }
+            let sent = if edit == 3 { Image::Unique } else { Image::ZeroAnchor(rows) };
+            answers(
+                (Evaluate, Verification),
+                |a| {
+                    forward::outgoing(
+                        a,
+                        &t(),
+                        &[&keys[0], &keys[1]],
+                        &fraction("0"),
+                        &pairs("1, 1/2 1"),
+                        &pass,
+                        &sent,
+                    )
+                },
+                if edit == 0 { Ok(()) } else { Err("Identity") },
+            );
+        }
+    });
+    runs.row("WeightStopped", || {
+        let mut work = 0;
+        loop {
+            let mut a = opened(Evaluate, ROOM, work);
+            let stop = with_map!(forward, "Loner", |map, hulls, _q| forward::constant(&mut a, &map, &hulls)).unwrap_err();
+            assert_eq!(stop.predicate, "limit");
+            let FaultKind::ResourceExhausted(event) = stop.kind else {
+                panic!("{stop:?}")
+            };
+            assert_eq!(event.category, Category::Work);
+            if stop.place == EXPRESSION && stop.cause == Cause::Nrz {
+                break;
+            }
+            let next = charged(&a.reply(()).receipt).work + event.requested;
+            assert!(next > work);
+            work = next;
+        }
+        let mut a = opened(Evaluate, ROOM, ROOM);
+        let ok = with_map!(forward, "Loner", |map, hulls, _q| forward::constant(&mut a, &map, &hulls)).unwrap();
+        let p = &ok.ranges[1];
+        ascending(&[
+            &p.lower.0,
+            "724214292124935920807218093523/1000000000000000000000000000000",
+            &p.upper.0,
+        ]);
+    });
+    runs.finish();
+}
+
+fn claim_grid(name: &str, text: &str, storage: u64, work: u64) -> Reply<Shown<Proved>> {
+    with_map!(probe, name, |map, hulls, _q| {
+        let claims = pairs(text);
+        let names = people();
+        let given = names
+            .iter()
+            .zip(&claims)
+            .map(|(actor, image)| Claim { actor, image })
+            .collect::<Vec<_>>();
+        probe::prove(opened(Check, storage, work), &t(), &map, &hulls, None, &given)
+    })
+}
+
+fn claim_counts(runs: &mut Runs) {
+    for (name, mode) in [
+        ("CountBeforeMap", 0),
+        ("CountBeforeMap", 1),
+        ("CountBeforeMap", 2),
+        ("MissingClaim", 3),
+        ("MissingClaim", 4),
+        ("MissingClaim", 5),
+    ] {
+        runs.row(name, || {
+            with_map!(probe, if mode < 3 { "Grid" } else { "FourDoor" }, |map, hulls, q| {
+                let (mut map, mut hulls) = (map, hulls);
+                if mode == 0 {
+                    hulls.pop();
+                }
+                if mode == 1 {
+                    map.masses = &map.masses[..1];
+                }
+                let people = people();
+                let ranges = pairs("0 2, 0 2, 0 2");
+                let mut claims = people
+                    .iter()
+                    .zip(&ranges)
+                    .map(|(actor, image)| Claim { actor, image })
+                    .collect::<Vec<_>>();
+                claims.truncate([2, 2, 3, 1, 1, 2][mode]);
+                let z = points(if mode == 5 { "1" } else { "1 19/20" });
+                let r = probe::prove(
+                    opened(Check, ROOM, ROOM),
+                    &t(),
+                    &map,
+                    &hulls,
+                    (mode >= 4).then_some((&q, &z[..])),
+                    &claims,
+                );
+                let (_, Err(Conclusion::NotEstablished(f))) = r.result else {
+                    panic!("{:?}", r.result)
+                };
+                assert_eq!(
+                    f,
+                    Fault {
+                        phase: Verification,
+                        ..stop(&r.receipt, FaultKind::BackendFailure, AT, "identity", Cause::Nrz)
+                    }
+                );
+            });
+        });
+    }
+}
+
+/// Claim: Published ends give the answer even after later comparisons (´alg:pnwidth:constant-in´).
+/// Evidence: A singleton stays open, each wider range first fits a different pass and every position can fail alone.
+/// ´test:unit:anchor-in´
+#[test]
+fn anchor_in() {
+    let mut runs = Runs::default();
+    let around = |bits| {
+        let d = super::base::halved("1", bits);
+        format!("{} {}", whole::op("241/322", '-', &d), whole::op("241/322", '+', &d))
+    };
+    claim_counts(&mut runs);
+    let grid = |name: &str, claim: &str| claim_grid(name, claim, ROOM, ROOM);
+    let own = |range: &str| pairs(&format!("1, {range}"));
+    #[rustfmt::skip]
+    let table=[
+        ("HullAlone","1/2 1".to_owned(),"1/2 1","1/2 1"),
+        ("HullAlone","-1 2".to_owned(),"1/2 1","1/2 1"),
+        ("At48",around(30),RAW48,""),
+        ("At80",around(60),RAW80,""),
+        ("At144",around(108),OWN144,""),
+        ("TouchesOwnEnd",RAW48.to_owned(),RAW48,RAW48),
+    ];
+    for (row, b, p, range) in table {
+        runs.row(row, || {
+            assert_eq!(
+                grid("Grid", &format!("0 2, {b}")).result,
+                (
+                    vec![],
+                    Ok(Proved {
+                        ranges: own(if range.is_empty() { &b } else { range }),
+                        pairs: own(p)
+                    })
+                )
+            );
+        });
+    }
+    #[rustfmt::skip]
+    let faults=[
+        ("ExactOpen","Grid","0 2, 241/322",1,OWN144,[I,I]),
+        ("TouchesOwnEnd","Grid","0 2, 1/2 16690930412564845270528286036361040754476020@144",1,OWN144,[P,I]),
+        ("WrongSide","Grid","0 2, 1/2 7/10",1,RAW48,[P,F]),
+        ("WrongSide","Grid","0 2, 3/4 1",1,RAW48,[F,P]),
+        ("FalseEach","Ring","0 1/10, 0 6/37, 3/37 6/37",0,"64973677745949@49 129947355491907@50",[P,F]),
+        ("FalseEach","Ring","3/37 6/37, 0 1/40, 3/37 6/37",1,"140797107726819@52 70398553863415@51",[P,F]),
+        ("FalseEach","Ring","3/37 6/37, 0 6/37, 0 1/10",2,"168850666785171@50 168850666785183@50",[P,F]),
+    ];
+    for (row, name, text, i, proof, marks) in faults {
+        runs.row(row, || {
+            let reply = grid(name, text);
+            assert_eq!(
+                reply.result,
+                last(&reply.receipt, (i, text.split(", ").nth(i).unwrap(), proof), &marks)
+            );
+        });
+    }
+
+    runs.row("LastUnits", || {
+        let text = format!("0 2, {}", around(60));
+        let check = |space, work| claim_grid("Grid", &text, space, work);
+        let full = check(ROOM, ROOM);
+        let Usage { storage, work, .. } = charged(&full.receipt);
+        assert_eq!(check(ROOM, work).result, full.result);
+        for (space, left) in [(ROOM, work - 1), (storage - 1, ROOM)] {
+            let (_, Err(Conclusion::NotEstablished(f))) = check(space, left).result else {
+                panic!()
+            };
+            assert_eq!(f.predicate, "limit");
+            if left == ROOM {
+                assert_eq!(f.place, ACCOUNT);
+            } else {
+                let FaultKind::ResourceExhausted(d) = f.kind else { panic!() };
+                assert_eq!(f.spent.work + d.requested, work + OPENING.work);
+            }
+        }
+        let ask = |space, work| anchor(work, space);
+        let want = anchor(ROOM, ROOM).result.unwrap();
+        spread::limits(&ask, &want, AT);
+    });
     runs.finish();
 }
