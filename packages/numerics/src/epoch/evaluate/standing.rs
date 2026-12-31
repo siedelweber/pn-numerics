@@ -100,59 +100,55 @@ fn exact(a: &mut Account, value: &Value) -> Result<Support, Fault> {
     Ok(Support::Exact(Box::new(a.copy(value)?)))
 }
 
-const RUNG: Place = place(Epoch, "Epoch.rung");
-
-fn ratio(a: &mut Account, now: &Key, loc: Place, text: &'static str) -> Result<Value, Fault> {
-    let n = literal(a, loc, text)?;
-    a.value(&Quantity::Ratio, now, now, n.into_fraction())
-}
-
-// The sole attempt stands at rung one with both ends of its product (´alg:pnwidth:choose´).
-fn attempt(a: &mut Account, now: &Key, ends: Pair) -> Result<Attempt, Fault> {
+// The strength is the declared Value with both its dates (´alg:pnwidth:produce´). The caller has paid for the row with its
+// whole list, before it asked for the room (´dec:pnfirst:charges´).
+fn attempt(a: &mut Account, rung: &Value, ends: Pair) -> Result<Attempt, Fault> {
     a.row::<RangeSupport>()?;
     let range = RangeSupport {
         quantity: Quantity::Ratio,
-        boundary: a.keep(now)?,
-        vintage: a.keep(now)?,
+        boundary: a.keep(&rung.boundary)?,
+        vintage: a.keep(&rung.vintage)?,
         lower: ends.lower,
         upper: ends.upper,
     };
-    a.row::<Attempt>()?;
     Ok(Attempt {
-        rung: ratio(a, now, RUNG, "1")?,
+        rung: a.keep(rung)?,
         mc: Support::Range(Box::new(range)),
     })
 }
 
-// Attempt and selection come first on either rung (´alg:pnwidth:release´). The selection is derived once more from the
-// verdict, so a rung that went another way than its verdict stops here. The phase stays open for what follows.
+// Every attempt against its declared strength and its own pair, also those that failed early, then the selection. That is
+// derived once more from the verdicts, so a strength that went another way than its verdict stops here
+// (´alg:pnwidth:release´). The phase stays open for what follows.
 pub(super) fn verify_attempt(
     a: &mut Account,
-    s: &Subject<'_>,
+    rungs: &[Value],
     solution: &Solution,
-    pair: &Pair,
-    verdict: &Verdict,
+    prefix: &[(Pair, Verdict)],
 ) -> Result<(), Fault> {
     a.phase(Phase::Verification);
-    let [out] = solution.attempts.as_slice() else {
+    if solution.attempts.len() != prefix.len() || prefix.len() >= rungs.len() {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
-    };
-    a.visit()?;
-    let Support::Range(range) = &out.mc else {
-        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
-    };
-    let now = &s.causes.frame.current;
-    let unit = ratio(a, now, FENCE, "1")?;
-    let rung = if *verdict == Verdict::Pass { "1" } else { "0" };
-    let selected = ratio(a, now, FENCE, rung)?;
-    if !a.same(&out.rung, &unit)?
-        || !a.same(&solution.rung, &selected)?
-        || !a.same(&range.quantity, &unit.quantity)?
-        || !a.same(&range.boundary, &unit.boundary)?
-        || !a.same(&range.vintage, &unit.vintage)?
-        || !a.same(&range.lower, &pair.lower)?
-        || !a.same(&range.upper, &pair.upper)?
-    {
+    }
+    for ((out, (pair, _)), rung) in solution.attempts.iter().zip(prefix).zip(rungs) {
+        a.visit()?;
+        a.visit()?;
+        a.visit()?;
+        let Support::Range(range) = &out.mc else {
+            return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        };
+        if !a.same(&out.rung, rung)?
+            || !a.same(&range.quantity, &rung.quantity)?
+            || !a.same(&range.boundary, &rung.boundary)?
+            || !a.same(&range.vintage, &rung.vintage)?
+            || !a.same(&range.lower, &pair.lower)?
+            || !a.same(&range.upper, &pair.upper)?
+        {
+            return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        }
+    }
+    let passed = prefix.iter().position(|(_, verdict)| *verdict == Verdict::Pass);
+    if !a.same(&solution.rung, &rungs[passed.unwrap_or(rungs.len() - 1)])? {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
     }
     Ok(())
@@ -171,15 +167,17 @@ pub(super) fn solve(a: &mut Account, subject: &Subject<'_>, frozen: Frozen, ledg
         lower: literal(a, loc, "0")?.into_fraction(),
         upper: literal(a, loc, "0")?.into_fraction(),
     };
-    let attempt = attempt(a, now, ends)?;
-    let rung = a.keep(&attempt.rung)?;
+    let first = &subject.causes.standing.rungs[0];
+    let mut attempts = rows::<Attempt>(a, 1)?;
+    attempts.push(attempt(a, first, ends)?);
+    let rung = a.keep(first)?;
     Ok(Solution {
         cells: frozen.cells,
         sources: frozen.sources,
         hulls,
         standing,
         width: exact(a, &nil)?,
-        attempts: vec![attempt],
+        attempts,
         rung,
         image: Image::Unique,
     })
@@ -195,7 +193,12 @@ fn anchored(
     w: Number,
 ) -> Result<Solution, Fault> {
     let now = &s.causes.frame.current;
-    let (pair, verdict) = fence(a, s.depth(), &w, &s.wall)?;
+    let rungs = &s.causes.standing.rungs;
+    let prefix = fence(a, s.depth(), &w, &s.wall, rungs)?;
+    let Some((pair, verdict)) = prefix.last() else {
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+    };
+    a.visit()?;
     let count = hulls.len();
     let mut actors = rows::<&Key>(a, count)?;
     let mut masses = rows::<TrialMass<'_>>(a, count)?;
@@ -234,11 +237,12 @@ fn anchored(
         u: &s.causes.present.numeraire.number,
         wall: &s.causes.present.wall.number,
     };
-    // A failure and a settled straddle both select zero (´tab:pnwidth:choose´).
-    let (rung, accepted) = if verdict == Verdict::Pass {
-        ("1", propose(a, &map, &bounds, &pair.upper)?)
+    // A pass is always the last attempt. Without one zero is selected (´alg:pnwidth:produce´). The map still has full
+    // strength, so it is right for a pass at one alone, and the entry admits no other (´open:pnwidth:first-power´).
+    let (rung, accepted) = if *verdict == Verdict::Pass {
+        (&rungs[prefix.len() - 1], propose(a, &map, &bounds, &pair.upper)?)
     } else {
-        ("0", constant(a, &map, &bounds)?)
+        (&rungs[rungs.len() - 1], constant(a, &map, &bounds)?)
     };
     let image = trial(a, now, &actors, &accepted)?;
     let expected = recovered(a, s, &actors, &accepted.ranges)?;
@@ -247,21 +251,26 @@ fn anchored(
         a.visit()?;
         standing.push(a.keep(row)?);
     }
-    let ends = a.keep(&pair)?;
-    let attempt = attempt(a, now, ends)?;
+    let mut attempts = rows::<Attempt>(a, prefix.len())?;
+    for ((ends, _), declared) in prefix.iter().zip(rungs) {
+        a.visit()?;
+        a.visit()?;
+        let copy = a.keep(ends)?;
+        attempts.push(attempt(a, declared, copy)?);
+    }
     let solution = Solution {
         cells: frozen.cells,
         sources: frozen.sources,
         hulls,
         standing,
         width: point(a, now, &Quantity::Ratio, w)?,
-        attempts: vec![attempt],
-        rung: ratio(a, now, RUNG, rung)?,
+        attempts,
+        rung: a.keep(rung)?,
         image,
     };
-    verify_attempt(a, s, &solution, &pair, &verdict)?;
+    verify_attempt(a, rungs, &solution, &prefix)?;
     // The fence of rung zero is that zero itself (´arg:pnwidth:constant-path´).
-    let q = if verdict == Verdict::Pass {
+    let q = if *verdict == Verdict::Pass {
         &pair.upper
     } else {
         &solution.rung.number

@@ -1,5 +1,5 @@
 //! Evaluate through four hops: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
-//! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
+//! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempts
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
 //! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs.

@@ -346,11 +346,12 @@ fn evaluate_cells() -> Result<(), Fault> {
     Ok(())
 }
 
-/// Claim: Verification compares both ends, the selection and ordered rows with their evidence
-/// (´alg:pnwidth:verdict´).
-/// Evidence: Either end changes alone, and no gate at rung zero reads one. Zero has to stop beside a verdict that passed,
-/// and one beside a verdict that failed. Exchanged actors keep the same set of points. Each must fail verification at its
-/// own calculation (´tab:pnwidth:stops´).
+/// Claim: Verification compares every attempt, the selection and ordered rows with their evidence
+/// (´alg:pnwidth:release´).
+/// Evidence: Of two failed attempts the first changes one end or its strength while the last stays right, and no gate at
+/// rung zero reads them. Without the last attempt every remaining row still agrees, so only the count can show the loss.
+/// Zero has to stop beside a last verdict that passed, and one beside verdicts that failed. Exchanged actors keep the same
+/// set of points. Each must fail verification at its own calculation (´tab:pnwidth:stops´).
 /// ´claim:pnwidth:evaluate-binding´
 /// ´test:unit:evaluate-binding´
 #[test]
@@ -365,17 +366,25 @@ fn evaluate_binding() -> Result<(), Fault> {
         lower: fraction("2"),
         upper: fraction("3"),
     };
+    let mut rungs = c.standing.rungs.clone();
+    rungs.insert(1, crate::epoch::fixtures::ratio("1/2", &c.frame.current));
     solution.rung.number = fraction("0");
     let Support::Range(bounds) = &mut solution.attempts[0].mc else {
         panic!("range")
     };
     bounds.lower = fraction("2");
     bounds.upper = fraction("3");
-    standing::verify_attempt(&mut a, &s, &solution, &pair, &Verdict::Fail)?;
-    let stop = standing::verify_attempt(&mut a, &s, &solution, &pair, &Verdict::Pass).unwrap_err();
+    let mut second = solution.attempts[0].clone();
+    second.rung = rungs[1].clone();
+    solution.attempts.push(second);
+    let prefix = [(pair.clone(), Verdict::Fail), (pair, Verdict::Fail)];
+    standing::verify_attempt(&mut a, &rungs, &solution, &prefix)?;
+    let mut pass = prefix.clone();
+    pass[1].1 = Verdict::Pass;
+    let stop = standing::verify_attempt(&mut a, &rungs, &solution, &pass).unwrap_err();
     assert_eq!((stop.place.field, stop.predicate), ("Epoch.fence", "identity"));
     let mut mismatch = |candidate: &Solution, field| {
-        let stop = standing::verify_attempt(&mut a, &s, candidate, &pair, &Verdict::Fail).unwrap_err();
+        let stop = standing::verify_attempt(&mut a, &rungs, candidate, &prefix).unwrap_err();
         assert_eq!(
             (stop.phase, stop.place.field, stop.predicate),
             (Phase::Verification, field, "identity")
@@ -389,6 +398,12 @@ fn evaluate_binding() -> Result<(), Fault> {
         }
         mismatch(&changed, "Epoch.fence");
     }
+    let mut changed = solution.clone();
+    changed.attempts[0].rung.number = fraction("1/2");
+    mismatch(&changed, "Epoch.fence");
+    let mut changed = solution.clone();
+    changed.attempts.truncate(1);
+    mismatch(&changed, "Epoch.fence");
     let mut changed = solution.clone();
     changed.rung.number = fraction("1");
     mismatch(&changed, "Epoch.fence");

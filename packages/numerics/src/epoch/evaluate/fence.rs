@@ -1,11 +1,11 @@
-//! The one attempt at positive width, from W and the wall to its pair and verdict (´alg:pnwidth:reserve´).
+//! Attempts at positive width, from W and the wall through the first pass (´alg:pnwidth:reserve´).
 
 use std::cmp::Ordering::{self, Equal, Greater, Less};
 
 use super::super::arithmetic::Permit;
 use super::super::values::{FaultKind, Pair};
 use super::producer::{Number, difference, gain, order, product, quotient, sum};
-use super::{Account, Epoch, Fault, Place, Verdict, literal, place, producer};
+use super::{Account, Epoch, Fault, Place, Value, Verdict, literal, place, producer, rows};
 
 pub(super) const FENCE: Place = place(Epoch, "Epoch.fence");
 
@@ -25,14 +25,59 @@ pub(in crate::epoch) fn factor(a: &mut Account, depth: usize, width: &Number) ->
     product(FENCE, width, &scale, a)
 }
 
-/// W is positive. The join supplies the dates for the completing Range (´alg:pnwidth:choose´).
-pub(in crate::epoch) fn fence(a: &mut Account, depth: usize, width: &Number, wall: &Number) -> Result<(Pair, Verdict), Fault> {
-    let factor = factor(a, depth, width)?;
+/// Both ends of a gain before any rounding, read once and lent to every later strength (´alg:pnwidth:ladder´).
+type Ends = [Number; 2];
+
+fn read_ends(a: &mut Account, pair: &Pair) -> Result<Ends, Fault> {
+    let low = producer::read(FENCE, &pair.lower, a)?;
+    let high = producer::read(FENCE, &pair.upper, a)?;
+    Ok([low, high])
+}
+
+/// Positive width and a validated list, whose last strength is zero and never tried (´alg:pnwidth:produce´). A fail or
+/// a completed straddle leads to the next strength. A stop ends the walk (´alg:pnwidth:ladder´).
+pub(in crate::epoch) fn fence(
+    a: &mut Account,
+    depth: usize,
+    width: &Number,
+    wall: &Number,
+    rungs: &[Value],
+) -> Result<Vec<(Pair, Verdict)>, Fault> {
+    let full = factor(a, depth, width)?;
     a.debit(0, 16_777_216, 0)?; // One reservation across all questions (´alg:pnwidth:reserve´).
-    for (b, step) in PRECISIONS {
+    let positive = &rungs[..rungs.len().saturating_sub(1)];
+    let mut prefix = rows(a, positive.len())?;
+    let mut gains = Vec::new();
+    for rung in positive {
         a.visit()?;
-        if let Some(ends) = gain(wall, b + 16, a)? {
-            let pair = rounded(a, &factor, &ends, step)?;
+        let strength = producer::read(FENCE, &rung.number, a)?;
+        // Always the full factor and never the one of the strength before.
+        let scaled = product(FENCE, &full, &strength, a)?;
+        let (pair, verdict) = measure(a, &scaled, wall, &mut gains)?;
+        let passed = verdict == Verdict::Pass;
+        prefix.push((pair, verdict));
+        if passed {
+            break;
+        }
+    }
+    Ok(prefix)
+}
+
+// One strength from the first precision on. The gains stand in the order of the precisions, `None` for an answer that was
+// paid and insufficient, so only a missing place asks (´alg:pnwidth:ladder´).
+fn measure(a: &mut Account, scaled: &Number, wall: &Number, gains: &mut Vec<Option<Ends>>) -> Result<(Pair, Verdict), Fault> {
+    for (i, (b, step)) in PRECISIONS.into_iter().enumerate() {
+        a.visit()?; // Precision.
+        a.visit()?; // Lookup, on a hit too.
+        if i == gains.len() {
+            a.row::<Option<Ends>>()?;
+            // `push` alone would request several rows at once, and only one is paid (´dec:pnfirst:charges´).
+            gains.reserve_exact(1);
+            let answer = gain(wall, b + 16, a)?;
+            gains.push(answer.map(|pair| read_ends(a, &pair)).transpose()?);
+        }
+        if let Some(ends) = &gains[i] {
+            let pair = rounded(a, scaled, ends, step)?;
             if let Some(verdict) = choose(a, &pair, b)? {
                 return Ok((pair, verdict));
             }
@@ -49,9 +94,9 @@ pub(super) fn exhausted(a: &Account, at: Place) -> Fault {
 }
 
 // The factor would enlarge an earlier rounding, so both products come first (´alg:pnwidth:product´).
-fn rounded(a: &mut Account, factor: &Number, ends: &Pair, step: &'static str) -> Result<Pair, Fault> {
-    let low = product(FENCE, factor, &producer::read(FENCE, &ends.lower, a)?, a)?;
-    let high = product(FENCE, factor, &producer::read(FENCE, &ends.upper, a)?, a)?;
+fn rounded(a: &mut Account, factor: &Number, [low, high]: &Ends, step: &'static str) -> Result<Pair, Fault> {
+    let low = product(FENCE, factor, low, a)?;
+    let high = product(FENCE, factor, high, a)?;
     let step = literal(a, FENCE, step)?;
     Ok(Pair {
         lower: outward(a, FENCE, &low, &step, false)?.into_fraction(),
@@ -207,11 +252,52 @@ mod tests {
         }
     }
 
+    /// Claim: A stored answer is used without another question, an insufficient one too (´verif:pnwidth:ladder´).
+    /// Evidence: The missing first answer leads to the next precision, where a gain of one gives exact contact. The 27
+    /// rows of a new question alone need more storage than this account has (´alg:pnwidth:term´). This shows reuse and
+    /// not what a real gain is.
+    /// ´claim:pnwidth:evaluate-gain-reuse´
+    /// ´test:unit:evaluate-gain-reuse´
+    #[test]
+    fn evaluate_gain_reuse() -> Result<(), Fault> {
+        let mut a = open(512);
+        let unit = literal(&mut a, FENCE, "1")?;
+        let mut gains = vec![None, Some([unit.clone(), unit.clone()])];
+        let (ends, verdict) = measure(&mut a, &unit, &unit, &mut gains)?;
+        assert_eq!((ends, verdict), (pair("1", "1"), Verdict::Pass));
+        assert_eq!(gains.len(), 2);
+        Ok(())
+    }
+
+    /// Claim: Three attempts ask for the first gain once (´verif:pnwidth:ladder´).
+    /// Evidence: The whole walk spends less work than two such questions alone. A second one would exceed that. The
+    /// numbers of attempts come from (´tab:pnwidth:strengths´) and show a walk that ends early or goes on after a pass.
+    /// ´claim:pnwidth:evaluate-gain-prefix´
+    /// ´test:unit:evaluate-gain-prefix´
+    #[test]
+    fn evaluate_gain_prefix() -> Result<(), Fault> {
+        use crate::epoch::fixtures::{empty_causes, ratio};
+        let now = empty_causes().frame.current;
+        let rungs = ["1", "2/3", "1/3", "0"].map(|n| ratio(n, &now));
+        let mut inputs = open(100);
+        let wall = literal(&mut inputs, FENCE, "3/37")?;
+        let mut loan = open(32_000_000);
+        assert!(gain(&wall, 48, &mut loan)?.is_some());
+        for (w, count) in [("1/10", 1), ("1/5", 2), ("3/8", 3), ("1/2", 3)] {
+            let width = literal(&mut inputs, FENCE, w)?;
+            let mut a = open(32_000_000);
+            let prefix = fence(&mut a, 4, &width, &wall, &rungs)?;
+            assert_eq!(prefix.len(), count);
+            assert!(a.usage().work < 2 * loan.usage().work);
+        }
+        Ok(())
+    }
+
     /// Claim: Scratch follows the factor and precedes even the first gain argument.
     /// Evidence: At W=16/75 the factor is one. The literal 75/16 costs five bytes, reading it five more and the factor
-    /// one. One byte too few for the reservation refuses it whole, before any visit. One byte to spare pays for the
-    /// literal 1 of the gain after the first visit, and d=2 is refused. A split reservation or an early argument
-    /// changes a refusal.
+    /// one. One byte too few for the reservation refuses it whole, before any visit. One byte to spare does not pay for the
+    /// slot of the first attempt, which also comes before any visit. A split reservation, an early argument or a slot paid
+    /// late changes a refusal.
     /// (´alg:pnwidth:reserve´) (´alg:pnwidth:product´) ´claim:pnwidth:producer-scratch´
     /// ´test:unit:fence-scratch-order´
     #[test]
@@ -219,8 +305,10 @@ mod tests {
         let mut inputs = open(100);
         let width = literal(&mut inputs, FENCE, "16/75").unwrap();
         let wall = literal(&mut inputs, FENCE, "1").unwrap();
-        for (limit, spent, requested, visits) in [(16_777_226, 11, 16_777_216, 0), (16_777_228, 16_777_228, 1, 1)] {
-            let fault = fence(&mut open(limit), 4, &width, &wall).unwrap_err();
+        let rungs = crate::epoch::fixtures::empty_causes().standing.rungs;
+        let slot = size_of::<(Pair, Verdict)>() as u64;
+        for (limit, spent, requested) in [(16_777_226, 11, 16_777_216), (16_777_228, 16_777_227, slot)] {
+            let fault = fence(&mut open(limit), 4, &width, &wall, &rungs).unwrap_err();
             assert_eq!(
                 fault.kind,
                 FaultKind::ResourceExhausted(Exhausted {
@@ -233,7 +321,7 @@ mod tests {
                 (fault.place.field, fault.cause, fault.phase),
                 ("account", Cause::Limit, Phase::Production)
             );
-            assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (spent, visits));
+            assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (spent, 0));
         }
     }
 
@@ -254,7 +342,8 @@ mod tests {
             ("1", "-1/4", "0", "0", "0"),
         ] {
             let factor = literal(&mut a, FENCE, scale).unwrap();
-            let got = rounded(&mut a, &factor, &pair(left, right), "1/4294967296").unwrap();
+            let ends = read_ends(&mut a, &pair(left, right)).unwrap();
+            let got = rounded(&mut a, &factor, &ends, "1/4294967296").unwrap();
             assert_eq!(
                 (got.lower.0.as_str(), got.upper.0.as_str()),
                 (low, high),
@@ -308,7 +397,8 @@ mod tests {
         let inverted = choose(&mut a, &pair("1", "0"), 32).unwrap_err();
         assert_eq!(inverted, a.fault(FaultKind::BackendFailure, FENCE, "identity"));
         let one = literal(&mut a, FENCE, "1").unwrap();
-        let negative = rounded(&mut a, &one, &pair("-1/2", "-1/4"), "1/4294967296").unwrap_err();
+        let below = read_ends(&mut a, &pair("-1/2", "-1/4")).unwrap();
+        let negative = rounded(&mut a, &one, &below, "1/4294967296").unwrap_err();
         assert_eq!(negative, a.fault(FaultKind::BackendFailure, FENCE, "identity"));
     }
 }
