@@ -105,14 +105,20 @@ pub(super) fn at_most(
     })
 }
 
+/// The positive width times 2mS at full strength, with the shape sum S of depth one or four (´alg:pnwidth:four-factor´).
+pub(super) fn factor(account: &mut Account, depth: usize, width: &Number) -> Checked<Number> {
+    let place = fence();
+    let scale = literal(account, place, if depth == 4 { "75/16" } else { "5/2" })?;
+    Ok(product(place, width, &scale, account)?)
+}
+
 impl Check {
     /// Return whether rung one is selected. The caller has opened the attempt finding, established that the support is a
     /// current ratio, and read and ordered both ends (´alg:pnwidth:reserve´).
     pub(super) fn fence(&mut self, width: &Number, wall: &Number, row: &Attempt, ends: (&Number, &Number)) -> Checked<bool> {
         let place = fence();
         let account = &mut self.account;
-        let scale = literal(account, place, "5/2")?;
-        let factor = product(place, width, &scale, account)?;
+        let factor = factor(account, 1, width)?;
         // All gains below use this scratch one after the other, so it is paid once.
         account.debit(0, 16_777_216, 0)?;
         for (bits, step) in [

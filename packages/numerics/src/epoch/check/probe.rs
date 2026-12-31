@@ -200,3 +200,13 @@ pub(in crate::epoch) fn settings(account: Account, causes: &Causes, record: &Rec
         .map_err(|error| check.stop(error));
     check.account.reply((check.findings, result))
 }
+
+/// The scale of the fence alone, for a positive width that is read already (´verif:pnwidth:four-factor´).
+pub(in crate::epoch) fn factor(account: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
+    super::fence::factor(account, depth, width).map_err(|error| *error.fault)
+}
+
+/// The price calculation alone, which knows neither the verdict nor the strength (´alg:pnwidth:four-factor´).
+pub(in crate::epoch) fn target(account: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
+    super::price::target(account, depth, width).map_err(|error| *error.fault)
+}

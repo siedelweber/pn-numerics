@@ -59,6 +59,16 @@ pub(super) fn distance(account: &mut Account, place: Place, w: &Number) -> Check
     })
 }
 
+/// One divided by the factor of the fence, which is formed again here because a size that is too large stops at the wall
+/// (´alg:pnwidth:four-factor´).
+pub(super) fn target(account: &mut Account, depth: usize, width: &Number) -> Checked<Number> {
+    let place = field("Present.w");
+    let scale = literal(account, place, if depth == 4 { "75/16" } else { "5/2" })?;
+    let scaled = product(place, width, &scale, account)?;
+    let one = literal(account, place, "1")?;
+    Ok(quotient(place, &one, &scaled, account)?)
+}
+
 impl Check {
     /// The fence has paid the scratch. Only the deciding round enters the finding (´alg:pnwidth:show´).
     fn probe(&mut self, now: &Key, wall: &Number, relation: Relation, target: &Number) -> Checked<Verdict> {
@@ -178,10 +188,7 @@ impl Check {
         let account = &mut self.account;
         let w = number(account, place, wall)?;
         let width = read(place, width, account)?;
-        let scale = literal(account, place, "5/2")?;
-        let denominator = product(place, &width, &scale, account)?;
-        let one = literal(account, place, "1")?;
-        let target = quotient(place, &one, &denominator, account)?;
+        let target = target(account, 1, &width)?;
         let high = literal(account, place, "21/20")?;
         let upper = product(place, &w, &high, account)?;
         // Only a step down can end at the floor. Without one the step goes up.
