@@ -11,7 +11,9 @@
 //!
 //! `evaluate::recover` and `check::recover::recover` turn a checked image into the range of each standing
 //! (´alg:pnwidth:radii´). Both take the account, q and for each person hull, point and image. They give c, r and R with
-//! the reduced ranges. A case reaches Check through `check::probe`.
+//! the reduced ranges. `evaluate::digits` and `check::digits` keep the numbers on the way short (´def:pnwidth:digits´).
+//! Both offer `enclose`, `sum`, `product` and `quotient` on their own `Digits`, with one table of `Powers` for a pass. A
+//! case reaches Check through `check::probe`.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
