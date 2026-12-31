@@ -7,7 +7,11 @@
 //! They take W and the current wall with its dates. The fence has reserved the scratch before (´alg:pnwidth:reserve´).
 //! Every stop is an error. A proved inverse is an answer like the others, and each call says what it means for the
 //! declared representation. Check keeps the visited comparisons in its state, in order and the deciding one last
-//! (´alg:pnwidth:show´). A case reaches Check through `check::probe`.
+//! (´alg:pnwidth:show´).
+//!
+//! `evaluate::recover` and `check::recover::recover` turn a checked image into the range of each standing
+//! (´alg:pnwidth:radii´). Both take the account, q and for each person hull, point and image. They give c, r and R with
+//! the reduced ranges. A case reaches Check through `check::probe`.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
