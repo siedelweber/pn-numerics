@@ -12,9 +12,9 @@ use super::{
     ordering::{Index, compare, sorted},
     values::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
-        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Judgment, Key, Ledger,
-        Mass, Metric, Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, RangeSupport, Record,
-        Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
+        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, ImageTag,
+        Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity,
+        RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
     },
 };
 use copy::{Copied, within};
@@ -238,6 +238,24 @@ impl Check {
                 .fault(FaultKind::Unsupported, epoch("Epoch.trial"), "trial")
                 .into());
         };
+        // A positive selection stopped above. Every remaining case requires Unique (´alg:pnwidth:trial-form´).
+        if let Image::Trial(_) = &recorded.image {
+            self.begin(Part::Equilibrium, 1)?;
+            self.account.row::<Witness>()?;
+            let shown = Shown::Both {
+                expected: Some(Operand::Image(ImageTag::Unique)),
+                actual: Some(Operand::Image(ImageTag::Trial)),
+            };
+            let place = record("Record.image");
+            return Err(refusal(
+                &mut self.account,
+                place,
+                "extra",
+                FindingState::Defective,
+                None,
+                shown,
+            ));
+        }
         let standing = if width.is_some() {
             self.anchor(causes, &recovered, start)?
         } else {

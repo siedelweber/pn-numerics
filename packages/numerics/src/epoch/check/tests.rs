@@ -14,6 +14,32 @@ const AMPLE: Limits = Limits {
     work: u64::MAX,
 };
 
+/// Claim: An empty Trial still supplies an extra tag at zero width (´alg:pnwidth:trial-form´).
+/// Evidence: Accepting it would confuse an empty list with Unique (´tab:pnwidth:trial-faults´).
+/// ´claim:pnwidth:extra-trial´
+/// ´test:unit:extra-trial´
+#[test]
+fn extra_trial() {
+    use crate::epoch::values::{Image, ImageTag};
+    let causes = empty_causes();
+    let mut record = empty_record(&causes);
+    record.image = Image::Trial(vec![]);
+    let answer = run(&causes, &record, AMPLE).result;
+    let last = answer.findings.last().unwrap();
+    assert_eq!(last.part, Part::Equilibrium);
+    assert_eq!(last.place, super::record("Record.image"));
+    assert_eq!(last.reason, Some("extra"));
+    assert_eq!(last.state, FindingState::Defective);
+    let Some(Detail::Refusal(proof)) = &last.detail else {
+        panic!("expected both image tags");
+    };
+    let shown = Shown::Both {
+        expected: Some(Operand::Image(ImageTag::Unique)),
+        actual: Some(Operand::Image(ImageTag::Trial)),
+    };
+    assert_eq!(proof.shown, shown);
+}
+
 /// Claim: Association reaches every list of the causes and compares the frame unit (´dec:pnfirst:order´).
 /// Evidence: Each extra tail must fail at its own position. Skipping a list admits its altered copy.
 /// A new list without a line here fails the count. A grid in the copy alone differs in its alternative, and the pair

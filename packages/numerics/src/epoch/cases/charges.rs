@@ -58,6 +58,32 @@ fn boundaries<T: Measure>(op: Operation, x: &T, want: Usage) {
     }
 }
 
+/// Claim: Even an empty Trial pays its header (´verif:pnwidth:trial-entry´).
+/// Evidence: A short read exposes any skipped field (´tab:pnfirst:charges´).
+/// ´claim:pnwidth:trial-import´
+/// ´test:unit:trial-import´
+#[test]
+fn trial_import() {
+    use crate::epoch::fixtures::{fraction, key, ratio};
+    let date = key(0, "t");
+    let row = TrialRow {
+        actor: key(Key::ACTOR, "A"),
+        point: ratio("1", &date),
+        range: RangeSupport {
+            quantity: Quantity::Ratio,
+            boundary: date.clone(),
+            vintage: date,
+            lower: fraction("1"),
+            upper: fraction("1"),
+        },
+    };
+    let root = size_of::<Image>() as u64;
+    one(Operation::Check, &Image::Unique, usage(16, root, 1));
+    one(Operation::Check, &Image::Trial(vec![]), usage(32, root, 2));
+    let full = usage(200, root + size_of::<TrialRow>() as u64 + 8, 12);
+    boundaries(Operation::Check, &Image::Trial(vec![row]), full);
+}
+
 fn imports(runs: &mut Runs, op: Operation) {
     let (c, _) = inputs::input("R");
     let a = &c.entering.current[0];
