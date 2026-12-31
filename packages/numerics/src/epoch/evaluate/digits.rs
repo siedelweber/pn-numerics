@@ -15,6 +15,15 @@ const AT: Place = place(Epoch, "Epoch.trial");
 pub(in crate::epoch) struct Digits(Number, Number);
 
 impl Digits {
+    /// Every divisor of a pass is positive by construction, so another one is a mistake of the route
+    /// (´arg:pnwidth:divisors´).
+    pub(super) fn positive(&self, a: &mut Account) -> Result<(), Fault> {
+        if a.equal(self.0.text().as_bytes(), b"0")? {
+            return Err(identity(a));
+        }
+        Ok(())
+    }
+
     pub(super) fn copy(&self, a: &mut Account) -> Result<Self, Fault> {
         Ok(Self(Number::paid(self.0.text(), a)?, Number::paid(self.1.text(), a)?))
     }

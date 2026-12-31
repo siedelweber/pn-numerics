@@ -3,8 +3,8 @@
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
 //! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs. The trial will take
-//! the scores of its image from scores.rs (´alg:pnwidth:bases´), use digits.rs to round on the way and, once that image
-//! is checked, recover.rs for the standing ranges (´alg:pnwidth:radii´).
+//! the scores of its image from scores.rs (´alg:pnwidth:bases´) and move both masses in hop.rs (´alg:pnwidth:pass´),
+//! which round with digits.rs. Once that image is checked, recover.rs gives the standing ranges (´alg:pnwidth:radii´).
 
 mod accounts;
 pub(super) mod digits;
@@ -12,6 +12,7 @@ pub(super) mod door;
 pub(super) mod fence;
 mod gates;
 mod grid;
+pub(super) mod hop;
 pub(super) mod price;
 mod recover;
 mod refusal;
