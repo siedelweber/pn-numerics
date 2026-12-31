@@ -22,7 +22,7 @@ pub(super) fn closed<T>(half: Operation, a: Account, result: T) -> Reply<T> {
 }
 
 /// The standing is read on another account, so the receipt shows only what the activation spends.
-fn activation(half: Operation, s: &str, g: u32, storage: u64, work: u64) -> Answer<Option<Pair>> {
+pub(super) fn activation(half: Operation, s: &str, g: u32, storage: u64, work: u64) -> Answer<Option<Pair>> {
     let (s, mut other, mut a) = (fraction(s), opened(half, ROOM, ROOM), opened(half, storage, work));
     let result = match half {
         Evaluate => producer::activation(&producer::read(TRIAL, &s, &mut other).unwrap(), g, &mut a),

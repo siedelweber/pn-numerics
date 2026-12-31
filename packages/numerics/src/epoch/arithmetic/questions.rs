@@ -80,8 +80,9 @@ fn rational(s: &str, b: &mut Budget) -> Rational {
 }
 
 /// Equal neighbours count as ascending.
-fn ascending(numbers: &[&str]) {
-    let b = &mut reader();
+pub(in crate::epoch) fn ascending(numbers: &[&str]) {
+    // The tiny weight still has its original 2049-bit denominator (´verif:pnwidth:score-stop´).
+    let b = &mut Budget::new(super::exact_limits(AMPLE)).unwrap();
     for pair in numbers.windows(2) {
         let order = rational(pair[0], b).compare(&rational(pair[1], b), b).unwrap();
         assert_ne!(order, Greater, "{} is above {}", pair[0], pair[1]);

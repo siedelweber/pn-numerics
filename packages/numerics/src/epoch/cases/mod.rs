@@ -41,6 +41,7 @@ mod registrations;
 mod replay;
 mod rows;
 mod sound;
+mod spread;
 mod trial;
 mod verdict;
 mod wide;
