@@ -150,7 +150,7 @@ pub(in crate::epoch) fn finish(a: &mut Account, p: &mut Powers, bits: u32, rolli
     Ok(result)
 }
 
-/// The current trial collects a single prefix of mass one (´alg:pnwidth:rolling´).
+/// The one-hop pass for private controls, a single prefix of mass one (´alg:pnwidth:rolling´).
 pub(in crate::epoch) fn pass(
     a: &mut Account,
     p: &mut Powers,

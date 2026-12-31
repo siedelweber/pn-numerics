@@ -1,11 +1,12 @@
-//! Standing proposes a point after the fence has passed and checks the outgoing Trial (´alg:pnwidth:goal´).
+//! Standing makes the image of the selected rung, on a positive one at a proposed point, and checks what goes out
+//! (´alg:pnwidth:goal´), (´alg:pnwidth:constant-out´).
 
 use std::cmp::Ordering::{self, Greater, Less};
 
-use super::super::values::{Cell, Pair, TrialRow};
+use super::super::values::{Cell, Pair, TrialRow, ZeroRow};
 use super::digits::{Powers, identity};
 use super::fence::{exhausted, outward};
-use super::hop::{Mass, pass};
+use super::hop::{Mass, advance, finish, start};
 use super::producer::{Number, difference, order, quotient, sum};
 use super::scores::{Roots, Score, bases, tilt};
 use super::{
@@ -20,15 +21,16 @@ pub(in crate::epoch) struct Map<'a> {
     pub(in crate::epoch) cells: &'a [&'a Cell],
     pub(in crate::epoch) masses: &'a [Mass<'a>],
     pub(in crate::epoch) u: &'a Fraction,
+    pub(in crate::epoch) hops: &'a [Fraction],
     pub(in crate::epoch) wall: &'a Fraction,
 }
 
 // Only the bases survive a correction at the same precision (´conv:pnwidth:proof´).
-fn image(
+pub(in crate::epoch) fn raw(
     a: &mut Account,
     map: &Map<'_>,
     b: u32,
-    point: &[Fraction],
+    point: Option<&[Fraction]>,
     base: &mut Option<Vec<Score>>,
 ) -> Result<Option<Vec<Pair>>, Fault> {
     a.visit()?;
@@ -37,11 +39,23 @@ fn image(
         *base = bases(a, &mut p, b, map.actors, map.cells)?;
     }
     let Some(scores) = base else { return Ok(None) };
-    let Some(scores) = tilt(a, &mut p, b, scores, map.wall, point, &mut Roots::default())? else {
-        return Ok(None);
-    };
-    ordered(a, &scores)?;
-    let raw = pass(a, &mut p, b, map.u, map.masses, &scores)?;
+    ordered(a, scores)?;
+    let mut rolling = start(a, &mut p, b, map.u, map.masses)?;
+    let mut roots = Roots::default();
+    for mass in map.hops {
+        let tilted;
+        let row = if let Some(point) = point {
+            let Some(next) = tilt(a, &mut p, b, scores, map.wall, point, &mut roots)? else {
+                return Ok(None);
+            };
+            tilted = next;
+            &tilted
+        } else {
+            &*scores
+        };
+        advance(a, &mut p, b, &mut rolling, row, mass)?;
+    }
+    let raw = finish(a, &mut p, b, rolling)?;
     let mut pairs = rows::<Pair>(a, raw.len())?;
     for row in raw {
         a.visit()?;
@@ -51,7 +65,8 @@ fn image(
 }
 
 fn ordered(a: &mut Account, scores: &[Score]) -> Result<(), Fault> {
-    // The hop consumes a prefix per source. A late score would be lost (´alg:pnwidth:pass´).
+    // The hop consumes a prefix per source. A late score would be lost (´alg:pnwidth:pass´). One look at the bases serves
+    // every hop, because the tilt keeps their order (´alg:pnwidth:tilt´).
     for pair in scores.windows(2) {
         a.visit()?;
         a.order(1, size_of::<(usize, usize)>())?;
@@ -62,11 +77,11 @@ fn ordered(a: &mut Account, scores: &[Score]) -> Result<(), Fault> {
     Ok(())
 }
 
-/// The point and the clipped image go out. The ranges recovered from them contain that image, and the outgoing check
+/// The optional point and the clipped image go out. The ranges recovered from them contain that image, and the outgoing check
 /// compares its own with them (´alg:pnwidth:goal´).
 #[derive(Debug, PartialEq)]
 pub(in crate::epoch) struct Accepted {
-    pub(in crate::epoch) point: Vec<Fraction>,
+    pub(in crate::epoch) point: Option<Vec<Fraction>>,
     pub(in crate::epoch) image: Vec<Pair>,
     pub(in crate::epoch) ranges: Vec<Pair>,
 }
@@ -154,9 +169,11 @@ fn reduce<'a>(
     a: &mut Account,
     q: &Fraction,
     hulls: &[Pair],
-    point: impl Iterator<Item = &'a Fraction>,
+    point: Option<impl Iterator<Item = &'a Fraction>>,
     image: &[Pair],
 ) -> Result<Vec<Pair>, Fault> {
+    // With no residual expansion the same intersection suffices (´alg:pnwidth:constant-out´).
+    let Some(point) = point else { return clip(a, hulls, image) };
     let mut people = rows(a, hulls.len())?;
     for ((h, x), y) in hulls.iter().zip(point).zip(image) {
         a.visit()?;
@@ -188,33 +205,34 @@ fn retain(a: &mut Account, point: &[Fraction]) -> Result<Vec<Fraction>, Fault> {
     Ok(saved)
 }
 
-/// The last image can still pass. Only a miss needs another midpoint (´alg:pnwidth:correct´).
+/// The last image can still pass. Only a miss needs another midpoint (´alg:pnwidth:correct´). Without a point there is
+/// nothing to move, so a miss ends the calculation (´alg:pnwidth:constant-out´).
 pub(in crate::epoch) fn step(
     a: &mut Account,
     b: u32,
     nth: u32,
     q: &Fraction,
     hulls: &[Pair],
-    point: &[Fraction],
+    point: Option<&[Fraction]>,
     raw: Option<&[Pair]>,
 ) -> Result<Step, Fault> {
     let Some(raw) = raw else {
-        if b == 80 || nth == 33 {
+        let Some(point) = point.filter(|_| b != 80 && nth != 33) else {
             return Err(exhausted(a, place(Epoch, "Epoch.expression")));
-        }
+        };
         let point = retain(a, point)?;
         let nth = nth + 1;
         return Ok(Step::Again { b: 80, nth, point });
     };
     let image = clip(a, hulls, raw)?;
-    let ranges = reduce(a, q, hulls, point.iter(), &image)?;
+    let ranges = reduce(a, q, hulls, point.map(<[Fraction]>::iter), &image)?;
     if narrow(a, &ranges, "1/1048576")? {
-        let point = retain(a, point)?;
+        let point = point.map(|xs| retain(a, xs)).transpose()?;
         return Ok(Step::Accepted(Accepted { point, image, ranges }));
     }
-    if nth == 33 {
+    let Some(point) = point.filter(|_| nth != 33) else {
         return Err(exhausted(a, AT));
-    }
+    };
     let next = middle(a, 64, &image, hulls)?;
     if b == 80 && unchanged(a, point, &next)? {
         return Err(exhausted(a, AT));
@@ -224,20 +242,37 @@ pub(in crate::epoch) fn step(
     Ok(Step::Again { b, nth, point: next })
 }
 
-/// Start at the projected hull midpoints, without an unproved update (´alg:pnwidth:proof´). Here q is the upper end of a fence
-/// that passed. Nothing below tests it, and above 5/4 a negative radius would shrink the ranges (´alg:pnwidth:radii´).
-pub(in crate::epoch) fn propose(a: &mut Account, map: &Map<'_>, hulls: &[Pair], q: &Fraction) -> Result<Accepted, Fault> {
-    // All later scans pair these lists by position. Somebody missing from one would drop out of the proof unseen, and scores of
-    // a source without a mass would be lost in the hop (´alg:pnwidth:pass´).
+// All later scans pair these lists by position. Somebody missing from one would drop out of the proof unseen, and scores of
+// a source without a mass would be lost in the hop (´alg:pnwidth:pass´).
+fn dimensions(a: &Account, map: &Map<'_>, hulls: &[Pair]) -> Result<(), Fault> {
     if map.masses.len() != map.actors.len() || hulls.len() != map.actors.len() {
         return Err(identity(a));
     }
+    Ok(())
+}
+
+/// The image depends on no point, so there is one at the finest b and nothing to correct (´alg:pnwidth:constant-out´),
+/// (´arg:pnwidth:constant-path´).
+pub(in crate::epoch) fn constant(a: &mut Account, map: &Map<'_>, hulls: &[Pair]) -> Result<Accepted, Fault> {
+    dimensions(a, map, hulls)?;
+    let image = raw(a, map, 80, None, &mut None)?;
+    let zero = Number::paid("0", a)?.into_fraction();
+    match step(a, 80, 33, &zero, hulls, None, image.as_deref())? {
+        Step::Accepted(proof) => Ok(proof),
+        Step::Again { .. } => Err(identity(a)),
+    }
+}
+
+/// Start at the projected hull midpoints, without an unproved update (´alg:pnwidth:proof´). Here q is the upper end of a fence
+/// that passed. Nothing below tests it, and above 5/4 a negative radius would shrink the ranges (´alg:pnwidth:radii´).
+pub(in crate::epoch) fn propose(a: &mut Account, map: &Map<'_>, hulls: &[Pair], q: &Fraction) -> Result<Accepted, Fault> {
+    dimensions(a, map, hulls)?;
     let mut point = middle(a, 32, hulls, hulls)?;
     let mut base = None;
     let (mut b, mut nth) = (48, 1);
     loop {
-        let raw = image(a, map, b, &point, &mut base)?;
-        match step(a, b, nth, q, hulls, &point, raw.as_deref())? {
+        let raw = raw(a, map, b, Some(&point), &mut base)?;
+        match step(a, b, nth, q, hulls, Some(&point), raw.as_deref())? {
             Step::Accepted(proof) => return Ok(proof),
             Step::Again {
                 b: bits,
@@ -253,27 +288,43 @@ pub(in crate::epoch) fn propose(a: &mut Account, map: &Map<'_>, hulls: &[Pair], 
     }
 }
 
-/// Both ends travel even at equality (´def:pnwidth:trial-rows´). A person without a point or an image leaves a row out, which
-/// the outgoing check refuses.
+/// Both ends travel even at equality (´def:pnwidth:trial-rows´), (´def:pnwidth:constant´). A person without an image, or in
+/// a Trial without a point, leaves a row out, which the outgoing check refuses.
 pub(in crate::epoch) fn trial(a: &mut Account, now: &Key, actors: &[&Key], accepted: &Accepted) -> Result<Image, Fault> {
-    let mut result = rows::<TrialRow>(a, actors.len())?;
-    for ((actor, point), pair) in actors.iter().zip(&accepted.point).zip(&accepted.image) {
-        a.visit()?;
-        let actor = a.keep(*actor)?;
-        let number = a.keep(point)?;
-        result.push(TrialRow {
-            actor,
-            point: a.value(&Quantity::Ratio, now, now, number)?,
-            range: RangeSupport {
-                quantity: Quantity::Ratio,
-                boundary: a.keep(now)?,
-                vintage: a.keep(now)?,
-                lower: a.keep(&pair.lower)?,
-                upper: a.keep(&pair.upper)?,
-            },
-        });
+    let range = |a: &mut Account, pair: &Pair| -> Result<RangeSupport, Fault> {
+        Ok(RangeSupport {
+            quantity: Quantity::Ratio,
+            boundary: a.keep(now)?,
+            vintage: a.keep(now)?,
+            lower: a.keep(&pair.lower)?,
+            upper: a.keep(&pair.upper)?,
+        })
+    };
+    let people = actors.iter().zip(&accepted.image);
+    if let Some(points) = &accepted.point {
+        let mut result = rows::<TrialRow>(a, actors.len())?;
+        for ((actor, pair), point) in people.zip(points) {
+            a.visit()?;
+            let actor = a.keep(*actor)?;
+            let number = a.keep(point)?;
+            result.push(TrialRow {
+                actor,
+                point: a.value(&Quantity::Ratio, now, now, number)?,
+                range: range(a, pair)?,
+            });
+        }
+        Ok(Image::Trial(result))
+    } else {
+        let mut result = rows::<ZeroRow>(a, actors.len())?;
+        for (actor, pair) in people {
+            a.visit()?;
+            result.push(ZeroRow {
+                actor: a.keep(*actor)?,
+                range: range(a, pair)?,
+            });
+        }
+        Ok(Image::ZeroAnchor(result))
     }
-    Ok(Image::Trial(result))
 }
 
 /// Compare each row with the accepted pass before its numbers enter the second recovery (´alg:pnwidth:trial-copy´).
@@ -288,21 +339,35 @@ pub(in crate::epoch) fn outgoing(
 ) -> Result<(), Fault> {
     a.phase(Phase::Verification);
     a.visit()?;
-    let Image::Trial(data) = image else { return Err(identity(a)) };
     let people = actors.len();
-    if [data.len(), hulls.len(), accepted.point.len(), accepted.image.len()] != [people; 4] {
+    match (image, &accepted.point) {
+        (Image::Trial(data), Some(points)) if data.len() == people && points.len() == people => {}
+        (Image::ZeroAnchor(data), None) if data.len() == people => {}
+        _ => return Err(identity(a)),
+    }
+    if hulls.len() != people || accepted.image.len() != people {
         return Err(identity(a));
     }
     let mut pairs = rows::<Pair>(a, people)?;
-    for (((actor, row), point), pair) in actors.iter().zip(data).zip(&accepted.point).zip(&accepted.image) {
+    for (i, (actor, pair)) in actors.iter().zip(&accepted.image).enumerate() {
         a.visit()?;
-        let (x, y) = (&row.point, &row.range);
-        if !a.same(*actor, &row.actor)?
-            || !a.same(&x.quantity, &Quantity::Ratio)?
-            || !a.same(&x.boundary, now)?
-            || !a.same(&x.vintage, now)?
-            || !a.same(&x.number, point)?
-            || !a.same(&y.quantity, &Quantity::Ratio)?
+        let (key, point, y) = match image {
+            Image::Trial(data) => (&data[i].actor, Some(&data[i].point), &data[i].range),
+            Image::ZeroAnchor(data) => (&data[i].actor, None, &data[i].range),
+            Image::Unique => return Err(identity(a)),
+        };
+        if !a.same(*actor, key)? {
+            return Err(identity(a));
+        }
+        if let (Some(x), Some(points)) = (point, &accepted.point)
+            && (!a.same(&x.quantity, &Quantity::Ratio)?
+                || !a.same(&x.boundary, now)?
+                || !a.same(&x.vintage, now)?
+                || !a.same(&x.number, &points[i])?)
+        {
+            return Err(identity(a));
+        }
+        if !a.same(&y.quantity, &Quantity::Ratio)?
             || !a.same(&y.boundary, now)?
             || !a.same(&y.vintage, now)?
             || !a.same(&y.lower, &pair.lower)?
@@ -315,7 +380,10 @@ pub(in crate::epoch) fn outgoing(
             upper: a.keep(&y.upper)?,
         });
     }
-    let points = data.iter().map(|row| &row.point.number);
+    let points = match image {
+        Image::Trial(data) => Some(data.iter().map(|row| &row.point.number)),
+        _ => None,
+    };
     let ranges = reduce(a, q, hulls, points, &pairs)?;
     if !unchanged(a, &ranges, &accepted.ranges)? {
         return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.anchor"), "identity"));
@@ -353,17 +421,18 @@ mod tests {
         let map = Map {
             actors: &[&x, &y],
             cells: &[],
+            hops: std::slice::from_ref(&one),
             masses: &[person(), person()],
             u: &one,
             wall: &one,
         };
         let point = [one.clone(), one.clone()];
         let mut base = None;
-        let pairs = image(&mut a, &map, 48, &point, &mut base).unwrap().unwrap();
+        let pairs = raw(&mut a, &map, 48, Some(&point), &mut base).unwrap().unwrap();
         assert_eq!(pairs.len(), 2);
         assert!(pairs.iter().all(|pair| pair.lower == one && pair.upper == one));
         let late = bases(&mut a, &mut Powers::new(2), 48, map.actors, &[]).unwrap().unwrap();
         base.as_mut().unwrap().extend(late);
-        assert_eq!(image(&mut a, &map, 48, &point, &mut base).unwrap_err(), identity(&a));
+        assert_eq!(raw(&mut a, &map, 48, Some(&point), &mut base).unwrap_err(), identity(&a));
     }
 }

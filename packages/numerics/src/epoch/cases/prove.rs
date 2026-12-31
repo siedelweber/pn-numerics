@@ -239,15 +239,16 @@ const MAPS: &[(&str, [&str; 8])] = &[
         "309485009821345068724781056 618970019642690137449562112, 0 1", "5/12"]),
 ];
 
-/// Calls one side with a map of the table. Only the private types of the two sides differ.
+/// Calls one side with a map of the table. Only the private types of the two sides differ, and only Evaluate’s names its hops.
 macro_rules! with_map {
-    ($side:ident, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
+    ($side:ident $($hops:ident)?, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
         let (_, columns) = MAPS.iter().find(|(known, _)| *known == $name).unwrap();
         let [cells, u, balances, counts, emissions, wall, hulls, q] = columns;
         let [balances, counts, emissions] = [balances, counts, emissions].map(|text| points(text));
         let ($hulls, $q, cells, keys) = (pairs(hulls), number(q), spread::cells(cells), people());
         let masses = balances.iter().zip(&counts).zip(&emissions);
         let $map = $side::Map {
+            $($hops: &points("1"),)?
             actors: &keys.iter().take($hulls.len()).collect::<Vec<_>>(),
             cells: &cells.iter().collect::<Vec<_>>(),
             masses: &masses
@@ -336,7 +337,11 @@ fn proof_record() {
 
 fn pass(point: &str, image: &str, ranges: &str) -> Accepted {
     let (point, image, ranges) = (points(point), pairs(image), pairs(ranges));
-    Accepted { point, image, ranges }
+    Accepted {
+        point: Some(point),
+        image,
+        ranges,
+    }
 }
 
 /// The answer of Together, whose Trial goes out below.
@@ -362,7 +367,7 @@ fn again(b: u32, nth: u32, point: &str) -> Step {
 /// The b and number of an image and q, then hulls, points and raw images.
 fn step(a: &mut Account, (b, nth, q): (u32, u32, &str), [hulls, point, raw]: [&str; 3]) -> Result<Step, Fault> {
     let raw = (raw != "none").then(|| pairs(raw));
-    forward::step(a, b, nth, &number(q), &pairs(hulls), &points(point), raw.as_deref())
+    forward::step(a, b, nth, &number(q), &pairs(hulls), Some(&points(point)), raw.as_deref())
 }
 
 /// Claim: A miss moves everybody, and one count runs through both precisions (´verif:pnwidth:goal´), (´verif:pnwidth:correct´).
@@ -516,8 +521,11 @@ fn proof_outgoing() {
 fn door(pass: &Accepted) {
     const S: u128 = 17_306_166_292_301_445_030;
     let one = interval("1");
-    assert_eq!((&pass.point[0], &pass.image[0], &pass.ranges[0]), (&one.lower, &one, &one));
-    let (point, image, range) = (&pass.point[1], &pass.image[1], &pass.ranges[1]);
+    assert_eq!(
+        (&pass.point.as_ref().unwrap()[0], &pass.image[0], &pass.ranges[0]),
+        (&one.lower, &one, &one)
+    );
+    let (point, image, range) = (&pass.point.as_ref().unwrap()[1], &pass.image[1], &pass.ranges[1]);
     ascending(&["9/10", &point.0, "1"]);
     let point = steps(point, 64);
     let [left, right] = [&image.lower, &image.upper].map(|end| steps(end, 48) << 16);
@@ -538,7 +546,7 @@ fn door(pass: &Accepted) {
 
 /// `SameEnds` alone takes the q that Own has in the table. Here it is zero.
 fn propose(a: &mut Account, name: &str) -> Result<Accepted, Fault> {
-    with_map!(forward, name, |map, hulls, q| {
+    with_map!(forward hops, name, |map, hulls, q| {
         let q = if name == "Own" { number("0") } else { q };
         forward::propose(a, &map, &hulls, &q)
     })

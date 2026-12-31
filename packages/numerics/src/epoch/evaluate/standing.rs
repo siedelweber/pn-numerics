@@ -291,7 +291,9 @@ fn tilted(
         a.visit()?;
         cells.push(cell);
     }
+    let one = Number::paid("1", a)?.into_fraction();
     let map = Map {
+        hops: &[one],
         actors: &actors,
         cells: &cells,
         masses: &masses,
