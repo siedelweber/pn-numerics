@@ -1,12 +1,12 @@
 //! Both ends of the stamp sum in wide arithmetic, before anything is compared with the threshold (´alg:pnwidth:start´).
 //! Each side reads the size of every product and partial sum in its first pass. Only an excess leads to the second one on
-//! the grid (´alg:pnwidth:side´). No epoch uses these ends yet (´tab:pnwidth:controls´).
+//! the grid (´alg:pnwidth:side´). The gates ask for both ends once in every epoch that has acts and is solvent.
 
 use std::cmp::Ordering::{self, Greater, Less};
 
 use super::super::arithmetic::Permit;
+use super::super::ordering;
 use super::fence::Calls;
-use super::gates::{Term, sort_terms};
 use super::producer::{Number, fits};
 use super::{Account, CURRENT, Fault, FaultKind, Input, Key, Place, Support, Value, place, rows};
 
@@ -52,6 +52,54 @@ fn all_points(a: &mut Account, writers: &[Writer<'_>]) -> Result<bool, Fault> {
         }
     }
     Ok(true)
+}
+
+struct Term<'a> {
+    actor: &'a Key,
+    product: Number,
+}
+
+fn term_order(a: &mut Account, left: &Term<'_>, right: &Term<'_>, calls: Calls<'_>) -> Result<Ordering, Fault> {
+    match calls.order(&left.product, &right.product, a)? {
+        Ordering::Equal => ordering::compare(a, (left.actor, None), (right.actor, None)),
+        order => Ok(order),
+    }
+}
+
+// Exact comparisons can stop the call. Keep a max heap so each comparison can return its own fault. Inserting each
+// term into an ordered list would be shorter, but moves a number of rows that grows with the square and is not paid.
+fn sift(a: &mut Account, terms: &mut [Term<'_>], mut root: usize, calls: Calls<'_>) -> Result<(), Fault> {
+    while root < terms.len() / 2 {
+        a.visit()?;
+        let mut child = 2 * root + 1;
+        if child + 1 < terms.len() && term_order(a, &terms[child], &terms[child + 1], calls)? == Ordering::Less {
+            child += 1;
+        }
+        if term_order(a, &terms[root], &terms[child], calls)? != Ordering::Less {
+            break;
+        }
+        terms.swap(root, child);
+        root = child;
+    }
+    Ok(())
+}
+
+// Weight first, then add by product and break ties by Actor key (´alg:pninside:stamp-size´).
+fn sort_terms(a: &mut Account, terms: &mut [Term<'_>], calls: Calls<'_>) -> Result<(), Fault> {
+    let mut longest = 0;
+    for term in terms.iter() {
+        a.visit()?;
+        longest = longest.max(term.product.text().len());
+    }
+    a.order(terms.len(), longest)?;
+    for root in (0..terms.len() / 2).rev() {
+        sift(a, terms, root, calls)?;
+    }
+    for end in (1..terms.len()).rev() {
+        terms.swap(0, end);
+        sift(a, &mut terms[..end], 0, calls)?;
+    }
+    Ok(())
 }
 
 // None is a completed excess and nothing else, so no refusal can choose the second pass (´alg:pnwidth:fits´). The first
@@ -158,9 +206,28 @@ pub(in crate::epoch) fn sum_ends(
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::limits;
     use super::super::{Limits, Operation, Quantity, producer};
     use super::*;
     use crate::epoch::fixtures::{key, ratio, value};
+
+    /// Claim: Equal weighted rates enter the sum in Actor key order.
+    /// Evidence: The three products include two equal fractions on either side of a smaller one.
+    /// ´claim:pnfirst:evaluate-stamp-ties´
+    /// ´test:unit:evaluate-stamp-ties´
+    #[test]
+    fn evaluate_stamp_ties() -> Result<(), Fault> {
+        let mut account = Account::new(Operation::Evaluate, limits());
+        let calls = Calls { at: DOOR, permit: None };
+        let actors = ["A", "B", "C"].map(|name| key(Key::ACTOR, name));
+        let mut terms = [(0, "2"), (2, "1"), (1, "2")].map(|(i, text)| Term {
+            actor: &actors[i],
+            product: calls.literal(&mut account, text).unwrap(),
+        });
+        sort_terms(&mut account, &mut terms, calls)?;
+        assert_eq!(terms.map(|term| term.actor), [&actors[2], &actors[0], &actors[1]]);
+        Ok(())
+    }
 
     /// Claim: Both passes pay once for every row, visit, text, size reading and proposal, and the shared end as a copy.
     /// Evidence: Counted by hand from the tariff, beside the reservation and outside the loans. One half and one third

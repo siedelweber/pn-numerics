@@ -2,8 +2,8 @@
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
-//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs. The last two wait for the piece
-//! that uses them (´tab:pnwidth:controls´).
+//! (´alg:pnwidth:grid´). That file waits for the piece that uses it (´tab:pnwidth:controls´). Both ends of the stamp sum
+//! in wide arithmetic stand in door.rs.
 
 mod accounts;
 pub(super) mod door;

@@ -3,17 +3,17 @@
 use std::cmp::Ordering;
 
 use super::super::account::Account;
-use super::super::arithmetic::producer;
+use super::super::arithmetic::producer::{self, Number};
 use super::super::leaves::{at, place};
-use super::super::ordering::{self, sorted};
+use super::super::ordering::sorted;
 use super::super::values::Projection::Causes as Input;
 use super::super::values::{
     Admission, Benchmarks, Comparison, Fault, FaultKind, Key, Ledger, Personal, Place, Quantity, Relation, Solution, Stamp,
-    Support, Thresholds, Value, Verdict,
+    Support, Tested, Thresholds, Value, Verdict,
 };
-use super::fence::Calls;
+use super::door::sum_ends;
 use super::refusal::{calculate, evidence, tell};
-use super::{CURRENT, Epoch, FUNDS, Subject, current, literal, rows};
+use super::{CURRENT, Epoch, FUNDS, RangeSupport, Subject, current, literal, rows};
 
 pub(super) fn minimum(
     a: &mut Account,
@@ -88,66 +88,6 @@ fn point<'a>(a: &Account, support: &'a Support) -> Result<&'a Value, Fault> {
     }
 }
 
-pub(super) struct Term<'a> {
-    pub(super) actor: &'a Key,
-    pub(super) product: producer::Number,
-}
-
-fn term_order(a: &mut Account, left: &Term<'_>, right: &Term<'_>, calls: Calls<'_>) -> Result<Ordering, Fault> {
-    match calls.order(&left.product, &right.product, a)? {
-        Ordering::Equal => ordering::compare(a, (left.actor, None), (right.actor, None)),
-        order => Ok(order),
-    }
-}
-
-// Exact comparisons can stop the call. Keep a max heap so each comparison can return its own fault. Inserting each
-// term into an ordered list would be shorter, but moves a number of rows that grows with the square and is not paid.
-fn sift(a: &mut Account, terms: &mut [Term<'_>], mut root: usize, calls: Calls<'_>) -> Result<(), Fault> {
-    while root < terms.len() / 2 {
-        a.visit()?;
-        let mut child = 2 * root + 1;
-        if child + 1 < terms.len() && term_order(a, &terms[child], &terms[child + 1], calls)? == Ordering::Less {
-            child += 1;
-        }
-        if term_order(a, &terms[root], &terms[child], calls)? != Ordering::Less {
-            break;
-        }
-        terms.swap(root, child);
-        root = child;
-    }
-    Ok(())
-}
-
-// Weight first, then add by product and break ties by Actor key (´alg:pninside:stamp-size´).
-pub(super) fn sort_terms(a: &mut Account, terms: &mut [Term<'_>], calls: Calls<'_>) -> Result<(), Fault> {
-    let mut longest = 0;
-    for term in terms.iter() {
-        a.visit()?;
-        longest = longest.max(term.product.text().len());
-    }
-    a.order(terms.len(), longest)?;
-    for root in (0..terms.len() / 2).rev() {
-        sift(a, terms, root, calls)?;
-    }
-    for end in (1..terms.len()).rev() {
-        terms.swap(0, end);
-        sift(a, &mut terms[..end], 0, calls)?;
-    }
-    Ok(())
-}
-
-fn stamp_sum(a: &mut Account, terms: &mut [Term<'_>], loc: Place) -> Result<producer::Number, Fault> {
-    sort_terms(a, terms, Calls { at: loc, permit: None })?;
-    let mut sum = literal(a, loc, "0")?;
-    for term in terms {
-        a.visit()?;
-        sum = calculate(a, "add", "stamp-sum", Some(term.actor), |a| {
-            producer::sum(loc, &sum, &term.product, a)
-        })?;
-    }
-    Ok(sum)
-}
-
 // Rung zero has no attempt and its fence is exactly zero, so there the certificate is 0 ≤ 1 (´alg:pnfirst:gates´).
 fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(bool, Comparison), Fault> {
     if s.maps.acts.rows().is_empty() {
@@ -178,10 +118,20 @@ fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(boo
     Err(a.fault(FaultKind::BackendFailure, loc, "identity"))
 }
 
-// Admission pays for the tag and pointer. The current ratio already owns its paid texts (´tab:pnfirst:charges´).
-fn aggregate(a: &mut Account, value: Value) -> Result<Support, Fault> {
-    a.row::<Value>()?;
-    Ok(Support::Exact(Box::new(value)))
+// Equal ends come as one number (´def:pnwidth:aggregates´). Admission pays for the tag and pointer, and the digits were
+// paid when they were calculated. The value behind the pointer and its dates are left (´tab:pnfirst:charges´).
+fn aggregate(a: &mut Account, now: &Key, lower: Number, upper: Option<Number>) -> Result<Support, Fault> {
+    let Some(upper) = upper else {
+        return super::standing::point(a, now, &Quantity::Ratio, lower);
+    };
+    a.row::<RangeSupport>()?;
+    Ok(Support::Range(Box::new(RangeSupport {
+        quantity: Quantity::Ratio,
+        boundary: a.keep(now)?,
+        vintage: a.keep(now)?,
+        lower: lower.into_fraction(),
+        upper: upper.into_fraction(),
+    })))
 }
 
 // Everything that needs the standing: certificate, stamps, safety, mean and door (´alg:pnfirst:gates´).
@@ -199,7 +149,6 @@ pub(super) fn gates(
     let mut safety = rows::<Personal>(a, ledger.authors.len())?;
     let (mut passes, certificate) = certify(a, s, &solution)?;
     let ordered = sorted(a, &solution.standing, |r| (&r.actor, None))?;
-    let mut terms = rows::<Term<'_>>(a, ledger.authors.len())?;
     for (_, act) in s.maps.acts.rows() {
         a.visit()?;
         let (_, person) = ordered
@@ -229,37 +178,57 @@ pub(super) fn gates(
             door,
         });
     }
-    // Every author table is built in funding key order. Stamps instead follow acts.
-    for (author, person) in ledger.authors.iter().zip(&solution.standing) {
-        a.visit()?;
-        let actor = &author.actor;
-        let n = producer::read(loc, &author.columns.added.number, a)?;
-        let rate = producer::read(loc, &point(a, &person.reduced)?.number, a)?;
-        let product = calculate(a, "multiply", "stamp-sum", Some(actor), |a| {
-            producer::product(loc, &rate, &n, a)
-        })?;
-        terms.push(Term { actor, product });
-    }
-    let sum = stamp_sum(a, &mut terms, loc)?;
-    let limit = producer::read(loc, &threshold.number, a)?;
-    let product = calculate(a, "multiply", "headroom", None, |a| producer::product(loc, count, &limit, a))?;
-    let free = calculate(a, "subtract", "headroom", None, |a| {
-        producer::difference(loc, &sum, &product, a)
-    })?;
-    let (mean, door) = if stamps.is_empty() {
-        (None, Comparison::Empty("no acts"))
+    let now = &s.causes.frame.current;
+    let (stamp_sum, headroom, mean, door) = if stamps.is_empty() {
+        let nil = literal(a, loc, "0")?;
+        let zero = aggregate(a, now, nil, None)?;
+        (a.keep(&zero)?, zero, None, Comparison::Empty("no acts"))
     } else {
-        let average = calculate(a, "divide", "mean", None, |a| producer::quotient(loc, &sum, count, a))?;
-        let enough = producer::order(loc, &average, &limit, a)? != Ordering::Less;
-        passes &= enough;
-        let value = current(a, s, &Quantity::Ratio, &average)?;
-        let verdict = if enough { Verdict::Pass } else { Verdict::Fail };
-        let test = tell(a, None, &value, Relation::GreaterEqual, threshold, verdict)?;
-        (Some(aggregate(a, value)?), test)
+        // Both tables follow funding keys. Only the private sum forms weighted products (´alg:pnwidth:start´).
+        let permit = producer::reserve_wide(a)?;
+        let mut writers = rows::<_>(a, ledger.authors.len())?;
+        for (author, person) in ledger.authors.iter().zip(&solution.standing) {
+            a.visit()?;
+            writers.push((&author.actor, &person.reduced, &author.columns.added));
+        }
+        let (lower, upper) = sum_ends(a, &permit, &writers, &ledger.total.added)?;
+        let upper = (!a.equal(lower.text().as_bytes(), upper.text().as_bytes())?).then_some(upper);
+        let limit = Number::paid(&threshold.number.0, a)?;
+        let target = producer::wide_product(loc, count, &limit, &permit, a)?;
+        let difference = |x: &Number, a: &mut Account| producer::wide_difference(loc, x, &target, &permit, a);
+        let free = difference(&lower, a)?;
+        let spare = upper.as_ref().map(|x| difference(x, a)).transpose()?;
+        let quotient = |x: &Number, a: &mut Account| producer::wide_quotient(loc, x, count, &permit, a);
+        let low = quotient(&lower, a)?;
+        let high = upper.as_ref().map(|x| quotient(x, a)).transpose()?;
+
+        // Upper contact still leaves the inequality open (´alg:pnwidth:door-test´).
+        let meets = |x: &Number, a: &mut Account| producer::wide_order(loc, x, &limit, &permit, a);
+        let verdict = if meets(&low, a)? != Ordering::Less {
+            Verdict::Pass
+        } else if let Some(end) = &high
+            && meets(end, a)? != Ordering::Less
+        {
+            Verdict::Indecisive
+        } else {
+            Verdict::Fail
+        };
+        passes &= matches!(verdict, Verdict::Pass);
+        let mean = aggregate(a, now, low, high)?;
+        let test = Comparison::Tested(Tested {
+            subject: None,
+            left: a.keep(&mean)?,
+            relation: Relation::GreaterEqual,
+            right: Support::Exact(Box::new(a.copy(threshold)?)),
+            verdict,
+        });
+        (
+            aggregate(a, now, lower, upper)?,
+            aggregate(a, now, free, spare)?,
+            Some(mean),
+            test,
+        )
     };
-    let sum = current(a, s, &Quantity::Ratio, &sum)?;
-    let stamp_sum = aggregate(a, sum)?;
-    let headroom = current(a, s, &Quantity::Ratio, &free)?;
     Ok((
         Admission {
             solution,
@@ -267,7 +236,7 @@ pub(super) fn gates(
             stamps,
             stamp_sum,
             mean,
-            headroom: aggregate(a, headroom)?,
+            headroom,
             safety,
             door,
             thresholds,
@@ -282,51 +251,30 @@ mod tests {
     use super::super::tests::limits;
     use super::*;
 
-    /// Claim: Equal weighted rates enter the sum in Actor key order.
-    /// Evidence: The three products include two equal fractions on either side of a smaller one.
-    /// ´claim:pnfirst:evaluate-stamp-ties´
-    /// ´test:unit:evaluate-stamp-ties´
-    #[test]
-    fn evaluate_stamp_ties() -> Result<(), Fault> {
-        use crate::epoch::fixtures::key;
-        let mut account = Account::new(Operation::Evaluate, limits());
-        account.open()?;
-        let loc = place(Input, CURRENT);
-        let first = key(Key::ACTOR, "A");
-        let second = key(Key::ACTOR, "B");
-        let third = key(Key::ACTOR, "C");
-        let mut terms = [
-            Term {
-                actor: &first,
-                product: literal(&mut account, loc, "2")?,
-            },
-            Term {
-                actor: &third,
-                product: literal(&mut account, loc, "1")?,
-            },
-            Term {
-                actor: &second,
-                product: literal(&mut account, loc, "2")?,
-            },
-        ];
-        let sum = stamp_sum(&mut account, &mut terms, loc)?;
-        assert_eq!(sum.text(), "5");
-        assert_eq!(terms.map(|term| term.actor), [&third, &first, &second]);
-        Ok(())
-    }
-
     /// Claim: An aggregate pays for the value behind its pointer and not for its texts again.
-    /// Evidence: One row by the tariff. A free box or a second payment for the texts leaves every answer as it is
+    /// Evidence: Each box pays one row and two date texts. The digits of both ends are already paid
     /// (´tab:pnfirst:charges´).
     /// ´claim:pnwidth:evaluate-aggregate-payment´
     /// ´test:unit:evaluate-aggregate-payment´
     #[test]
     fn evaluate_aggregate_payment() -> Result<(), Fault> {
-        use crate::epoch::fixtures::{key, ratio};
+        use crate::epoch::fixtures::key;
         let mut account = Account::new(Operation::Evaluate, limits());
-        aggregate(&mut account, ratio("5/2", &key(Key::BOUNDARY, "0")))?;
+        let now = key(Key::BOUNDARY, "0");
+        let value = Number::paid("5/2", &mut account)?;
+        let before = account.usage();
+        aggregate(&mut account, &now, value, None)?;
         let spent = account.usage();
-        assert_eq!((spent.storage, spent.work), (size_of::<Value>() as u64, 1));
+        let charge = (spent.storage - before.storage, spent.work - before.work);
+        assert_eq!(charge, (size_of::<Value>() as u64 + 2, 1));
+
+        let lower = Number::paid("1/3", &mut account)?;
+        let upper = Number::paid("2/3", &mut account)?;
+        let before = account.usage();
+        aggregate(&mut account, &now, lower, Some(upper))?;
+        let spent = account.usage();
+        let charge = (spent.storage - before.storage, spent.work - before.work);
+        assert_eq!(charge, (size_of::<RangeSupport>() as u64 + 2, 1));
         Ok(())
     }
 }

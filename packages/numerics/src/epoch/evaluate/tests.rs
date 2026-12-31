@@ -8,6 +8,8 @@ fn aggregate(c: &Causes, number: &str) -> Support {
     Support::Exact(Box::new(crate::epoch::fixtures::ratio(number, &c.frame.current)))
 }
 
+// Less storage than the door reserves. An epoch without acts or without solvency that took a permit would stop here
+// (´alg:pnwidth:start´).
 pub(super) fn limits() -> Limits {
     Limits {
         read: 1_000_000,
@@ -186,7 +188,7 @@ fn writers() -> Causes {
 fn evaluate_registration_joins() {
     use crate::epoch::fixtures::{fraction, key};
     let mut c = writers();
-    let Evaluation::Delivered(answer, _, _) = run(&c, limits()).result else {
+    let Evaluation::Delivered(answer, _, _) = run(&c, wide()).result else {
         panic!("two funded authors")
     };
     let AfterSolvency::Judged(admission) = answer.after else {
@@ -202,7 +204,7 @@ fn evaluate_registration_joins() {
     update.act_references.push(update.identity.clone());
     update.identity = key(Key::ACT, "c");
     c.entering.current.push(update);
-    let Evaluation::Delivered(answer, _, _) = run(&c, limits()).result else {
+    let Evaluation::Delivered(answer, _, _) = run(&c, wide()).result else {
         panic!("funded update")
     };
     let AfterSolvency::Judged(admission) = answer.after else {
@@ -407,14 +409,16 @@ fn evaluate_binding() -> Result<(), Fault> {
 
 /// Claim: The point supplies both standings, the gates read the standing, and the chosen bound decides admission.
 /// Evidence: A replacement point differs from the rate and reaches the stamps, their sum and safety. Only the upper
-/// endpoint moves across one, between two attempts that are not selected (´alg:pnfirst:gates´).
+/// endpoint moves across one, between two attempts that are not selected (´alg:pnfirst:gates´). Each small call
+/// spends a full door reservation even after the first has paid its own (´alg:pnwidth:start´).
 /// ´claim:pnfirst:evaluate-point-fence´
 /// ´test:unit:evaluate-point-fence´
 #[test]
 fn evaluate_point_fence() -> Result<(), Fault> {
     use crate::epoch::fixtures::fraction;
+    const SCRATCH: u64 = 1_048_576;
     let c = writers();
-    let mut a = Account::new(Operation::Evaluate, limits());
+    let mut a = Account::new(Operation::Evaluate, wide());
     let s = prepare(&mut a, &c)?;
     let books = accounts::account(&mut a, &s)?;
     let mut solution = standing::solve(&mut a, &s, books.frozen.unwrap(), &books.ledger)?;
@@ -442,7 +446,9 @@ fn evaluate_point_fence() -> Result<(), Fault> {
             panic!("range")
         };
         range.upper = fraction(end);
+        let before = a.usage().storage;
         let (answer, pass) = gates(&mut a, &s, solution, &threshold, &count, &books.ledger)?;
+        assert!((SCRATCH..2 * SCRATCH).contains(&(a.usage().storage - before)));
         // A wrote the second act. Its point four and the one of B make five.
         assert_eq!(answer.stamp_sum, aggregate(&c, "5"));
         let point = &answer.solution.standing[0].reduced;
@@ -562,7 +568,7 @@ fn evaluate_opinion_fold() {
         c.entering.current.push(act);
     }
     c.entering.current.swap(0, 3);
-    let Evaluation::Delivered(answer, _, _) = run(&c, limits()).result else {
+    let Evaluation::Delivered(answer, _, _) = run(&c, wide()).result else {
         panic!("one home row")
     };
     let AfterSolvency::Judged(result) = answer.after else {
@@ -582,7 +588,7 @@ fn evaluate_opinion_fold() {
     early.frame.anchors[1].registration = key(Key::ACT, "d");
     early.entering.current.push(opinion(&early, "c", "PB", "1", "-1"));
     early.entering.current.push(opinion(&early, "a", "PB", "1", "-1"));
-    let Evaluation::Delivered(answer, _, _) = run(&early, limits()).result else {
+    let Evaluation::Delivered(answer, _, _) = run(&early, wide()).result else {
         panic!("negative reaction")
     };
     let AfterSolvency::Judged(home) = answer.after else {
@@ -618,7 +624,7 @@ fn evaluate_opinion_recipient() {
     };
     assert_eq!(answer.after, AfterSolvency::Inapplicable);
     c.entering.completed[1].amount.number = fraction("9/37");
-    let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+    let Evaluation::Rejected(answer) = run(&c, wide()).result else {
         panic!("zero balance fails safety")
     };
     let AfterSolvency::Judged(silent) = answer.after else {
@@ -633,7 +639,7 @@ fn evaluate_opinion_recipient() {
     assert_eq!(silent.mean, Some(aggregate(&c, "1/4")));
     let mut active = c.clone();
     active.entering.completed[1].amount.number = fraction("120/37");
-    let Evaluation::Delivered(answer, _, _) = run(&active, limits()).result else {
+    let Evaluation::Delivered(answer, _, _) = run(&active, wide()).result else {
         panic!("equal rates")
     };
     let AfterSolvency::Judged(one) = answer.after else {
@@ -669,7 +675,7 @@ fn evaluate_opinion_recipient() {
         ("PB", "-1", "-1/2"),
     ] {
         bundle(&mut c, profile, [("0", "0"), (x, y)]);
-        let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+        let Evaluation::Rejected(answer) = run(&c, wide()).result else {
             panic!("home despite zero emission")
         };
         let AfterSolvency::Judged(home) = answer.after else {
