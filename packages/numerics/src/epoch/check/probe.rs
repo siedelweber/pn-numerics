@@ -1,12 +1,12 @@
 //! The one way for a case into the fence of Check (´verif:pnwidth:fence´), into its choice of the next wall
 //! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), into its stamp sum (´verif:pnwidth:side´) and
-//! into its reading of a Trial with given hulls (´verif:pnwidth:trial-rows´).
+//! into its reading of an image with given hulls (´verif:pnwidth:trial-rows´), (´verif:pnwidth:constant-form´).
 //! Cases also ask for rounded ends (´verif:pnwidth:digits´), for scores (´verif:pnwidth:scores´), for one hop
 //! (´verif:pnwidth:chain´), for reduced ranges (´verif:pnwidth:radii´) and for one round or the whole proof of an image
 //! (´verif:pnwidth:box´) without a record. The parts of four hops are asked one by one (´conv:pnwidth:four´).
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
-use super::super::values::{Cell, Choice, Hull, Image, Pair, Source};
+use super::super::values::{Cell, Choice, Hull, Image, ImageTag, Pair, Source};
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 pub(in crate::epoch) use super::hop::{Mass, Raw, Rolling, Score, advance, finish, pass, start};
 pub(in crate::epoch) use super::image::{Claim, Map, Proved, clip};
@@ -55,13 +55,13 @@ pub(in crate::epoch) fn prove(
     examine(account, |check| check.prove(now, map, hulls, q, claims))
 }
 
-/// Read a Trial in both of its parts with the functions of the call and end where its proof would begin
-/// (´conv:pnwidth:trial-join´). The account is open already. Only the call can show that it reads a Trial beside a zero
-/// selection too, and that its hulls are those of Allocation.
-pub(in crate::epoch) fn trial(
+/// Read an image in both of its parts with the functions of the call and end where its proof would begin
+/// (´alg:pnwidth:constant-form´). The account is open already. Only the call can show that it asks for the right tag and
+/// that its hulls are those of Allocation.
+pub(in crate::epoch) fn image(
     account: Account,
     image: &Image,
-    positive: bool,
+    required: ImageTag,
     now: &Key,
     hulls: &[Hull],
 ) -> Reply<(Vec<Finding>, Result<(), Conclusion>)> {
@@ -80,7 +80,7 @@ pub(in crate::epoch) fn trial(
             &mut check.subject,
             &mut check.evidence,
             image,
-            positive,
+            required,
             now,
             hulls.iter(),
         )

@@ -13,10 +13,10 @@ use super::{
     ordering::{Index, compare, sorted},
     values::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
-        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, Judgment, Key,
-        Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm, Projection, Quantity,
-        RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, TrialRow, Value, Verdict, Within,
-        Witness,
+        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, ImageTag,
+        Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm, Projection,
+        Quantity, RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, TrialRow, Value, Verdict,
+        Within, Witness,
     },
 };
 use copy::{Copied, within};
@@ -259,8 +259,9 @@ impl Check {
         self.begin(Part::Attempts, 1)?;
         let (mut certificate, end) = self.attempt(causes, recorded, width.as_ref())?;
         // Unique beside a zero selection is right. The standings below then begin this part, so that it is paid once.
-        if end.is_some() || matches!(recorded.image, Image::Trial(_)) {
+        if end.is_some() || !matches!(recorded.image, Image::Unique) {
             self.begin(Part::Equilibrium, recovered.ledger.authors.len().max(1))?;
+            let required = if end.is_some() { ImageTag::Trial } else { ImageTag::Unique };
             // The personal findings of Allocation own the hulls and stand before its closing one (´alg:pnwidth:join´).
             let hulls = self.findings[start..].iter().map_while(|finding| match &finding.detail {
                 Some(Detail::Allocation(_, _, hull)) => Some(hull.as_ref()),
@@ -271,7 +272,7 @@ impl Check {
                 &mut self.subject,
                 &mut self.evidence,
                 &recorded.image,
-                end.is_some(),
+                required,
                 &causes.frame.current,
                 hulls,
             )?;

@@ -215,7 +215,8 @@ fn ask(image: &Image, positive: bool, (who, low): (&str, &str), work: u64) -> Re
         greatest: q("1"),
     };
     let account = fence::opened(Check, ROOM - OPENING.storage, work);
-    check::probe::trial(account, image, positive, &t(), &[hull("A", "1"), hull(who, low)])
+    let required = if positive { ImageTag::Trial } else { ImageTag::Unique };
+    check::probe::image(account, image, required, &t(), &[hull("A", "1"), hull(who, low)])
 }
 
 /// The reader against the last finding of a row. It answers with the work of the reader.

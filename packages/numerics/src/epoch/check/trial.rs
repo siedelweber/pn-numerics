@@ -1,11 +1,11 @@
-//! Association reads the keys of a Trial, even of a misplaced one (´alg:pnwidth:trial-keys´). Equilibrium reads its
-//! claim after the selection (´alg:pnwidth:trial-form´), (´alg:pnwidth:trial-values´).
+//! Association reads the keys of an image with rows, even of a misplaced one (´alg:pnwidth:trial-keys´). Equilibrium reads
+//! its claim after the selection (´alg:pnwidth:constant-form´), (´alg:pnwidth:trial-form´), (´alg:pnwidth:trial-values´).
 
-use super::super::values::{Hull, ImageTag, TrialRow};
+use super::super::values::{Hull, ImageTag, TrialRow, ZeroRow};
 use super::{
-    Account, Checked, Comparison, FindingState, Image, Key, Magnitude, Number, Operand, Pending, Place, Relation, Shown, Tested,
-    Verdict, Witness, at, compare, computed, holds, invalid, judge_subject, one, range_subject, record, refusal, sorted, subject,
-    unrepeated, value_kinds, verifier, witness,
+    Account, Checked, Comparison, FindingState, Image, Key, Magnitude, Number, Operand, Pending, Place, RangeSupport, Relation,
+    Shown, Tested, Value, Verdict, Witness, at, compare, computed, holds, invalid, judge_subject, one, range_subject, record,
+    refusal, sorted, subject, unrepeated, value_kinds, verifier, witness,
 };
 use std::cmp::Ordering;
 
@@ -31,17 +31,62 @@ pub(super) fn keys(
     pending: &mut Pending,
     causes: impl FnOnce(&mut Account) -> Checked,
 ) -> Checked {
-    let Image::Trial(rows) = image else {
-        return causes(account);
-    };
+    match image {
+        Image::Unique => causes(account),
+        Image::Trial(rows) => row_keys(account, rows, pending, causes),
+        Image::ZeroAnchor(rows) => row_keys(account, rows, pending, causes),
+    }
+}
+
+/// A row of either list. Only a Trial states a point (´arg:pnwidth:constant-path´).
+pub(super) trait Row {
+    fn actor(&self) -> &Key;
+    fn range(&self) -> &RangeSupport;
+    fn point(&self) -> Option<&Value> {
+        None
+    }
+}
+
+impl Row for TrialRow {
+    fn actor(&self) -> &Key {
+        &self.actor
+    }
+
+    fn range(&self) -> &RangeSupport {
+        &self.range
+    }
+
+    fn point(&self) -> Option<&Value> {
+        Some(&self.point)
+    }
+}
+
+impl Row for ZeroRow {
+    fn actor(&self) -> &Key {
+        &self.actor
+    }
+
+    fn range(&self) -> &RangeSupport {
+        &self.range
+    }
+}
+
+fn row_keys(
+    account: &mut Account,
+    rows: &[impl Row],
+    pending: &mut Pending,
+    causes: impl FnOnce(&mut Account) -> Checked,
+) -> Checked {
     for (i, row) in rows.iter().enumerate() {
         account.visit()?;
-        pending.kind(account, actor(i), &row.actor, Key::ACTOR)?;
-        value_kinds(pending, account, point(i), subject(&row.point))?;
-        value_kinds(pending, account, range(i), range_subject(&row.range))?;
+        pending.kind(account, actor(i), row.actor(), Key::ACTOR)?;
+        if let Some(value) = row.point() {
+            value_kinds(pending, account, point(i), subject(value))?;
+        }
+        value_kinds(pending, account, range(i), range_subject(row.range()))?;
     }
     causes(account)?;
-    let index = sorted(account, rows, |row| (&row.actor, None))?;
+    let index = sorted(account, rows, |row| (row.actor(), None))?;
     unrepeated(account, &index, |_, (i, _)| Ok(actor(i)))
 }
 
@@ -52,39 +97,59 @@ pub(super) fn read<'a>(
     person: &mut Option<Key>,
     evidence: &mut Vec<Comparison>,
     image: &Image,
-    positive: bool,
+    required: ImageTag,
     now: &Key,
     hulls: impl Iterator<Item = &'a Hull> + Clone,
 ) -> Checked {
-    let (expected, actual, why) = match (positive, image) {
-        (true, Image::Trial(rows)) => {
-            actors(account, rows, hulls.clone())?;
-            values(account, person, rows, now)?;
-            return comparisons(account, person, evidence, rows, now, hulls);
+    let actual = match image {
+        Image::Unique if required == ImageTag::Unique => return Ok(()),
+        Image::Unique => ImageTag::Unique,
+        Image::Trial(rows) if required == ImageTag::Trial => {
+            return read_rows(account, person, evidence, rows, now, hulls);
         }
-        (false, Image::Unique) => return Ok(()),
-        (true, Image::Unique) => (ImageTag::Trial, ImageTag::Unique, "missing"),
-        (true, Image::ZeroAnchor(_)) => (ImageTag::Trial, ImageTag::ZeroAnchor, "missing"),
-        (false, Image::ZeroAnchor(_)) => (ImageTag::Unique, ImageTag::ZeroAnchor, "extra"),
-        (false, Image::Trial(_)) => (ImageTag::Unique, ImageTag::Trial, "extra"),
+        Image::ZeroAnchor(rows) if required == ImageTag::ZeroAnchor => {
+            return read_rows(account, person, evidence, rows, now, hulls);
+        }
+        Image::Trial(_) => ImageTag::Trial,
+        Image::ZeroAnchor(_) => ImageTag::ZeroAnchor,
+    };
+    // Unique in place of a ZeroAnchor claims an exact recovery that this reader lacks, which proves no defect
+    // (´alg:pnwidth:constant-form´).
+    let (why, state) = match required {
+        ImageTag::ZeroAnchor if actual == ImageTag::Unique => ("exact", FindingState::Unresolved),
+        ImageTag::Trial => ("missing", DEFECT),
+        _ => ("extra", DEFECT),
     };
     account.row::<Witness>()?;
     let shown = Shown::Both {
-        expected: Some(Operand::Image(expected)),
+        expected: Some(Operand::Image(required)),
         actual: Some(Operand::Image(actual)),
     };
-    Err(refusal(account, record("Record.image"), why, DEFECT, None, shown))
+    Err(refusal(account, record("Record.image"), why, state, None, shown))
 }
 
-fn actors<'a>(account: &mut Account, rows: &[TrialRow], mut hulls: impl Iterator<Item = &'a Hull>) -> Checked {
+fn read_rows<'a>(
+    account: &mut Account,
+    person: &mut Option<Key>,
+    evidence: &mut Vec<Comparison>,
+    rows: &[impl Row],
+    now: &Key,
+    hulls: impl Iterator<Item = &'a Hull> + Clone,
+) -> Checked {
+    actors(account, rows, hulls.clone())?;
+    values(account, person, rows, now)?;
+    comparisons(account, person, evidence, rows, now, hulls)
+}
+
+fn actors<'a>(account: &mut Account, rows: &[impl Row], mut hulls: impl Iterator<Item = &'a Hull>) -> Checked {
     for (i, row) in rows.iter().enumerate() {
         account.visit()?;
         let Some(hull) = hulls.next() else {
-            return one(account, actor(i), "extra", DEFECT, &row.actor);
+            return one(account, actor(i), "extra", DEFECT, row.actor());
         };
-        match compare(account, (&row.actor, None), (&hull.actor, None))? {
+        match compare(account, (row.actor(), None), (&hull.actor, None))? {
             Ordering::Equal => {}
-            Ordering::Less => return one(account, actor(i), "extra", DEFECT, &row.actor),
+            Ordering::Less => return one(account, actor(i), "extra", DEFECT, row.actor()),
             Ordering::Greater => return one(account, actor(i), "missing", DEFECT, &hull.actor),
         }
     }
@@ -97,15 +162,17 @@ fn actors<'a>(account: &mut Account, rows: &[TrialRow], mut hulls: impl Iterator
 // Each row pays for its Key before its visit, so that a limit on work names the Actor who is next
 // (´conv:pnfirst:witness´). The Actor of the first oversized number waits with it, because a later row can still show a
 // defect (´rule:pnfirst:competing´).
-fn values(account: &mut Account, person: &mut Option<Key>, rows: &[TrialRow], now: &Key) -> Checked {
+fn values(account: &mut Account, person: &mut Option<Key>, rows: &[impl Row], now: &Key) -> Checked {
     let mut pending = Pending::default();
     let mut first = None;
     for (i, row) in rows.iter().enumerate() {
-        *person = Some(account.keep(&row.actor)?);
+        *person = Some(account.keep(row.actor())?);
         account.visit()?;
-        let (value, image) = (&row.point, &row.range);
-        judge_subject(account, point(i), subject(value), Magnitude::Ratio, DEFECT, now)?;
-        pending.parse(account, point(i), &value.number)?;
+        let image = row.range();
+        if let Some(value) = row.point() {
+            judge_subject(account, point(i), subject(value), Magnitude::Ratio, DEFECT, now)?;
+            pending.parse(account, point(i), &value.number)?;
+        }
         judge_subject(account, range(i), range_subject(image), Magnitude::Ratio, DEFECT, now)?;
         pending.parse(account, at(record("Record.image.range.low"), i), &image.lower)?;
         pending.parse(account, at(record("Record.image.range.high"), i), &image.upper)?;
@@ -124,28 +191,31 @@ fn comparisons<'a>(
     account: &mut Account,
     person: &mut Option<Key>,
     evidence: &mut Vec<Comparison>,
-    rows: &[TrialRow],
+    rows: &[impl Row],
     now: &Key,
     hulls: impl Iterator<Item = &'a Hull>,
 ) -> Checked {
     use Relation::{GreaterEqual, LessEqual};
     for (i, (row, hull)) in rows.iter().zip(hulls).enumerate() {
         account.visit()?;
-        for (place, left, relation, right, why) in [
-            (range(i), &row.range.lower, LessEqual, &row.range.upper, "order"),
-            (point(i), &row.point.number, GreaterEqual, &hull.least.number, "hull"),
-            (point(i), &row.point.number, LessEqual, &hull.greatest.number, "hull"),
-        ] {
+        let order = (range(i), &row.range().lower, LessEqual, &row.range().upper, "order");
+        let tests = row.point().map(|value| {
+            [
+                (point(i), &value.number, GreaterEqual, &hull.least.number, "hull"),
+                (point(i), &value.number, LessEqual, &hull.greatest.number, "hull"),
+            ]
+        });
+        for (place, left, relation, right, why) in std::iter::once(order).chain(tests.into_iter().flatten()) {
             let a = Number::paid(&left.0, account)?;
             let b = Number::paid(&right.0, account)?;
             let order = verifier::order(place, &a, &b, account)?;
             if holds(&relation, order) {
                 continue;
             }
-            *person = Some(account.keep(&row.actor)?);
+            *person = Some(account.keep(row.actor())?);
             // The comparison names the person too (´conv:pnfirst:comparisons´).
             let test = Tested {
-                subject: Some(account.keep(&row.actor)?),
+                subject: Some(account.keep(row.actor())?),
                 left: computed(account, now, a)?,
                 relation,
                 right: computed(account, now, b)?,
