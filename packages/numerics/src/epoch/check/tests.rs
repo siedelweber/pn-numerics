@@ -329,6 +329,108 @@ fn wrong_rung_evidence() {
     assert!(matches!(proof.shown, Shown::Both { .. }));
 }
 
+/// Claim: A surviving cut enters Delivery without a second payment (´conv:pnwidth:cuts´), (´alg:pnwidth:show´).
+/// Evidence: On one grid both moves end at 209/2500, upward after one cut (´verif:pnwidth:selection´) and downward
+/// without any. So the call spends the same beyond its private choice. Listing the cut like a new test pays its row again.
+/// ´claim:pnwidth:paid-cuts´
+/// ´test:unit:paid-cuts´
+#[test]
+fn paid_cuts() {
+    use crate::epoch::{
+        fixtures::fraction,
+        grid::{Branch, Direction, Inverse, Search, Selection},
+        values::Choice,
+    };
+    let beyond = |wall: &str, direction: Direction, cuts: usize| {
+        let mut causes = empty_causes();
+        causes.present.wall.number.0 = wall.into();
+        let form = &mut causes.controller.next_representation;
+        form.limit.number.0 = "1/200".into();
+        let grid = with_grid(form);
+        grid.origin.number.0 = "209/2500".into();
+        grid.quantum.number.0 = "1/200".into();
+        let form = &causes.controller.next_representation;
+        let grid = form.delivery.grid().unwrap();
+        let target = fraction("40/27");
+        let question = Selection {
+            metric: &form.metric,
+            origin: &grid.origin.number,
+            quantum: &grid.quantum.number,
+            numeraire: &causes.controller.next_numeraire,
+            wall: &causes.present.wall,
+            branch: Branch::Inverse(Inverse {
+                direction,
+                target: &target,
+            }),
+        };
+        let mut alone = Check::new(AMPLE);
+        alone.account.open().unwrap();
+        let Ok(Search::Chosen(_)) = alone.select(&question) else {
+            panic!("no price from {wall}");
+        };
+
+        let mut call = Check::new(AMPLE);
+        call.account.open().unwrap();
+        let Ok(ledger) = super::empty_ledger(&mut call.account, &causes.frame) else {
+            panic!("no ledger");
+        };
+        let choice = Choice::Inverse {
+            branch: key(Key::DECLARATION, "inverse"),
+            direction,
+            target: target.clone(),
+        };
+        let Ok(Conclusion::Valid(_, _, schedule)) = call.deliver(&causes, ledger, Vec::new(), choice) else {
+            panic!("no schedule from {wall}");
+        };
+        assert_eq!(schedule.wall.number.0, "209/2500");
+        // The error and the policy follow the cuts.
+        assert_eq!(call.findings[0].evidence.len(), cuts + 2);
+        let (all, private) = (call.account.usage(), alone.account.usage());
+        (all.storage - private.storage, all.work - private.work)
+    };
+    assert_eq!(beyond("3/37", Direction::Up, 1), beyond("43/500", Direction::Down, 0));
+}
+
+/// Claim: The copy of a grid is compared at its representation, in the order of its fields (´alg:pnwidth:declare´).
+/// Evidence: Each field of either grid differs together with all that follow it there and with a later single field.
+/// Only the first is named. A grid left out, or compared after all single fields, names the later one.
+/// ´claim:pnwidth:grid-copy-order´
+/// ´test:unit:grid-copy-order´
+#[test]
+fn grid_copy_order() {
+    use crate::epoch::values::Grid;
+    let mut causes = empty_causes();
+    with_grid(&mut causes.present.representation);
+    with_grid(&mut causes.controller.next_representation);
+    let changes: [fn(&mut Grid); 4] = [
+        |grid| grid.origin.number.0 = "1/100".into(),
+        |grid| grid.quantum.number.0 = "1/50".into(),
+        |grid| grid.selection.bytes.push(0),
+        |grid| grid.tie.bytes.push(0),
+    ];
+    for (first, name) in ["origin", "quantum", "selection", "tie"].into_iter().enumerate() {
+        let mut present = empty_record(&causes);
+        let mut next = present.clone();
+        let current = with_grid(&mut present.causes.present.representation);
+        let successor = with_grid(&mut next.causes.controller.next_representation);
+        for change in &changes[first..] {
+            change(current);
+            change(successor);
+        }
+        present.causes.controller.law.bytes.push(0);
+        next.causes.standing.identity.bytes.push(0);
+        for (record, place) in [
+            (present, "Record.causes.Present.representation"),
+            (next, "Record.causes.Controller.next-representation"),
+        ] {
+            let result = run(&causes, &record, AMPLE).result;
+            let finding = result.findings.last().unwrap();
+            assert_eq!(finding.reason, Some("binding"));
+            assert_eq!(finding.place.field, format!("{place}.{name}"));
+        }
+    }
+}
+
 /// Claim: A failed policy test stays paid when the Barrier runs out of work (´alg:pnwidth:show´).
 /// Evidence: The last visit of the call copies the comparison. With one visit less the finding of the stop still shows
 /// all four tests, with the failure of 3/37 ≤ 1/20 last. Paying for the copy first loses that failure.

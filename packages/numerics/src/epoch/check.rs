@@ -248,12 +248,6 @@ impl Check {
             None => self.zero_width(&causes.present.wall, &causes.controller.floor)?,
         };
         match choice {
-            Choice::Chosen { branch, ideal } => self.deliver(causes, recovered.ledger, standing, branch, ideal),
-            // The deciding comparison stands in the finding of this stop (´conv:pnfirst:witness´).
-            Choice::Inverse { .. } => {
-                let fault = self.account.fault(FaultKind::Unsupported, field("Present.w"), "target");
-                Err(fault.into())
-            }
             Choice::Undecided(evidence) => {
                 self.finding(field("Present.w"), FindingState::Unresolved, Some("branch"));
                 Ok(Conclusion::Undelivered(Barrier {
@@ -261,6 +255,7 @@ impl Check {
                     evidence,
                 }))
             }
+            decided => self.deliver(causes, recovered.ledger, standing, decided),
         }
     }
 
@@ -722,11 +717,6 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
         match &entry.held {
             Held::Excluded(key) => return one(account, entry.place, "form", FindingState::Unresolved, key),
             Held::Key(key, _, Allowed(choices)) => known(account, key, choices, entry.place)?,
-            Held::Delivery(form) => {
-                if !account.same(*form, &DeliveryTag::Exact)? {
-                    return unsupported(account, entry.place, "form", Operand::Delivery((*form).clone()));
-                }
-            }
             Held::Endpoint(relation) => {
                 let same = account.same(*relation, &LessEqual)?;
                 if !same {
@@ -960,11 +950,11 @@ fn identity(
     expected: Number,
     reason: &'static str,
     state: FindingState,
-) -> Checked {
+) -> Checked<Number> {
     let actual = number(account, place, supplied)?;
     let order = verifier::order(place, &actual, &expected, account)?;
     if order.is_eq() {
-        return Ok(());
+        return Ok(expected);
     }
     let left = exact(account, supplied)?;
     account.row::<Value>()?;
@@ -1008,7 +998,7 @@ fn declarations(
     acts::coverage(account, causes, maps)?;
     acts::ranges(account, maps, evidence)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
-    settings(account, causes, maps, entries)
+    settings(account, causes, maps, entries, evidence)
 }
 
 fn subjects_and_spelling(account: &mut Account, causes: &Causes, entries: &[Entry<'_>]) -> Checked {
@@ -1061,21 +1051,8 @@ fn bounds_and_identities(
             }
         }
     }
-    for (place, value) in [
-        ("Present.representation.limit", &present.representation.limit),
-        ("Controller.next-representation.limit", &controller.next_representation.limit),
-    ] {
-        let zero = literal(account, field(place), "0")?;
-        identity(
-            account,
-            evidence,
-            field(place),
-            value,
-            zero,
-            "zero limit",
-            FindingState::Contradicted,
-        )?;
-    }
+    let passed = declaration(account, evidence, &present.representation, PRESENT_LIMIT, PRESENT_STEP)?;
+    declaration(account, evidence, &controller.next_representation, NEXT_LIMIT, NEXT_STEP)?;
     let different = !account.same(&frame.current, &frame.successor)?;
     if !different {
         return key_pair(
@@ -1121,15 +1098,98 @@ fn bounds_and_identities(
     let place = field("Present.price");
     let numeraire = number(account, field("Present.u"), &present.numeraire)?;
     let price = verifier::product(place, &wall, &numeraire, account)?;
-    if let PriceForm::Supplied(value) = &present.price {
-        identity(account, evidence, place, value, price, "price", FindingState::Contradicted)?;
+    let delivered = match &present.price {
+        PriceForm::Supplied(value) => identity(account, evidence, place, value, price, "price", FindingState::Contradicted)?,
+        PriceForm::RecoverFromProduct => price,
+    };
+    if let Some(grid) = present.representation.delivery.grid() {
+        let place = field(PRESENT);
+        let value = match present.representation.metric {
+            Metric::Price => &delivered,
+            Metric::Wall => &wall,
+        };
+        let origin = number(account, place, &grid.origin)?;
+        let shift = verifier::difference(place, value, &origin, account)?;
+        let quantum = number(account, place, &grid.quantum)?;
+        let index = verifier::quotient(place, &shift, &quantum, account)?;
+        if index.text().contains('/') {
+            account.row::<Witness>()?;
+            let shown = Shown::One(Operand::Number(index.into_fraction()));
+            return Err(refusal(account, place, "grid", FindingState::Contradicted, None, shown));
+        }
     }
-    let comparison = zero_error(account, place, &present.representation.limit)?;
-    witness(account, evidence, comparison)?;
-    Ok(())
+    // The test belongs before identity, its passed evidence after membership (´alg:pnwidth:declarations´).
+    let comparison = match passed {
+        Some(test) => test,
+        None => zero_error(account, place, &present.representation.limit)?,
+    };
+    witness(account, evidence, comparison)
 }
 
-fn settings(account: &mut Account, causes: &Causes, maps: &Maps<'_>, entries: &[Entry<'_>]) -> Checked {
+const PRESENT: &str = "Present.representation";
+const NEXT: &str = "Controller.next-representation";
+const PRESENT_STEP: &str = "Present.representation.quantum";
+const NEXT_STEP: &str = "Controller.next-representation.quantum";
+const PRESENT_LIMIT: &str = "Present.representation.limit";
+const NEXT_LIMIT: &str = "Controller.next-representation.limit";
+
+/// A Grid needs a positive quantum where Exact needs a zero limit. Return the passed test of a Grid, because only that
+/// of the present one is shown, and only after membership (´alg:pnwidth:declarations´).
+fn declaration(
+    account: &mut Account,
+    evidence: &mut Vec<Comparison>,
+    form: &super::values::Representation,
+    limit: &'static str,
+    quantum: &'static str,
+) -> Checked<Option<Comparison>> {
+    if let Some(grid) = form.delivery.grid() {
+        let at = field(quantum);
+        let zero = zero_like(account, at, &grid.quantum)?;
+        let (positive, test) = compare_values(account, at, &grid.quantum, Relation::Greater, &zero)?;
+        if !positive {
+            witness(account, evidence, test)?;
+            return Err(invalid(account, at, "positive", FindingState::Contradicted));
+        }
+        Ok(Some(test))
+    } else {
+        let at = field(limit);
+        let zero = literal(account, at, "0")?;
+        identity(
+            account,
+            evidence,
+            at,
+            &form.limit,
+            zero,
+            "zero limit",
+            FindingState::Contradicted,
+        )?;
+        Ok(None)
+    }
+}
+
+fn settings(
+    account: &mut Account,
+    causes: &Causes,
+    maps: &Maps<'_>,
+    entries: &[Entry<'_>],
+    evidence: &mut Vec<Comparison>,
+) -> Checked {
+    // A passed test of the next Grid is not listed here (´alg:pnwidth:declarations´).
+    for (limit, form, listed) in [
+        (PRESENT_LIMIT, &causes.present.representation, true),
+        (NEXT_LIMIT, &causes.controller.next_representation, false),
+    ] {
+        if let Some(grid) = form.delivery.grid() {
+            let at = field(limit);
+            let (supported, test) = compare_values(account, at, &grid.quantum, Relation::LessEqual, &form.limit)?;
+            if listed || !supported {
+                witness(account, evidence, test)?;
+            }
+            if !supported {
+                return Err(account.fault(FaultKind::Unsupported, at, "setting").into());
+            }
+        }
+    }
     for (family, mass) in [
         (b"Registration".as_slice(), "Profile.masses[Registration]"),
         (b"Opinion".as_slice(), "Profile.masses[Opinion]"),
@@ -1459,31 +1519,111 @@ impl Check {
         Ok(())
     }
 
-    /// The choice has proved the branch and both caps. The declarations have shown F ≤ w, so no branch ends below F.
-    /// The wall is the ideal itself, which proves the price identity and zero error in either metric
-    /// (´alg:pnwidth:certify´).
-    fn deliver(
+    // A cut already paid for its comparison row during selection (´conv:pnwidth:cuts´).
+    fn retain(&mut self, proof: Comparison) {
+        self.evidence.reserve_exact(1);
+        self.evidence.push(proof);
+    }
+
+    // A stop while paying for the Barrier preserves the listed test (´conv:pnfirst:witness´).
+    fn barrier(&mut self, place: Place, state: FindingState, predicate: &'static str) -> Checked<Conclusion> {
+        let evidence = self.copy_last(place)?;
+        self.finding(place, state, Some(predicate));
+        Ok(Conclusion::Undelivered(Barrier { predicate, evidence }))
+    }
+
+    /// Exact delivers the ideal and a Grid the price that it selects. The declarations have shown F ≤ w. So the ideal
+    /// and every eligible price keep the floor and both caps, and one exact call binds each pair. That leaves the error
+    /// and the policy to test (´alg:pnwidth:certify´). An inverse gives no rational identity. Under Exact its last failed
+    /// probe therefore ends it undecided (´tab:pnwidth:price´).
+    fn deliver(&mut self, causes: &Causes, ledger: Ledger, standing: Vec<Standing>, choice: Choice) -> Checked<Conclusion> {
+        use super::grid::{Branch, Inverse, Search, Selection};
+        let controller = &causes.controller;
+        let form = &controller.next_representation;
+        let next = &causes.frame.successor;
+        let (name, branch) = match &choice {
+            Choice::Chosen { branch, ideal } => (branch, Branch::Rational { ideal }),
+            Choice::Inverse {
+                branch,
+                direction,
+                target,
+            } => (
+                branch,
+                Branch::Inverse(Inverse {
+                    direction: *direction,
+                    target,
+                }),
+            ),
+            Choice::Undecided(_) => return Err(mistake(&self.account, field("Present.w"))),
+        };
+        let (wall, price) = if let Some(grid) = form.delivery.grid() {
+            let question = Selection {
+                metric: &form.metric,
+                origin: &grid.origin.number,
+                quantum: &grid.quantum.number,
+                numeraire: &controller.next_numeraire,
+                wall: &causes.present.wall,
+                branch,
+            };
+            match self.select(&question)? {
+                Search::Ended(proof) => {
+                    // An empty interval ends with its test of indices, an open split with one of gain.
+                    let (place, state, predicate) = match proof {
+                        Comparison::Tested(_) => (field(NEXT), FindingState::Contradicted, "grid"),
+                        _ => (field("Present.w"), FindingState::Unresolved, "selection"),
+                    };
+                    self.retain(proof);
+                    return self.barrier(place, state, predicate);
+                }
+                Search::Chosen((winner, cuts)) => {
+                    for cut in cuts.lower.into_iter().chain(cuts.upper) {
+                        self.retain(cut);
+                    }
+                    (winner.wall, winner.price)
+                }
+            }
+        } else {
+            let Branch::Rational { ideal } = branch else {
+                return self.barrier(field("Present.w"), FindingState::Unresolved, "target");
+            };
+            let account = &mut self.account;
+            let delivery = field("Controller.next-u");
+            let wall = verifier::read(delivery, ideal, account)?;
+            let numeraire = number(account, delivery, &controller.next_numeraire)?;
+            let price = verifier::product(delivery, &numeraire, &wall, account)?;
+            (wall.into_fraction(), price.into_fraction())
+        };
+        let limit = field(NEXT_LIMIT);
+        let error = match form.delivery.grid() {
+            Some(grid) => compare_values(&mut self.account, limit, &grid.quantum, Relation::LessEqual, &form.limit)?.1,
+            None => zero_error(&mut self.account, limit, &form.limit)?,
+        };
+        self.witness(error)?;
+        let vintage = if self.account.equal(&name.bytes, b"hold")? {
+            &causes.frame.current
+        } else {
+            next
+        };
+        let scheduled = self.account.value(&Quantity::Ratio, next, vintage, wall)?;
+        self.schedule(causes, ledger, standing, choice, scheduled, price)
+    }
+
+    /// The selected pair alone meets the policy test (´alg:pnwidth:certify´).
+    fn schedule(
         &mut self,
         causes: &Causes,
         ledger: Ledger,
         standing: Vec<Standing>,
-        branch: Key,
-        ideal: Fraction,
+        choice: Choice,
+        scheduled: Value,
+        price: Fraction,
     ) -> Checked<Conclusion> {
+        use super::values::InverseIdeal;
         let controller = &causes.controller;
         let next = &causes.frame.successor;
         let now = &causes.frame.current;
-        let vintage = if branch.bytes == b"hold" { now } else { next };
+        let vintage = &scheduled.vintage;
         let account = &mut self.account;
-        let delivery = field("Controller.next-u");
-        let wall = verifier::read(delivery, &ideal, account)?;
-        let numeraire = number(account, delivery, &controller.next_numeraire)?;
-        let price = verifier::product(delivery, &numeraire, &wall, account)?;
-        let limit = field("Controller.next-representation.limit");
-        let error = zero_error(account, limit, &controller.next_representation.limit)?;
-        self.witness(error)?;
-        let account = &mut self.account;
-        let scheduled = account.value(&Quantity::Ratio, next, vintage, ideal)?;
         let (policy, gate) = match &controller.next_policy {
             NextPolicy::Carry => {
                 let number = account.keep(&causes.present.policy.number)?;
@@ -1494,27 +1634,42 @@ impl Check {
         let (allowed, comparison) = compare_values(&mut self.account, gate, &scheduled, Relation::LessEqual, &policy)?;
         self.witness(comparison)?;
         if !allowed {
-            // A stop while paying for the Barrier preserves the failed test (´conv:pnfirst:witness´).
-            let evidence = self.copy_last(gate)?;
-            self.finding(gate, FindingState::Contradicted, Some("next policy"));
-            return Ok(Conclusion::Undelivered(Barrier {
-                predicate: "next policy",
-                evidence,
-            }));
+            return self.barrier(gate, FindingState::Contradicted, "next policy");
         }
         let account = &mut self.account;
         account.row::<Schedule>()?;
+        let (branch, ideal) = match choice {
+            Choice::Chosen { branch, ideal } => {
+                let value = account.value(&Quantity::Ratio, next, vintage, ideal)?;
+                (branch, Ideal::Rational(value))
+            }
+            Choice::Inverse { branch, target, .. } => {
+                account.row::<InverseIdeal>()?;
+                let bleed = "1/400";
+                account.text(bleed.len())?;
+                let inverse = InverseIdeal {
+                    quantity: Quantity::Ratio,
+                    boundary: account.keep(next)?,
+                    vintage: account.keep(next)?,
+                    gain: account.keep(&causes.standing.gain)?,
+                    bleed: Fraction(bleed.into()),
+                    target,
+                };
+                (branch, Ideal::Inverse(Box::new(inverse)))
+            }
+            Choice::Undecided(_) => return Err(mistake(account, field("Present.w"))),
+        };
         let floor_number = account.keep(&controller.floor.number)?;
         let floor = account.value(&Quantity::Ratio, next, vintage, floor_number)?;
         let schedule = Schedule {
             boundary: account.keep(next)?,
             numeraire: account.keep(&controller.next_numeraire)?,
-            wall: account.keep(&scheduled)?,
-            price: account.value(&controller.next_numeraire.quantity, next, next, price.into_fraction())?,
+            wall: scheduled,
+            price: account.value(&controller.next_numeraire.quantity, next, next, price)?,
             floor,
             policy,
             branch,
-            ideal: Ideal::Rational(scheduled),
+            ideal,
         };
         self.establish(epoch("Epoch.Schedule"));
         Ok(Conclusion::Valid(Box::new(ledger), standing, Box::new(schedule)))

@@ -1,10 +1,10 @@
 //! The record's copy beside the caller's causes (´dec:pnfirst:order´), (´conv:pnfirst:prefix´).
 
-use std::cmp::Ordering;
+use std::{array::from_ref, cmp::Ordering};
 
 use super::super::{
     ordering::{compare_leg, legs},
-    values::{Act, Incidence, Named},
+    values::{Act, Grid, Incidence, Named, Representation},
 };
 use super::acts::leg;
 use super::{
@@ -63,9 +63,24 @@ impl<'a> Copied<'a> {
         self.paired(&own.completed, &copy.completed, leaves::completed)?;
         let left = leaves::singles(self.account, self.causes)?;
         let right = leaves::singles(self.account, self.copy)?;
-        self.bind(&left, &right)?;
-        // As long as the caller's grid is refused before the copy, a grid here differs already in its alternative. A
-        // grid on both sides needs a comparison of its fields next (´alg:pnwidth:declare´).
+        let (ours, theirs) = (self.causes, self.copy);
+        for (leaf, other) in left.iter().zip(&right) {
+            self.bind(from_ref(leaf), from_ref(other))?;
+            // The fields of a grid follow the last one that both alternatives have (´alg:pnwidth:declare´).
+            match leaf.field {
+                Field::RepresentationEndpoint(_) => self.grid(
+                    &ours.present.representation,
+                    &theirs.present.representation,
+                    leaves::representation,
+                )?,
+                Field::NextEndpoint(_) => self.grid(
+                    &ours.controller.next_representation,
+                    &theirs.controller.next_representation,
+                    leaves::next_representation,
+                )?,
+                _ => {}
+            }
+        }
         self.current(&own.acts, &copy.acts)?;
         self.paired(&own.rules, &copy.rules, leaves::rules)?;
         self.paired(&own.families, &copy.families, leaves::families)?;
@@ -127,6 +142,20 @@ impl<'a> Copied<'a> {
             if !same_operand(self.account, &answer(self.causes, left), &answer(self.copy, right))? {
                 return Err(difference(self.account, self.causes, self.copy, Some(left), Some(right))?);
             }
+        }
+        Ok(())
+    }
+
+    // A different alternative has failed at its tag before. So both sides declare a grid here or neither does.
+    fn grid<const N: usize>(
+        &mut self,
+        own: &'a Representation,
+        copy: &'a Representation,
+        project: fn(&mut Account, &'a Grid) -> Result<[Leaf<'a>; N], Fault>,
+    ) -> Checked {
+        if let (Some(left), Some(right)) = (own.delivery.grid(), copy.delivery.grid()) {
+            let (left, right) = (project(self.account, left)?, project(self.account, right)?);
+            self.bind(&left, &right)?;
         }
         Ok(())
     }
