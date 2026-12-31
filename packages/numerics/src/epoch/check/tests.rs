@@ -1246,8 +1246,12 @@ fn ordered_home_cell() {
 /// ´test:unit:hop-payments´
 #[test]
 fn hop_payments() {
-    use super::{Account, FaultKind, Operation, Verdict, books::gather, epoch, sorted};
-    use crate::epoch::values::{Hull, Value};
+    use super::{
+        Account, FaultKind, Operation, Verdict,
+        books::{Ends, gather, seeds},
+        epoch,
+    };
+
     let causes = registrations();
     let hop = || {
         let (check, units, mut columns) = frozen(&causes);
@@ -1292,18 +1296,21 @@ fn hop_payments() {
 
     let (_, _, columns) = hop();
     let mut emission = Account::new(Operation::Check, AMPLE);
-    sorted(&mut emission, &columns, |column| (&column.source.actor, None)).unwrap();
-    super::literal(&mut emission, width, "0").unwrap();
-    // Count both authors, reserve one edge and visit the first author.
-    emission.debit(0, 0, 4).unwrap();
-    let mut rate = Account::new(Operation::Check, AMPLE);
-    assert_eq!(gather(&mut rate, &columns).ok().unwrap(), [(0, 1)]);
+    assert_eq!(gather(&mut emission, &columns).ok().unwrap(), [(0, 1)]);
     for _ in &columns {
-        rate.row::<Hull>().unwrap();
-        rate.row::<Value>().unwrap();
+        emission.row::<Ends<'_>>().unwrap();
     }
-    // One author, one edge to find the end, one source in the hull.
-    rate.debit(0, 0, 3).unwrap();
+    super::literal(&mut emission, width, "0").unwrap();
+    emission.visit().unwrap();
+    let mut rate = Account::new(Operation::Check, AMPLE);
+    gather(&mut rate, &columns).ok().unwrap();
+    seeds(&mut rate, &columns).ok().unwrap();
+    for _ in &columns {
+        rate.row::<Ends<'_>>().unwrap();
+        rate.visit().unwrap();
+    }
+    // Visit the hop and the only edge before comparing its lower end.
+    rate.debit(0, 0, 2).unwrap();
     for paid in [emission, rate] {
         let work = paid.usage().work;
         assert_eq!(stopped(work - 1).unwrap().0, account);

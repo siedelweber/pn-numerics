@@ -191,8 +191,8 @@ fn columns(
     Ok(columns)
 }
 
-// A finding pairs outgoing cells with an incoming hull. Keep the two directions separate so an incoming rate
-// can never become the source of a second hop (´alg:pnfirst:width´).
+// A finding pairs outgoing cells with an incoming hull. The hull stays outside the column, because over several hops it
+// stands only after the last one (´alg:pnwidth:reach´).
 pub(super) struct Column {
     pub(super) source: Source,
     pub(super) cells: Vec<Cell>,
@@ -319,37 +319,101 @@ fn cell(
     })
 }
 
-// The self base is positive even with no cells. The diagonal contributes on emission and retention contributes
-// below full emission, so the home rate always seeds the column (´arg:pnfirst:image´).
-impl Column {
-    fn hull(&self, account: &mut Account, incoming: &[(usize, usize)], columns: &[Column]) -> Checked<Hull> {
-        let place = epoch("Epoch.width");
-        let mut least = &self.source.rate;
-        let mut greatest = least;
-        for &(_, origin) in incoming {
-            account.visit()?;
-            let rate = &columns[origin].source.rate;
-            let candidate = number(account, place, rate)?;
-            let low = number(account, place, least)?;
-            let high = number(account, place, greatest)?;
-            if verifier::order(place, &candidate, &low, account)?.is_lt() {
-                least = rate;
-            }
-            if verifier::order(place, &candidate, &high, account)?.is_gt() {
-                greatest = rate;
+// The least and the greatest rate that have reached a person, or nothing yet.
+pub(super) type Ends<'a> = Option<(&'a Value, &'a Value)>;
+
+fn include<'a>(a: &mut Account, slot: &mut Ends<'a>, (low, high): (&'a Value, &'a Value)) -> Checked {
+    let Some((least, greatest)) = slot else {
+        *slot = Some((low, high));
+        return Ok(());
+    };
+    let place = epoch("Epoch.width");
+    let lower = number(a, place, low)?;
+    let old = number(a, place, least)?;
+    if verifier::order(place, &lower, &old, a)?.is_lt() {
+        *least = low;
+    }
+    let upper = number(a, place, high)?;
+    let old = number(a, place, greatest)?;
+    if verifier::order(place, &upper, &old, a)?.is_gt() {
+        *greatest = high;
+    }
+    Ok(())
+}
+
+// Only the seed depends on emission. Whoever emits nothing starts empty and passes on what arrives (´alg:pnwidth:reach´).
+pub(super) fn seeds<'a>(a: &mut Account, columns: &'a [Column]) -> Checked<Vec<Ends<'a>>> {
+    let mut old = keep_list(a, columns.len())?;
+    let place = epoch("Epoch.width");
+    let zero = literal(a, place, "0")?;
+    for column in columns {
+        a.visit()?;
+        let source = &column.source;
+        let emission = number(a, place, &source.emission)?;
+        let sends = verifier::order(place, &emission, &zero, a)?.is_gt();
+        old.push(sends.then_some((&source.rate, &source.rate)));
+    }
+    Ok(old)
+}
+
+/// Gather one depth at a time, keeping each diagonal and comparing arrivals against earlier arrivals at this depth
+/// (´verif:pnwidth:reach-meet´). Only the last scan includes the retained part (´arg:pnwidth:reach´).
+pub(super) fn reach(a: &mut Account, hops: usize, columns: &[Column]) -> Checked<Vec<Hull>> {
+    if columns.is_empty() {
+        return Ok(Vec::new());
+    }
+    let edges = gather(a, columns)?;
+    let mut old = seeds(a, columns)?;
+    let mut next = keep_list(a, columns.len())?;
+    for _ in 0..hops {
+        a.visit()?;
+        next.clear();
+        for pair in &old {
+            a.visit()?;
+            next.push(*pair);
+        }
+        for &(to, from) in &edges {
+            a.visit()?;
+            if let Some(pair) = old[from] {
+                include(a, &mut next[to], pair)?;
             }
         }
-        Ok(Hull {
-            actor: account.keep(&self.source.actor)?,
-            least: account.keep(least)?,
-            greatest: account.keep(greatest)?,
-        })
+        std::mem::swap(&mut old, &mut next);
+    }
+    let place = epoch("Epoch.width");
+    let one = literal(a, place, "1")?;
+    let mut hulls = keep_list(a, columns.len())?;
+    for (column, mut pair) in columns.iter().zip(old) {
+        a.visit()?;
+        let source = &column.source;
+        let emission = number(a, place, &source.emission)?;
+        // Whoever emits a part finds their own rate there already. One test still covers every retained part.
+        if verifier::order(place, &emission, &one, a)?.is_lt() {
+            include(a, &mut pair, (&source.rate, &source.rate))?;
+        }
+        let (least, greatest) = pair.ok_or_else(|| mistake(a, place))?;
+        hulls.push(Hull {
+            actor: a.keep(&source.actor)?,
+            least: a.keep(least)?,
+            greatest: a.keep(greatest)?,
+        });
+    }
+    Ok(hulls)
+}
+
+#[cfg(test)]
+pub(super) fn supplied(source: &Source, cells: &[Cell]) -> Column {
+    Column {
+        source: source.clone(),
+        cells: cells.to_vec(),
+        place: epoch("Epoch.width"),
+        evidence: Vec::new(),
     }
 }
 
-// Return recipient and origin of each cell that goes outward, sorted by recipient. Only a positive cell does
-// (´alg:pnfirst:cells´). A repeated pair leaves extrema unchanged, while combining them here would require a second
-// grouping. Stops in this shared pass have no personal subject (´dec:pnfirst:hop´).
+// Return recipient and origin of each cell that goes outward, sorted by recipient, also from people who emit nothing.
+// Only a positive cell does (´alg:pnfirst:cells´). A repeated pair leaves extrema unchanged, while combining them here
+// would require a second grouping. Stops in this shared pass have no personal subject (´dec:pnfirst:hop´).
 pub(super) fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(usize, usize)>> {
     let actors = sorted(account, columns, |column| (&column.source.actor, None))?;
     // Runs partition the supplied acts, so the sum fits the length of their list.
@@ -359,18 +423,14 @@ pub(super) fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(
         count += column.cells.len();
     }
     let mut edges = keep_list(account, count)?;
-    let place = epoch("Epoch.width");
-    let zero = literal(account, place, "0")?;
     for (origin, column) in columns.iter().enumerate() {
         account.visit()?;
-        let emission = number(account, place, &column.source.emission)?;
-        let sends = verifier::order(place, &emission, &zero, account)?.is_gt();
         for cell in &column.cells {
             account.visit()?;
-            if sends && !account.same(&cell.recipient, &column.source.actor)? {
+            if !account.same(&cell.recipient, &column.source.actor)? {
                 let (target, _) = actors
                     .find(account, (&cell.recipient, None))?
-                    .ok_or_else(|| mistake(account, place))?;
+                    .ok_or_else(|| mistake(account, epoch("Epoch.width")))?;
                 edges.push((target, origin));
             }
         }
@@ -635,26 +695,12 @@ impl Check {
             self.vacuous(epoch("Epoch.width"), "no authors")?;
             return Ok((Vec::new(), None));
         }
-        let edges = gather(account, &columns)?;
-        let mut rest = edges.as_slice();
-        let mut hulls = keep_list(account, columns.len())?;
+        let hulls = reach(account, 1, &columns)?;
         let mut points = keep_list(account, columns.len())?;
         let start = self.findings.len();
-        for (index, column) in columns.iter().enumerate() {
+        for hull in &hulls {
             account.visit()?;
-            let mut size = 0;
-            for edge in rest {
-                account.visit()?;
-                if edge.0 != index {
-                    break;
-                }
-                size += 1;
-            }
-            let (incoming, others) = rest.split_at(size);
-            rest = others;
-            let hull = column.hull(account, incoming, &columns)?;
             points.push(account.keep(&hull.least)?);
-            hulls.push(hull);
         }
         for (column, hull) in columns.into_iter().zip(hulls) {
             self.person(&column.source.actor)?;

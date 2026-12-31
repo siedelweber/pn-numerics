@@ -6,7 +6,7 @@
 //! (´verif:pnwidth:box´) without a record.
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
-use super::super::values::{Choice, Hull, Image, Pair};
+use super::super::values::{Cell, Choice, Hull, Image, Pair, Source};
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 pub(in crate::epoch) use super::hop::{Mass, Score, pass};
 pub(in crate::epoch) use super::image::{Claim, Map, Proved, clip};
@@ -176,4 +176,13 @@ pub(in crate::epoch) fn compare(
     decide(account, |check| {
         super::price::compare(&mut check.account, pair, relation, target, bits)
     })
+}
+
+/// The frozen rows in Actor order, without the evidence that a column of the call holds (´verif:pnwidth:reach´).
+pub(in crate::epoch) fn reach(account: &mut Account, hops: usize, people: &[(&Source, &[Cell])]) -> Result<Vec<Hull>, Fault> {
+    let columns: Vec<_> = people
+        .iter()
+        .map(|(source, cells)| super::books::supplied(source, cells))
+        .collect();
+    super::books::reach(account, hops, &columns).map_err(|error| *error.fault)
 }
