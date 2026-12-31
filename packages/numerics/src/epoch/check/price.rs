@@ -1,6 +1,7 @@
 //! Check's own choice of the ideal next wall, at zero width (´alg:pnwidth:price´) and above (´alg:pnwidth:probe´).
 
 use super::super::arithmetic::verifier::{difference, gain, order, product, quotient, read, sum};
+use super::super::grid::Direction;
 use super::super::values::{Choice, GainComparison, RangeSupport};
 use super::acts::declared;
 use super::fence::outward;
@@ -217,6 +218,7 @@ impl Check {
         if clipped {
             return self.chosen("cap", cap);
         }
+        let direction = if floor.is_none() { Direction::Up } else { Direction::Down };
         let (branch, ideal, relation) = if let Some(minimum) = floor {
             if self.at_most(now, &cap, &minimum)? {
                 ("floor", minimum, LessEqual)
@@ -229,7 +231,11 @@ impl Check {
         match self.probe(now, &ideal, relation, &target)? {
             Verdict::Pass => self.chosen(branch, ideal),
             Verdict::Indecisive => self.undecided(),
-            Verdict::Fail => Err(self.account.fault(FaultKind::Unsupported, place, "target").into()),
+            Verdict::Fail => Ok(Choice::Inverse {
+                branch: declared(&mut self.account, "inverse")?,
+                direction,
+                target: target.into_fraction(),
+            }),
         }
     }
 

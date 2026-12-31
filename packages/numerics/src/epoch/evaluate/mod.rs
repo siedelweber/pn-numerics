@@ -23,8 +23,8 @@ use super::leaves::{at, place};
 use super::values::Projection::{Causes as Input, Epoch};
 use super::values::{
     Admission, AfterSolvency, Aids, Assessment, Attempt, Barrier, Causes, Choice, Columns, Comparison, Evaluation, Fault,
-    FaultKind, Fraction, Frame, Image, Key, Ledger, NextPolicy, Operand, Operation, Personal, Place, Quantity, RangeSupport,
-    Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
+    FaultKind, Fraction, Frame, Ideal, Image, Key, Ledger, NextPolicy, Operand, Operation, Personal, Place, Quantity,
+    RangeSupport, Record, Relation, Schedule, Shown, Solution, Support, Value, Verdict,
 };
 use gates::{at_most, displays, gates, minimum};
 // Justified: only the cases call these until the schedule does, and then the allowance goes (´verif:pnwidth:grid´).
@@ -157,6 +157,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
                 },
             ))
         }
+        Choice::Inverse { .. } => Err(account.fault(FaultKind::Unsupported, place(Input, "Present.w"), "target")),
         Choice::Chosen { branch, ideal } => {
             let frame = &subject.causes.frame;
             let hold = account.equal(&branch.bytes, b"hold")?;
@@ -208,7 +209,7 @@ fn schedule(account: &mut Account, subject: &Subject<'_>, proof: &Proof) -> Resu
         floor: account.value(&ratio, &frame.successor, &proof.wall.vintage, floor)?,
         policy: next_policy,
         branch: account.keep(&proof.branch)?,
-        ideal: account.keep(&proof.wall)?,
+        ideal: Ideal::Rational(account.keep(&proof.wall)?),
     })
 }
 
@@ -238,7 +239,8 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
     let moved = if proof.hold { "hold" } else { "identity" };
     field(account, next, &schedule.boundary, Operand::Key, moved)?;
     field(account, &proof.branch, &schedule.branch, Operand::Key, "identity")?;
-    field(account, &proof.wall, &schedule.ideal, Operand::Value, "identity")?;
+    let ideal = Ideal::Rational(account.keep(&proof.wall)?);
+    field(account, &ideal, &schedule.ideal, Operand::Ideal, "identity")?;
     field(account, &proof.wall, &schedule.wall, Operand::Value, moved)?;
     field(
         account,

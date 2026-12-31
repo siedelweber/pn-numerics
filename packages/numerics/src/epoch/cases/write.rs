@@ -277,8 +277,10 @@ fn edit_copy(name: &str, copy: &mut Schedule, proof: &Schedule) -> Shown {
             pair(Operand::Key(proof.branch.clone()), Operand::Key(copy.branch.clone()))
         }
         "Ideal" => {
-            copy.ideal.number = fraction("9/100");
-            values(&proof.ideal, &copy.ideal)
+            let mut ideal = proof.wall.clone();
+            ideal.number = fraction("9/100");
+            copy.ideal = Ideal::Rational(ideal);
+            pair(Operand::Ideal(proof.ideal.clone()), Operand::Ideal(copy.ideal.clone()))
         }
         "Wall" => {
             copy.wall.number = fraction("9/100");

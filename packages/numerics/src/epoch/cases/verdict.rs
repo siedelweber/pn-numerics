@@ -29,6 +29,7 @@ pub(super) enum Why {
     UnknownKind,
     Duplicate,
     Name,
+    Form,
     Missing,
     Extra,
     Positive,
@@ -82,6 +83,7 @@ pub(super) const fn expect(field: &'static str, row: Option<u32>, why: Why) -> E
         Why::UnknownKind => (Class::Unsupported, Part::Association, "kind"), // (´tab:pnfirst:priority´)
         Why::Duplicate => (Class::Malformed, Part::Association, "duplicate"), // (´tab:pnfirst:priority´)
         Why::Name => (Class::Unsupported, Part::Association, "name"), // (´tab:pnfirst:names´)
+        Why::Form => (Class::Unsupported, Part::Association, "form"), // (´tab:pnfirst:reasons´)
         Why::Missing => (Class::Malformed, Part::Association, "missing"), // (´tab:pnfirst:priority´)
         Why::Extra => (Class::Malformed, Part::Association, "extra"), // (´tab:pnfirst:priority´)
         Why::Positive => (Class::Malformed, Part::Declarations, "positive"), // (´alg:pnfirst:subject´)
@@ -742,7 +744,7 @@ fn compare_delivery(c: &Causes, ledger: &Ledger, schedule: &Schedule) {
             floor: dated("3/37"),
             policy,
             branch: key(7, branch),
-            ideal: dated(wall)
+            ideal: Ideal::Rational(dated(wall))
         }
     );
 }

@@ -171,7 +171,7 @@ fn interval(account: &mut Account, question: &Selection<'_>, grid: &Prices) -> C
     let place = field("Controller.next-representation");
     let old = number(account, place, question.wall)?;
     let end = match question.branch {
-        Branch::Rational { ideal, .. } => read(place, ideal, account)?,
+        Branch::Rational { ideal } => read(place, ideal, account)?,
         Branch::Inverse(inverse) => {
             let step = distance(account, place, &old)?;
             match inverse.direction {

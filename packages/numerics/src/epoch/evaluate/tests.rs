@@ -1040,7 +1040,9 @@ fn evaluate_hold_copy() -> Result<(), Fault> {
     a.phase(Phase::Verification);
     assert!(certify(&mut a, &subject, &proof, &valid)?);
     let mut changed = valid;
-    changed.ideal.vintage = c.frame.successor.clone();
+    let mut ideal = proof.wall.clone();
+    ideal.vintage = c.frame.successor.clone();
+    changed.ideal = Ideal::Rational(ideal);
     let stop = certify(&mut a, &subject, &proof, &changed).unwrap_err();
     assert_eq!(stop.predicate, "identity");
     Ok(())

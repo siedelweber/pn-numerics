@@ -314,6 +314,6 @@ pub(super) fn schedule(id: &str) -> Schedule {
             ratio(announced, &s())
         },
         branch: key(7, branch),
-        ideal: changed(ideal),
+        ideal: Ideal::Rational(changed(ideal)),
     }
 }

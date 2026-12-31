@@ -3,17 +3,19 @@
 //! What a leaf may hold is for each call to say, in one match over `Field` without a
 //! catch-all. The call pays for the entries it keeps, as many as `count` says, and words
 //! its refusals. `singles` lends every leaf outside the lists, and the function named for a
-//! list lends a single row of it. A function for a list inside an act takes the act with its
-//! position and borrows the row by its offset, so act and row cannot come apart. An outer
-//! row comes from the caller. Lists of one type, such as rules and thresholds, are not told
-//! apart there.
+//! list lends a single row of it. The function named for a representation lends the fields
+//! of its grid, and only a declared grid has these leaves (´alg:pnwidth:declare´). The leaf
+//! of the delivery comes before them and stands for the alternative alone. A function for a
+//! list inside an act takes the act with its position and borrows the row by its offset, so
+//! act and row cannot come apart. An outer row comes from the caller. Lists of one type,
+//! such as rules and thresholds, are not told apart there.
 
 use super::{
     account::Account,
     values::{
-        Act, Anchor, Causes, Completed, Completion, Controller, Coordinate, Entering, Fault, Frame, Granularity, Incidence, Key,
-        Mass, Metric, Named, NextPolicy, Place, Present, PriceForm, PriorAmounts, Profile, Projection, Relation, Representation,
-        Rule, Settlement, Value,
+        Act, Anchor, Causes, Completed, Completion, Controller, Coordinate, Delivery, Entering, Fault, Frame, Granularity, Grid,
+        Incidence, Key, Mass, Metric, Named, NextPolicy, Place, Present, PriceForm, PriorAmounts, Profile, Projection, Relation,
+        Representation, Rule, Settlement, Value,
     },
 };
 
@@ -49,6 +51,9 @@ pub(super) struct Leaf<'a> {
 // match to recover it. The caller supplies its own expectations for each arm.
 macro_rules! leaves {
     ($pattern:pat => { $($single:ident $path:literal => $kind:ident($part:ident);)+ }
+     $(if $owner:ident.$form:ident: $option:ident as ($option_pattern:pat) {
+        $($term:ident $spot:literal => $held:ident($lent:ident);)+
+     })+
      $(for $group:ident.$list:ident: $row:ident as ($pattern_row:pat) {
         $($name:ident $label:literal => $ty:ident($value:ident);)+
      } $(with $children:ident($($nested:ident),+))?)+
@@ -58,6 +63,7 @@ macro_rules! leaves {
         #[derive(Debug)]
         pub(super) enum Field<'a> {
             $($single(&'a $kind),)+
+            $($($term(&'a $held),)+)+
             $($($name(&'a $ty),)+)+
             $($($inner(&'a $payload),)+)+
         }
@@ -68,14 +74,21 @@ macro_rules! leaves {
                 match self {
                     $($(Self::$inner(x) => imported(account, *x),)+)+
                     $(Self::$single(x) => imported(account, *x),)+
+                    $($(Self::$term(x) => imported(account, *x),)+)+
                     $($(Self::$name(x) => imported(account, *x),)+)+
                 }
             }
         }
 
-        // Reads only the lengths of the lists and pays one visit for each.
+        // Reads only the lengths of the lists and pays one visit for each and for each declared grid.
         pub(super) fn count(account: &mut Account, causes: &Causes) -> Result<usize, Fault> {
             let mut total = [$(stringify!($single)),+].len();
+            $(
+                if causes.$owner.$form.delivery.grid().is_some() {
+                    account.visit()?;
+                    total += [$(stringify!($term)),+].len();
+                }
+            )+
             $(
                 account.visit()?;
                 let width = [$(stringify!($name)),+].len();
@@ -130,6 +143,22 @@ macro_rules! leaves {
             }),+])
         }
 
+        $(
+            pub(super) fn $form<'a>(
+                account: &mut Account,
+                terms: &'a $option,
+            ) -> Result<[Leaf<'a>; [$(stringify!($term)),+].len()], Fault> {
+                account.visit()?;
+                let $option_pattern = terms;
+                Ok([$(Leaf {
+                    inner: None,
+                    field: Field::$term($lent),
+                    place: place(Projection::Causes, $spot),
+                    copy: place(Projection::Record, concat!("Record.causes.", $spot)),
+                }),+])
+            }
+        )+
+
         // The offset comes from this list of this act, as an index or an enumeration gives it. Any other panics.
         $(
             pub(super) fn $sub<'a>(
@@ -177,6 +206,13 @@ macro_rules! leaves {
                 visit(account, leaf)?;
             }
             $(
+                if let Some(terms) = causes.$owner.$form.delivery.grid() {
+                    for leaf in self::$form(account, terms)? {
+                        visit(account, leaf)?;
+                    }
+                }
+            )+
+            $(
                 for row in causes.$group.$list.iter().enumerate() {
                     let fields = self::$list(account, row)?;
                     for leaf in fields {
@@ -199,6 +235,7 @@ leaves! {
         present: Present {
             boundary, numeraire, wall, policy, capacity, price,
             representation: Representation {
+                delivery: representation_delivery,
                 boundary: representation_boundary,
                 unit: representation_unit,
                 metric: representation_metric,
@@ -209,6 +246,7 @@ leaves! {
         controller: Controller {
             law, floor, full_strength, deadband, absolute_cap, relative_cap, next_boundary, next_numeraire, next_policy, rules,
             next_representation: Representation {
+                delivery: next_representation_delivery,
                 boundary: next_representation_boundary,
                 unit: next_representation_unit,
                 metric: next_representation_metric,
@@ -235,6 +273,7 @@ leaves! {
         Policy "Present.d" => Value(policy);
         Capacity "Present.K" => Value(capacity);
         Price "Present.price" => PriceForm(price);
+        RepresentationDelivery "Present.representation" => Delivery(representation_delivery);
         RepresentationBoundary "Present.representation.boundary" => Key(representation_boundary);
         RepresentationUnit "Present.representation.unit" => Key(representation_unit);
         RepresentationMetric "Present.representation" => Metric(representation_metric);
@@ -249,6 +288,7 @@ leaves! {
         NextBoundary "Controller.next-boundary" => Key(next_boundary);
         NextNumeraire "Controller.next-u" => Value(next_numeraire);
         NextPolicy "Controller.policy" => NextPolicy(next_policy);
+        NextDelivery "Controller.next-representation" => Delivery(next_representation_delivery);
         NextRepresentationBoundary "Controller.next-representation.boundary" => Key(next_representation_boundary);
         NextRepresentationUnit "Controller.next-representation.unit" => Key(next_representation_unit);
         NextMetric "Controller.next-representation" => Metric(next_representation_metric);
@@ -261,6 +301,18 @@ leaves! {
         Lemma "Profile.lemma" => Key(cap_lemma);
         Depth "Profile.depth" => Value(depth);
         Margin "Profile.margin" => Value(margin);
+    }
+    if present.representation: Grid as (Grid { origin, quantum, selection, tie }) {
+        RepresentationOrigin "Present.representation.origin" => Value(origin);
+        RepresentationQuantum "Present.representation.quantum" => Value(quantum);
+        RepresentationSelection "Present.representation.selection" => Key(selection);
+        RepresentationTie "Present.representation.tie" => Key(tie);
+    }
+    if controller.next_representation: Grid as (Grid { origin, quantum, selection, tie }) {
+        NextOrigin "Controller.next-representation.origin" => Value(origin);
+        NextQuantum "Controller.next-representation.quantum" => Value(quantum);
+        NextSelection "Controller.next-representation.selection" => Key(selection);
+        NextTie "Controller.next-representation.tie" => Key(tie);
     }
     for frame.overrides: Named as (row) {
         Override "Frame.overrides" => Named(row);

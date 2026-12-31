@@ -3,7 +3,7 @@ use std::ops::Range;
 use super::{Field, at, count, place, rules, walk};
 use crate::epoch::{
     account::Account,
-    fixtures::{empty_causes, key as tagged},
+    fixtures::{empty_causes, key as tagged, with_grid},
     tests::AMPLE,
     values::{
         Act, Anchor, Completed, Completion, Incidence, Named, NextPolicy, Operation, PriceForm, PriorAmounts, Projection,
@@ -166,6 +166,7 @@ fn check_name(leaf: &super::Leaf<'_>) {
 /// Evidence: Dropping a leaf changes Work. Substituting another of equal cost, or a
 /// part of another, repeats bytes. Swapping the limits, losing row one or renaming the
 /// granularity, which no case names, breaks the witnesses. A free row changes the visits.
+/// The second round declares a grid. If its fields stood under the alternative too, they would be paid twice.
 /// ´claim:pnfirst:leaves-cover-import´
 /// ´test:unit:leaves-cover-import´
 #[test]
@@ -180,6 +181,7 @@ fn leaves_cover_import() {
     for announced in [false, true] {
         if announced {
             c.present.price = PriceForm::RecoverFromProduct;
+            with_grid(&mut c.controller.next_representation);
             c.controller.next_policy = NextPolicy::Announced(c.present.policy.clone());
         }
         let mut whole = Account::new(Operation::Check, AMPLE);
@@ -191,7 +193,15 @@ fn leaves_cover_import() {
         let mut witnessed = [false; 4];
         walk(&mut visits, &c, |_, leaf| {
             check_name(&leaf);
-            let bytes = leaf.field.measure(&mut parts)?;
+            let bytes = match leaf.field {
+                // The alternative alone. The fields of a grid are leaves of their own.
+                Field::RepresentationDelivery(form) | Field::NextDelivery(form) => {
+                    parts.import(form.tag())?;
+                    let start = std::ptr::from_ref(form).addr();
+                    start..start + size_of_val(form)
+                }
+                _ => leaf.field.measure(&mut parts)?,
+            };
             let apart = seen.iter().all(|x| bytes.end <= x.start || x.end <= bytes.start);
             assert!(apart, "repeated {leaf:?}");
             seen.push(bytes);
@@ -236,11 +246,12 @@ fn leaves_cover_import() {
         .unwrap();
         assert_eq!(legs, [(Some(0), Some(0), 0), (Some(1), Some(0), 0), (Some(1), Some(1), 256)]);
         assert_eq!(witnessed, [true; 4]);
-        // The prior act is opaque. Only the two current acts lend children.
-        assert_eq!(visits.usage().work, 46);
+        // The prior act is opaque. Only the two current acts lend children. A declared grid is one row more.
+        let grids = u64::from(announced);
+        assert_eq!(visits.usage().work, 46 + grids);
         let mut headers = Account::new(Operation::Check, AMPLE);
         assert_eq!(count(&mut headers, &c), Ok(seen.len()));
-        assert_eq!(headers.usage().work, 30);
+        assert_eq!(headers.usage().work, 30 + grids);
         // Count visits two current acts and the eighteen outer and ten inner headers.
         assert_eq!(parts.usage().work + 28, whole.usage().work);
         assert_eq!(parts.usage().read + 448, whole.usage().read);

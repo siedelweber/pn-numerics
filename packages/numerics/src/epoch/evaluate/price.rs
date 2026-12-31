@@ -1,7 +1,8 @@
-//! The next wall after the gates: hold, floor, cap or the stop at an inverse (´alg:pnwidth:probe´).
+//! The next wall after the gates: hold, floor, cap or a proved inverse (´alg:pnwidth:probe´).
 
 use std::cmp::Ordering;
 
+use super::super::grid::Direction;
 use super::super::values::{Choice, FaultKind, GainComparison, Pair};
 use super::fence::{PRECISIONS, outward};
 use super::producer::{Number, difference, gain, negate, order, product, quotient, read, sum};
@@ -104,13 +105,17 @@ pub(super) enum ChoiceProbe {
     Open(Box<GainComparison>),
 }
 
-fn chosen(a: &mut Account, name: &[u8], ideal: Fraction) -> Result<Choice, Fault> {
+fn named(a: &mut Account, name: &[u8]) -> Result<Key, Fault> {
     a.text(name.len())?;
+    Ok(Key {
+        tag: Key::DECLARATION,
+        bytes: name.to_vec(),
+    })
+}
+
+fn chosen(a: &mut Account, name: &[u8], ideal: Fraction) -> Result<Choice, Fault> {
     Ok(Choice::Chosen {
-        branch: Key {
-            tag: Key::DECLARATION,
-            bytes: name.to_vec(),
-        },
+        branch: named(a, name)?,
         ideal,
     })
 }
@@ -171,7 +176,13 @@ pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) 
     if !clipped {
         match probe(a, &cap, Relation::GreaterEqual, &target, &wall.boundary)? {
             ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
-            ChoiceProbe::Fail => return Err(a.fault(FaultKind::Unsupported, WALL, "target")),
+            ChoiceProbe::Fail => {
+                return Ok(Choice::Inverse {
+                    branch: named(a, b"inverse")?,
+                    direction: Direction::Up,
+                    target: target.into_fraction(),
+                });
+            }
             ChoiceProbe::Pass => {}
         }
     }

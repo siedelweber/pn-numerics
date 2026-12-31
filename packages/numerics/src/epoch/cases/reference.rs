@@ -329,7 +329,10 @@ fn price_pair(next: &Schedule, (successor, branch): &(Effective, &'static str)) 
     assert_eq!(cash(&next.numeraire), (nu.exact(), nu.unit()));
     assert_eq!(cash(&next.price), (successor.charge.as_str(), nu.unit()));
     assert_eq!(next.wall.number.0, successor.wall);
-    assert_eq!(next.ideal.number.0, successor.wall);
+    let Ideal::Rational(value) = &next.ideal else {
+        panic!("expected a rational ideal");
+    };
+    assert_eq!(value.number.0, successor.wall);
     assert_eq!(next.policy.number.0, successor.policy_floor);
 }
 

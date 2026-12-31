@@ -33,7 +33,7 @@ pub(crate) struct Inverse<'a> {
 /// Borrow the fields of a chosen branch (´alg:pnwidth:schedule´). An undecided Choice cannot start a search.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Branch<'a> {
-    Rational { branch: &'a Key, ideal: &'a Fraction },
+    Rational { ideal: &'a Fraction },
     Inverse(Inverse<'a>),
 }
 

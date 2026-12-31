@@ -2,10 +2,10 @@
 
 use super::books::{Arrival, Books, Column, Frozen, Units, runs};
 use super::{Causes, Check, Comparison, FindingState, Maps, Quantity, Support, run};
-use crate::epoch::fixtures::{empty_causes, empty_record, key, ratio};
+use crate::epoch::fixtures::{empty_causes, empty_record, key, ratio, with_grid};
 use crate::epoch::{
     account::Limits,
-    values::{Cell, Conclusion, Detail, Key, Part, Shown},
+    values::{Cell, Conclusion, DeliveryTag, Detail, Key, Operand, Part, Shown, Witness},
 };
 
 const AMPLE: Limits = Limits {
@@ -16,7 +16,8 @@ const AMPLE: Limits = Limits {
 
 /// Claim: Association reaches every list of the causes and compares the frame unit (´dec:pnfirst:order´).
 /// Evidence: Each extra tail must fail at its own position. Skipping a list admits its altered copy.
-/// A new list without a line here fails the count.
+/// A new list without a line here fails the count. A grid in the copy alone differs in its alternative, and the pair
+/// shows only that (´alg:pnwidth:declare´).
 /// ´claim:pnfirst:binding-covers-every-field´
 /// ´test:unit:binding-covers-every-field´
 #[test]
@@ -77,6 +78,17 @@ fn binding_covers_every_field() {
     let mut lists = super::Account::new(super::Operation::Check, AMPLE);
     super::leaves::count(&mut lists, &causes).unwrap();
     assert_eq!(lists.usage().work, tried);
+
+    let mut copy = empty_record(&causes);
+    with_grid(&mut copy.causes.present.representation);
+    check(&copy, "Record.causes.Present.representation", None);
+    let shown = Shown::Both {
+        expected: Some(Operand::Delivery(DeliveryTag::Exact)),
+        actual: Some(Operand::Delivery(DeliveryTag::Grid)),
+    };
+    let alternatives = Detail::Refusal(Box::new(Witness { within: None, shown }));
+    let result = run(&causes, &copy, AMPLE).result;
+    assert_eq!(result.findings.last().unwrap().detail, Some(alternatives));
 
     let mut copy = empty_record(&causes);
     copy.causes.frame.unit.bytes.push(0);

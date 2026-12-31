@@ -8,8 +8,8 @@ use super::super::leaves::{self, Field, Leaf, at, place};
 use super::super::ordering::{Index, compare_leg, legs, sorted};
 use super::super::values::Projection::Causes as Input;
 use super::super::values::{
-    Act, Anchor, Causes, Completed, Completion, Coordinate, Fault, FaultKind, Fraction, Granularity, Incidence, Key, Mass,
-    Metric, Named, NextPolicy, Operand, Place, PriceForm, Profile, Quantity, Relation, Rule, Shown, Value, Within,
+    Act, Anchor, Causes, Completed, Completion, Coordinate, DeliveryTag, Fault, FaultKind, Fraction, Granularity, Incidence, Key,
+    Mass, Metric, Named, NextPolicy, Operand, Place, PriceForm, Profile, Quantity, Relation, Rule, Shown, Value, Within,
 };
 use super::refusal::{
     both, compared, context, coordinate, inside, key_stop, leg_stop, position, positions, show, unequal, unit, value_failure,
@@ -87,7 +87,7 @@ enum Expect<'a> {
     // The missing roles of an incomplete act. Their kinds are tested before the form pass refuses the act.
     Roles(&'a [Key]),
     Magnitude(&'a Value, &'a Quantity, &'a Key, Option<&'static str>),
-    // Read elsewhere: editions in `prepare`, relations and granularity in `declarations`, metrics in `expect` itself.
+    // Read elsewhere: editions in `prepare`, relations and forms in `declarations`, metrics in `expect` itself.
     // The form pass reads unsupported lists. Leg positions are scalars checked in incidence.
     Elsewhere,
 }
@@ -131,6 +131,10 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::Lemma(k)
         | F::RepresentationUnit(k)
         | F::NextRepresentationUnit(k)
+        | F::RepresentationSelection(k)
+        | F::NextSelection(k)
+        | F::RepresentationTie(k)
+        | F::NextTie(k)
         | F::RuleName(k)
         | F::Family(k)
         | F::CoordinateFamily(k)
@@ -150,6 +154,8 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::Math(_)
         | F::Form(_)
         | F::Granularity(_)
+        | F::RepresentationDelivery(_)
+        | F::NextDelivery(_)
         | F::RepresentationMetric(_)
         | F::NextMetric(_)
         | F::RepresentationEndpoint(_)
@@ -161,8 +167,12 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
             Magnitude(v, &Quantity::Ratio, now, None)
         }
         F::Capacity(v) => Magnitude(v, &Quantity::Count, now, None),
-        F::RepresentationLimit(v) => Magnitude(v, limit(&causes.present.representation.metric), now, None),
-        F::NextLimit(v) => Magnitude(v, limit(&causes.controller.next_representation.metric), next, None),
+        F::RepresentationLimit(v) | F::RepresentationOrigin(v) | F::RepresentationQuantum(v) => {
+            Magnitude(v, limit(&causes.present.representation.metric), now, None)
+        }
+        F::NextLimit(v) | F::NextOrigin(v) | F::NextQuantum(v) => {
+            Magnitude(v, limit(&causes.controller.next_representation.metric), next, None)
+        }
         F::NextNumeraire(v) => Magnitude(v, per_act, next, None),
         F::NextPolicy(NextPolicy::Announced(v)) => Magnitude(v, &Quantity::Ratio, next, None),
         F::Full(v) | F::SelfBase(v) | F::Upper(v) | F::Weight(v) | F::MassValue(v) | F::DepthMass(v) | F::Hop(v) => {
@@ -450,6 +460,16 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         let fault = account.fault(FaultKind::Unsupported, place(Input, "Frame.granularity"), "form");
         let operand = Operand::Granularity(account.keep(&frame.granularity)?);
         return Err(show(account, fault, None, Shown::One(operand))?);
+    }
+    for (field, form) in [
+        ("Present.representation", &causes.present.representation.delivery),
+        ("Controller.next-representation", &controller.next_representation.delivery),
+    ] {
+        if !account.same(form.tag(), &DeliveryTag::Exact)? {
+            let fault = account.fault(FaultKind::Unsupported, place(Input, field), "form");
+            let operand = Operand::Delivery(account.keep(form.tag())?);
+            return Err(show(account, fault, None, Shown::One(operand))?);
+        }
     }
     let mut families = [false; 2];
     for &(index, key) in family_order {

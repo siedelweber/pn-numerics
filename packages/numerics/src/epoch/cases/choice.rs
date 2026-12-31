@@ -1,8 +1,8 @@
 //! The choice of the next wall alone, against answers fixed by hand (´tab:pnwidth:probe´).
 use super::super::account::Account;
 use super::super::arithmetic::questions::gain::{ROOM, gain};
-use super::super::arithmetic::questions::stop;
 use super::super::arithmetic::{producer, verifier};
+use super::super::grid::Direction::{self, Down, Up};
 use super::super::leaves::place;
 use super::*;
 use Conclusion::NotEstablished;
@@ -112,8 +112,8 @@ enum End {
     /// With the ideal wall.
     Cap(&'static str),
     Floor,
-    /// A proved inverse.
-    Target,
+    /// A proved inverse on this side of the old wall.
+    Target(Direction),
     /// With the wall at which the last gain stays undecided.
     Open(&'static str),
 }
@@ -154,7 +154,7 @@ fn rows(half: Operation) -> Vec<Row> {
     let mut rows = vec![
         row("UpByHundredth", "1/5", short("7/10", "4/7"), &[Fail, Pass], Cap("21/100"), None),
         row("UpByTenth", "41/500", short("1/2", "4/5"), &[Fail, Fail, Pass], Cap("451/5000"), None),
-        row("InverseAbove", F, long(48, "4183923945302655", "836784789060531"), &[Fail, Fail, Fail], Target, Some((1, middle()))),
+        row("InverseAbove", F, long(48, "4183923945302655", "836784789060531"), &[Fail, Fail, Fail], Target(Up), Some((1, middle()))),
         row("HoldsInside", "1/10", short("8/25", "5/4"), &[Pass, Fail, Pass], Hold, None),
     ];
     let at_step = long(144, "316345549428412563704378015838548456590782205", "63269109885682512740875603167709691318156441");
@@ -185,11 +185,11 @@ fn rows(half: Operation) -> Vec<Row> {
         row("OpenAtLowerEdge", "1/10", at_edge, &[Pass, Fail, Indecisive], Open("19/200"), Some((3, edge))),
         row("DownByHundredth", "1/2", short("1/10", "4"), &[Pass, Fail, Fail, Pass], Cap("49/100"), None),
         row("DownByGain", "1/10", at_floor(), &[Pass, Fail, Fail, Fail, Fail, Pass], Cap("9/100"), None),
-        row("InverseBelow", "1/10", short("8/27", "27/20"), &[Pass, Fail, Fail, Fail, Fail, Fail], Target, None),
+        row("InverseBelow", "1/10", short("8/27", "27/20"), &[Pass, Fail, Fail, Fail, Fail, Fail], Target(Down), None),
         row("OpenBelow", "1/10", at_cap, &[Pass, Fail, Fail, Fail, Fail, Indecisive], Open("9/100"), Some((6, cap))),
         row("DownPastFloor", "87/1000", short("1/10", "4"), &[Pass, Fail, Fail, Fail, Pass, Pass], Floor, None),
         row("DownToFloor", "10/111", short("1/10", "4"), &[Pass, Fail, Fail, Fail, Pass, Pass], Floor, None),
-        row("InverseOverFloor", "87/1000", short("8/31", "31/20"), &[Pass, Fail, Fail, Fail, Pass, Fail], Target, None),
+        row("InverseOverFloor", "87/1000", short("8/31", "31/20"), &[Pass, Fail, Fail, Fail, Pass, Fail], Target(Down), None),
         row("OpenAtFloor", "87/1000", at_floor(), &[Pass, Fail, Fail, Fail, Pass, Indecisive], Open(F), Some((6, floor))),
     ]);
     rows
@@ -238,7 +238,11 @@ impl Row {
             Hold => chosen("hold", self.wall),
             Cap(ideal) => chosen("cap", ideal),
             Floor => chosen("floor", F),
-            Target => Err(stop(&receipt, FaultKind::Unsupported, WALL, "target", Cause::Input)),
+            Target(direction) => Ok(Choice::Inverse {
+                branch: key(Key::DECLARATION, "inverse"),
+                direction,
+                target: fraction(&self.numbers[1]),
+            }),
             // The guide does not promise that the last gain arrives. Without it there is no comparison either.
             Open(wall) if gain(half, wall, precisions(half)[2] + 16).0 == Ok(None) => {
                 tests.pop();

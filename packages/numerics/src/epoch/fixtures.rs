@@ -69,6 +69,22 @@ fn rule(name: &str, relation: Relation) -> Rule {
     }
 }
 
+/// Declares a grid beside the unchanged common fields and lends it for a further change (´alg:pnwidth:declare´).
+pub(crate) fn with_grid(r: &mut Representation) -> &mut Grid {
+    let mut quantum = r.limit.clone();
+    quantum.number = fraction("1/100");
+    r.delivery = Delivery::Grid(Box::new(Grid {
+        origin: r.limit.clone(),
+        quantum,
+        selection: key(7, "nearest"),
+        tie: key(7, "wall-then-lower"),
+    }));
+    let Delivery::Grid(grid) = &mut r.delivery else {
+        panic!("expected the grid just declared")
+    };
+    grid
+}
+
 pub(crate) fn empty_causes() -> Causes {
     let t = key(0, "0");
     let s = key(0, "1");
@@ -76,6 +92,7 @@ pub(crate) fn empty_causes() -> Causes {
     let q = |x: &str| ratio(x, &t);
     let price = |x: &str, b: &Key| value(Quantity::AmountPerAct(unit.clone()), x, b, b);
     let representation = |b: &Key| Representation {
+        delivery: Delivery::Exact,
         boundary: b.clone(),
         unit: unit.clone(),
         metric: Metric::Price,

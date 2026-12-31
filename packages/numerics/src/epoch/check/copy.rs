@@ -64,6 +64,8 @@ impl<'a> Copied<'a> {
         let left = leaves::singles(self.account, self.causes)?;
         let right = leaves::singles(self.account, self.copy)?;
         self.bind(&left, &right)?;
+        // As long as the caller's grid is refused before the copy, a grid here differs already in its alternative. A
+        // grid on both sides needs a comparison of its fields next (´alg:pnwidth:declare´).
         self.current(&own.acts, &copy.acts)?;
         self.paired(&own.rules, &copy.rules, leaves::rules)?;
         self.paired(&own.families, &copy.families, leaves::families)?;
@@ -263,6 +265,7 @@ fn operand(account: &mut Account, causes: &Causes, leaf: &Leaf<'_>) -> Checked<O
             Held::Value(x, ..) => Operand::Value(account.keep(x)?),
             Held::Relation(x) | Held::Endpoint(x) => Operand::Relation(account.keep(x)?),
             Held::Metric(x) => Operand::Metric(account.keep(x)?),
+            Held::Delivery(x) => Operand::Delivery(account.keep(x)?),
             // Every alternative without content is answered above.
             Held::Bare => return Err(mistake(account, leaf.copy)),
         },
@@ -316,6 +319,7 @@ pub(super) fn same_operand(account: &mut Account, left: &Held<'_>, right: &Held<
         (Held::Value(x, ..), Held::Value(y, ..)) => account.same(*x, *y),
         (Held::Endpoint(x), Held::Endpoint(y)) | (Held::Relation(x), Held::Relation(y)) => account.same(*x, *y),
         (Held::Metric(x), Held::Metric(y)) => account.same(*x, *y),
+        (Held::Delivery(x), Held::Delivery(y)) => account.same(*x, *y),
         (Held::Bare, Held::Bare) => account.visit().map(|()| true),
         _ => Ok(false),
     }

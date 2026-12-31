@@ -11,9 +11,9 @@ use super::{
     ordering::{Index, compare, sorted},
     values::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
-        Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Judgment, Key, Ledger, Mass, Metric,
-        Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, RangeSupport, Record, Relation,
-        Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
+        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Judgment, Key, Ledger,
+        Mass, Metric, Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, RangeSupport, Record,
+        Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
     },
 };
 use copy::{Copied, within};
@@ -249,6 +249,11 @@ impl Check {
         };
         match choice {
             Choice::Chosen { branch, ideal } => self.deliver(causes, recovered.ledger, standing, branch, ideal),
+            // The deciding comparison stands in the finding of this stop (´conv:pnfirst:witness´).
+            Choice::Inverse { .. } => {
+                let fault = self.account.fault(FaultKind::Unsupported, field("Present.w"), "target");
+                Err(fault.into())
+            }
             Choice::Undecided(evidence) => {
                 self.finding(field("Present.w"), FindingState::Unresolved, Some("branch"));
                 Ok(Conclusion::Undelivered(Barrier {
@@ -410,6 +415,7 @@ enum Expectation<'a> {
 use Expectation::{Allowed, Free, Same};
 
 enum Held<'a> {
+    Delivery(&'a DeliveryTag),
     Excluded(&'a Key),
     Position(u32),
     Complete(&'a Completion),
@@ -473,6 +479,7 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Field::MandatoryName(x) | Field::ContextualName(x) => K(x, decl, Free),
         Field::CompletedAmount(x) => V(x, Magnitude::Money(&frame.unit), now, None),
         Field::MandatoryValue(x) | Field::ContextualValue(x) => V(x, Ratio, now, None),
+        Field::RepresentationDelivery(x) | Field::NextDelivery(x) => Held::Delivery(x.tag()),
         Field::Granularity(Granularity::Rational)
         | Field::Price(PriceForm::RecoverFromProduct)
         | Field::NextPolicy(NextPolicy::Carry) => Held::Bare,
@@ -490,6 +497,8 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Field::RepresentationUnit(key) | Field::NextRepresentationUnit(key) => K(key, decl, Same(&frame.unit, "unit")),
         Field::MassDomain(key) | Field::WeightName(key) => K(key, Key::DOMAIN, Free),
         Field::Family(key) | Field::CoordinateFamily(key) | Field::MassFamily(key) => K(key, decl, Allowed(FAMILIES)),
+        Field::RepresentationSelection(key) | Field::NextSelection(key) => K(key, decl, Allowed(&["nearest"])),
+        Field::RepresentationTie(key) | Field::NextTie(key) => K(key, decl, Allowed(&["wall-then-lower"])),
         Field::Law(key) => K(key, decl, Allowed(&["InterimWall"])),
         Field::Activation(key) => K(key, decl, Allowed(&["ClampedModel"])),
         Field::Gain(key) => K(key, decl, Allowed(&["WallGain"])),
@@ -498,8 +507,12 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Field::Numeraire(value) | Field::Price(PriceForm::Supplied(value)) => V(value, Price(&frame.unit), now, None),
         Field::NextNumeraire(value) => V(value, Price(&frame.unit), next, None),
         Field::NextPolicy(NextPolicy::Announced(value)) => V(value, Ratio, next, None),
-        Field::RepresentationLimit(value) => V(value, error(&causes.present.representation.metric), now, None),
-        Field::NextLimit(value) => V(value, error(&causes.controller.next_representation.metric), next, None),
+        Field::RepresentationLimit(value) | Field::RepresentationOrigin(value) | Field::RepresentationQuantum(value) => {
+            V(value, error(&causes.present.representation.metric), now, None)
+        }
+        Field::NextLimit(value) | Field::NextOrigin(value) | Field::NextQuantum(value) => {
+            V(value, error(&causes.controller.next_representation.metric), next, None)
+        }
         Field::Wall(value) | Field::Policy(value) | Field::Floor(value) => V(value, Ratio, now, None),
         Field::Capacity(value) => V(value, Count, now, None),
         Field::Depth(value) => V(value, Count, now, Some("1")),
@@ -588,7 +601,13 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
         let first = pending.0.is_none();
         let result = (|| -> Checked {
             match &entry.held {
-                Held::Excluded(_) | Held::Position(_) | Held::Relation(_) | Held::Endpoint(_) | Held::Metric(_) | Held::Bare => {}
+                Held::Delivery(_)
+                | Held::Excluded(_)
+                | Held::Position(_)
+                | Held::Relation(_)
+                | Held::Endpoint(_)
+                | Held::Metric(_)
+                | Held::Bare => {}
                 Held::Complete(Completion::Complete(key)) => pending.kind(account, place, key, Key::BOUNDARY)?,
                 Held::Complete(Completion::Incomplete(keys)) => {
                     for key in keys {
@@ -703,6 +722,11 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
         match &entry.held {
             Held::Excluded(key) => return one(account, entry.place, "form", FindingState::Unresolved, key),
             Held::Key(key, _, Allowed(choices)) => known(account, key, choices, entry.place)?,
+            Held::Delivery(form) => {
+                if !account.same(*form, &DeliveryTag::Exact)? {
+                    return unsupported(account, entry.place, "form", Operand::Delivery((*form).clone()));
+                }
+            }
             Held::Endpoint(relation) => {
                 let same = account.same(*relation, &LessEqual)?;
                 if !same {
@@ -1490,7 +1514,7 @@ impl Check {
             floor,
             policy,
             branch,
-            ideal: scheduled,
+            ideal: Ideal::Rational(scheduled),
         };
         self.establish(epoch("Epoch.Schedule"));
         Ok(Conclusion::Valid(Box::new(ledger), standing, Box::new(schedule)))

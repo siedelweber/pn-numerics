@@ -214,6 +214,7 @@ fn ground_tariff() {
 /// behind the pointer (´alg:pnwidth:show´).
 /// Evidence: Four numbers and three pairs of dates have 22 text bytes. Without the box the wall alone would widen
 /// the row of every comparison. A copy that charges only the pointer costs too little (´tab:pnfirst:charges´).
+/// An inverse ideal is boxed for the same reason.
 /// ´claim:pnwidth:gain-tariff´
 /// ´test:unit:gain-tariff´
 #[test]
@@ -233,6 +234,7 @@ fn gain_tariff() {
         verdict: Verdict::Indecisive,
     }));
     assert_eq!(size_of::<Comparison>(), size_of::<super::values::Tested>());
+    assert_eq!(size_of::<super::values::Ideal>(), size_of::<Value>());
     let mut account = ample(Operation::Check);
     let before = account.usage();
     assert_eq!(account.copy(&gain).unwrap(), gain);

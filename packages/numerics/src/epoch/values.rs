@@ -3,6 +3,7 @@
 //!
 
 use super::account::{Measure, Phase, Usage, Walk};
+use super::grid::Direction;
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct Key {
@@ -123,6 +124,12 @@ choices! {
     Relation { Less, LessEqual, GreaterEqual, Greater }
     Metric { Price, Wall }
     Granularity { Rational }
+    /// Only the active fields are charged (´alg:pnwidth:declare´).
+    Delivery { Exact, Grid(grid, other_grid: Box<Grid>) }
+    /// The alternative alone, for a refusal and for the pair of a copy (´alg:pnwidth:declare´).
+    DeliveryTag { Exact, Grid }
+    /// Boxed so a rational ideal and every operand keep their row charge (´tab:pnfirst:charges´).
+    Ideal { Rational(value, other_value: Value), Inverse(inverse, other_inverse: Box<InverseIdeal>) }
     Completion { Complete(boundary, other_boundary: Key), Incomplete(roles, other_roles: Vec<Key>) }
     PriceForm { Supplied(price, other_price: Value), RecoverFromProduct }
     NextPolicy { Carry, Announced(policy, other_policy: Value) }
@@ -149,6 +156,22 @@ choices! {
     Goal { Width, LessThan(threshold, other_threshold: Fraction) }
 }
 
+impl Delivery {
+    pub const fn tag(&self) -> &'static DeliveryTag {
+        match self {
+            Self::Exact => &DeliveryTag::Exact,
+            Self::Grid(_) => &DeliveryTag::Grid,
+        }
+    }
+
+    pub fn grid(&self) -> Option<&Grid> {
+        match self {
+            Self::Exact => None,
+            Self::Grid(grid) => Some(grid),
+        }
+    }
+}
+
 rows! {
     /// A number and its subject (´def:pnfirst:subjects´).
     Value { quantity: Quantity, boundary: Key, vintage: Key, number: Fraction }
@@ -161,8 +184,11 @@ rows! {
         interpretation: Key, unit: Key, granularity: Granularity,
         overrides: Vec<Named>, anchors: Vec<Anchor>
     }
-    /// Exact with rational values.
-    Representation { boundary: Key, unit: Key, metric: Metric, limit: Value, endpoint: Relation }
+    /// Origin and quantum count in the metric of the representation, like its limit (´alg:pnwidth:declare´).
+    Grid { origin: Value, quantum: Value, selection: Key, tie: Key }
+    /// The wall at which the named gain, with its bleed e, equals the target (´alg:pnwidth:schedule´).
+    InverseIdeal { quantity: Quantity, boundary: Key, vintage: Key, gain: Key, bleed: Fraction, target: Fraction }
+    Representation { delivery: Delivery, boundary: Key, unit: Key, metric: Metric, limit: Value, endpoint: Relation }
     Present {
         boundary: Key, numeraire: Value, wall: Value, policy: Value,
         capacity: Value, price: PriceForm, representation: Representation
@@ -237,7 +263,7 @@ rows! {
     }
     Schedule {
         boundary: Key, numeraire: Value, wall: Value, price: Value,
-        floor: Value, policy: Value, branch: Key, ideal: Value
+        floor: Value, policy: Value, branch: Key, ideal: Ideal
     }
     /// The subject is the person whom the comparison is about, wherever it stands. Otherwise there is none.
     Tested { subject: Option<Key>, left: Support, relation: Relation, right: Support, verdict: Verdict }
@@ -309,6 +335,8 @@ pub(crate) enum Operand {
     Relation(Relation),
     Metric(Metric),
     Granularity(Granularity),
+    Delivery(DeliveryTag),
+    Ideal(Ideal),
     PriceForm(PriceForm),
     NextPolicy(NextPolicy),
     Quantity(Quantity),
@@ -403,15 +431,24 @@ pub(crate) enum Conclusion {
     NotEstablished(Fault),
 }
 
-/// A completed choice. Each call spells the branch by itself, and only the Schedule dates the ideal wall, because its
-/// vintage depends on the branch (´alg:pnwidth:schedule´).
+/// A completed choice. Each call spells the branch by itself, and only the Schedule dates the ideal, because its vintage
+/// depends on the branch (´alg:pnwidth:schedule´). The search on a grid needs the proved direction of an inverse
+/// (´cond:pnwidth:halve´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Choice {
-    Chosen { branch: Key, ideal: Fraction },
+    Chosen {
+        branch: Key,
+        ideal: Fraction,
+    },
+    Inverse {
+        branch: Key,
+        direction: Direction,
+        target: Fraction,
+    },
     Undecided(Comparison),
 }
 
-/// Indecisive gain for `branch` or failed test for `next policy` (´tab:pnwidth:price´).
+/// Undecided for `branch`, `selection` or `target`, impossible for `grid` or `next policy` (´tab:pnwidth:price´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Barrier {
     pub predicate: &'static str,

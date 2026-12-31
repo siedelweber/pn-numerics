@@ -325,7 +325,7 @@ fn selection_rows() {
                 let target = &fraction(number);
                 let branch = match tag {
                     "up" | "down" => Branch::Inverse(Inverse { direction, target }),
-                    _ => Branch::Rational { branch: &key(Key::DECLARATION, tag), ideal: target },
+                    _ => Branch::Rational { ideal: target },
                 };
                 let question = Selection {
                     metric: &metric, origin: &fraction(origin), quantum: &fraction(quantum), wall: &q(wall), branch,

@@ -58,6 +58,13 @@ pub(super) fn announce(c: &mut Causes, n: &str, quantity: Quantity) {
     c.controller.next_policy = NextPolicy::Announced(base::value(quantity, n, s, s));
 }
 
+fn present(c: &mut Causes) -> &mut Grid {
+    base::with_grid(&mut c.present.representation)
+}
+fn successor(c: &mut Causes) -> &mut Grid {
+    base::with_grid(&mut c.controller.next_representation)
+}
+
 // Each line supplies both refusal classes, the reached part, place, row and predicate.
 // Alternative positions are paired in verdict. Tags are checked before spelling.
 type Declaration = (&'static str, fn(&mut Causes), Expect);
@@ -196,6 +203,17 @@ const DECLARATIONS:&[Declaration]=&[
     ("D44c", |c| split(&mut c.standing,1,false), alternatives(&[("Profile.masses",Some(1),Why::Setting),("Profile.masses",Some(2),Why::Setting),("Profile.masses[Opinion]",None,Why::Setting)])),
     ("D44d", |c| split(&mut c.standing,0,false), alternatives(&[("Profile.masses",Some(0),Why::Setting),("Profile.masses",Some(2),Why::Setting),("Profile.masses[Registration]",None,Why::Setting)])),
     ("D46",|c|supplied(c).number=wide_denominator(),expect("Present.price",None,Why::Price)),
+    ("D47a", |c| {present(c);}, expect("Present.representation",None,Why::Form)),
+    ("D47b", |c| {successor(c);}, expect("Controller.next-representation",None,Why::Form)),
+    // A misplaced kind inside a grid is found before the grid is refused (´tab:pnfirst:priority´).
+    ("D48a", |c| present(c).origin.boundary.tag=1, expect("Present.representation.origin",None,Why::KnownKind)),
+    ("D48b", |c| present(c).quantum.vintage.tag=1, expect("Present.representation.quantum",None,Why::KnownKind)),
+    ("D48c", |c| present(c).selection.tag=1, expect("Present.representation.selection",None,Why::KnownKind)),
+    ("D48d", |c| present(c).tie.tag=1, expect("Present.representation.tie",None,Why::KnownKind)),
+    ("D48e", |c| successor(c).origin.boundary.tag=1, expect("Controller.next-representation.origin",None,Why::KnownKind)),
+    ("D48f", |c| successor(c).quantum.vintage.tag=1, expect("Controller.next-representation.quantum",None,Why::KnownKind)),
+    ("D48g", |c| successor(c).selection.tag=1, expect("Controller.next-representation.selection",None,Why::KnownKind)),
+    ("D48h", |c| successor(c).tie.tag=1, expect("Controller.next-representation.tie",None,Why::KnownKind)),
     ("D45", |c| {*c=sound::variant("V15").0;c.standing.weights[1].value.number=fraction("2");}, expect("Profile.weights",Some(1),Why::Setting)),
     ("Z01a", |c| c.controller.rules[0].name=other(), expect("Controller.rules",Some(0),Why::Name)),
     ("Z01b", |c| c.controller.rules[1].name=other(), expect("Controller.rules",Some(1),Why::Name)),

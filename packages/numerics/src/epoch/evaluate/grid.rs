@@ -146,7 +146,7 @@ pub(in crate::epoch) fn halve(a: &mut Account, question: &Halving<'_>) -> Result
 fn bounds(a: &mut Account, q: &Selection<'_>) -> Result<(Number, Number, bool), Fault> {
     let old = read(GRID, &q.wall.number, a)?;
     let far = match q.branch {
-        Branch::Rational { ideal, .. } => read(GRID, ideal, a)?,
+        Branch::Rational { ideal } => read(GRID, ideal, a)?,
         Branch::Inverse(inverse) => {
             let step = price::largest_step(a, GRID, &old)?;
             match inverse.direction {

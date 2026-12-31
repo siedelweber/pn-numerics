@@ -5,8 +5,9 @@
 //! `evaluate::choose(account: &mut Account, width: &Fraction, wall: &Value) -> Result<Choice, Fault>` and
 //! `check::Check::choose(&mut self, width: &Fraction, wall: &Value) -> Checked<Choice>`.
 //! They take W and the current wall with its dates. The fence has reserved the scratch before (´alg:pnwidth:reserve´).
-//! Every stop is an error, a proved inverse too (´tab:pnwidth:delivery´). Check keeps the visited comparisons in its
-//! state, in order and an undecided one last (´alg:pnwidth:show´). A case reaches Check through `check::probe`.
+//! Every stop is an error. A proved inverse is an answer like the others, and each call says what it means for the
+//! declared representation. Check keeps the visited comparisons in its state, in order and the deciding one last
+//! (´alg:pnwidth:show´). A case reaches Check through `check::probe`.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
