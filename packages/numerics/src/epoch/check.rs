@@ -1,8 +1,9 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
 //! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
-//! fence.rs, the ranges of the standings after a trial in recover.rs, the choice of the next wall in price.rs, the price
-//! on a grid in grid.rs, the stamp sum and the door in door.rs and all else that is calculated for persons in books.rs.
+//! fence.rs, the rounding on the way through a trial in digits.rs, the ranges of the standings after it in recover.rs, the
+//! choice of the next wall in price.rs, the price on a grid in grid.rs, the stamp sum and the door in door.rs and all else
+//! that is calculated for persons in books.rs.
 
 use super::{
     account::{Account, Limits, Phase, Reply},
@@ -21,6 +22,7 @@ use copy::{Copied, within};
 mod acts;
 pub(super) mod books;
 mod copy;
+mod digits;
 mod door;
 mod fence;
 mod grid;

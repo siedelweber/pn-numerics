@@ -1,9 +1,12 @@
 //! The one way for a case into the fence of Check (´verif:pnwidth:fence´), into its choice of the next wall
 //! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), and into its stamp sum (´verif:pnwidth:side´).
-//! Cases also ask for reduced ranges before the trial reads a record (´verif:pnwidth:radii´).
+//! Cases also ask for rounded ends (´verif:pnwidth:digits´) and for reduced ranges (´verif:pnwidth:radii´) before the
+//! trial reads a record.
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Choice, Pair};
+#[allow(unused_imports, reason = "The trial cases will enter here (´verif:pnwidth:digits´)")]
+pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 use super::{
     Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Relation,
     Reply, Support, Value, Verdict, door,
