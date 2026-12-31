@@ -1,5 +1,6 @@
 //! Evaluate's half of Arithmetic: exact numbers first, then questions (´dec:pninside:arithmetic´).
 //! No Check operation is used here.
+//! The trial will ask for activation after clamping each standing (´alg:pnwidth:one-activation´).
 
 use std::cmp::Ordering;
 
@@ -7,6 +8,7 @@ use super::{Permit, lend, lend_question, lend_wide};
 use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
+    leaves::place,
     values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Pair, Place, Projection, Quantity, Question, Value},
 };
 use nrz_cas::{
@@ -654,6 +656,11 @@ pub(crate) fn ask_width(question: &Question, precision: u32, account: &mut Accou
     Ok(Some(ends))
 }
 
+/// A new literal of a closed term, paid by its text (´tab:pnfirst:charges´).
+fn literal(text: &str, account: &mut Account) -> Result<Node, Fault> {
+    Ok(Node::Literal(Number::paid(text, account)?.into_fraction()))
+}
+
 /// The two fractions are already paid. Move them into the literals and charge only the five new
 /// texts beside the rows (´alg:pnwidth:term´), (´tab:pnfirst:charges´).
 pub(super) fn gain_term(p: Number, derivative: Number, account: &mut Account) -> Result<Question, Fault> {
@@ -664,10 +671,6 @@ pub(super) fn gain_term(p: Number, derivative: Number, account: &mut Account) ->
     for _ in 0..ROWS {
         account.row::<Node>()?;
     }
-    let literal = |text: &str, account: &mut Account| -> Result<Node, Fault> {
-        account.text(text.len())?;
-        Ok(Node::Literal(Fraction(text.into())))
-    };
     let mul = |left, right| Node::Multiply(Product { left, right });
     let sub = |minuend, subtrahend| Node::Subtract(Difference { minuend, subtrahend });
     let div = |dividend, divisor| Node::Divide(Quotient { dividend, divisor });
@@ -724,6 +727,70 @@ pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<
     let square = product(wall, &d, &d, account)?;
     let derivative = quotient(wall, &one, &square, account)?;
     let question = gain_term(p, derivative, account)?;
+    ask_width(&question, precision, account)
+}
+
+/// The fourth root of Q(t)/Q(1). The argument t and the one are already paid (´alg:pnwidth:one-activation´).
+pub(super) fn activation_term(t: Number, one: Number, account: &mut Account) -> Result<Question, Fault> {
+    use crate::epoch::values::{Difference, Power, Product, Quotient};
+    const ROWS: usize = 24;
+
+    account.row::<Question>()?;
+    for _ in 0..ROWS {
+        account.row::<Node>()?;
+    }
+    let mul = |left, right| Node::Multiply(Product { left, right });
+    let one_minus = |subtrahend| Node::Subtract(Difference { minuend: 1, subtrahend });
+    // Q stands here twice in full. Written once for both arguments it would be shorter, but then the length of the
+    // array would no longer prove that every row is paid.
+    let nodes: [Node; ROWS] = [
+        Node::Literal(t.into_fraction()),   // 0: t
+        Node::Literal(one.into_fraction()), // 1
+        literal("2", account)?,             // 2
+        literal("1/400", account)?,         // 3: e
+        Node::Logarithm(2),                 // 4: ln 2
+        mul(2, 4),                          // 5: β
+        Node::Tanh(0),                      // 6: h
+        mul(6, 3),                          // 7: eh
+        one_minus(7),                       // 8: 1−eh
+        mul(6, 8),                          // 9: h(1−eh)
+        Node::SquareRoot(9),                // 10: its root
+        mul(5, 0),                          // 11: βt
+        Node::Sigmoid(11),                  // 12: z
+        mul(10, 12),                        // 13: Q(t)
+        Node::Tanh(1),                      // 14: h at one
+        mul(14, 3),                         // 15: eh
+        one_minus(15),                      // 16: 1−eh
+        mul(14, 16),                        // 17: h(1−eh)
+        Node::SquareRoot(17),               // 18: its root
+        mul(5, 1),                          // 19: β
+        Node::Sigmoid(19),                  // 20: z at one
+        mul(18, 20),                        // 21: Q(1)
+        Node::Divide(Quotient {
+            dividend: 13,
+            divisor: 21,
+        }),
+        Node::PositivePower(Power {
+            base: 22,
+            exponent: Number::paid("1/4", account)?.into_fraction(),
+        }),
+    ];
+    Ok(Question {
+        pairs: vec![],
+        nodes: nodes.into(),
+        goal: Goal::Width,
+    })
+}
+
+/// Ask once at t=s/(1+s). The caller has clamped s and established the law, and it keeps the original standing
+/// (´alg:pnwidth:one-activation´), (´conv:pnwidth:activation´).
+pub(crate) fn activation(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    width_precision(precision, account)?;
+    let trial = place(Projection::Epoch, "Epoch.trial");
+    let one = Number::paid("1", account)?;
+    let denominator = sum(trial, &one, s, account)?;
+    let t = quotient(trial, s, &denominator, account)?;
+    let question = activation_term(t, one, account)?;
     ask_width(&question, precision, account)
 }
 
@@ -785,6 +852,48 @@ mod tests {
             ("account", "limit", Cause::Limit)
         );
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 1, 28));
+    }
+
+    /// Claim: An activation pays once for each text that it keeps, and for its whole question before the first visit.
+    /// Evidence: At one the sum 2 and the argument 1/2 take four bytes and the literals 1, 2, 1/400 and 1/4 ten. A
+    /// copy of the argument, literals of its own for the normalizer or an unpaid row change the sum. Beside the loans
+    /// 25 rows and 24 visits cost work, so a second question would show. With one byte less than the question needs
+    /// its last literal is refused before any visit.
+    /// (´conv:pnwidth:activation´) (´tab:pnfirst:charges´) ´claim:pnwidth:producer-activation-cost´
+    /// ´test:unit:activation-exact-storage´
+    #[test]
+    fn activation_exact_storage() {
+        let one = Number("1".into());
+        let bytes = u64::try_from(14 + size_of::<Question>() + 24 * size_of::<Node>()).unwrap();
+        let mut account = ample(1 << 20);
+        let ends = activation(&one, 48, &mut account).unwrap().unwrap();
+        let printed = u64::try_from(ends.lower.0.len() + ends.upper.0.len()).unwrap();
+        let receipt = account.reply(()).receipt;
+        assert_eq!(receipt.usage.storage, bytes + printed);
+        assert_eq!(receipt.usage.work - receipt.child_work, 25 + 24);
+        let fault = activation(&one, 48, &mut ample(bytes - 1)).unwrap_err();
+        assert_eq!(
+            (fault.place.field, fault.predicate, fault.cause),
+            ("account", "limit", Cause::Limit)
+        );
+        assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 3, 25));
+    }
+
+    /// Claim: Precision precedes the literal, which precedes the addition.
+    /// Evidence: With no storage a valid request stops before any loan, an invalid one before even that refusal.
+    /// (´alg:pnwidth:one-activation´) ´claim:pnwidth:producer-activation-first´
+    /// ´test:unit:activation-first-payment´
+    #[test]
+    fn activation_first_payment() {
+        let one = Number("1".into());
+        let mut a = ample(0);
+        let fault = activation(&one, 16, &mut a).unwrap_err();
+        assert_eq!(fault, a.fault(FaultKind::BackendFailure, EXPRESSION, "identity"));
+        let fault = activation(&one, 48, &mut a).unwrap_err();
+        assert_eq!(
+            (fault.place.field, fault.cause, fault.spent),
+            ("account", Cause::Limit, Usage::default())
+        );
     }
 
     /// Claim: An invalid gain precision precedes the first payment at the wall.
