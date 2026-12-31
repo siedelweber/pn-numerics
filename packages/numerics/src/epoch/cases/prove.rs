@@ -247,9 +247,15 @@ const MAPS: &[(&str, [&str; 8])] = &[
 
 /// Calls one side with a map of the table. Only the private types of the two sides differ.
 macro_rules! with_map {
+    (forward) => { super::super::arithmetic::producer::Number::ONE };
+    (probe) => { fraction("1") };
     ($side:ident, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
         let name = $name;
         let (_, columns) = MAPS.iter().find(|(known, _)| *known == name).unwrap();
+        with_map!(@row $side, name, columns, &with_map!($side), |$map,$hulls,$q| $call)
+    }};
+    (@row $side:ident, $name:expr, $columns:expr, $rho:expr, |$map:ident,$hulls:ident,$q:ident| $call:expr) => {{
+        let (name,columns)=($name,$columns);
         let [cells, u, balances, counts, emissions, wall, hulls, q] = columns;
         let [balances, counts, emissions] = [balances, counts, emissions].map(|text| points(text));
         let ($hulls, $q, cells, keys) = (pairs(hulls), number(q), spread::cells(cells), people());
@@ -271,6 +277,7 @@ macro_rules! with_map {
                 .collect::<Vec<_>>(),
             u: &number(u),
             wall: &number(wall),
+            strength: $rho,
         };
         $call
     }};

@@ -1143,20 +1143,47 @@ fn evaluate_open_settings() {
     assert_eq!((stop.place.field, stop.predicate), ("Profile.depth-masses", "setting"));
 }
 
-/// Claim: The entry refuses a longer list for its length alone, and only after the order in it (´alg:pnwidth:rungs´).
-/// Evidence: The same list with a half passes the private settings. A repeated one is named before the length, which a
-/// refusal on import or ahead of the identities would hide.
+/// Claim: The entry uses the first passing strength for the trial and the full target for price (´alg:pnwidth:selected´).
+/// Evidence: Both epochs have to cap, and a target that took in the strength would hold in either. A map at one, a strength
+/// that comes one hop late, stays with the first hop or counts again at every later one moves B by a hundred cells or more
+/// (´tab:pnwidth:strengths´). A certificate scaled twice does not show, because the narrower range still holds the image,
+/// which lies in the cell.
 /// ´claim:pnwidth:evaluate-rung-entry´
 /// ´test:unit:evaluate-rung-entry´
 #[test]
-fn evaluate_rung_entry() {
-    let mut c = empty_causes();
-    let half = crate::epoch::fixtures::ratio("1/2", &c.frame.current);
-    c.standing.rungs.insert(1, half);
-    let mut a = Account::new(Operation::Evaluate, limits());
-    a.open().unwrap();
-    request::settings(&mut a, &c).unwrap();
-    assert_eq!(fault(&c).predicate, "rungs");
-    c.standing.rungs[1].number = Fraction("1".into());
-    assert_eq!(fault(&c).predicate, "order");
+fn evaluate_rung_entry() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{fraction, ratio};
+
+    let mut c = writers();
+    let act = opinion(&c, "c", "PB", "1", "1");
+    c.entering.current.push(act);
+    c.present.price = PriceForm::RecoverFromProduct;
+    c.standing.rungs = ["1", "2/3", "1/3", "0"].map(|r| ratio(r, &c.frame.current)).into();
+    for (gross, selected, cell) in [("163/185", "2/3", 897_755), ("209/296", "1/3", 809_701)] {
+        c.entering.completed[0].amount.number = fraction(gross);
+        let reply = run(&c, wide());
+        let Evaluation::Delivered(answer, schedule, _) = reply.result else {
+            panic!("expected delivery at {selected}, got {:?}", reply.result);
+        };
+        assert_eq!(schedule.wall.number, fraction("33/370"));
+        let AfterSolvency::Judged(judged) = answer.after else {
+            panic!("expected a funded trial at {selected}");
+        };
+        assert_eq!(judged.solution.rung.number, fraction(selected));
+        let Support::Range(b) = &judged.solution.standing[1].reduced else {
+            panic!("expected a range for B");
+        };
+        let mut a = Account::new(Operation::Evaluate, wide());
+        let loc = place(Epoch, "Epoch.trial");
+        let low = producer::Number::paid(&b.lower.0, &mut a)?;
+        let high = producer::Number::paid(&b.upper.0, &mut a)?;
+        let left = producer::Number::paid(&format!("{cell}/1000000"), &mut a)?;
+        let right = producer::Number::paid(&format!("{}/1000000", cell + 1), &mut a)?;
+        assert!(!producer::order(loc, &high, &left, &mut a)?.is_lt(), "{b:?}");
+        assert!(!producer::order(loc, &low, &right, &mut a)?.is_gt(), "{b:?}");
+        let span = producer::difference(loc, &high, &low, &mut a)?;
+        let limit = producer::Number::paid("1/1048576", &mut a)?;
+        assert!(!producer::order(loc, &span, &limit, &mut a)?.is_gt(), "{b:?}");
+    }
+    Ok(())
 }

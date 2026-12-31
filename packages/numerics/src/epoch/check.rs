@@ -212,9 +212,8 @@ struct Check {
 }
 
 impl Check {
-    // Association and Declarations precede the ledger. The caller names the greatest number of strengths
-    // (´alg:pnwidth:settings´).
-    fn through_settings<'a>(&mut self, causes: &'a Causes, recorded: &Record, most: usize) -> Checked<Maps<'a>> {
+    // Association and Declarations precede the ledger (´alg:pnwidth:settings´).
+    fn through_settings<'a>(&mut self, causes: &'a Causes, recorded: &Record) -> Checked<Maps<'a>> {
         let account = &mut self.account;
 
         // A bad caller edition must not cause a walk of the (potentially much larger) record.
@@ -246,15 +245,14 @@ impl Check {
         self.establish(record("Record.causes"));
 
         self.begin(Part::Declarations, 1)?;
-        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence, most)?;
+        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence)?;
         self.establish(field("Present.price"));
 
         Ok(maps)
     }
 
     fn verify(&mut self, causes: &Causes, recorded: &Record) -> Checked<Conclusion> {
-        // Until the trial carries the selection, only the fixed ends can reach it (´alg:pnwidth:selected´).
-        let maps = self.through_settings(causes, recorded, 2)?;
+        let maps = self.through_settings(causes, recorded)?;
         let recovered = self.books(causes, &maps)?;
         let start = self.findings.len();
         let (points, width) = self.allocation(causes, &recovered)?;
@@ -282,10 +280,11 @@ impl Check {
             &causes.frame.current,
             hulls,
         )?;
+        let strength = &selected.number;
         let standing = match &recorded.image {
             Image::Unique => self.equilibrium(causes, &recovered, &points)?,
-            Image::Trial(rows) => self.read_standings(causes, &recovered, start, rows, Some(&certificate.number))?,
-            Image::ZeroAnchor(rows) => self.read_standings(causes, &recovered, start, rows, None)?,
+            Image::Trial(rows) => self.read_standings(causes, &recovered, start, rows, strength, Some(&certificate.number))?,
+            Image::ZeroAnchor(rows) => self.read_standings(causes, &recovered, start, rows, strength, None)?,
         };
         self.capacity_and_policy(causes, &recovered.ledger)?;
         self.gates(causes, &recovered, &standing, &certificate)?;
@@ -1072,7 +1071,6 @@ fn declarations(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
-    most: usize,
 ) -> Checked {
     subjects_and_spelling(account, causes, entries)?;
     coverage(account, causes, maps)?;
@@ -1080,7 +1078,7 @@ fn declarations(
     acts::ranges(account, maps, evidence)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
     descent(account, &causes.standing.rungs, evidence)?;
-    settings(account, causes, maps, entries, evidence, most)
+    settings(account, causes, maps, entries, evidence)
 }
 
 // Each strength between the two ends against zero, then against the one before it as supplied, because whether the first
@@ -1276,7 +1274,6 @@ fn settings(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
-    most: usize,
 ) -> Checked {
     // A passed test of the next Grid is not listed here (´alg:pnwidth:declarations´).
     for (limit, form, listed) in [
@@ -1307,15 +1304,13 @@ fn settings(
     }
     let profile = &causes.standing;
     for (name, size, supported) in [
-        ("Profile.rungs", profile.rungs.len(), 2..=most),
+        ("Profile.rungs", profile.rungs.len(), 2..=usize::MAX),
         ("Profile.depth-masses", profile.depth_masses.len(), 4..=4),
         ("Profile.shape", profile.hop_shape.len(), 4..=4),
     ] {
         account.visit()?;
         if !supported.contains(&size) {
-            // The rungs come first, so a longer list of them is the row that fails (´alg:pnwidth:fixed´).
-            let reason = if profile.rungs.len() > most { "rungs" } else { "setting" };
-            return unsupported(account, field(name), reason, Operand::Length(size));
+            return unsupported(account, field(name), "setting", Operand::Length(size));
         }
     }
     for entry in entries {
@@ -1660,10 +1655,11 @@ impl Check {
         books: &books::Books,
         start: usize,
         rows: &[impl trial::Row],
+        strength: &Fraction,
         q: Option<&Fraction>,
     ) -> Checked<Vec<Standing>> {
         let findings = std::mem::take(&mut self.findings);
-        let proof = self.read_map(causes, &books.ledger, &findings[start..], rows, q);
+        let proof = self.read_map(causes, &books.ledger, &findings[start..], rows, strength, q);
         self.findings = findings;
         self.standings(causes, books, rows, &proof?)
     }
@@ -1676,6 +1672,7 @@ impl Check {
         ledger: &Ledger,
         findings: &[Finding],
         rows: &[impl trial::Row],
+        strength: &Fraction,
         q: Option<&Fraction>,
     ) -> Checked<image::Proved> {
         use books::keep_list;
@@ -1742,6 +1739,7 @@ impl Check {
             masses: &masses,
             u: &causes.present.numeraire.number,
             wall: &causes.present.wall.number,
+            strength,
         };
         self.prove(
             &causes.frame.current,

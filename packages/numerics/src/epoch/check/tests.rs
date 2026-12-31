@@ -1460,11 +1460,11 @@ fn personal_pairs() {
     assert_eq!(failed.findings.len(), check.findings.len() - 2);
 }
 
-/// Claim: The entry judges the descent before the length (´alg:pnwidth:rungs´), and the passed comparisons stand until the
+/// Claim: The entry judges descent before support (´alg:pnwidth:rungs´), and the passed comparisons stand until the
 /// failed one is paid that replaces them (´conv:pnfirst:witness´).
-/// Evidence: The settings alone accept (1,2/3,1/3,0), and the entry refuses its length. With the middle two exchanged the
-/// entry has to end at the second of them, with that comparison alone. One byte less refuses its row. The four of
-/// Declarations then have to stand, and dropping them before the payment leaves none.
+/// Evidence: The entry accepts (1,2/3,1/3,0). With the middle two exchanged it has to end at the second of them,
+/// with that comparison alone. One byte less refuses its row. The four of Declarations then have to stand. With
+/// descent restored, 25/32 must fail settings even though this empty epoch takes only the first strength.
 /// ´claim:pnwidth:entry-rungs´
 /// ´test:unit:entry-rungs´
 #[test]
@@ -1483,11 +1483,14 @@ fn entry_rungs() {
         let seen = (finding.reason, finding.place.row, finding.evidence.len());
         (seen, reply.receipt.usage.storage)
     };
-    assert_eq!(last(&causes, AMPLE.storage).0, (Some("rungs"), None, 4));
+    let reply = run(&causes, &record, AMPLE);
+    assert!(matches!(reply.result.conclusion, Conclusion::Valid(..)));
     causes.standing.rungs.swap(1, 2);
     let (seen, spent) = last(&causes, AMPLE.storage);
     assert_eq!(seen, (Some("order"), Some(2), 1));
     assert_eq!(last(&causes, spent - 1).0, (Some("limit"), None, 4));
+    causes.standing.rungs[1] = ratio("25/32", &causes.frame.current);
+    assert_eq!(last(&causes, AMPLE.storage).0, (Some("setting"), Some(1), 4));
 }
 
 /// Claim: Three strengths share one gain and pay for all findings before the first visit (´alg:pnwidth:ladder´),

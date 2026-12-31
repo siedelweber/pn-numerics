@@ -715,11 +715,10 @@ pub(super) fn refused(c: &Causes, r: &Record, want: (Place, &'static str, Shown)
     assert_eq!(reply.result, want);
 }
 
-/// Until the entries take longer lists, `rungs` names one that descends and `order` one that does not
-/// (´verif:pnwidth:rungs´).
+/// One mass or a repeated strength still fails at the entries (´verif:pnwidth:rungs´).
 fn old_request() {
     let mut runs = Runs::default();
-    for middle in ["", "1/2", "1"] {
+    for middle in ["", "1"] {
         runs.row("OldRequest", || {
             let second = find("Second").unwrap();
             let mut c = second.causes();
@@ -734,12 +733,10 @@ fn old_request() {
             let mut r = record(&c);
             sound::range(&mut r, "3", "4");
             r.image = second.image(second.claims);
-            let length = |n| Shown::One(Operand::Length(n));
             let equal = assessment::test(None, q("1"), Relation::Less, q("1"), false);
             let (field, row, reason, shown) = match middle {
-                "" => ("Profile.depth-masses", None, "setting", length(1)),
-                "1" => ("Profile.rungs", Some(1), "order", Shown::Compared(vec![equal])),
-                _ => ("Profile.rungs", None, "rungs", length(3)),
+                "" => ("Profile.depth-masses", None, "setting", Shown::One(Operand::Length(1))),
+                _ => ("Profile.rungs", Some(1), "order", Shown::Compared(vec![equal])),
             };
             refused(&c, &r, (replay::place(field, row), reason, shown));
         });

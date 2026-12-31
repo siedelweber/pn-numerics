@@ -51,7 +51,7 @@ impl Powers {
 
 /// Up to 127 places the machine shifts one. Exact squares and doublings give the rest (´alg:pnwidth:door-cost´).
 /// The decimal digits below only propose, so no grid rests on them.
-fn power(a: &mut Account, j: u32) -> Answer<Number> {
+pub(super) fn power(a: &mut Account, j: u32) -> Answer<Number> {
     let place = epoch("Epoch.trial");
     if j < u128::BITS {
         let value = 1_u128 << j;

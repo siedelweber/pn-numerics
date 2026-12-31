@@ -55,11 +55,23 @@ mod forward {
 // Only the private types and the imports differ. Supplied scores are enclosed on another account, so the receipt shows
 // only what the call spends.
 fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Reply<Result<Answer, Fault>> {
+    ask_strength(half, b, call, storage, work, "1")
+}
+
+fn ask_strength(
+    half: Operation,
+    b: u32,
+    call: Call<'_>,
+    storage: u64,
+    work: u64,
+    strength: &str,
+) -> Reply<Result<Answer, Fault>> {
     let mut a = opened(half, storage, work);
     macro_rules! enter {
         ($route:path, $numbers:path) => {{
             use $numbers as numbers;
             use $route as route;
+            let rho = numbers::Number::paid(strength, &mut opened(half, SPACE, WORK)).unwrap();
             let mut powers = route::Powers::new(32);
             let supplied = |edges: &[Edge]| -> Vec<route::Score> {
                 let (mut other, mut table) = (opened(half, SPACE, WORK), route::Powers::new(32));
@@ -90,7 +102,8 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
                     let mut roots = route::Roots::default();
                     let scores = supplied(edges);
                     let point: Vec<_> = point.iter().copied().map(fraction).collect();
-                    let mut tilt = || route::tilt(&mut a, &mut powers, b, &scores, &fraction(wall), &point, &mut roots).map(show);
+                    let mut tilt =
+                        || route::tilt(&mut a, &mut powers, b, &scores, &fraction(wall), &point, &mut roots, &rho).map(show);
                     if steps == 1 {
                         tilt()
                     } else {
@@ -122,7 +135,7 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
                             let tilted = if point.is_empty() {
                                 None
                             } else {
-                                route::tilt(&mut a, &mut powers, b, &scores, &wall, &point, &mut roots)?
+                                route::tilt(&mut a, &mut powers, b, &scores, &wall, &point, &mut roots, &rho)?
                             };
                             let current = tilted.as_ref().unwrap_or(&scores);
                             route::advance(&mut a, &mut powers, b, &mut rolling, current, &fraction(mass))?;

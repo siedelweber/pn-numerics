@@ -5,7 +5,7 @@ use std::cmp::Ordering::{Equal, Greater, Less};
 use super::super::ordering::sorted;
 use super::super::values::{Cell, Pair};
 use super::digits::{Digits, Powers, enclose, identity, product, sum};
-use super::producer::{Number, activation, order, root};
+use super::producer::{Number, first, order, root};
 use super::{Account, Epoch, Fault, Fraction, Key, Place, place, rows};
 
 const AT: Place = place(Epoch, "Epoch.trial");
@@ -163,6 +163,8 @@ pub(in crate::epoch) fn next(a: &mut Account, g: u32, pair: &Pair) -> Result<Opt
 
 /// Only incoming off-diagonal entries need an activation. At zero tilt the caller passes the bases directly
 /// (´alg:pnwidth:tilt´).
+// Justified: The eight arguments follow the independent controls of (´alg:pnwidth:roots´).
+#[expect(clippy::too_many_arguments)]
 pub(in crate::epoch) fn tilt(
     a: &mut Account,
     p: &mut Powers,
@@ -171,12 +173,13 @@ pub(in crate::epoch) fn tilt(
     wall: &Fraction,
     point: &[Fraction],
     roots: &mut Roots,
+    strength: &Number,
 ) -> Result<Option<Vec<Score>>, Fault> {
     if roots.targets.is_empty() {
-        let Some(first) = activate(a, bits + 16, bases, wall, point)? else {
+        let Some(fresh) = activate(a, bits + 16, bases, wall, point, strength)? else {
             return Ok(None);
         };
-        *roots = first;
+        *roots = fresh;
     } else {
         for pair in &mut roots.pairs {
             a.visit()?;
@@ -205,7 +208,14 @@ pub(in crate::epoch) fn tilt(
     Ok(Some(result))
 }
 
-fn activate(a: &mut Account, g: u32, bases: &[Score], wall: &Fraction, point: &[Fraction]) -> Result<Option<Roots>, Fault> {
+fn activate(
+    a: &mut Account,
+    g: u32,
+    bases: &[Score],
+    wall: &Fraction,
+    point: &[Fraction],
+    strength: &Number,
+) -> Result<Option<Roots>, Fault> {
     let mut targets = rows::<Option<usize>>(a, point.len())?;
     targets.resize(point.len(), None);
     for score in bases {
@@ -229,7 +239,7 @@ fn activate(a: &mut Account, g: u32, bases: &[Score], wall: &Fraction, point: &[
             } else {
                 (&wall.0, &w)
             };
-            *slot = cache.ask(a, [text, ""], |a| activation(s, g, a))?;
+            *slot = cache.ask(a, [text, ""], |a| first(a, s, strength, g))?;
             if slot.is_none() {
                 return Ok(None);
             }
@@ -258,7 +268,7 @@ mod tests {
     fn evaluate_power_chain() -> Result<(), Fault> {
         use std::cmp::Ordering::{Greater, Less};
 
-        use super::super::producer::{self, first};
+        use super::super::producer;
 
         let mut a = Account::new(Operation::Evaluate, super::super::tests::wide());
         let s = Number::paid("1/500", &mut a)?;

@@ -30,6 +30,7 @@ pub(in crate::epoch) struct Map<'a> {
     pub hops: &'a [Fraction],
     pub u: &'a Fraction,
     pub wall: &'a Fraction,
+    pub strength: &'a Fraction,
 }
 
 /// The reduced ranges of the standings, and the pairs of the round that proved every claim.
@@ -73,10 +74,13 @@ pub(in crate::epoch) fn raw(
     };
     let mut rolling = start(a, &mut powers, b, map.u, map.masses)?;
     let mut roots = Roots::default();
+    let trial = point
+        .map(|z| Number::paid(&map.strength.0, a).map(|strength| (z, strength)))
+        .transpose()?;
     for mass in map.hops {
         let tilted;
-        let scores = if let Some(point) = point {
-            let Some(next) = tilt(a, &mut powers, b, &bases, map.wall, point, &mut roots)? else {
+        let scores = if let Some((point, strength)) = &trial {
+            let Some(next) = tilt(a, &mut powers, b, &bases, map.wall, point, &mut roots, strength)? else {
                 return Ok(None);
             };
             tilted = next;
@@ -260,6 +264,7 @@ mod tests {
             hops: std::slice::from_ref(&one),
             u: &one,
             wall: &one,
+            strength: &one,
         };
         let hulls = [pair("3/5", "3/5"), pair("2/5", "3/5")];
         let inside = pair("139707244779579/281474976710656", "279414489559173/562949953421312");
@@ -325,6 +330,7 @@ mod tests {
             hops: std::slice::from_ref(&one),
             u: &fraction("3"),
             wall: &one,
+            strength: &one,
         };
         let mut a = Account::new(
             super::super::Operation::Check,

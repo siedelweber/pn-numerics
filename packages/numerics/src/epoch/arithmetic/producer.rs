@@ -1,8 +1,9 @@
 //! Evaluate's half of Arithmetic: exact numbers first, then questions (´dec:pninside:arithmetic´).
 //! No Check operation is used here.
 //! The trial asks for each weight (´alg:pnwidth:bases´) and, after clamping each standing, for its activation
-//! (´alg:pnwidth:one-activation´).
+//! (´alg:pnwidth:one-activation´) at the selected strength (´alg:pnwidth:first-power´).
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use super::{Permit, lend, lend_question, lend_wide};
@@ -25,15 +26,20 @@ use nrz_cas::{
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Number(String);
+pub(crate) struct Number(Cow<'static, str>);
 
 impl Number {
+    // The two fixed strengths borrow their digit, so a trial at one and a constant image pay for no strength
+    // (´alg:pnwidth:selected´). A paid copy would need neither these two nor the `Cow`, for one byte in each such call.
+    pub(in crate::epoch) const ONE: Self = Self(Cow::Borrowed("1"));
+    pub(in crate::epoch) const ZERO: Self = Self(Cow::Borrowed("0"));
+
     /// A paid copy of digits that this route has read or calculated before, such as a standing or a count. `read` would
     /// send them through an ordinary loan again (´alg:pnwidth:door-cost´). Nothing is tested here, so supplied text still
     /// goes through `read`.
     pub(in crate::epoch) fn paid(text: &str, account: &mut Account) -> Result<Self, Fault> {
         account.text(text.len())?;
-        Ok(Self(text.into()))
+        Ok(Self(Cow::Owned(text.into())))
     }
 
     pub fn text(&self) -> &str {
@@ -41,7 +47,7 @@ impl Number {
     }
 
     pub fn into_fraction(self) -> Fraction {
-        Fraction(self.0)
+        Fraction(self.0.into_owned())
     }
 }
 
@@ -112,7 +118,7 @@ fn exact(
         u64::try_from(text.len()).map_err(|_| account.fault(FaultKind::Unsupported, place, "text length"))?,
         0,
     )?;
-    Ok(Number(text))
+    Ok(Number(text.into()))
 }
 
 pub(crate) fn read(place: Place, text: &Fraction, account: &mut Account) -> Result<Number, Fault> {
@@ -200,7 +206,7 @@ fn wide_exact(
     })?;
     let text = loan.answer.map_err(|fault| nrz_fault(place, account, fault, loan.used))?;
     account.text(text.len())?;
-    Ok(Number(text.into_string()))
+    Ok(Number(text.into_string().into()))
 }
 
 pub(crate) fn wide_sum(place: Place, a: &Number, b: &Number, permit: &Permit, account: &mut Account) -> Result<Number, Fault> {
@@ -822,8 +828,6 @@ pub(crate) fn activation(s: &Number, precision: u32, account: &mut Account) -> R
 }
 
 /// One activation and, below one, the powers of its unrounded ends (´alg:pnwidth:first-power´).
-// Justified: only the control calls this until the map carries a strength (´alg:pnwidth:selected´).
-#[allow(dead_code)]
 pub(crate) fn first(a: &mut Account, s: &Number, strength: &Number, g: u32) -> Result<Option<Pair>, Fault> {
     let Some(pair) = activation(s, g, a)? else {
         return Ok(None);
@@ -952,8 +956,10 @@ mod tests {
         let third = Number("1/3".into());
         let long = wide_sum(EXPRESSION, &nine, &third, &permit, &mut account).unwrap();
         let short = wide_difference(EXPRESSION, &long, &nine, &permit, &mut account).unwrap();
-        assert_eq!((long.text(), long.0.capacity()), ("299999999999999999998/3", 23));
-        assert_eq!((short.text(), short.0.capacity()), ("1/3", 3));
+        assert_eq!(long.text(), "299999999999999999998/3");
+        assert_eq!(long.into_fraction().0.capacity(), 23);
+        assert_eq!(short.text(), "1/3");
+        assert_eq!(short.into_fraction().0.capacity(), 3);
     }
 
     /// Claim: A gain pays once for each text that it keeps, and for its whole question before the first visit.

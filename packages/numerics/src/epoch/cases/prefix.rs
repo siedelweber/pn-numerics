@@ -114,8 +114,7 @@ fn failed(sides: &str, value: impl Fn(&str) -> Value) -> Comparison {
 }
 
 /// Claim: The strengths descend as supplied before any setting counts, and the copy comes first (´alg:pnwidth:rungs´).
-/// Evidence: The two neighbours that binary64 cannot tell apart pass in one order and fail in the other. The entries still
-/// refuse the length of a list that the settings accept (´verif:pnwidth:rungs´).
+/// Evidence: The two neighbours that binary64 cannot tell apart pass in one order and fail in the other (´verif:pnwidth:rungs´).
 /// ´claim:pnwidth:prefix-lists´
 /// ´test:unit:prefix-lists´
 #[test]
@@ -153,17 +152,11 @@ fn prefix_lists() {
             depth::settings(&epoch(list), |profile| profile.rungs = rungs(copy), Some(want));
         });
     }
-    let equal = Shown::Compared(vec![failed("1 < 1", q)]);
-    for (name, list, at, reason, shown) in [
-        ("StillTooLong", "1 2/3 0", None, "rungs", Shown::One(Length(3))),
-        ("StillTooLong", GRID, None, "rungs", Shown::One(Length(4))),
-        ("StillOutOfOrder", "1 1 0", Some(1), "order", equal),
-    ] {
-        runs.row(name, || {
-            let c = epoch(list);
-            wire::refused(&c, &record(&c), (place(RUNGS, at), reason, shown));
-        });
-    }
+    runs.row("StillOutOfOrder", || {
+        let c = epoch("1 1 0");
+        let equal = Shown::Compared(vec![failed("1 < 1", q)]);
+        wire::refused(&c, &record(&c), (place(RUNGS, Some(1)), "order", equal));
+    });
     runs.finish();
 }
 

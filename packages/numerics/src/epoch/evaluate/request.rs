@@ -89,19 +89,18 @@ pub(super) struct Quantities {
 // (´alg:pnwidth:join-four´).
 pub(super) const DEPTH: usize = 4;
 
-// The four steps in their order. Each finishes before the next. The entry takes at most two strengths, because the map does
-// not raise an activation to one between them yet (´alg:pnwidth:first-power´).
+// The four steps in their order. Each finishes before the next.
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
-    prepared(account, causes, 2)
+    prepared(account, causes)
 }
 
-/// Four hops behind the opening debit, with no greatest number of strengths (´alg:pnwidth:settings´).
+/// The same steps for a caller that has paid for the opening (´alg:pnwidth:settings´).
 pub(in crate::epoch) fn settings(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
-    prepared(a, causes, usize::MAX).map(drop)
+    prepared(a, causes).map(drop)
 }
 
-fn prepared<'a>(account: &mut Account, causes: &'a Causes, most: usize) -> Result<Subject<'a>, Fault> {
+fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.import(causes)?;
     account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
     for (field, key, edition) in [
@@ -129,7 +128,7 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes, most: usize) -> Resul
     act_coverage(account, &maps)?;
     profile_coverage(account, &causes.standing, families, &maps)?;
     let subject = bounds_and_identities(account, causes, maps, quantities)?;
-    supported(account, &subject, most)?;
+    supported(account, &subject)?;
     Ok(subject)
 }
 
@@ -1127,7 +1126,7 @@ fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
 }
 
 // Step 4, settings.
-fn supported(account: &mut Account, subject: &Subject<'_>, most: usize) -> Result<(), Fault> {
+fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> {
     let causes = subject.causes;
     let quantities = &subject.quantities;
     // A small limit must hide no contradiction (´alg:pnwidth:declarations´).
@@ -1150,7 +1149,7 @@ fn supported(account: &mut Account, subject: &Subject<'_>, most: usize) -> Resul
         }
     }
     supporting_domains(account, &subject.maps.masses)?;
-    list_lengths(account, &causes.standing, most)?;
+    list_lengths(account, &causes.standing)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
         if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
@@ -1223,16 +1222,15 @@ fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result
     Ok(())
 }
 
-// Four hops ask for the rungs first and name a list with too many of them (´alg:pnwidth:settings´).
-fn list_lengths(account: &mut Account, profile: &Profile, most: usize) -> Result<(), Fault> {
-    for (field, actual, supported, excess) in [
-        ("Profile.rungs", profile.rungs.len(), 2..=most, "rungs"),
-        ("Profile.depth-masses", profile.depth_masses.len(), DEPTH..=DEPTH, "setting"),
-        ("Profile.shape", profile.hop_shape.len(), DEPTH..=DEPTH, "setting"),
+// Four hops ask for the rungs first. Only the header bounds their number (´alg:pnwidth:settings´), (´alg:pnwidth:rungs´).
+fn list_lengths(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
+    for (field, actual, supported) in [
+        ("Profile.rungs", profile.rungs.len(), 2..=usize::MAX),
+        ("Profile.depth-masses", profile.depth_masses.len(), DEPTH..=DEPTH),
+        ("Profile.shape", profile.hop_shape.len(), DEPTH..=DEPTH),
     ] {
         if !supported.contains(&actual) {
-            let reason = if actual > *supported.end() { excess } else { "setting" };
-            let fault = account.fault(FaultKind::Unsupported, place(Input, field), reason);
+            let fault = account.fault(FaultKind::Unsupported, place(Input, field), "setting");
             return Err(show(account, fault, None, Shown::One(Operand::Length(actual)))?);
         }
     }

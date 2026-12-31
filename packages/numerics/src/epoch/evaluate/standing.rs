@@ -229,7 +229,16 @@ fn anchored(
         a.visit()?;
         hops.push(a.keep(&mass.number)?);
     }
+    // A pass is always the last attempt. Without one zero is selected (´alg:pnwidth:produce´). The map gets the strength
+    // itself. The fence has scaled its pair by it already, so the end of that pair goes on as it is (´alg:pnwidth:selected´).
+    let last = &rungs[prefix.len() - 1];
+    let (rung, strength) = match verdict {
+        Verdict::Pass if prefix.len() == 1 => (last, &Number::ONE),
+        Verdict::Pass => (last, &Number::paid(&last.number.0, a)?),
+        _ => (&rungs[rungs.len() - 1], &Number::ZERO),
+    };
     let map = Map {
+        strength,
         hops: &hops,
         actors: &actors,
         cells: &cells,
@@ -237,12 +246,10 @@ fn anchored(
         u: &s.causes.present.numeraire.number,
         wall: &s.causes.present.wall.number,
     };
-    // A pass is always the last attempt. Without one zero is selected (´alg:pnwidth:produce´). The map does not raise an
-    // activation yet (´alg:pnwidth:first-power´), so it is right for a pass at one alone, and the entry admits no other.
-    let (rung, accepted) = if *verdict == Verdict::Pass {
-        (&rungs[prefix.len() - 1], propose(a, &map, &bounds, &pair.upper)?)
+    let accepted = if *verdict == Verdict::Pass {
+        propose(a, &map, &bounds, &pair.upper)?
     } else {
-        (&rungs[rungs.len() - 1], constant(a, &map, &bounds)?)
+        constant(a, &map, &bounds)?
     };
     let image = trial(a, now, &actors, &accepted)?;
     let expected = recovered(a, s, &actors, &accepted.ranges)?;

@@ -22,6 +22,7 @@ pub(in crate::epoch) struct Map<'a> {
     pub(in crate::epoch) masses: &'a [Mass<'a>],
     pub(in crate::epoch) u: &'a Fraction,
     pub(in crate::epoch) hops: &'a [Fraction],
+    pub(in crate::epoch) strength: &'a Number,
     pub(in crate::epoch) wall: &'a Fraction,
 }
 
@@ -45,7 +46,7 @@ pub(in crate::epoch) fn raw(
     for mass in map.hops {
         let tilted;
         let row = if let Some(point) = point {
-            let Some(next) = tilt(a, &mut p, b, scores, map.wall, point, &mut roots)? else {
+            let Some(next) = tilt(a, &mut p, b, scores, map.wall, point, &mut roots, map.strength)? else {
                 return Ok(None);
             };
             tilted = next;
@@ -467,6 +468,7 @@ mod tests {
             masses: &[person(), person()],
             u: &one,
             wall: &one,
+            strength: &Number::ONE,
         };
         let point = [one.clone(), one.clone()];
         let mut base = None;
