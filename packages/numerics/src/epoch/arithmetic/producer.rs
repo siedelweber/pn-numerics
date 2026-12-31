@@ -821,6 +821,86 @@ pub(crate) fn activation(s: &Number, precision: u32, account: &mut Account) -> R
     ask_width(&question, precision, account)
 }
 
+/// One activation and, below one, the powers of its unrounded ends (´alg:pnwidth:first-power´).
+// Justified: only the control calls this until the map carries a strength (´alg:pnwidth:selected´).
+#[allow(dead_code)]
+pub(crate) fn first(a: &mut Account, s: &Number, strength: &Number, g: u32) -> Result<Option<Pair>, Fault> {
+    let Some(pair) = activation(s, g, a)? else {
+        return Ok(None);
+    };
+    if strength.text() == "1" {
+        return Ok(Some(pair));
+    }
+    raise(a, &pair, strength, g)
+}
+
+/// One end in a question of its own, whose store is gone before the next one opens (´bound:pnwidth:power-memory´).
+fn endpoint(a: &mut Account, x: &Fraction, strength: &Number, g: u32) -> Result<Option<Pair>, Fault> {
+    use crate::epoch::values::Power;
+    const ROWS: usize = 2;
+
+    a.row::<Question>()?;
+    for _ in 0..ROWS {
+        a.row::<Node>()?;
+    }
+    let nodes: [Node; ROWS] = [
+        literal(&x.0, a)?,
+        Node::PositivePower(Power {
+            base: 0,
+            exponent: Number::paid(strength.text(), a)?.into_fraction(),
+        }),
+    ];
+    let question = Question {
+        pairs: vec![],
+        nodes: nodes.into(),
+        goal: Goal::Width,
+    };
+    ask_width(&question, g, a)
+}
+
+/// The low end of the low power and the high end of the high one, by monotonicity. Equal ends need one question
+/// (´alg:pnwidth:first-power´).
+pub(crate) fn raise(a: &mut Account, pair: &Pair, strength: &Number, g: u32) -> Result<Option<Pair>, Fault> {
+    width_precision(g, a)?;
+    // nrz has a fault and no answer for a base of zero. The digits are canonical, so zero and a sign show in the text and need
+    // no loan (´conv:pnwidth:first-power´).
+    if a.equal(pair.lower.0.as_bytes(), b"0")? || pair.lower.0.starts_with('-') {
+        return Ok(None);
+    }
+    let Some(low) = endpoint(a, &pair.lower, strength, g)? else {
+        return Ok(None);
+    };
+    if a.equal(pair.lower.0.as_bytes(), pair.upper.0.as_bytes())? {
+        return Ok(Some(low));
+    }
+    let Some(high) = endpoint(a, &pair.upper, strength, g)? else {
+        return Ok(None);
+    };
+    join(a, &low, &high, g)
+}
+
+/// Each answer met the tolerance separately. Their outer ends must meet it together (´conv:pnwidth:first-power´).
+pub(crate) fn join(a: &mut Account, low: &Pair, high: &Pair, g: u32) -> Result<Option<Pair>, Fault> {
+    let at = place(Projection::Epoch, "Epoch.trial");
+    let step = match g {
+        48 => "1/281474976710656",
+        64 => "1/18446744073709551616",
+        96 => "1/79228162514264337593543950336",
+        160 => "1/1461501637330902918203684832716283019655932542976",
+        _ => return Err(Stop::Identity.into_fault(a, 0)),
+    };
+    let lower = Number::paid(&low.lower.0, a)?;
+    let upper = Number::paid(&high.upper.0, a)?;
+    let width = difference(at, &upper, &lower, a)?;
+    if order(at, &width, &Number::paid(step, a)?, a)?.is_gt() {
+        return Ok(None);
+    }
+    Ok(Some(Pair {
+        lower: lower.into_fraction(),
+        upper: upper.into_fraction(),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

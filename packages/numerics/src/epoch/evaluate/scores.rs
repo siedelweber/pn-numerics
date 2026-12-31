@@ -247,6 +247,49 @@ mod tests {
     use crate::epoch::account::Usage;
     use crate::epoch::values::Operation;
 
+    /// Claim: The first power and three roots in a row hold the four cells, and no pair is wider than 2⁻⁶⁴
+    /// (´verif:pnwidth:first-power´).
+    /// Evidence: The argument lies below the floor, where a joint exponent has no answer. Ends rounded outward on the way would
+    /// still hold every cell, and only the width shows them (´arg:pninside:roots´). What a hop makes of the pairs does not
+    /// show here.
+    /// ´claim:pnwidth:evaluate-power-chain´
+    /// ´test:unit:evaluate-power-chain´
+    #[test]
+    fn evaluate_power_chain() -> Result<(), Fault> {
+        use std::cmp::Ordering::{Greater, Less};
+
+        use super::super::producer::{self, first};
+
+        let mut a = Account::new(Operation::Evaluate, super::super::tests::wide());
+        let s = Number::paid("1/500", &mut a)?;
+        let strength = Number::paid("2/3", &mut a)?;
+        let mut pair = first(&mut a, &s, &strength, 64)?.unwrap();
+        let cells = [
+            41_590_910_150_753_849_727_u128,
+            55_397_360_057_807_989_789,
+            63_934_370_203_999_781_305,
+            68_684_232_969_932_349_748,
+        ];
+        for (i, k) in cells.into_iter().enumerate() {
+            if i > 0 {
+                pair = next(&mut a, 64, &pair)?.unwrap();
+            }
+            let mut proof = Account::new(Operation::Evaluate, super::super::tests::wide());
+            let unit = Number::paid("73786976294838206464", &mut proof)?;
+            let low = Number::paid(&pair.lower.0, &mut proof)?;
+            let high = Number::paid(&pair.upper.0, &mut proof)?;
+            for (end, bound, side) in [(&low, k, Greater), (&high, k + 1, Less)] {
+                let scaled = producer::product(AT, end, &unit, &mut proof)?;
+                let edge = Number::paid(&bound.to_string(), &mut proof)?;
+                assert_ne!(order(AT, &scaled, &edge, &mut proof)?, side, "{pair:?} at {k}");
+            }
+            let width = producer::difference(AT, &high, &low, &mut proof)?;
+            let step = Number::paid("1/18446744073709551616", &mut proof)?;
+            assert!(!order(AT, &width, &step, &mut proof)?.is_gt(), "{pair:?} at {k}");
+        }
+        Ok(())
+    }
+
     /// Claim: Equal ends take the work of one root (´conv:pnwidth:roots´).
     /// Evidence: Asking twice gives the same pair. Compare work against one direct loan with the literal
     /// and one equality test. A second loan or an unpaid comparison changes the spend.
