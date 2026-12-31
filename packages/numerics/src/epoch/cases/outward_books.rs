@@ -229,7 +229,7 @@ fn stopped(id: &str) -> Numbers {
 /// Both ends of the hull of this person. Where nothing of another rate comes in, both are their own rate.
 #[rustfmt::skip]
 pub(super) fn ends(id: &str, who: &str, rate: &'static str) -> [&'static str; 2] {
-    match (id, who) {
+    match (write::base_id(id), who) {
         (_, "B") if write::terms(id).is_some() => [rate, "1"],
         ("Q9", "B") => ["0", "1"],
         ("Q10" | "Q11" | "Q19" | "Q20" | "RootFirst", "B") => ["71/111", "1"],
@@ -240,7 +240,11 @@ pub(super) fn ends(id: &str, who: &str, rate: &'static str) -> [&'static str; 2]
         ("Q33" | "ThreeHulls", "B") => ["2", "4"],
         ("Straddle" | "LargeUnit" | "BigWall", "B") => ["1/10", "3/5"],
         ("SettledStraddle", "B") => ["203882/274125", "1"],
-        ("TrialFirst" | "TrialRoot" | "WideSupport", "B") => ["9/10", "1"],
+        ("TrialFirst" | "TrialRoot" | "WideSupport" | "Door" | "Doubled", "B") => ["9/10", "1"],
+        ("Poor", "B") => ["1/20", "1/10"],
+        ("Crowded", "B") => ["3/50", "19/200"],
+        ("Chain", "A") => ["1/10", "1/5"],
+        ("Chain", "B") => ["1/20", "1/5"],
         ("BigFull", "B") => ["1", write_books::numbers(id).people[0].standing[0]],
         _ => [rate, rate],
     }

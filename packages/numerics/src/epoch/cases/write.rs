@@ -15,9 +15,9 @@ pub(super) const ROWS: &[Row] = &[
     // R · acts + c C→PC; anchors + C→PC,c; +d C→PB(1,1); +e C→PA(1,1); +f A→PC(1,1); F A = 80/37; F B = 151/37; F + C 231/37; K = 5; d = 1/20; order acts = f,e,d,c,b,a; order F = B,C,A; record: support = [5/4,8]
     Row::new("ThreeHulls", "rejects K, P", "K", "Present.K", &[None], "6 ≤ 5", "capacity"),
     // Q1 · F B = 363/370; d = 39/40; K = 2; record: support = [0,1]
-    Row::new("TrialFirst", "Trial", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
+    Row::new("TrialFirst", "rejects K", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
     // TrialFirst · c.y = 1/100
-    Row::new("TrialRoot", "Trial", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
+    Row::new("TrialRoot", "rejects K, O", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
     // TrialFirst · record: support = [0,4]
     Row::new("WideSupport", "as TrialFirst", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · record: attempts = []; the short storage limit
@@ -38,15 +38,15 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("LowHold", "OK", "OK", "", &[None], "–", ""),
     Row::new("Double", "OK", "OK", "", &[None], "–", ""),
     Row::new("Band", "OK", "OK", "", &[None], "–", ""),
-    Row::new("Down", "Trial", "OK", "Epoch.trial", &[None], "–", "trial"),
-    Row::new("Short", "Trial", "OK", "Epoch.trial", &[None], "–", "trial"),
-    Row::new("Reach", "Trial", "OK", "Epoch.trial", &[None], "–", "trial"),
+    Row::new("Down", "OK", "OK", "", &[None], "–", ""),
+    Row::new("Short", "OK", "OK", "", &[None], "–", ""),
+    Row::new("Reach", "OK", "OK", "", &[None], "–", ""),
     Row::new("Announce", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
     Row::new("Carry", "Barrier", "Barrier", "Present.d", &[None], "–", "next policy"),
     Row::new("HoldLow", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
     Row::new("UpInverse", "Open", "Open", "Present.w", &[None], "–", "target"),
-    Row::new("DownInverse", "Trial", "Open", "Present.w", &[None], "–", "target"),
-    Row::new("FloorInverse", "Trial", "Open", "Present.w", &[None], "–", "target"),
+    Row::new("DownInverse", "Open", "Open", "Present.w", &[None], "–", "target"),
+    Row::new("FloorInverse", "Open", "Open", "Present.w", &[None], "–", "target"),
     Row::new("ZeroByTenth", "OK", "OK", "", &[None], "–", ""),
     Row::new("ZeroByHundredth", "OK", "OK", "", &[None], "–", ""),
     Row::new("Sharp", "Open", "OK", "", &[None], "–", ""),
@@ -71,6 +71,9 @@ pub(super) const ROWS: &[Row] = &[
 
 /// The row that has the books of this one.
 pub(super) fn base_id(id: &str) -> &str {
+    if let Some(epoch) = whole::epoch(id) {
+        return epoch;
+    }
     declared::find(id).map_or_else(|| id.strip_prefix("Metric").unwrap_or(id), |row| row.1)
 }
 
@@ -120,7 +123,12 @@ fn fence(id: &str) -> Option<(&'static str, [u64; 2])> {
         }
         "Q9" | "Q12" | "Q14" => ("1", [16_761_213_361, 1_098_462_878_870_896]),
         "ThreeHulls" | "Q15" | "Q16" | "Q17" | "Q18" | "Q33" | "Q38" | "Q39" => ("2", [33_522_426_723, 2_196_925_757_741_793]),
-        "TrialFirst" | "TrialRoot" | "WideSupport" | "NoAttempt" => ("1/10", [0, 109_846_287_887_089]),
+        "TrialFirst" | "TrialRoot" | "WideSupport" | "NoAttempt" | "Door" | "Doubled" => {
+            ("1/10", [1_676_121_336, 109_846_287_887_089])
+        }
+        "Poor" => ("1/20", [838_060_668, 54_923_143_943_544]),
+        "Crowded" => ("7/200", [475_049_843, 31_132_866_533_332]),
+        "Chain" => ("3/20", [2_514_182_004, 164_769_431_830_634]),
         "TargetFirst" => ("1/2", [6_786_426_333, 444_755_236_190_461]),
         "BigFull" => (write_books::big_width(), [0, 403_926_459_185_452]),
         "BigWall" => ("1/2", [0, 0]),
@@ -128,12 +136,12 @@ fn fence(id: &str) -> Option<(&'static str, [u64; 2])> {
         "HoldNew" | "LowHold" | "HoldLow" => ("13/50", [4_357_915_474, 285_600_348_506_433]),
         "Double" => ("7/10", [4_641_987_431, 304_217_288_320_690]),
         "Band" => ("8/25", [4_343_312_853, 284_643_351_161_895]),
-        "Down" => ("1/10", [0, 88_951_047_238_092]),
-        "Short" => ("1/10", [0, 15_082_810_888_185]),
-        "Reach" => ("1/10", [0, 102_346_112_245_028]),
+        "Down" => ("1/10", [1_357_285_266, 88_951_047_238_092]),
+        "Short" => ("1/10", [230_145_429, 15_082_810_888_185]),
+        "Reach" => ("1/10", [1_561_677_738, 102_346_112_245_028]),
         "UpInverse" => ("27/100", [4_525_527_607, 296_584_977_295_142]),
-        "DownInverse" => ("8/27", [0, 263_558_658_483_236]),
-        "FloorInverse" => ("8/31", [0, 264_118_999_342_008]),
+        "DownInverse" => ("8/27", [4_021_585_975, 263_558_658_483_236]),
+        "FloorInverse" => ("8/31", [4_030_136_098, 264_118_999_342_008]),
         "Sharp" => (
             "4835703278458516698824704/17969816514026198683748095",
             [4_510_466_444, 295_597_928_920_134],
@@ -154,12 +162,20 @@ pub(super) fn open(id: &str) -> bool {
     fence(id).is_some()
 }
 
+/// Whether the fence of Evaluate ends at or below one, so that it needs a Trial.
+pub(super) fn positive(id: &str) -> bool {
+    fence(id).is_some_and(|(_, [below, _])| (1..1_u64 << 32).contains(&below))
+}
+
 pub(super) fn width(id: &str) -> &'static str {
     fence(id).map_or("0", |(width, _)| width)
 }
 
 /// The support that the supplied record states for its only attempt.
 pub(super) fn support(id: &str) -> [&'static str; 2] {
+    if let Some(ends) = whole::support(id) {
+        return ends;
+    }
     match id {
         "TargetFirst" => ["5/4", "8"],
         _ if terms(id).is_some() && open(id) => ["0", "4"],
@@ -206,14 +222,10 @@ pub(super) fn cell(below: u64, bits: u32) -> Support {
     range(&end(below), &end(below + 1))
 }
 
-/// Claim: Exact prices, undecided branches and policy barriers have different public evidence (´alg:pnwidth:show´).
-/// Evidence: Both answers on the hand record, Check again on the record that Evaluate delivers, and one changed field at a
-/// time in a copy of the schedule by hand (´verif:pnwidth:lead´) (´verif:pnwidth:delivery´).
-/// ´test:unit:first-verdicts´
-#[test]
-fn first_verdicts() {
+/// Both calls on the rows whose fence passes, or on all others.
+fn compared(passes: bool) -> Runs {
     let mut runs = Runs::default();
-    for row in ROWS {
+    for row in ROWS.iter().filter(|row| positive(row.id) == passes) {
         runs.row(row.id, || {
             let (c, r) = inputs::input(row.id);
             let mut calls = Runs::default();
@@ -221,6 +233,26 @@ fn first_verdicts() {
             calls.finish();
         });
     }
+    runs
+}
+
+/// Claim: Behind a passed fence Evaluate goes down from the lower edge, and Check recovers the same price from the Trial
+/// that comes out (´alg:pnwidth:probe´), (´verif:pnwidth:delivery´).
+/// Evidence: The five prices after a pass, and two epochs with one act too many (´verif:pnwidth:order´). Every row asks for
+/// activations, so they run beside the others.
+/// ´test:unit:verdicts-after-a-pass´
+#[test]
+fn verdicts_after_a_pass() {
+    compared(true).finish();
+}
+
+/// Claim: Exact prices, undecided branches and policy barriers have different public evidence (´alg:pnwidth:show´).
+/// Evidence: Both answers on the hand record, Check again on the record that Evaluate delivers, and one changed field at a
+/// time in a copy of the schedule by hand (´verif:pnwidth:lead´) (´verif:pnwidth:delivery´).
+/// ´test:unit:first-verdicts´
+#[test]
+fn first_verdicts() {
+    let mut runs = compared(false);
     for &(name, id, field, reason) in CHANGES {
         runs.row(name, || altered(name, id, field, reason));
     }

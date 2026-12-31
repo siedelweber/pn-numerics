@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod projection;
 
 // The policy of S10 is a literal of 2467 bytes with two components of 4093 bits. Those of S3 and S4 are half as long.
-fn bounds() -> Limits {
+pub(super) fn bounds() -> Limits {
     Limits {
         work: 200_000_000,
         literal_bytes: 4096,
@@ -353,7 +353,7 @@ fn at_open_hull(id: &str, causes: &Causes, reference: &OrdinaryPrepared, now: Re
     use crate::evidence::controller::Stage;
     let row = registrations::named(id);
     Answer::checked(&replay::recovered(id)).agree(reference);
-    // A missing Trial ends Check at the tag. Evaluate stops before it can supply the map.
+    // Behind a missing Trial nothing is recovered at zero tilt.
     if !matches!(row.check, "MissingTrial" | "Root") {
         judged(id, &assessment::assessment(id), reference, now);
     }
@@ -451,7 +451,7 @@ fn reference_common() {
     runs.row("B", || compare("B"));
     let rows = registrations::ROWS.iter().chain(opinions::ROWS);
     for row in rows.chain(outward::ROWS).chain(write::ROWS) {
-        let answered = matches!(row.eval, "OK" | "Trial" | "Root" | "Barrier" | "Open");
+        let answered = matches!(row.eval, "OK" | "Root" | "Barrier" | "Open");
         let common = answered || row.eval.starts_with("rejects") || (row.eval, row.check) == ("Size", "OK");
         if common && row.id != "S6" {
             runs.row(row.id, || compare(row.id));

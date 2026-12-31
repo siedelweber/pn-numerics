@@ -648,6 +648,12 @@ mod tests {
         s.u = Number::paid(&power(4095), &mut a)?;
         let stop = recovered(&mut a, &s, &actors, &ranges("1", "2")).unwrap_err();
         assert_eq!((stop.place, stop.predicate), (at(place(Input, FUNDS), 0), "size"));
+        let product = Shown::Calculation {
+            operation: "multiply",
+            column: Some("full"),
+            term: None,
+        };
+        assert_eq!(stop.witness.as_ref().map(|witness| &witness.shown), Some(&product));
         let mut sent = original.clone();
         let Support::Range(ends) = &mut sent[1].full else {
             panic!("missing full range")

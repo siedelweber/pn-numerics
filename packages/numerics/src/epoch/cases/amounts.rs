@@ -20,7 +20,7 @@ pub(super) struct Numbers {
     /// Amount, count, debit and balance.
     pub totals: [&'static str; 4],
     pub slack: &'static str,
-    /// Act, author and reduced standing.
+    /// Act, author and reduced standing. A colon stands between the two ends of a range, also in a full standing.
     pub stamps: &'static [(&'static str, &'static str, &'static str)],
     /// Sum, mean, headroom and the count times the threshold. A colon stands between the two ends of a range.
     pub door: [&'static str; 4],

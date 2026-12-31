@@ -45,6 +45,7 @@ mod sound;
 mod spread;
 mod trial;
 mod verdict;
+mod whole;
 mod wide;
 mod write;
 mod write_books;

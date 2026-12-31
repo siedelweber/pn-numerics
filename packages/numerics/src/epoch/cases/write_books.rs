@@ -58,7 +58,7 @@ pub(super) fn numbers(id: &str) -> Numbers {
             stamps: &[("a", "A", "34/25"), ("b", "B", "22/7"), ("c", "C", "22/13"), ("d", "C", "22/13"), ("e", "C", "22/13"), ("f", "A", "34/25")],
             door: ["24888/2275", "4148/2275", "879906/84175", "18/37"], capacity: "5", policy: "1/20", next_price: "3/37",
         },
-        // Evaluate stops in all of these. TrialRoot shows nothing after its books and hulls.
+        // Only Check shows these standings, at zero tilt. TrialRoot shows nothing after its books and hulls.
         "TrialFirst" | "TrialRoot" | "WideSupport" => Numbers {
             capacity: "2", slack: "-1", door: ["147/50", "", "", "117/40"],
             ..reached(
@@ -72,7 +72,7 @@ pub(super) fn numbers(id: &str) -> Numbers {
         },
         "BigFull" => big_full(),
         "BigWall" => big_wall(),
-        _ => panic!("missing books for {id}"),
+        _ => whole::numbers(id).unwrap_or_else(|| panic!("missing books for {id}")),
     }
 }
 

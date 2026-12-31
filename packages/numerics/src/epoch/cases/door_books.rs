@@ -96,7 +96,7 @@ fn linear(n: &str, k: i32, beside: i32) -> String {
 }
 
 /// The books keep their long texts for the whole run.
-fn kept(text: String) -> &'static str {
+pub(super) fn kept(text: String) -> &'static str {
     text.leak()
 }
 

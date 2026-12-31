@@ -1187,3 +1187,11 @@ fn evaluate_record_copy() -> Result<(), Fault> {
     }
     Ok(())
 }
+
+/// The assessment of an epoch whose standings are given and not searched, and whether every gate passes
+/// (´verif:pnwidth:safety´).
+pub(in crate::epoch) fn on_standings(c: &Causes, solution: Solution) -> Result<(Assessment, bool), Fault> {
+    let a = &mut Account::new(Operation::Evaluate, wide());
+    let s = prepare(a, c)?;
+    assess(a, &s, |_, _, _, _| Ok(solution))
+}

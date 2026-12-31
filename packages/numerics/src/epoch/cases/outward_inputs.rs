@@ -5,7 +5,8 @@ use opinion_inputs::{NEIGHBOR, SMALL, member, opinion, order};
 
 pub(super) fn parent(id: &str) -> &'static str {
     match id {
-        _ if write::terms(id).is_some() => "Q1",
+        _ if whole::epoch(id) == Some("Chain") => "V3",
+        _ if whole::epoch(id).is_some() || write::terms(id).is_some() => "Q1",
         "Q2" | "Q5" | "Q9" | "Q31" | "H-P9" | "H-P10" | "H-P22" | "Straddle" | "SettledStraddle" | "HalfEmission"
         | "TrialFirst" | "BigFull" => "Q1",
         "LargeUnit" | "BigWall" => "Straddle",
@@ -65,6 +66,7 @@ fn reverse_maps(c: &mut Causes) {
 pub(super) fn sides(id: &str, r: &mut Record) {
     let [lower, upper] = write::support(id);
     sound::range(r, lower, upper);
+    r.image = whole::image(id);
     let c = &mut r.causes;
     match id {
         _ if declared::own(id) => r.attempts[0].mc = write::fresh(id, Operation::Evaluate).expect("an open hull"),
@@ -88,6 +90,9 @@ pub(super) fn sides(id: &str, r: &mut Record) {
 
 /// A row with the numbers of `write::terms`, whose Representations may be declared anew.
 fn delivery(id: &str, [wall, price, u, next, policy, _]: [&str; 6], c: &mut Causes) {
+    if id == "DownToGrid" {
+        c.entering.completed.reverse();
+    }
     if id == "WallFloorCoin" {
         // Everything is exchanged, but A still stands first in F.
         actors(c, &["B", "A"]);
@@ -121,6 +126,9 @@ fn delivery(id: &str, [wall, price, u, next, policy, _]: [&str; 6], c: &mut Caus
 pub(super) fn edit(id: &str, c: &mut Causes) {
     if let Some(terms) = write::terms(id) {
         return delivery(id, terms, c);
+    }
+    if whole::epoch(id).is_some() {
+        return whole::edit(id, c);
     }
     match id {
         "Q1" => opinion(c, "c", "A", "PB", "1", "1"),

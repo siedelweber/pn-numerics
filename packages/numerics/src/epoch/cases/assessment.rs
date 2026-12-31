@@ -23,9 +23,36 @@ pub(super) fn point(n: &str) -> Support {
     exact(q(n))
 }
 /// An exact number, or both ends of a range with a colon between them (´def:pnwidth:aggregates´).
-fn aggregate(n: &str) -> Support {
+pub(super) fn aggregate(n: &str) -> Support {
     n.split_once(':')
         .map_or_else(|| point(n), |(lower, upper)| write::range(lower, upper))
+}
+/// The same as an amount (´alg:pnwidth:recover´).
+fn full(unit: &Key, n: &str) -> Support {
+    let mut support = aggregate(n);
+    let quantity = Quantity::Amount(unit.clone());
+    match &mut support {
+        Support::Exact(value) => value.quantity = quantity,
+        Support::Range(range) => range.quantity = quantity,
+    }
+    support
+}
+/// A standing against a number. The two ends of a range decide by themselves (´alg:pnwidth:write´).
+fn minimum(who: &str, standing: &str, n: &str, pass: bool) -> Comparison {
+    let verdict = if standing.contains(':') {
+        whole::at_most(n, standing)
+    } else if pass {
+        Verdict::Pass
+    } else {
+        Verdict::Fail
+    };
+    Comparison::Tested(Tested {
+        subject: Some(actor(who)),
+        left: aggregate(standing),
+        relation: GreaterEqual,
+        right: point(n),
+        verdict,
+    })
 }
 /// The door of Evaluate with the mean on the left, or that of Check with the sum (´alg:pnwidth:door-test´).
 pub(super) fn door(data: &Numbers, left: &str, right: &str) -> Comparison {
@@ -63,6 +90,9 @@ pub(super) fn wall(id: &str) -> &'static str {
     if let Some(row) = write::terms(id) {
         return row[0];
     }
+    if let Some(wall) = whole::wall(id) {
+        return wall;
+    }
     match id {
         "S13" => "1/12",
         "W12" => "60/703",
@@ -88,6 +118,7 @@ pub(super) fn price(id: &str) -> &'static str {
         "W12" => "120/703",
         // The debit of B, who has one act.
         "BigFull" | "BigWall" | "LongMean" | "Policy" => numbers(id).people[1].books[2],
+        _ if whole::epoch(id).is_some() => numbers(id).people[1].books[2],
         _ => wall(id),
     }
 }
@@ -129,10 +160,14 @@ fn solvency(p: &Person, u: &Key, n: &str, pass: bool) -> Personal {
 }
 
 pub(super) fn assessment(id: &str) -> Assessment {
-    let data = numbers(id);
+    filled(id, &numbers(id), None)
+}
+
+/// The assessment with these books. Behind a Trial stands the upper end of its fence.
+pub(super) fn filled(id: &str, data: &Numbers, fence: Option<&str>) -> Assessment {
     let u = unit(id);
     let mut ledger = Ledger {
-        acts: charges(id, &data, &u),
+        acts: charges(id, data, &u),
         authors: vec![],
         total: columns(&u, data.totals),
     };
@@ -165,7 +200,7 @@ pub(super) fn assessment(id: &str) -> Assessment {
     let after = if data.stamps.is_empty() {
         AfterSolvency::Inapplicable
     } else {
-        AfterSolvency::Judged(Box::new(admission(id, &data, &u)))
+        AfterSolvency::Judged(Box::new(admission(id, data, &u, fence)))
     };
     Assessment {
         ledger,
@@ -185,7 +220,7 @@ pub(super) fn assessment(id: &str) -> Assessment {
     }
 }
 
-fn solution(id: &str, data: &Numbers, u: &Key) -> Solution {
+fn solution(id: &str, data: &Numbers, u: &Key, fence: Option<&str>) -> Solution {
     let mut sources = vec![];
     let mut hulls = vec![];
     let mut standing = vec![];
@@ -201,7 +236,7 @@ fn solution(id: &str, data: &Numbers, u: &Key) -> Solution {
             .collect()
     });
     for p in &data.people {
-        let [rate, full, emission] = p.standing;
+        let [rate, amount, emission] = p.standing;
         let a = actor(p.who);
         sources.push(Source {
             actor: a.clone(),
@@ -216,8 +251,8 @@ fn solution(id: &str, data: &Numbers, u: &Key) -> Solution {
         });
         standing.push(Standing {
             actor: a,
-            reduced: point(data.stamp(p.who)),
-            full: exact(amount(u, full)),
+            reduced: aggregate(data.stamp(p.who)),
+            full: full(u, amount),
         });
     }
     let mut attempts = record(&base()).attempts;
@@ -231,18 +266,18 @@ fn solution(id: &str, data: &Numbers, u: &Key) -> Solution {
         standing,
         width: point(write::width(id)),
         attempts,
-        rung: q(if write::open(id) { "0" } else { "1" }),
+        rung: q(if write::open(id) && fence.is_none() { "0" } else { "1" }),
         image: Image::Unique,
     }
 }
 
-fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
+fn admission(id: &str, data: &Numbers, u: &Key, fence: Option<&str>) -> Admission {
     let mut safety = vec![];
     let mut thresholds = vec![];
     let mut stamps = vec![];
     let floor = if data.policy_holds() { data.policy } else { wall(id) };
     for p in &data.people {
-        let compare = |n, pass| test(Some(actor(p.who)), q(data.stamp(p.who)), GreaterEqual, q(n), pass);
+        let compare = |n: &str, pass| minimum(p.who, data.stamp(p.who), n, pass);
         let wall = compare(wall(id), p.passes[2]);
         safety.push(Personal {
             actor: actor(p.who),
@@ -258,13 +293,13 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
         stamps.push(Stamp {
             act: act(a),
             author: actor(owner),
-            reduced: point(n),
+            reduced: aggregate(n),
         });
     }
     let [sum, mean, headroom, _] = data.door;
     Admission {
-        solution: solution(id, data, u),
-        certificate: test(None, q("0"), LessEqual, q("1"), true),
+        solution: solution(id, data, u, fence),
+        certificate: test(None, q(fence.unwrap_or("0")), LessEqual, q("1"), true),
         stamps,
         stamp_sum: aggregate(sum),
         mean: Some(aggregate(mean)),
@@ -280,7 +315,7 @@ pub(super) fn schedule(id: &str) -> Schedule {
     let (n, announced) = match id {
         "V20" | "V22" => ("37", ""),
         "V21" => ("370", ""),
-        "W1" => ("3", ""),
+        "W1" | "DoorPasses" => ("3", ""),
         "W12" => ("3/2", ""),
         "V25" => ("1", "3/37"),
         "N10" => ("1", "1/20"),

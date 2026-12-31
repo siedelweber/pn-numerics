@@ -1,6 +1,7 @@
 //! The rows of a Trial as Check reads them (´verif:pnwidth:trial-rows´), (´verif:pnwidth:trial-entry´). Each changes one
 //! Trial and says how Check ends. The epochs write their Actors in capitals, so A is the Key of kind 1 with that byte.
-//! Two more stand in write.rs: `TrialFirst` lacks the Trial that it needs, and `WideSupport` needs none.
+//! Two more stand in write.rs: `TrialFirst` lacks the Trial that it needs, and `WideSupport` needs none. In whole.rs
+//! `WholeHulls` goes on to the gates with the Trial that every row here begins with.
 use super::super::account::{Phase, Receipt};
 use super::super::arithmetic::questions::gain::{OPENING, ROOM};
 use super::super::arithmetic::questions::stop;
@@ -114,7 +115,6 @@ const KINDS: &[(&str, Edit, Last)] = &[
 /// `AttemptSize` fixes the cause that an oversized number of a Trial has to share.
 #[rustfmt::skip]
 const EPOCH: &[(&str, &str, Part, Edit, Last)] = &[
-    ("WholeHulls", "TrialFirst", Equilibrium, |_, _| {}, ("Epoch.trial", None, "", "trial", "")),
     ("SurplusTrial", "WideSupport", Equilibrium, |_, _| {}, (T, None, "", "extra", "Unique, Trial")),
     ("AttemptFirst", "TrialFirst", Attempts, |r, v| { r.attempts.clear(); v[B].point.number = number("01"); }, NO_ATTEMPT),
     ("AttemptSize", "TrialFirst", Attempts, |r, _| r.attempts[0].mc = write::range(&BOUNDARY[1], "1"), ("Record.attempts.support.low", Some(0), "", "size", "Z")),
@@ -172,7 +172,7 @@ fn finding(part: Part, (field, index, who, reason, text): Last) -> Finding {
         Some((expected, actual)) => Some(both(word(expected), word(actual))),
         None => Some(Shown::One(word(text))),
     };
-    let waits = matches!(reason, "size" | "limit" | "trial") || text.starts_with("9 ");
+    let waits = matches!(reason, "size" | "limit") || text.starts_with("9 ");
     Finding {
         part,
         place: if field == "account" { ACCOUNT } else { place(field, index) },
@@ -193,7 +193,7 @@ fn ends(want: &Finding, end: &Conclusion, receipt: &Receipt, spent: Option<(Cate
     assert_eq!(want.state, Unresolved);
     let why = want.reason.unwrap();
     let cause = match why {
-        "kind" | "trial" => Cause::Input,
+        "kind" => Cause::Input,
         "limit" if want.place == ACCOUNT => Cause::Limit,
         _ => Cause::Nrz,
     };
@@ -360,8 +360,7 @@ fn trial_payments() {
     runs.finish();
 }
 
-/// Claim: The selection of the attempt decides which Image belongs here, and an accepted Trial ends before its map
-/// (´alg:pnwidth:trial-form´), (´conv:pnwidth:trial-join´).
+/// Claim: The selection of the attempt decides which Image belongs here (´alg:pnwidth:trial-form´).
 /// Evidence: One Trial at both selections and at width zero, beside an attempt that is refused, and one byte too little for a
 /// comparison whose Actor is paid.
 /// ´test:unit:trial-epoch´

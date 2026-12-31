@@ -41,7 +41,7 @@ impl Row {
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
             "Size H(A)" | "Size H(B)" => Allocation,
-            "Trial" | "MissingTrial" | "Root" | "Size E(A)" | "Size E(B)" => Equilibrium,
+            "MissingTrial" | "Root" | "E(A)" | "E(B)" | "Size E(A)" | "Size E(B)" => Equilibrium,
             "MT" | "XT" | "CT" | "Size T" => Attempts,
             "K" => Capacity,
             "P" => Policy,
@@ -55,9 +55,10 @@ impl Row {
         let (_, who) = self.check.strip_suffix(')')?.split_once('(')?;
         Some(inputs::actor(who))
     }
-    /// Whether Check ends at a gate that fails or at a barrier behind all of them.
+    /// Whether Check ends at an image or a gate that fails or at a barrier behind all of them.
     pub(super) fn fails(&self) -> bool {
-        matches!(self.check, "K" | "P" | "O" | "Barrier" | "Open") || self.check.starts_with("L(") || self.check.starts_with("S(")
+        matches!(self.check, "K" | "P" | "O" | "Barrier" | "Open")
+            || ["L(", "E(", "S("].iter().any(|part| self.check.starts_with(part))
     }
     pub(super) fn accepts(&self, p: Place) {
         let projection = if self.field.starts_with("Epoch.") {
@@ -629,7 +630,7 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
         j.conclusion
     );
     let (last, previous) = j.findings.split_last().expect("deciding finding");
-    if row.check.starts_with('U') || row.check.starts_with("Size") || matches!(row.check, "Trial" | "Root") {
+    if row.check.starts_with('U') || row.check.starts_with("Size") || row.check == "Root" {
         let Conclusion::NotEstablished(f) = &j.conclusion else {
             panic!("expected unresolved {j:?}")
         };
@@ -664,7 +665,8 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
         row.accepts(last.place);
         assert_eq!(detail, None);
         // Both ends are compared. A support that excludes the range is not asked for its rung.
-        assert_eq!(last.evidence, replay::attempt(row.id).evidence[..2], "{}", row.id);
+        let attempt = replay::attempt(row.id, write::support(row.id));
+        assert_eq!(last.evidence, attempt.evidence[..2], "{}", row.id);
         before = &[];
     } else if row.word == "range" || matches!(row.id, "D37" | "D43") {
         // Check lists the failed comparison as evidence. Only a range has a witness beside it, which names the
@@ -718,7 +720,7 @@ fn established(row: &Row) -> Vec<Finding> {
         "Size E(A)" => replay::before_stop(base),
         "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
-        "MT" | "XT" | "CT" | "Trial" | "MissingTrial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
+        "MT" | "XT" | "CT" | "MissingTrial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
         _ => recovered("R").findings,
     };
     findings.retain(|f| {
@@ -764,11 +766,12 @@ fn compare_check(id: &str, c: &Causes, j: &Judgment) {
 }
 
 fn compare_answer(id: &str, c: &Causes, result: &Evaluation) {
-    assert_eq!(*result, answer(id, c), "{id} Evaluate");
+    assert_eq!(*result, answer(id, c, assessment::assessment(id)), "{id} Evaluate");
 }
 
-fn answer(id: &str, c: &Causes) -> Evaluation {
-    let a = Box::new(assessment::assessment(id));
+/// What Evaluate says with this assessment, whose image goes into the record.
+pub(super) fn answer(id: &str, c: &Causes, assessment: Assessment) -> Evaluation {
+    let a = Box::new(assessment);
     match named(if id == "L17" { "P1" } else { id }).eval {
         "Barrier" => Evaluation::Undelivered(a, replay::barrier(id)),
         "Open" => Evaluation::Undelivered(a, replay::undecided(id)),
@@ -777,6 +780,9 @@ fn answer(id: &str, c: &Causes) -> Evaluation {
             let mut proof = record(c);
             if let Some(s) = write::fresh(id, Operation::Evaluate) {
                 proof.attempts[0].mc = s;
+            }
+            if let AfterSolvency::Judged(b) = &a.after {
+                proof.image = b.solution.image.clone();
             }
             Evaluation::Delivered(a, Box::new(assessment::schedule(id)), Box::new(proof))
         }
@@ -792,6 +798,7 @@ pub(super) fn named(id: &str) -> &'static Row {
         .chain(door_books::ROWS)
         .chain(declared::ROWS)
         .chain(declared::MEASURED)
+        .chain(whole::ROWS)
         .find(|row| row.id == id)
         .unwrap_or_else(|| panic!("no row {id}"))
 }
@@ -809,9 +816,6 @@ pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
         let Evaluation::Stopped(f, diagnostics) = &reply.result else {
             panic!("expected {} {}, got {:?}", expected.eval, expected.word, reply.result)
         };
-        // Behind this stop Check can go on, and then the row names the end of Check.
-        let trial = Row::new(expected.id, "Trial", "Trial", "Epoch.trial", &[None], "–", "trial");
-        let expected = if expected.eval == "Trial" { &trial } else { expected };
         fault(expected, f, &reply.receipt);
         assert!(diagnostics.is_empty() || !write::open(expected.id), "{diagnostics:?}");
         for d in diagnostics {
@@ -834,6 +838,17 @@ pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
     let room = write_limits::room(id, Operation::Check);
     runs.row(&format!("{id} Check"), || replay_one(row, c, &check::run(c, r, room)));
     if row.eval == "–" {
+        return;
+    }
+    // At an open hull such a row changes only the record. The same causes would cost every gain once more.
+    if let Some(same) = row.eval.strip_prefix("as ")
+        && write::open(id)
+    {
+        runs.row(&format!("{id} causes"), || assert_eq!(*c, input(same).0));
+        return;
+    }
+    if write::positive(id) {
+        runs.row(&format!("{id} Evaluate"), || whole::produce(row, c));
         return;
     }
     let e = evaluate::run(c, write_limits::room(id, Operation::Evaluate));

@@ -92,12 +92,17 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("H-P22", "as Q1", "Bind", "Record.causes.Entering.current.mandatory", &[Some(2)], "Opinion reaction V(1) versus V(0)", "binding"),
 ];
 
-/// The failed comparison that a row states as text, such as *A: 0 ≥ 3/37* or *3 ≤ 2*.
+/// The failed comparison that a row states as text, such as *A: 0 ≥ 3/37* or *3 ≤ 2*. With a question mark behind it the
+/// comparison is open.
 pub(super) fn comparison(row: &Row) -> Comparison {
-    use assessment::{amount, count, q, test, unit};
-    let (who, pair) = match row.operand.split_once(": ") {
+    use assessment::{aggregate, amount, count, unit};
+    let (text, verdict) = match row.operand.strip_suffix(" ?") {
+        Some(text) => (text, Verdict::Indecisive),
+        None => (row.operand, Verdict::Fail),
+    };
+    let (subject, pair) = match text.split_once(": ") {
         Some((who, pair)) => (Some(inputs::actor(who)), pair),
-        None => (None, row.operand),
+        None => (None, text),
     };
     let (relation, sign) = if pair.contains('≥') {
         (Relation::GreaterEqual, " ≥ ")
@@ -106,11 +111,17 @@ pub(super) fn comparison(row: &Row) -> Comparison {
     };
     let (left, right) = pair.split_once(sign).unwrap();
     let value = |n| match row.word {
-        "capacity" => count(n),
-        "solvency" => amount(&unit(row.id), n),
-        _ => q(n),
+        "capacity" => exact(count(n)),
+        "solvency" => exact(amount(&unit(row.id), n)),
+        _ => aggregate(n),
     };
-    test(who, value(left), relation, value(right), false)
+    Comparison::Tested(Tested {
+        subject,
+        left: value(left),
+        relation,
+        right: value(right),
+        verdict,
+    })
 }
 
 /// Claim: Both calls use one hop. After the exact anchor and the gates a passing open row delivers the capped price.

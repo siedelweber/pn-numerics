@@ -27,7 +27,8 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("ShiftedWallCap", "OK", "OK", "", &[None], "–", ""),
     Row::new("Refused", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
     Row::new("SplitOpen", "Open", "Open", "Present.w", &[None], "–", "selection"),
-    Row::new("DownToGrid", "Trial", "OK", "Epoch.trial", &[None], "–", "trial"),
+    // Evaluate selects rung one here and Check on the record by hand rung zero, with one winner (´verif:pnwidth:inverse´)
+    Row::new("DownToGrid", "OK", "OK", "", &[None], "++ ++ +", ""),
     // WallFloor with A and B exchanged and every amount in a coin of 1/370
     Row::new("WallFloorCoin", "OK", "OK", "", &[None], "–", ""),
 ];
@@ -60,7 +61,7 @@ pub(super) fn find(id: &str) -> Option<&'static Epoch> {
 
 /// Whether the supplied record already holds the range that Evaluate has to find.
 pub(super) fn own(id: &str) -> bool {
-    write::open(id) && find(id).is_some() && registrations::named(id).eval == "OK"
+    write::open(id) && !write::positive(id) && find(id).is_some() && registrations::named(id).eval == "OK"
 }
 
 /// Declares this form. The common fields and all dates stay (´alg:pnwidth:declare´).

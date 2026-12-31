@@ -2,6 +2,7 @@
 use super::super::grid::Direction;
 use super::*;
 use Part::*;
+use amounts::Numbers;
 use assessment::{assessment, point, q, schedule, test};
 use inputs::actor;
 
@@ -16,7 +17,7 @@ pub(super) fn place(field: &'static str, row: Option<u32>) -> Place {
     Place { projection, field, row }
 }
 
-fn closed(part: Part, field: &'static str, detail: Option<Detail>, evidence: Vec<Comparison>) -> Finding {
+pub(super) fn closed(part: Part, field: &'static str, detail: Option<Detail>, evidence: Vec<Comparison>) -> Finding {
     Finding {
         part,
         place: place(field, None),
@@ -44,8 +45,10 @@ fn offset(id: &str, a: &Key) -> u32 {
         "W1" | "V19" | "W9" | "W10" | "W11" => &["C", "A", "B"][..],
         "Q18" => &["B", "A", "C"][..],
         "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "Q2" | "Q4" | "Q7" | "Q8" | "Q23" | "Q31" | "Q34"
-        | "BigFull" => &["B", "A"][..],
+        | "BigFull" | "DownToGrid" => &["B", "A"][..],
         "W6" => &["B", "AB"][..],
+        _ if whole::epoch(id) == Some("Chain") => &["B", "C", "A"][..],
+        _ if whole::epoch(id).is_some() => &["B", "A"][..],
         _ => &["A", "B", "C", "D", "E"][..],
     };
     u32::try_from(order.iter().position(|k| actor(k) == *a).unwrap()).unwrap()
@@ -103,19 +106,14 @@ fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
     }
     let width = Detail::Width(sol.width.clone());
     findings.push(closed(Allocation, "Epoch.width", Some(width), vec![]));
-    findings.push(attempt(id));
 }
 
 /// The supplied support around the range that Check finds itself. The support alone chooses the rung, not the range
 /// inside it (´alg:pnwidth:verdict´).
-pub(super) fn attempt(id: &str) -> Finding {
-    let ends = write::support(id);
+pub(super) fn attempt(id: &str, ends: [&str; 2]) -> Finding {
     let except = |row: &str| if id == row { Verdict::Fail } else { Verdict::Pass };
-    let (fence, rung) = match ends[1] {
-        "0" | "1" => (Verdict::Pass, "1"),
-        "8" => (Verdict::Fail, "0"),
-        _ => (Verdict::Indecisive, "0"),
-    };
+    let fence = whole::at_most(&ends.join(":"), "1");
+    let rung = if fence == Verdict::Pass { "1" } else { "0" };
     let evidence = if declared::own(id) {
         published(id)
     } else {
@@ -154,13 +152,7 @@ pub(super) fn published(id: &str) -> Vec<Comparison> {
     supported(id, [&own.lower.0, &own.upper.0], [Pass, Pass, Fail])
 }
 
-fn equilibrium(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
-    for row in &sol.standing {
-        findings.push(person(id, Equilibrium, &row.actor, Detail::Equilibrium(row.clone()), vec![]));
-    }
-}
-
-fn gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
+fn gates(id: &str, data: &Numbers, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
     findings.push(closed(Capacity, "Present.K", None, vec![a.capacity.clone()]));
     findings.push(closed(Policy, "Present.d", None, vec![a.policy.clone()]));
     let certificate = if id == "V29" {
@@ -179,8 +171,7 @@ fn gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
             vec![safe.comparison.clone()],
         ));
     }
-    let d = amounts::numbers(id);
-    let door = assessment::door(&d, d.door[0], d.door[3]);
+    let door = assessment::door(data, data.door[0], data.door[3]);
     findings.push(closed(Door, "Epoch.door", None, vec![door]));
     let compared = if branch_row(id) { evidence(id) } else { vec![] };
     findings.push(closed(Delivery, "Epoch.Schedule", None, compared));
@@ -207,7 +198,10 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
         .position(|f| f.part == part && f.subject == subject)
         .unwrap();
     j.findings.truncate(i + 1);
-    let last = &mut j.findings[i];
+    // An image that is refused leaves no standing of anybody (´alg:pnwidth:verdict´).
+    j.findings
+        .retain(|f| part != Equilibrium || f.part < part || f.subject == subject);
+    let last = j.findings.last_mut().expect("the deciding finding");
     last.reason = Some(row.word);
     last.state = if row.check == "Open" {
         FindingState::Unresolved
@@ -219,36 +213,49 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
     j.conclusion = Conclusion::Invalid;
     // A person who cannot pay stays at their own row of F.
     if part != Ledger {
-        last.place = place(row.field, None);
+        last.place = place(row.field, row.offsets[0]);
     }
     row.accepts(last.place);
     if part == Delivery {
         j.conclusion = Conclusion::Undelivered(barrier(id));
     } else if row.operand != "–" {
-        assert_eq!(last.evidence, [outward::comparison(row)], "{id}");
+        // An image has two comparisons, and the row states the one that refuses it.
+        let passes = |x: &Comparison| matches!(x, Comparison::Tested(test) if test.verdict == Verdict::Pass);
+        let missed: Vec<_> = last.evidence.iter().filter(|x| !passes(x)).cloned().collect();
+        assert_eq!(missed, [outward::comparison(row)], "{id}");
     }
     j
 }
 
 pub(super) fn recovered(id: &str) -> Judgment {
-    let a = assessment(id);
+    finish(
+        id,
+        complete(id, &amounts::numbers(id), write::support(id), &whole::proofs(id)),
+    )
+}
+
+/// Check with these books and this support, as if nothing failed. The comparisons of a Trial stand beside the standings of
+/// its persons, and without them the image is Unique.
+pub(super) fn complete(id: &str, data: &Numbers, support: [&str; 2], proofs: &[Vec<Comparison>]) -> Judgment {
+    let a = assessment::filled(id, data, (!proofs.is_empty()).then_some(support[1]));
     let mut findings = opening();
     accounts(id, &a, &mut findings);
     let mut conclusion = Conclusion::Invalid;
     if let AfterSolvency::Judged(b) = &a.after {
         allocation(id, &b.solution, &mut findings);
-        equilibrium(id, &b.solution, &mut findings);
-        gates(id, &a, b, &mut findings);
+        findings.push(attempt(id, support));
+        for (i, row) in b.solution.standing.iter().enumerate() {
+            let proof = proofs.get(i).cloned().unwrap_or_default();
+            findings.push(person(id, Equilibrium, &row.actor, Detail::Equilibrium(row.clone()), proof));
+        }
+        gates(id, data, &a, b, &mut findings);
         conclusion = Conclusion::Valid(Box::new(a.ledger), b.solution.standing.clone(), Box::new(schedule(id)));
     }
-    finish(
-        id,
-        Judgment {
-            reached: Delivery,
-            findings,
-            conclusion,
-        },
-    )
+    Judgment {
+        reached: Delivery,
+        findings,
+        conclusion,
+    }
 }
 
 pub(super) fn books(id: &str) -> Vec<Finding> {
@@ -266,6 +273,7 @@ pub(super) fn before_stop(id: &str) -> Vec<Finding> {
     };
     let mut findings = books(id);
     allocation(id, &b.solution, &mut findings);
+    findings.push(attempt(id, write::support(id)));
     findings
 }
 
@@ -326,11 +334,13 @@ pub(super) fn contact(id: &str, op: Operation) -> Comparison {
 
 /// What Evaluate leaves open, with the range that it finds itself (´tab:pnwidth:price´).
 pub(super) fn undecided(id: &str) -> Barrier {
-    let evidence = if id == "UpInverse" {
-        let range = write::cell(6_092_593_664, 32);
-        probe("33/370", range, Relation::GreaterEqual, "40/27", Verdict::Fail)
-    } else {
-        contact(id, Operation::Evaluate)
+    use Relation::{GreaterEqual, LessEqual};
+    let failed = |wall, below, relation, target| probe(wall, write::cell(below, 32), relation, target, Verdict::Fail);
+    let evidence = match id {
+        "UpInverse" => failed("33/370", 6_092_593_664, GreaterEqual, "40/27"),
+        "DownInverse" => failed("9/100", 6_037_389_877, LessEqual, "27/20"),
+        "FloorInverse" => failed("3/37", 6_704_485_344, LessEqual, "31/20"),
+        _ => contact(id, Operation::Evaluate),
     };
     let predicate = match registrations::named(id).word {
         // Check decides Sharp, so that row names no reason.
@@ -363,6 +373,7 @@ pub(super) fn evidence(id: &str) -> Vec<Comparison> {
     };
     #[rustfmt::skip]
     let mut list = match write::base_id(id) {
+        "Door" | "Doubled" => vec![gain("63/740", Le, "4", Pass), le("57/740", "3/37", true)],
         "Q9" | "Q12" | "Q14" => outward_cap("2/5", Pass),
         "Q10" => outward_cap("111/100", Pass),
         "Q15" | "Q16" | "Q17" | "Q18" | "Q33" | "Q38" | "Q39" => outward_cap("1/5", Pass),

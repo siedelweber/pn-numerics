@@ -1593,6 +1593,12 @@ fn personal_pairs() {
     let stop = result.err().unwrap();
     assert_eq!(stop.fault.predicate, "size");
     assert_eq!(stop.fault.place.row, Some(0));
+    let product = super::Shown::Calculation {
+        operation: "multiply",
+        column: Some("full"),
+        term: None,
+    };
+    assert_eq!(stop.fault.witness.as_ref().map(|witness| &witness.shown), Some(&product));
     assert_eq!(failed.subject, Some(claims[1].actor.clone()));
     assert_eq!(failed.findings.len(), check.findings.len() - 2);
 }
