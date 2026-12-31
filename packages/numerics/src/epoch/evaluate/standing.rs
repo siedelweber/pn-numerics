@@ -1,10 +1,12 @@
 //! One hop from immutable sources, then the image at zero width (´alg:pnfirst:width´), (´alg:pnfirst:image´).
-//! At a positive width the fence and then one exact hop of both masses (´alg:pnwidth:verdict´).
+//! At a positive width the fence and then an exact hop or a proved trial (´alg:pnwidth:verdict´).
 use super::super::ordering::sorted;
 use super::super::values::{Cell, FaultKind, Fraction, Hull, Key, Pair, Source, Standing};
 use super::accounts::{Edge, Frozen};
 use super::fence::{FENCE, fence};
+use super::hop::Mass as TrialMass;
 use super::producer::Number;
+use super::propose::{Map, outgoing, propose, trial};
 use super::{
     Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Ledger, Operand, Phase, Place, Quantity, RangeSupport, Shown, Solution,
     Subject, Support, Value, Verdict, at, calculate, current, integer, literal, place, producer, rows, show, zero,
@@ -137,6 +139,17 @@ pub(super) fn verify(
     pair: &Pair,
     arrivals: &[Arrival],
 ) -> Result<(), Fault> {
+    verify_attempt(a, s, solution, pair, "0")?;
+    if !a.same(&solution.image, &Image::Unique)? {
+        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.trial"), "identity"));
+    }
+    compare_rows(a, &solution.standing, arrivals.iter().map(|arrival| &arrival.standing))?;
+    a.phase(Phase::Production);
+    Ok(())
+}
+
+// Attempt and selection come first on either rung (´alg:pnwidth:release´). The phase stays open for what follows.
+fn verify_attempt(a: &mut Account, s: &Subject<'_>, solution: &Solution, pair: &Pair, rung: &'static str) -> Result<(), Fault> {
     a.phase(Phase::Verification);
     let [out] = solution.attempts.as_slice() else {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
@@ -147,7 +160,7 @@ pub(super) fn verify(
     };
     let now = &s.causes.frame.current;
     let unit = ratio(a, now, FENCE, "1")?;
-    let selected = ratio(a, now, FENCE, "0")?;
+    let selected = ratio(a, now, FENCE, rung)?;
     if !a.same(&out.rung, &unit)?
         || !a.same(&solution.rung, &selected)?
         || !a.same(&range.quantity, &unit.quantity)?
@@ -158,11 +171,6 @@ pub(super) fn verify(
     {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
     }
-    if !a.same(&solution.image, &Image::Unique)? {
-        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.trial"), "identity"));
-    }
-    compare_rows(a, &solution.standing, arrivals.iter().map(|arrival| &arrival.standing))?;
-    a.phase(Phase::Production);
     Ok(())
 }
 
@@ -206,7 +214,7 @@ fn anchored(
     let now = &subject.causes.frame.current;
     let (pair, verdict) = fence(a, &w, &subject.wall)?;
     if verdict == Verdict::Pass {
-        return Err(a.fault(FaultKind::Unsupported, place(Epoch, "Epoch.trial"), "trial"));
+        return tilted(a, subject, frozen, ledger, hulls, w, &pair);
     }
     let arrivals = recover(a, subject, &frozen, &hulls, ledger)?;
     let mut standing = rows::<Standing>(a, arrivals.len())?;
@@ -227,6 +235,76 @@ fn anchored(
         image: Image::Unique,
     };
     verify(a, subject, &solution, &pair, &arrivals)?;
+    Ok(solution)
+}
+
+// The frozen order binds each mass to its actor and the same hull throughout (´conv:pnwidth:trial-join´).
+fn tilted(
+    a: &mut Account,
+    s: &Subject<'_>,
+    frozen: Frozen,
+    ledger: &Ledger,
+    hulls: Vec<Hull>,
+    w: Number,
+    pair: &Pair,
+) -> Result<Solution, Fault> {
+    let now = &s.causes.frame.current;
+    let n = hulls.len();
+    let mut actors = rows::<&Key>(a, n)?;
+    let mut masses = rows::<TrialMass<'_>>(a, n)?;
+    let mut bounds = rows::<Pair>(a, n)?;
+    for ((source, author), hull) in frozen.sources.iter().zip(&ledger.authors).zip(&hulls) {
+        a.visit()?;
+        a.visit()?;
+        a.visit()?;
+        actors.push(&author.actor);
+        masses.push(TrialMass {
+            balance: &author.columns.balance.number,
+            count: &author.columns.count.number,
+            emission: &source.emission.number,
+        });
+        bounds.push(Pair {
+            lower: a.keep(&hull.least.number)?,
+            upper: a.keep(&hull.greatest.number)?,
+        });
+    }
+    let mut cells = rows::<&Cell>(a, frozen.cells.len())?;
+    for cell in &frozen.cells {
+        a.visit()?;
+        cells.push(cell);
+    }
+    let map = Map {
+        actors: &actors,
+        cells: &cells,
+        masses: &masses,
+        u: &s.causes.present.numeraire.number,
+        wall: &s.causes.present.wall.number,
+    };
+    let accepted = propose(a, &map, &bounds, &pair.upper)?;
+    let image = trial(a, now, &actors, &accepted)?;
+    let expected = recovered(a, s, &actors, &accepted.ranges)?;
+    let mut standing = rows::<Standing>(a, n)?;
+    for row in &expected {
+        a.visit()?;
+        standing.push(a.keep(row)?);
+    }
+    let ends = a.keep(pair)?;
+    let attempt = attempt(a, now, ends)?;
+    let solution = Solution {
+        cells: frozen.cells,
+        sources: frozen.sources,
+        hulls,
+        standing,
+        width: point(a, now, &Quantity::Ratio, w)?,
+        attempts: vec![attempt],
+        rung: ratio(a, now, RUNG, "1")?,
+        image,
+    };
+    verify_attempt(a, s, &solution, pair, "1")?;
+    outgoing(a, now, &actors, &pair.upper, &bounds, &accepted, &solution.image)?;
+    a.phase(Phase::Verification);
+    compare_rows(a, &solution.standing, expected.iter())?;
+    a.phase(Phase::Production);
     Ok(solution)
 }
 
@@ -504,8 +582,6 @@ fn compare_rows<'a>(
 
 // Each standing at the funding row of its person. The lower end is multiplied first, and equal ends once
 // (´alg:pnwidth:recover´). The digits read for the product move into the reduced standing.
-// Justified: the trial joins recovered pairs to funding rows (´conv:pnwidth:trial-join´).
-#[allow(dead_code)]
 fn recovered(a: &mut Account, s: &Subject<'_>, actors: &[&Key], ranges: &[Pair]) -> Result<Vec<Standing>, Fault> {
     let now = &s.causes.frame.current;
     let mut standing = rows::<Standing>(a, actors.len())?;

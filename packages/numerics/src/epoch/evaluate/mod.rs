@@ -1,4 +1,4 @@
-//! Evaluate through one hop: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
+//! Evaluate through a trial: the entry, the assessment, the schedule and its delivery (´alg:pnfirst:finish´).
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
@@ -16,8 +16,6 @@ mod gates;
 mod grid;
 pub(super) mod hop;
 pub(super) mod price;
-// Justified: remove when standing asks for a trial after a pass (´alg:pnwidth:goal´).
-#[allow(dead_code)]
 pub(super) mod propose;
 mod recover;
 mod refusal;
@@ -466,7 +464,8 @@ fn motion(a: &mut Account, subject: &Subject<'_>, proof: &Proof, given: &Value, 
     Ok(())
 }
 
-// The finished schedule is tested again, then the record is copied or the barrier named (´alg:pnfirst:finish´).
+// The finished schedule is tested again, then the record is copied and compared, or the barrier named
+// (´alg:pnfirst:finish´).
 fn deliver(
     account: &mut Account,
     subject: &Subject<'_>,
@@ -498,14 +497,28 @@ fn deliver(
         math: account.keep(&frame.math)?,
         causes: account.keep(causes)?,
         attempts: account.keep(&answer.solution.attempts)?,
-        image: Image::Unique,
+        image: account.keep(&answer.solution.image)?,
         aids: Aids(None),
     };
+    account.phase(Phase::Verification);
+    check_record(account, &answer.solution, &record)?;
+    account.phase(Phase::Production);
     Ok(Evaluation::Delivered(
         Box::new(assessment),
         Box::new(schedule),
         Box::new(record),
     ))
+}
+
+// The copies travel in the record, so they are compared with the proved originals (´alg:pnwidth:release´).
+fn check_record(a: &mut Account, solution: &Solution, record: &Record) -> Result<(), Fault> {
+    if !a.same(&solution.attempts, &record.attempts)? {
+        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.fence"), "identity"));
+    }
+    if !a.same(&solution.image, &record.image)? {
+        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.trial"), "identity"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

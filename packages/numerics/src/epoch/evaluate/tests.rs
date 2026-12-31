@@ -1155,3 +1155,35 @@ fn evaluate_inverse_copy() -> Result<(), Fault> {
     );
     Ok(())
 }
+
+/// Claim: Delivery compares both copies of the record with the proved originals (´alg:pnwidth:release´).
+/// Evidence: No answer shows a copy apart from its original, so the pair is given. An empty Trial in both passes. The upper
+/// end of the attempt changes alone, then Unique replaces only the Trial of the record (´verif:pnwidth:standing´).
+/// ´claim:pnwidth:evaluate-record-copy´
+/// ´test:unit:evaluate-record-copy´
+#[test]
+fn evaluate_record_copy() -> Result<(), Fault> {
+    use crate::epoch::fixtures::fraction;
+    let Evaluation::Delivered(answer, _, mut record) = run(&writers(), wide()).result else {
+        panic!("two funded authors")
+    };
+    let AfterSolvency::Judged(mut judged) = answer.after else {
+        panic!("both are solvent")
+    };
+    judged.solution.image = Image::Trial(Vec::new());
+    record.image = Image::Trial(Vec::new());
+    let mut a = Account::new(Operation::Evaluate, wide());
+    a.phase(Phase::Verification);
+    check_record(&mut a, &judged.solution, &record)?;
+    let mut wider = record.clone();
+    let Support::Range(ends) = &mut wider.attempts[0].mc else {
+        panic!("range")
+    };
+    ends.upper = fraction("1");
+    record.image = Image::Unique;
+    for (copy, field) in [(&wider, "Epoch.fence"), (&record, "Epoch.trial")] {
+        let stop = check_record(&mut a, &judged.solution, copy).unwrap_err();
+        assert_eq!((stop.place, stop.predicate), (place(Epoch, field), "identity"));
+    }
+    Ok(())
+}

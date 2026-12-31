@@ -1,4 +1,4 @@
-//! Standing will propose a point after the fence passes and check the outgoing Trial (´alg:pnwidth:goal´).
+//! Standing proposes a point after the fence has passed and checks the outgoing Trial (´alg:pnwidth:goal´).
 
 use std::cmp::Ordering::{self, Greater, Less};
 
