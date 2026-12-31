@@ -267,10 +267,10 @@ fn tilted(
     pair: &Pair,
 ) -> Result<Solution, Fault> {
     let now = &s.causes.frame.current;
-    let n = hulls.len();
-    let mut actors = rows::<&Key>(a, n)?;
-    let mut masses = rows::<TrialMass<'_>>(a, n)?;
-    let mut bounds = rows::<Pair>(a, n)?;
+    let count = hulls.len();
+    let mut actors = rows::<&Key>(a, count)?;
+    let mut masses = rows::<TrialMass<'_>>(a, count)?;
+    let mut bounds = rows::<Pair>(a, count)?;
     for ((source, author), hull) in frozen.sources.iter().zip(&ledger.authors).zip(&hulls) {
         a.visit()?;
         a.visit()?;
@@ -301,7 +301,7 @@ fn tilted(
     let accepted = propose(a, &map, &bounds, &pair.upper)?;
     let image = trial(a, now, &actors, &accepted)?;
     let expected = recovered(a, s, &actors, &accepted.ranges)?;
-    let mut standing = rows::<Standing>(a, n)?;
+    let mut standing = rows::<Standing>(a, count)?;
     for row in &expected {
         a.visit()?;
         standing.push(a.keep(row)?);

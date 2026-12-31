@@ -64,6 +64,8 @@ pub(super) fn read<'a>(
         }
         (false, Image::Unique) => return Ok(()),
         (true, Image::Unique) => (ImageTag::Trial, ImageTag::Unique, "missing"),
+        (true, Image::ZeroAnchor(_)) => (ImageTag::Trial, ImageTag::ZeroAnchor, "missing"),
+        (false, Image::ZeroAnchor(_)) => (ImageTag::Unique, ImageTag::ZeroAnchor, "extra"),
         (false, Image::Trial(_)) => (ImageTag::Unique, ImageTag::Trial, "extra"),
     };
     account.row::<Witness>()?;

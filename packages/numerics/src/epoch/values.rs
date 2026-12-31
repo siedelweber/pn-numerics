@@ -134,8 +134,8 @@ choices! {
     PriceForm { Supplied(price, other_price: Value), RecoverFromProduct }
     NextPolicy { Carry, Announced(policy, other_policy: Value) }
     /// Keep both ends even for a singleton image (´def:pnwidth:trial-rows´).
-    Image { Unique, Trial(rows, other_rows: Vec<TrialRow>) }
-    ImageTag { Unique, Trial }
+    Image { Unique, Trial(rows, other_rows: Vec<TrialRow>), ZeroAnchor(anchors, other_anchors: Vec<ZeroRow>) }
+    ImageTag { Unique, Trial, ZeroAnchor }
     Support { Exact(value, other_value: Box<Value>), Range(range, other_range: Box<RangeSupport>) }
     /// Insolvency blocks all dependent sections at once. Inapplicable always means `solvency` (´alg:pnfirst:books´).
     AfterSolvency { Judged(answer, other_answer: Box<Admission>), Inapplicable }
@@ -176,6 +176,8 @@ impl Delivery {
 
 rows! {
     TrialRow { actor: Key, point: Value, range: RangeSupport }
+    /// The constant image needs only its two ends (´def:pnwidth:constant´).
+    ZeroRow { actor: Key, range: RangeSupport }
     /// A number and its subject (´def:pnfirst:subjects´).
     Value { quantity: Quantity, boundary: Key, vintage: Key, number: Fraction }
     RangeSupport {
