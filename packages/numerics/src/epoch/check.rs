@@ -212,7 +212,8 @@ struct Check {
 }
 
 impl Check {
-    fn verify(&mut self, causes: &Causes, recorded: &Record) -> Checked<Conclusion> {
+    // Association and Declarations precede the ledger at either depth (´alg:pnwidth:settings´).
+    fn through_settings<'a>(&mut self, causes: &'a Causes, recorded: &Record, hops: usize) -> Checked<Maps<'a>> {
         let account = &mut self.account;
 
         // A bad caller edition must not cause a walk of the (potentially much larger) record.
@@ -244,9 +245,14 @@ impl Check {
         self.establish(record("Record.causes"));
 
         self.begin(Part::Declarations, 1)?;
-        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence)?;
+        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence, hops)?;
         self.establish(field("Present.price"));
 
+        Ok(maps)
+    }
+
+    fn verify(&mut self, causes: &Causes, recorded: &Record) -> Checked<Conclusion> {
+        let maps = self.through_settings(causes, recorded, 1)?;
         let recovered = self.books(causes, &maps)?;
         let start = self.findings.len();
         let (points, width) = self.allocation(causes, &recovered)?;
@@ -1053,13 +1059,14 @@ fn declarations(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
+    hops: usize,
 ) -> Checked {
     subjects_and_spelling(account, causes, entries)?;
     coverage(account, causes, maps)?;
     acts::coverage(account, causes, maps)?;
     acts::ranges(account, maps, evidence)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
-    settings(account, causes, maps, entries, evidence)
+    settings(account, causes, maps, entries, evidence, hops)
 }
 
 fn subjects_and_spelling(account: &mut Account, causes: &Causes, entries: &[Entry<'_>]) -> Checked {
@@ -1234,6 +1241,7 @@ fn settings(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
+    hops: usize,
 ) -> Checked {
     // A passed test of the next Grid is not listed here (´alg:pnwidth:declarations´).
     for (limit, form, listed) in [
@@ -1265,19 +1273,33 @@ fn settings(
     let profile = &causes.standing;
     for (name, size, required) in [
         ("Profile.rungs", profile.rungs.len(), 2),
-        ("Profile.depth-masses", profile.depth_masses.len(), 1),
-        ("Profile.shape", profile.hop_shape.len(), 1),
+        ("Profile.depth-masses", profile.depth_masses.len(), hops),
+        ("Profile.shape", profile.hop_shape.len(), hops),
     ] {
         account.visit()?;
         if size != required {
-            return unsupported(account, field(name), "setting", Operand::Length(size));
+            // The rungs come first, so a longer list of them is the row that fails. The call still says `setting`
+            // (´alg:pnwidth:fixed´).
+            let reason = if hops == 4 && profile.rungs.len() > 2 {
+                "rungs"
+            } else {
+                "setting"
+            };
+            return unsupported(account, field(name), reason, Operand::Length(size));
         }
     }
     for entry in entries {
         account.visit()?;
         if let Held::Value(value, _, _, Some(setting)) = &entry.held {
-            // The complete value pass has already checked the spelling and subject.
-            let fits = account.equal(value.number.0.as_bytes(), setting.as_bytes())?;
+            // Spelling, subject and all lengths have passed (´alg:pnwidth:settings´). The leaf holds the setting of one
+            // hop, because the copy asks for it too and knows no depth.
+            let expected = match (hops, &entry.leaf.field) {
+                (4, Field::Depth(_)) => "4",
+                (4, Field::DepthMass(_)) => ["1/2", "1/4", "1/8", "1/8"][entry.place.row.unwrap_or_default() as usize],
+                (4, Field::Hop(_)) => ["1", "1/2", "1/4", "1/8"][entry.place.row.unwrap_or_default() as usize],
+                _ => setting,
+            };
+            let fits = account.equal(value.number.0.as_bytes(), expected.as_bytes())?;
             if !fits {
                 account.row::<Witness>()?;
                 let shown = Shown::One(Operand::Number(account.keep(&value.number)?));

@@ -12,8 +12,8 @@ pub(in crate::epoch) use super::hop::{Mass, Score, pass};
 pub(in crate::epoch) use super::image::{Claim, Map, Proved, clip};
 pub(in crate::epoch) use super::scores::{bases, tilt};
 use super::{
-    Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Pending,
-    Relation, Reply, Support, Value, Verdict, door, trial,
+    Account, Attempt, Causes, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part,
+    Pending, Record, Relation, Reply, Support, Value, Verdict, door, trial,
 };
 
 type Examined<T> = Reply<(Vec<Finding>, Result<T, Conclusion>)>;
@@ -185,4 +185,18 @@ pub(in crate::epoch) fn reach(account: &mut Account, hops: usize, people: &[(&So
         .map(|(source, cells)| super::books::supplied(source, cells))
         .collect();
     super::books::reach(account, hops, &columns).map_err(|error| *error.fault)
+}
+
+/// Association and Declarations of the call, with the settings of four hops (´alg:pnwidth:settings´). The account is open
+/// already.
+pub(in crate::epoch) fn settings(account: Account, causes: &Causes, record: &Record) -> Examined<()> {
+    let mut check = Check {
+        account,
+        ..Check::new(Limits::default())
+    };
+    let result = check
+        .through_settings(causes, record, 4)
+        .map(|_| ())
+        .map_err(|error| check.stop(error));
+    check.account.reply((check.findings, result))
 }
