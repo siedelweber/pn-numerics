@@ -1,9 +1,9 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
 //! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
-//! fence.rs, the rounding on the way through a trial in digits.rs, the ranges of the standings after it in recover.rs, the
-//! choice of the next wall in price.rs, the price on a grid in grid.rs, the stamp sum and the door in door.rs and all else
-//! that is calculated for persons in books.rs.
+//! fence.rs, the rows of a Trial in trial.rs, the rounding on the way through a trial in digits.rs, the ranges of the
+//! standings after it in recover.rs, the choice of the next wall in price.rs, the price on a grid in grid.rs, the stamp
+//! sum and the door in door.rs and all else that is calculated for persons in books.rs.
 
 use super::{
     account::{Account, Limits, Phase, Reply},
@@ -12,9 +12,9 @@ use super::{
     ordering::{Index, compare, sorted},
     values::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
-        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, ImageTag,
-        Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity,
-        RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
+        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, Judgment, Key,
+        Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Part, Place, PriceForm, Projection, Quantity, RangeSupport,
+        Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within, Witness,
     },
 };
 use copy::{Copied, within};
@@ -30,6 +30,7 @@ pub(super) mod price;
 #[cfg(test)]
 pub(super) mod probe;
 mod recover;
+mod trial;
 
 type Checked<T = ()> = Result<T, Refusal>;
 
@@ -163,6 +164,20 @@ impl Pending {
         Ok(())
     }
 
+    // Read a supplied number of the record. One that is too large waits and gives nothing back.
+    fn parse(&mut self, account: &mut Account, point: Place, text: &Fraction) -> Checked<Option<Number>> {
+        match verifier::read(point, text, account) {
+            Ok(value) => Ok(Some(value)),
+            Err(fault) if fault.predicate == "size" && fault.place == point => {
+                if self.0.is_none() {
+                    self.0 = Some(with_number(account, fault, text)?);
+                }
+                Ok(None)
+            }
+            Err(fault) => Err(with_number(account, fault, text)?.into()),
+        }
+    }
+
     fn finish(self, account: &Account) -> Checked {
         match self.0 {
             Some(fault) => Err(account.at_stop(fault).into()),
@@ -231,31 +246,31 @@ impl Check {
         let start = self.findings.len();
         let (points, width) = self.allocation(causes, &recovered)?;
         self.begin(Part::Attempts, 1)?;
-        let Some(certificate) = self.attempt(causes, recorded, width.as_ref())? else {
+        let certificate = self.attempt(causes, recorded, width.as_ref())?;
+        // Unique beside a zero selection is right. The standings below then begin this part, so that it is paid once.
+        if certificate.is_none() || matches!(recorded.image, Image::Trial(_)) {
             self.begin(Part::Equilibrium, 1)?;
+            // The personal findings of Allocation own the hulls and stand before its closing one (´alg:pnwidth:join´).
+            let hulls = self.findings[start..].iter().map_while(|finding| match &finding.detail {
+                Some(Detail::Allocation(_, _, hull)) => Some(hull.as_ref()),
+                _ => None,
+            });
+            trial::read(
+                &mut self.account,
+                &mut self.subject,
+                &mut self.evidence,
+                &recorded.image,
+                certificate.is_none(),
+                &causes.frame.current,
+                hulls,
+            )?;
+        }
+        let Some(certificate) = certificate else {
             return Err(self
                 .account
                 .fault(FaultKind::Unsupported, epoch("Epoch.trial"), "trial")
                 .into());
         };
-        // A positive selection stopped above. Every remaining case requires Unique (´alg:pnwidth:trial-form´).
-        if let Image::Trial(_) = &recorded.image {
-            self.begin(Part::Equilibrium, 1)?;
-            self.account.row::<Witness>()?;
-            let shown = Shown::Both {
-                expected: Some(Operand::Image(ImageTag::Unique)),
-                actual: Some(Operand::Image(ImageTag::Trial)),
-            };
-            let place = record("Record.image");
-            return Err(refusal(
-                &mut self.account,
-                place,
-                "extra",
-                FindingState::Defective,
-                None,
-                shown,
-            ));
-        }
         let standing = if width.is_some() {
             self.anchor(causes, &recovered, start)?
         } else {
@@ -410,10 +425,19 @@ impl<'a> Maps<'a> {
 type Project<'a, T, const N: usize> = fn(&mut Account, (usize, &'a T)) -> Result<[Leaf<'a>; N], Fault>;
 
 fn distinct<'a, T, const N: usize>(account: &mut Account, rows: &Index<'a, T>, project: Project<'a, T, N>) -> Checked {
+    unrepeated(account, rows, |account, row| Ok(project(account, row)?[0].place))
+}
+
+// Equal keys are neighbours in the index. The place is that of the later row.
+fn unrepeated<'a, T>(
+    account: &mut Account,
+    rows: &Index<'a, T>,
+    place: impl Fn(&mut Account, (usize, &'a T)) -> Checked<Place>,
+) -> Checked {
     for pair in rows.rows().windows(2) {
         account.visit()?;
         if compare(account, rows.key(pair[0].1), rows.key(pair[1].1))?.is_eq() {
-            let place = project(account, pair[1])?[0].place;
+            let place = place(account, pair[1])?;
             return repeated(account, place, pair[0].0, pair[1].0, None);
         }
     }
@@ -577,10 +601,14 @@ fn subject(value: &Value) -> Subject<'_> {
     (&value.quantity, &value.boundary, &value.vintage)
 }
 
+fn range_subject(range: &RangeSupport) -> Subject<'_> {
+    (&range.quantity, &range.boundary, &range.vintage)
+}
+
 fn support_subject(support: &Support) -> Subject<'_> {
     match support {
         Support::Exact(value) => subject(value),
-        Support::Range(range) => (&range.quantity, &range.boundary, &range.vintage),
+        Support::Range(range) => range_subject(range),
     }
 }
 
@@ -673,7 +701,7 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
             support_subject(&row.mc),
         )?;
     }
-    maps.unique(account)?;
+    trial::keys(account, &recorded.image, &mut pending, |account| maps.unique(account))?;
     pending.finish(account)
 }
 
@@ -935,6 +963,15 @@ fn witness(account: &mut Account, evidence: &mut Vec<Comparison>, comparison: Co
     Ok(())
 }
 
+fn holds(relation: &Relation, order: std::cmp::Ordering) -> bool {
+    match relation {
+        Relation::Greater => order.is_gt(),
+        Relation::LessEqual => order.is_le(),
+        Relation::Less => order.is_lt(),
+        Relation::GreaterEqual => order.is_ge(),
+    }
+}
+
 fn compare_values(
     account: &mut Account,
     place: Place,
@@ -945,12 +982,7 @@ fn compare_values(
     let first = number(account, place, left)?;
     let second = number(account, place, right)?;
     let order = verifier::order(place, &first, &second, account)?;
-    let passes = match relation {
-        Relation::Greater => order.is_gt(),
-        Relation::LessEqual => order.is_le(),
-        Relation::Less => order.is_lt(),
-        Relation::GreaterEqual => order.is_ge(),
-    };
+    let passes = holds(&relation, order);
     let evidence = Comparison::Tested(Tested {
         subject: None,
         left: exact(account, left)?,
@@ -1333,18 +1365,7 @@ fn read_support<'a>(
     place: Place,
 ) -> Checked<(Option<Number>, Option<Number>, &'a Fraction, Pending)> {
     let mut pending = Pending::default();
-    let mut parse = |point: Place, text: &Fraction| -> Checked<Option<Number>> {
-        match verifier::read(point, text, account) {
-            Ok(value) => Ok(Some(value)),
-            Err(fault) if fault.predicate == "size" && fault.place == point => {
-                if pending.0.is_none() {
-                    pending.0 = Some(with_number(account, fault, text)?);
-                }
-                Ok(None)
-            }
-            Err(fault) => Err(with_number(account, fault, text)?.into()),
-        }
-    };
+    let mut parse = |point: Place, text: &Fraction| pending.parse(account, point, text);
     let (low, high, end) = match support {
         Support::Exact(value) => {
             let point = parse(place, &value.number)?;

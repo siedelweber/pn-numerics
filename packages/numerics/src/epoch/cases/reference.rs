@@ -353,8 +353,8 @@ fn at_open_hull(id: &str, causes: &Causes, reference: &OrdinaryPrepared, now: Re
     use crate::evidence::controller::Stage;
     let row = registrations::named(id);
     Answer::checked(&replay::recovered(id)).agree(reference);
-    // Behind `trial` and `root` neither call shows a standing.
-    if !matches!(row.check, "Trial" | "Root") {
+    // A missing Trial ends Check at the tag. Evaluate stops before it can supply the map.
+    if !matches!(row.check, "MissingTrial" | "Root") {
         judged(id, &assessment::assessment(id), reference, now);
     }
     match row.check {

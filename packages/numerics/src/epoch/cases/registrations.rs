@@ -41,7 +41,7 @@ impl Row {
             "C4" | "M4" | "U4" => Declarations,
             "L(A)" | "L(B)" | "L(C)" | "L(AB)" | "Size L(A)" | "Size L(B)" | "Size L" => Ledger,
             "Size H(A)" | "Size H(B)" => Allocation,
-            "Trial" | "Root" | "Size E(A)" | "Size E(B)" => Equilibrium,
+            "Trial" | "MissingTrial" | "Root" | "Size E(A)" | "Size E(B)" => Equilibrium,
             "MT" | "XT" | "CT" | "Size T" => Attempts,
             "K" => Capacity,
             "P" => Policy,
@@ -641,7 +641,7 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
         assert_eq!(last.state, FindingState::Unresolved);
     } else {
         assert_eq!(j.conclusion, Conclusion::Invalid);
-        let state = if matches!(row.check, "M2" | "M4" | "MT" | "XT") {
+        let state = if matches!(row.check, "M2" | "M4" | "MT" | "XT" | "MissingTrial") {
             FindingState::Defective
         } else {
             FindingState::Contradicted
@@ -718,7 +718,7 @@ fn established(row: &Row) -> Vec<Finding> {
         "Size E(A)" => replay::before_stop(base),
         "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
-        "MT" | "XT" | "CT" | "Trial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
+        "MT" | "XT" | "CT" | "Trial" | "MissingTrial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
         _ => recovered("R").findings,
     };
     findings.retain(|f| {

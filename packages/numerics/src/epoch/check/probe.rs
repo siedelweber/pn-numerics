@@ -1,15 +1,52 @@
 //! The one way for a case into the fence of Check (´verif:pnwidth:fence´), into its choice of the next wall
-//! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), and into its stamp sum (´verif:pnwidth:side´).
-//! Cases also ask for rounded ends (´verif:pnwidth:digits´) and for reduced ranges (´verif:pnwidth:radii´) before the
-//! trial reads a record.
+//! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), into its stamp sum (´verif:pnwidth:side´) and
+//! into its reading of a Trial with given hulls (´verif:pnwidth:trial-rows´).
+//! Cases also ask for rounded ends (´verif:pnwidth:digits´) and for reduced ranges (´verif:pnwidth:radii´), which no call
+//! needs before it proves an image.
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
-use super::super::values::{Choice, Pair};
+use super::super::values::{Choice, Hull, Image, Pair};
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 use super::{
-    Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Relation,
-    Reply, Support, Value, Verdict, door,
+    Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Pending,
+    Relation, Reply, Support, Value, Verdict, door, trial,
 };
+
+/// Read a Trial in both of its parts with the functions of the call and end before the stop `trial`
+/// (´conv:pnwidth:trial-join´). The account is open already. Only the call can show that it reads a Trial beside a zero
+/// selection too, and that its hulls are those of Allocation.
+// Justified: The cases of (´verif:pnwidth:trial-rows´) enter here, and the first of them removes this exception.
+#[expect(dead_code)]
+pub(in crate::epoch) fn trial(
+    account: Account,
+    image: &Image,
+    positive: bool,
+    now: &Key,
+    hulls: &[Hull],
+) -> Reply<(Vec<Finding>, Result<(), Conclusion>)> {
+    let mut check = Check {
+        account,
+        ..Check::new(Limits::default())
+    };
+    let result = (|| -> Checked {
+        check.begin(Part::Association, 1)?;
+        let mut pending = Pending::default();
+        trial::keys(&mut check.account, image, &mut pending, |_| Ok(()))?;
+        pending.finish(&check.account)?;
+        check.begin(Part::Equilibrium, 1)?;
+        trial::read(
+            &mut check.account,
+            &mut check.subject,
+            &mut check.evidence,
+            image,
+            positive,
+            now,
+            hulls.iter(),
+        )
+    })()
+    .map_err(|error| check.stop(error));
+    check.account.reply((check.findings, result))
+}
 
 /// Read the fault before the entry turns it into a finding (´alg:pnwidth:door-stop´).
 pub(in crate::epoch) fn sum_ends(

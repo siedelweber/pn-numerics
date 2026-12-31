@@ -87,6 +87,8 @@ fn allowed(id: &str) -> Vec<Witness> {
         "H-P23" => bare(One(K(name("Other")))),
         // The attempt with rung one that is missing.
         "H-P10" | "Q30" | "NoAttempt" | "Twice" => bare(One(V(ratio("1", &t())))),
+        // The Image that a positive selection needs and the one supplied.
+        "TrialFirst" | "TrialRoot" => bare(operands::both(Operand::Image(ImageTag::Trial), Operand::Image(ImageTag::Unique))),
         // The author of the first weight that has no rational root.
         "Q11" | "RootFirst" => bare(One(K(actor("A")))),
         // A leg or a reference.

@@ -6,8 +6,8 @@ use super::super::{
 };
 use super::{
     Account, Causes, Checked, Comparison, Completion, FAMILIES, FindingState, Index, Key, Maps, Operand, Place, Relation, Shown,
-    Within, Witness, at, compare, compare_values, count, distinct, field, key_pair, known, leaves, mistake, one, position, prove,
-    refusal, repeated, sorted, zero_like,
+    Within, Witness, at, compare_values, count, distinct, field, key_pair, known, leaves, mistake, one, position, prove, refusal,
+    repeated, sorted, unrepeated, zero_like,
 };
 
 const ACTS: &str = "Entering.current";
@@ -29,12 +29,7 @@ pub(super) fn leg(row: &Incidence) -> (&Key, &Key, u32) {
 pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
     distinct(account, &maps.anchors, leaves::anchors)?;
     distinct(account, &maps.completed, leaves::completed)?;
-    for pair in maps.acts.rows().windows(2) {
-        account.visit()?;
-        if compare(account, maps.acts.key(pair[0].1), maps.acts.key(pair[1].1))?.is_eq() {
-            repeated(account, at(field(ACTS), pair[1].0), pair[0].0, pair[1].0, None)?;
-        }
-    }
+    unrepeated(account, &maps.acts, |_, (index, _)| Ok(at(field(ACTS), index)))?;
     for &(index, act) in maps.acts.rows() {
         account.visit()?;
         let legs = legs(account, &act.incidence, leg)?;

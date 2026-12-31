@@ -62,7 +62,7 @@ pub(super) fn inside(id: &str) -> Option<Within> {
     })
 }
 
-fn both(left: Operand, right: Operand) -> Shown {
+pub(super) fn both(left: Operand, right: Operand) -> Shown {
     Both {
         expected: Some(left),
         actual: Some(right),

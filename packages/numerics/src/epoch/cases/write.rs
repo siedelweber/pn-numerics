@@ -15,9 +15,9 @@ pub(super) const ROWS: &[Row] = &[
     // R · acts + c C→PC; anchors + C→PC,c; +d C→PB(1,1); +e C→PA(1,1); +f A→PC(1,1); F A = 80/37; F B = 151/37; F + C 231/37; K = 5; d = 1/20; order acts = f,e,d,c,b,a; order F = B,C,A; record: support = [5/4,8]
     Row::new("ThreeHulls", "rejects K, P", "K", "Present.K", &[None], "6 ≤ 5", "capacity"),
     // Q1 · F B = 363/370; d = 39/40; K = 2; record: support = [0,1]
-    Row::new("TrialFirst", "Trial", "Trial", "Epoch.trial", &[None], "–", "trial"),
+    Row::new("TrialFirst", "Trial", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
     // TrialFirst · c.y = 1/100
-    Row::new("TrialRoot", "Trial", "Trial", "Epoch.trial", &[None], "–", "trial"),
+    Row::new("TrialRoot", "Trial", "MissingTrial", "Record.image", &[None], "Trial, Unique", "missing"),
     // TrialFirst · record: support = [0,4]
     Row::new("WideSupport", "as TrialFirst", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · record: attempts = []; the short storage limit
