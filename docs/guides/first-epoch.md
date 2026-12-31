@@ -197,6 +197,7 @@
 |Schedule of Evaluate differing before the numerical tests (`conv:pnwidth:schedule`)|`Epoch.schedule`|none|expected and actual|`hold` for boundary or wall on a proved hold, otherwise `identity`|
 |Schedule of Evaluate with its wall below its floor|`Epoch.schedule.floor`|none|the failed comparison|`floor`|
 |Schedule of Evaluate with a price other than u′w′|`Epoch.schedule.price`|none|the failed comparison|`identity`|
+|Schedule of Evaluate with a wall moved against its ideal|`Epoch.schedule.wall`|none|the failed comparison|`identity`|
 |Schedule of Evaluate with a step above a cap|`Epoch.schedule.wall`|none|the failed comparison|`cap`|
 
 **Table (Priority on both routes)** · `tab:pnfirst:priority`
