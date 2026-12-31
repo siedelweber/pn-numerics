@@ -77,7 +77,7 @@ impl Powers {
 }
 
 // Doubling digits by hand would save loans on a miss, but then every grid would rest on that loop without a proof.
-fn power_of_two(a: &mut Account, k: i32) -> Result<Number, Fault> {
+pub(super) fn power_of_two(a: &mut Account, k: i32) -> Result<Number, Fault> {
     let mut value = Number::paid("1", a)?;
     let mut factor = Number::paid(if k < 0 { "1/2" } else { "2" }, a)?;
     let mut rest = k.unsigned_abs();
@@ -125,10 +125,20 @@ fn subtract(n: &mut [u64], other: &[u64]) {
     }
 }
 
-// Divide a positive x into its first binary digits. The place of the first one is k, and all together are the index. A
-// step makes at most four passes over the limbs, each paid like a comparison (´tab:pnfirst:charges´). Nothing here exceeds
-// four times a component of x, so one digit more than its text has is room enough.
+// The index as a number for the proof.
 fn propose(a: &mut Account, x: &Number, bits: i32) -> Result<(i32, Number), Fault> {
+    let (k, index) = leading(a, x, bits)?;
+    a.text(3 * 18)?;
+    let [high, middle, low] = index;
+    let digits = format!("{high:018}{middle:018}{low:018}");
+    Ok((k, Number::paid(digits.trim_start_matches('0'), a)?))
+}
+
+/// Divide a positive x into its first binary digits. The place of the first one is k, and all together are the index. A
+/// step makes at most four passes over the limbs, each paid like a comparison (´tab:pnfirst:charges´). Nothing here exceeds
+/// four times a component of x, so one digit more than its text has is room enough. The search takes the digits as they are,
+/// without a proof (´alg:pnwidth:convert´).
+pub(super) fn leading(a: &mut Account, x: &Number, bits: i32) -> Result<(i32, [u64; 3]), Fault> {
     let text = x.text();
     a.order(1, text.len())?;
     let (top, bottom) = text.split_once('/').unwrap_or((text, "1"));
@@ -160,10 +170,7 @@ fn propose(a: &mut Account, x: &Number, bits: i32) -> Result<(i32, Number), Faul
             k -= 1;
         }
     }
-    a.text(3 * 18)?;
-    let [high, middle, low] = index;
-    let digits = format!("{high:018}{middle:018}{low:018}");
-    Ok((k, Number::paid(digits.trim_start_matches('0'), a)?))
+    Ok((k, index))
 }
 
 // Canonical integers compare by length and then by digits.

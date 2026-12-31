@@ -13,7 +13,7 @@ use super::{
     Account, Epoch, Fault, FaultKind, Fraction, Image, Key, Measure, Phase, Place, Quantity, RangeSupport, place, recover, rows,
 };
 
-const AT: Place = place(Epoch, "Epoch.trial");
+pub(super) const AT: Place = place(Epoch, "Epoch.trial");
 
 /// Frozen inputs in Actor order, except cells in order of first act (´alg:pnwidth:bases´).
 pub(in crate::epoch) struct Map<'a> {
@@ -130,8 +130,7 @@ fn bound(a: &mut Account, x: Number, end: &Fraction, outside: Ordering) -> Resul
     Ok(if cmp == outside { edge } else { x })
 }
 
-/// Add before halving, even when the sum may exceed the exact limit (´verif:pnwidth:correct´). The hull comes after the
-/// rounding, so every point lies in it (´alg:pnwidth:middle´).
+/// Add before halving, even when the sum may exceed the exact limit (´verif:pnwidth:correct´).
 pub(in crate::epoch) fn middle(a: &mut Account, bits: u32, ends: &[Pair], hulls: &[Pair]) -> Result<Vec<Fraction>, Fault> {
     let step = match bits {
         32 => "1/4294967296",
@@ -145,11 +144,16 @@ pub(in crate::epoch) fn middle(a: &mut Account, bits: u32, ends: &[Pair], hulls:
         a.visit()?;
         let total = sum(AT, &Number::paid(&pair.lower.0, a)?, &Number::paid(&pair.upper.0, a)?, a)?;
         let mid = quotient(AT, &total, &two, a)?;
-        let rounded = nearest(a, &mid, &t, &two)?;
-        let raised = bound(a, rounded, &hull.lower, Less)?;
-        point.push(bound(a, raised, &hull.upper, Greater)?.into_fraction());
+        point.push(project(a, &mid, &t, &two, hull)?);
     }
     Ok(point)
+}
+
+/// The hull comes after the rounding, so every point lies in it (´alg:pnwidth:middle´).
+pub(super) fn project(a: &mut Account, x: &Number, t: &Number, two: &Number, hull: &Pair) -> Result<Fraction, Fault> {
+    let rounded = nearest(a, x, t, two)?;
+    let raised = bound(a, rounded, &hull.lower, Less)?;
+    Ok(bound(a, raised, &hull.upper, Greater)?.into_fraction())
 }
 
 // Equality meets either target. End the scan on the first miss (´alg:pnwidth:goal´), (´alg:pnwidth:correct´).
@@ -264,10 +268,14 @@ pub(in crate::epoch) fn constant(a: &mut Account, map: &Map<'_>, hulls: &[Pair])
     }
 }
 
-/// Start at the projected hull midpoints, without an unproved update (´alg:pnwidth:proof´). Here q is the upper end of a fence
+/// The search gives the first point and nothing else, and where it is missing the middle of the hulls serves as well
+/// (´alg:pnwidth:point´). Every image starts from fractions alone (´alg:pnwidth:proof´). Here q is the upper end of a fence
 /// that passed. Nothing below tests it, and above 5/4 a negative radius would shrink the ranges (´alg:pnwidth:radii´).
 pub(in crate::epoch) fn propose(a: &mut Account, map: &Map<'_>, hulls: &[Pair], q: &Fraction) -> Result<Accepted, Fault> {
     dimensions(a, map, hulls)?;
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    let mut point = super::hint::search(a, map, hulls)?;
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     let mut point = middle(a, 32, hulls, hulls)?;
     let mut base = None;
     let (mut b, mut nth) = (48, 1);

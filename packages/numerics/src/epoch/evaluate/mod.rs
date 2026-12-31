@@ -4,7 +4,8 @@
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
 //! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs.
 //! Both images in propose.rs take their scores from scores.rs (´alg:pnwidth:bases´) and move both masses
-//! in hop.rs with rounding from digits.rs (´alg:pnwidth:rolling´). A Trial needs the residual bound in recover.rs.
+//! in hop.rs with rounding from digits.rs (´alg:pnwidth:rolling´). The first point of a Trial comes from the search in
+//! hint.rs, on which nothing rests (´req:pninside:hint´). A Trial needs the residual bound in recover.rs.
 //! A `ZeroAnchor` needs only the intersection with the hulls (´arg:pnwidth:constant-path´).
 
 pub(super) mod accounts;
@@ -13,6 +14,8 @@ pub(super) mod door;
 pub(super) mod fence;
 mod gates;
 mod grid;
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+pub(super) mod hint;
 pub(super) mod hop;
 pub(super) mod price;
 pub(super) mod propose;

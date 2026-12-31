@@ -367,7 +367,7 @@ fn together() -> Accepted {
     pass("1@20 1@19", "1/3145728 3/5242880, 1@19", "0 7/7864320, 5/3145728 7/3145728")
 }
 
-/// The answer of `FirstImage` as long as the first point is the middle of the hulls.
+/// The answer of `FirstImage` from the middle of the hulls.
 fn first() -> Accepted {
     let image = "1, 562949621935138@49 562949621935150@49";
     pass("1 2097151@21", image, "1, 1048575@20 281474937069011@48")
@@ -572,18 +572,26 @@ fn propose(a: &mut Account, name: &str) -> Result<Accepted, Fault> {
 
 /// Claim: A proposal ends with an image that was tested at its own point, or stops (´verif:pnwidth:first-image´),
 /// (´verif:pnwidth:own-image´).
-/// Evidence: Door needs a correction at 48 and `GoesTo80` one at 80. In `RootAt80` bases that are kept from 48 never let the
-/// range become narrow. `NeverNarrow` comes back to its own point.
+/// Evidence: No point of the hull moves the image of Own or Narrow by a step of 2⁻³², so a search starts at that image and
+/// every other machine in the middle. `GoesTo80` needs a correction at 80. In `RootAt80` bases that are kept from 48 never let
+/// the range become narrow. `NeverNarrow` comes back to its own point.
 /// ´claim:pnwidth:proof-proposal´
 /// ´test:unit:proof-proposal´
 #[test]
 fn proof_proposal() {
     let own = "3/5, 279414489559157@49 279414489559174@49";
+    let (start, narrow) = if cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+        let ranges = "1, 281474810957397@48 281474810977747@48";
+        let image = "1, 562949621935138@49 562949621935150@49";
+        ("3/5 2131763379@32", pass("1 4294964767@32", image, ranges))
+    } else {
+        ("3/5 1/2", first())
+    };
     let far = "375299968947541@20 450359962737049@51";
     #[rustfmt::skip]
     let table = [
-        ("OwnImage", "Own", Ok(pass("3/5 1/2", own, own))),
-        ("FirstImage", "Narrow", Ok(first())),
+        ("OwnImage", "Own", Ok(pass(start, own, own))),
+        ("FirstImage", "Narrow", Ok(narrow)),
         ("GoesTo80", "Far", Ok(pass(far,
             "805950546409752783137450@51 805950546409752783137451@51, 967140655691703339764940@82 967140655691703339764941@82",
             "1611901092819504850447017@52 1611901092819506282102785@52, 967139887077366577286348@82 967141424306040102243533@82"))),

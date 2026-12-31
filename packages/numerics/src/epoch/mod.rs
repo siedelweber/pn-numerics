@@ -25,7 +25,8 @@
 //!
 //! `evaluate::fence::fence` goes down the strengths to the first that passes, and `check::probe::attempts` follows the
 //! attempts of a record (´sec:pnwidth:prefix´). They, `settings` and both entries take any number of strengths
-//! (´alg:pnwidth:rungs´). `tilt` raises the activation to the selected one (´alg:pnwidth:first-power´).
+//! (´alg:pnwidth:rungs´). `tilt` raises the activation to the selected one (´alg:pnwidth:first-power´). On 64-bit x86 and
+//! ARM `evaluate::hint` searches for the first point of a Trial (´alg:pnwidth:point´).
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;
