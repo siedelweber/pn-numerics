@@ -1169,7 +1169,39 @@ fn supported(account: &mut Account, subject: &Subject<'_>, most: usize) -> Resul
             }
         }
         Ok(())
-    })
+    })?;
+    for (i, triple) in causes.standing.rungs.windows(3).enumerate() {
+        account.visit()?;
+        let number = &triple[1].number;
+        if !supported_power(account, &number.0)? {
+            let loc = at(place(Input, "Profile.rungs"), i + 1);
+            let fault = account.fault(FaultKind::Unsupported, loc, "setting");
+            let operand = Operand::Number(account.keep(number)?);
+            return Err(show(account, fault, None, Shown::One(operand))?);
+        }
+    }
+    Ok(())
+}
+
+// What nrz takes as an exponent. The fixed ends and the strict order leave only fractions between zero and one here, and
+// their parts are compared by length and then by digits (´alg:pnwidth:rungs´).
+fn supported_power(a: &mut Account, text: &str) -> Result<bool, Fault> {
+    let (top, bottom) = text.split_once('/').unwrap_or((text, "1"));
+    a.order(1, top.len())?;
+    if (top.len(), top) > (4, "4096") {
+        return Ok(false);
+    }
+    a.order(1, bottom.len())?;
+    if (bottom.len(), bottom) > (20, "18446744073709551615") {
+        return Ok(false);
+    }
+    a.order(1, bottom.len())?;
+    // Over a power of two nrz forms the power exactly, and above 23 it can outgrow the limit (´conv:pnwidth:first-power´).
+    if bottom.parse::<u64>().is_ok_and(u64::is_power_of_two) {
+        a.order(1, top.len())?;
+        return Ok((top.len(), top) <= (2, "23"));
+    }
+    Ok(true)
 }
 
 fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result<(), Fault> {

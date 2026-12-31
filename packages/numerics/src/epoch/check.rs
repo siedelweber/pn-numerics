@@ -1337,7 +1337,29 @@ fn settings(
             }
         }
     }
+    let between = profile.rungs.len().saturating_sub(2);
+    for (index, rung) in profile.rungs.iter().enumerate().skip(1).take(between) {
+        account.visit()?;
+        let place = at(field("Profile.rungs"), index);
+        if !supported_power(account, place, &rung.number)? {
+            account.row::<Witness>()?;
+            let shown = Shown::One(Operand::Number(account.keep(&rung.number)?));
+            return Err(refusal(account, place, "setting", FindingState::Unresolved, None, shown));
+        }
+    }
     Ok(())
+}
+
+// Descent and the fixed ends leave proper positive fractions. A dyadic exponent has the tighter limit because its
+// numerator powers the last root exactly even at the finest precision (´alg:pnwidth:rungs´).
+fn supported_power(a: &mut Account, place: Place, strength: &Fraction) -> Checked<bool> {
+    let (top, bottom) = strength.0.split_once('/').ok_or_else(|| mistake(a, place))?;
+    if digits::compare(top, "4096", a)?.is_gt() || digits::compare(bottom, "18446744073709551615", a)?.is_gt() {
+        return Ok(false);
+    }
+    a.order(1, bottom.len())?;
+    let denominator = bottom.parse::<u64>().map_err(|_| mistake(a, place))?;
+    Ok(!denominator.is_power_of_two() || digits::compare(top, "23", a)?.is_le())
 }
 
 fn empty_ledger(account: &mut Account, frame: &Frame) -> Checked<Ledger> {

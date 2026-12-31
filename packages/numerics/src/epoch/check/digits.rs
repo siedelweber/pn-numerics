@@ -97,7 +97,7 @@ fn parts(x: &Number) -> (&str, &str) {
 }
 
 /// Canonical naturals order by length, then by digits (´alg:pnwidth:fits´).
-fn compare(left: &str, right: &str, a: &mut Account) -> Answer<Ordering> {
+pub(super) fn compare(left: &str, right: &str, a: &mut Account) -> Answer<Ordering> {
     a.order(1, left.len().max(right.len()))?;
     Ok((left.len(), left).cmp(&(right.len(), right)))
 }
