@@ -158,16 +158,10 @@ pub(super) fn verify(
     {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
     }
-    if !a.same(&solution.image, &Image::Unique)? || solution.standing.len() != arrivals.len() {
-        return Err(identity(a));
+    if !a.same(&solution.image, &Image::Unique)? {
+        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.trial"), "identity"));
     }
-    for (row, arrival) in solution.standing.iter().zip(arrivals) {
-        a.visit()?;
-        a.visit()?;
-        if !a.same(row, &arrival.standing)? {
-            return Err(identity(a));
-        }
-    }
+    compare_rows(a, &solution.standing, arrivals.iter().map(|arrival| &arrival.standing))?;
     a.phase(Phase::Production);
     Ok(())
 }
@@ -420,6 +414,28 @@ pub(super) fn point(a: &mut Account, now: &Key, quantity: &Quantity, n: Number) 
     Ok(Support::Exact(Box::new(a.value(quantity, now, now, n.into_fraction())?)))
 }
 
+// Equal ends come as one number. The row around the box pays for the tag and pointer, and the digits were paid when they
+// were calculated. The value behind the pointer and its dates are left (´tab:pnfirst:charges´).
+pub(super) fn support(
+    a: &mut Account,
+    now: &Key,
+    quantity: &Quantity,
+    lower: Number,
+    upper: Option<Number>,
+) -> Result<Support, Fault> {
+    let Some(upper) = upper else {
+        return point(a, now, quantity, lower);
+    };
+    a.row::<RangeSupport>()?;
+    Ok(Support::Range(Box::new(RangeSupport {
+        quantity: a.keep(quantity)?,
+        boundary: a.keep(now)?,
+        vintage: a.keep(now)?,
+        lower: lower.into_fraction(),
+        upper: upper.into_fraction(),
+    })))
+}
+
 // People come in Actor key order and cells by their first act, as both stand once frozen (´alg:pnwidth:weight´).
 // The incoming quotient is bounded by the rates of contributors, even where it differs from the frozen home rate
 // (´req:pnwidth:hop´). Only the final multiplication belongs to the funding row (´tab:pnwidth:anchor-stops´).
@@ -465,4 +481,106 @@ pub(in crate::epoch) fn anchor(
         });
     }
     Ok(result)
+}
+
+// Compare the complete supports, including their tags and dates (´alg:pnwidth:release´).
+fn compare_rows<'a>(
+    a: &mut Account,
+    rows: &[Standing],
+    expected: impl ExactSizeIterator<Item = &'a Standing>,
+) -> Result<(), Fault> {
+    if rows.len() != expected.len() {
+        return Err(identity(a));
+    }
+    for (row, original) in rows.iter().zip(expected) {
+        a.visit()?;
+        a.visit()?;
+        if !a.same(row, original)? {
+            return Err(identity(a));
+        }
+    }
+    Ok(())
+}
+
+// Each standing at the funding row of its person. The lower end is multiplied first, and equal ends once
+// (´alg:pnwidth:recover´). The digits read for the product move into the reduced standing.
+// Justified: the trial joins recovered pairs to funding rows (´conv:pnwidth:trial-join´).
+#[allow(dead_code)]
+fn recovered(a: &mut Account, s: &Subject<'_>, actors: &[&Key], ranges: &[Pair]) -> Result<Vec<Standing>, Fault> {
+    let now = &s.causes.frame.current;
+    let mut standing = rows::<Standing>(a, actors.len())?;
+    for ((actor, pair), (i, _)) in actors.iter().zip(ranges).zip(s.maps.funding.rows()) {
+        a.visit()?;
+        a.visit()?;
+        a.visit()?;
+        let loc = at(place(Input, FUNDS), *i);
+        let scale = |a: &mut Account, end: &Fraction| -> Result<(Number, Number), Fault> {
+            let rate = producer::read(loc, end, a)?;
+            let full = calculate(a, "multiply", "full", None, |a| producer::product(loc, &s.u, &rate, a))?;
+            Ok((rate, full))
+        };
+        let (rate, full) = scale(a, &pair.lower)?;
+        let single = a.equal(pair.lower.0.as_bytes(), pair.upper.0.as_bytes())?;
+        let upper = if single { None } else { Some(scale(a, &pair.upper)?) };
+        let (upper_rate, upper_full) = upper.unzip();
+        standing.push(Standing {
+            actor: a.keep(*actor)?,
+            reduced: support(a, now, &Quantity::Ratio, rate, upper_rate)?,
+            full: support(a, now, &s.quantities.amount, full, upper_full)?,
+        });
+    }
+    Ok(standing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::epoch::fixtures::{fraction, key, power};
+    use crate::epoch::values::Operation;
+
+    /// Claim: Equal ends collapse on both scales, a product too large stops at its person's funding row, and the last end
+    /// takes part in verification (´verif:pnwidth:standing´).
+    /// Evidence: Doubling [1/2,3/4] gives [1,3/2]. At u=2⁴⁰⁹⁵ only the product of the upper end 2 is too large, and B comes
+    /// first among the funds, so a place counted along the Actors shows. Altering only the last end defeats a lower-only
+    /// check.
+    /// ´claim:pnwidth:evaluate-full-ends´
+    /// ´test:unit:evaluate-full-ends´
+    #[test]
+    fn evaluate_full_ends() -> Result<(), Fault> {
+        let causes = super::super::tests::writers();
+        let mut a = Account::new(Operation::Evaluate, super::super::tests::wide());
+        let mut s = super::super::prepare(&mut a, &causes)?;
+        let people = ["A", "B"].map(|id| key(Key::ACTOR, id));
+        let actors = [&people[0], &people[1]];
+        let ranges = |lower, upper| {
+            [["1", "1"], [lower, upper]].map(|[lower, upper]| Pair {
+                lower: fraction(lower),
+                upper: fraction(upper),
+            })
+        };
+        s.u = literal(&mut a, ANCHOR, "2")?;
+        let original = recovered(&mut a, &s, &actors, &ranges("1/2", "3/4"))?;
+        let [first, second] = original.as_slice() else {
+            panic!("two persons")
+        };
+        for (form, number) in [(&first.reduced, "1"), (&first.full, "2")] {
+            assert!(matches!(form, Support::Exact(x) if x.number == fraction(number)));
+        }
+        for (form, lower, upper) in [(&second.reduced, "1/2", "3/4"), (&second.full, "1", "3/2")] {
+            assert!(matches!(form, Support::Range(x) if x.lower == fraction(lower) && x.upper == fraction(upper)));
+        }
+        s.u = Number::paid(&power(4095), &mut a)?;
+        let stop = recovered(&mut a, &s, &actors, &ranges("1", "2")).unwrap_err();
+        assert_eq!((stop.place, stop.predicate), (at(place(Input, FUNDS), 0), "size"));
+        let mut sent = original.clone();
+        let Support::Range(ends) = &mut sent[1].full else {
+            panic!("missing full range")
+        };
+        ends.upper = fraction("2");
+        a.phase(Phase::Verification);
+        compare_rows(&mut a, &original, original.iter())?;
+        let fault = compare_rows(&mut a, &sent, original.iter()).unwrap_err();
+        assert_eq!((fault.place, fault.predicate), (ANCHOR, "identity"));
+        Ok(())
+    }
 }

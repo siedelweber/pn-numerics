@@ -94,8 +94,13 @@ fn rows<T>(a: &mut Account, count: usize) -> Result<Vec<T>, Fault> {
     Ok(Vec::with_capacity(count))
 }
 
-// Capacity, policy and displays stand also without solvency (´alg:pnfirst:books´).
-fn assess(a: &mut Account, s: &Subject<'_>) -> Result<(Assessment, bool), Fault> {
+// Capacity, policy and displays stand also without solvency (´alg:pnfirst:books´). The caller names the way to the
+// standings, so that given ones meet the same gates (´verif:pnwidth:safety´).
+fn assess(
+    a: &mut Account,
+    s: &Subject<'_>,
+    solve: impl FnOnce(&mut Account, &Subject<'_>, accounts::Frozen, &Ledger) -> Result<Solution, Fault>,
+) -> Result<(Assessment, bool), Fault> {
     let frame = &s.causes.frame;
     let present = &s.causes.present;
     a.row::<Assessment>()?;
@@ -121,7 +126,7 @@ fn assess(a: &mut Account, s: &Subject<'_>) -> Result<(Assessment, bool), Fault>
     let threshold = if allowed { &present.policy } else { &present.wall };
     let (balances, benchmarks) = displays(a, s, &ledger, threshold)?;
     let (after, pass) = if let Some(rows) = frozen {
-        let solution = standing::solve(a, s, rows, &ledger)?;
+        let solution = solve(a, s, rows, &ledger)?;
         a.row::<Admission>()?;
         let (answer, pass) = gates(a, s, solution, threshold, &count, &ledger)?;
         (AfterSolvency::Judged(Box::new(answer)), pass)
@@ -143,7 +148,7 @@ fn assess(a: &mut Account, s: &Subject<'_>) -> Result<(Assessment, bool), Fault>
 
 fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, Fault> {
     account.phase(Phase::Production);
-    let (assessment, gates_pass) = assess(account, subject)?;
+    let (assessment, gates_pass) = assess(account, subject, standing::solve)?;
     if !gates_pass {
         return Ok(Evaluation::Rejected(Box::new(assessment)));
     }

@@ -13,7 +13,8 @@ use super::super::values::{
 };
 use super::door::sum_ends;
 use super::refusal::{calculate, evidence, tell};
-use super::{CURRENT, Epoch, FUNDS, RangeSupport, Subject, current, literal, rows};
+use super::standing::support;
+use super::{CURRENT, FUNDS, Subject, current, literal, rows};
 
 pub(super) fn minimum(
     a: &mut Account,
@@ -80,12 +81,39 @@ pub(super) fn displays(
     Ok((balances, benchmarks))
 }
 
-// A singleton and the hop at rung zero both give an exact standing (´req:pnwidth:hop´).
-fn point<'a>(a: &Account, support: &'a Support) -> Result<&'a Value, Fault> {
-    match support {
-        Support::Exact(value) => Ok(value),
-        Support::Range(_) => Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.anchor"), "identity")),
-    }
+// Lower equality settles the whole range. Upper equality still admits a failure below (´alg:pnwidth:write´).
+fn standing_minimum(
+    a: &mut Account,
+    location: Place,
+    actor: &Key,
+    left: &Support,
+    right: &Value,
+) -> Result<(bool, Comparison), Fault> {
+    let range = match left {
+        Support::Exact(value) => return minimum(a, location, actor, value, right),
+        Support::Range(range) => range,
+    };
+    let lower = producer::read(location, &range.lower, a)?;
+    let limit = producer::read(location, &right.number, a)?;
+    let pass = producer::order(location, &lower, &limit, a)?.is_ge();
+    let verdict = if pass {
+        Verdict::Pass
+    } else {
+        let upper = producer::read(location, &range.upper, a)?;
+        if producer::order(location, &upper, &limit, a)?.is_lt() {
+            Verdict::Fail
+        } else {
+            Verdict::Indecisive
+        }
+    };
+    let test = Tested {
+        subject: Some(a.keep(actor)?),
+        left: a.keep(left)?,
+        relation: Relation::GreaterEqual,
+        right: Support::Exact(Box::new(a.copy(right)?)),
+        verdict,
+    };
+    Ok((pass, Comparison::Tested(test)))
 }
 
 // Rung zero has no attempt and its fence is exactly zero, so there the certificate is 0 ≤ 1 (´alg:pnfirst:gates´).
@@ -118,20 +146,9 @@ fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(boo
     Err(a.fault(FaultKind::BackendFailure, loc, "identity"))
 }
 
-// Equal ends come as one number (´def:pnwidth:aggregates´). Admission pays for the tag and pointer, and the digits were
-// paid when they were calculated. The value behind the pointer and its dates are left (´tab:pnfirst:charges´).
+// Sum, mean and headroom are current ratios without a person (´def:pnwidth:aggregates´).
 fn aggregate(a: &mut Account, now: &Key, lower: Number, upper: Option<Number>) -> Result<Support, Fault> {
-    let Some(upper) = upper else {
-        return super::standing::point(a, now, &Quantity::Ratio, lower);
-    };
-    a.row::<RangeSupport>()?;
-    Ok(Support::Range(Box::new(RangeSupport {
-        quantity: Quantity::Ratio,
-        boundary: a.keep(now)?,
-        vintage: a.keep(now)?,
-        lower: lower.into_fraction(),
-        upper: upper.into_fraction(),
-    })))
+    support(a, now, &Quantity::Ratio, lower, upper)
 }
 
 // Everything that needs the standing: certificate, stamps, safety, mean and door (´alg:pnfirst:gates´).
@@ -163,11 +180,11 @@ pub(super) fn gates(
     for (person, (i, _)) in solution.standing.iter().zip(s.maps.funding.rows()) {
         a.visit()?;
         let actor = &person.actor;
-        let rate = point(a, &person.reduced)?;
+        let rate = &person.reduced;
         let field = at(place(Input, FUNDS), *i);
-        let (safe, wall) = minimum(a, field, actor, rate, &s.causes.present.wall)?;
+        let (safe, wall) = standing_minimum(a, field, actor, rate, &s.causes.present.wall)?;
         passes &= safe;
-        let (_, door) = minimum(a, field, actor, rate, threshold)?;
+        let (_, door) = standing_minimum(a, field, actor, rate, threshold)?;
         safety.push(Personal {
             actor: a.keep(actor)?,
             comparison: a.keep(&wall)?,
@@ -247,8 +264,8 @@ pub(super) fn gates(
 
 #[cfg(test)]
 mod tests {
-    use super::super::Operation;
     use super::super::tests::limits;
+    use super::super::{Operation, RangeSupport};
     use super::*;
 
     /// Claim: An aggregate pays for the value behind its pointer and not for its texts again.

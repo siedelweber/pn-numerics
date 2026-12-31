@@ -141,7 +141,7 @@ fn evaluate_representation_priority() {
     );
 }
 
-fn writers() -> Causes {
+pub(super) fn writers() -> Causes {
     use crate::epoch::fixtures::{key, value};
     let mut c = empty_causes();
     let now = &c.frame.current;
@@ -230,7 +230,7 @@ fn evaluate_registration_joins() {
     assert_eq!(answer.slack.number.0, "1");
 }
 
-fn wide() -> Limits {
+pub(super) fn wide() -> Limits {
     Limits {
         storage: 32_000_000,
         work: 2_000_000_000,
@@ -346,7 +346,8 @@ fn evaluate_cells() -> Result<(), Fault> {
     Ok(())
 }
 
-/// Claim: Verification compares both ends, the selection and ordered rows against their evidence (´alg:pnwidth:verdict´).
+/// Claim: Verification compares both ends, the selection, the image and ordered rows with their evidence
+/// (´alg:pnwidth:verdict´).
 /// Evidence: Either end changes alone, and no gate at rung zero reads one. Exchanged actors keep the same set of
 /// points. Each must fail verification at its own calculation (´tab:pnwidth:stops´).
 /// ´claim:pnwidth:evaluate-binding´
@@ -397,6 +398,9 @@ fn evaluate_binding() -> Result<(), Fault> {
     let mut changed = solution.clone();
     changed.rung.number = fraction("1");
     mismatch(&changed, "Epoch.fence");
+    changed = solution.clone();
+    changed.image = Image::Trial(Vec::new());
+    mismatch(&changed, "Epoch.trial");
     changed = solution.clone();
     if let Support::Exact(value) = &mut changed.standing[0].full {
         value.number = fraction("9");
