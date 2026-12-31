@@ -21,7 +21,8 @@ fn without_emission(mut person: Person) -> Person {
     person
 }
 
-// What a row does not reach stays empty, and what only Evaluate shows as well, because it stops in all of them.
+// What a row does not reach stays empty, and what only Evaluate shows as well. It stops in all of them but S3, S6, S9 and
+// S13, which `door_books` completes.
 pub(super) fn reached(
     people: Vec<Person>,
     totals: [&'static str; 4],
@@ -146,21 +147,18 @@ pub(super) fn columns(id: &str) -> Numbers {
     }
 }
 
-// Evaluate stops at a display. Check needs none and reaches the door.
+// Check reaches the door. Evaluate stops at a benchmark, except in S3.
 fn valid_in_check(id: &str) -> Numbers {
     match id {
-        "S3" => Numbers {
-            door: [S3_B, "", "", S3_KF],
-            ..reached(
-                vec![
-                    person("A", [S3_FA, "1", "3/37", S3_BA], [S3_BA, S3_BA, "1"]),
-                    person("B", ONE, POINT),
-                ],
-                [S3_F, "2", "6/37", S3_B],
-                &[("a", "A", S3_BA), ("b", "B", "1")],
-                S3_D,
-            )
-        },
+        "S3" => reached(
+            vec![
+                person("A", [S3_FA, "1", "3/37", S3_BA], [S3_BA, S3_BA, "1"]),
+                person("B", ONE, POINT),
+            ],
+            [S3_F, "2", "6/37", S3_B],
+            &[("a", "A", S3_BA), ("b", "B", "1")],
+            S3_D,
+        ),
         "S4" | "S12" => Numbers {
             door: ["77/37", "", "", S4_D],
             ..reached(

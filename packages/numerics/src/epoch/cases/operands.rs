@@ -263,17 +263,13 @@ pub(super) fn calculation(id: &str, shown: &Shown) {
         assert_eq!(*term, Some(actor("B")));
         return;
     }
-    let (operation, column, who) = match id {
-        "S1" | "S7" | "S11" => ("subtract", "balance", None),
-        "S3" => ("subtract", "headroom", None),
-        "door" | "S4" => ("multiply", "door", None),
-        "S5" | "S14" | "S17" => ("divide", "rate", None),
-        "S16" => ("divide", "emission", None),
-        "S15" => ("multiply", "full", None),
-        "S6" => ("add", "stamp-sum", Some("B")),
-        "S9" => ("add", "stamp-sum", Some("A")),
-        "S10" => ("add", "door", None),
-        "headroom" => ("multiply", "headroom", None),
+    let (operation, column) = match id {
+        "S1" | "S7" | "S11" => ("subtract", "balance"),
+        "S4" => ("multiply", "door"),
+        "S5" | "S14" | "S17" => ("divide", "rate"),
+        "S16" => ("divide", "emission"),
+        "S15" => ("multiply", "full"),
+        "S10" => ("add", "door"),
         _ => unreachable!(),
     };
     assert_eq!(
@@ -281,7 +277,7 @@ pub(super) fn calculation(id: &str, shown: &Shown) {
         Shown::Calculation {
             operation,
             column: Some(column),
-            term: who.map(actor)
+            term: None
         },
         "{id}"
     );

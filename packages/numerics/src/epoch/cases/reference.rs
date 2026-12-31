@@ -237,6 +237,12 @@ fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: 
         };
         (value.number.0.clone(), value.number.0.clone())
     };
+    let found = gates(id, reference, &now);
+    // The closed gates have no room for the sum of S9, the headroom of S3 and the product 5d of S13.
+    if matches!(id, "S3" | "S9" | "S13") {
+        assert!(matches!(found, Err(GateError::Arithmetic(_))), "{found:?}");
+        return;
+    }
     let expected = if admission.safety.iter().any(|row| failed(&row.comparison)) {
         Err(GateError::Failed(FailedGate::IndividualSafety))
     } else if failed(&admission.door) {
@@ -244,7 +250,7 @@ fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: 
     } else {
         Ok([point(mean), point(&admission.headroom)])
     };
-    assert_eq!(gates(id, reference, &now), expected);
+    assert_eq!(found, expected);
 }
 
 // The closed controller takes the width by hand and the previous wall from the closed ledger. Its two caps meet at 1/10
@@ -407,13 +413,11 @@ fn compare(id: &str) {
     Answer::checked(&judgment).agree(&reference);
     let now = effective(1, reference.last_price.wall().exact(), &present.numeraire, &present.policy);
     match (&evaluation, &judgment.conclusion) {
-        // Evaluate has no room for a number that Check does not show. In S3 it is the headroom of 4206 bits, too long for the
-        // closed gates as well. In S4 and S10 it is only a benchmark, and the closed gates pass (´alg:pnfirst:views´).
+        // In S4 and S10 Evaluate has no room for a benchmark, which nobody else shows, and the closed gates pass
+        // (´alg:pnfirst:views´).
         (Evaluation::Stopped(fault, _), Conclusion::Valid(_, _, next)) => {
             assert_eq!(fault.predicate, "size");
-            let found = gates(id, &reference, &now.unwrap());
-            let long = matches!(found, Err(GateError::Arithmetic(_)));
-            assert_eq!((found.is_ok(), long), (id != "S3", id == "S3"), "{found:?}");
+            assert!(gates(id, &reference, &now.unwrap()).is_ok());
             price_pair(next, &successor(id, &causes, &reference).unwrap());
         }
         (Evaluation::Rejected(assessment), Conclusion::Invalid) => judged(id, assessment, &reference, now),
@@ -435,7 +439,8 @@ fn compare(id: &str) {
 /// call by itself agrees with the closed calculation (´verif:pnfirst:reference´).
 /// Evidence: Acts, prices, columns, folded cells, recipients, positive entries, rates, emission, hulls, refusals, the branch
 /// and the next price are compared as text with the replies of the closed code. At an open hull these are the answers by hand,
-/// which other tests compare with both calls. Rows with the Evaluate answer of another row are left out.
+/// which other tests compare with both calls. Rows with the Evaluate answer of another row are left out, and so is S6,
+/// whose books alone cost the closed ledger more than its whole allowance.
 /// ´test:unit:reference-common´
 #[test]
 fn reference_common() {
@@ -444,7 +449,8 @@ fn reference_common() {
     let rows = registrations::ROWS.iter().chain(opinions::ROWS);
     for row in rows.chain(outward::ROWS).chain(write::ROWS) {
         let answered = matches!(row.eval, "OK" | "Target" | "Trial" | "Root" | "Barrier" | "Open");
-        if answered || row.eval.starts_with("rejects") || (row.eval, row.check) == ("Size", "OK") {
+        let common = answered || row.eval.starts_with("rejects") || (row.eval, row.check) == ("Size", "OK");
+        if common && row.id != "S6" {
             runs.row(row.id, || compare(row.id));
         }
     }

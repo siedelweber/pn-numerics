@@ -16,7 +16,7 @@ type Row<'a> = (&'a str, Stamps<'a>, &'a str, [&'a str; 2]);
 
 /// The integer part of √(2⁴⁰⁹⁵), with 617 digits and remainder 56 by 97. Next to it the two least of four stamps still
 /// sum to 4,096 bits and the two greatest to 4,097 (´calc:pnwidth:rounded´).
-const S: &str = concat!(
+pub(super) const S: &str = concat!(
     "22851574140670840300926120983824826842582533364022312952497553478186783482813495097891921889985881917088",
     "49339036881780903271411066829711331345541554459170717027559879378042865351768560845902395964253118564968",
     "44894086637815762362447779429974269386588336013755613656682729461862655454804944023896673433813286794700",
@@ -59,7 +59,7 @@ pub(super) fn plus(a: &str, b: &str) -> String {
 
 /// L, U, 2L and 2U of (´calc:pnwidth:two´), where L=(3c(y+1)+1)/(37c(y+1)) and U=(3cy+1)/(37cy). Since y³=M/2, c is
 /// (y−2)/10.
-fn registrations() -> [String; 4] {
+pub(super) fn registrations() -> [String; 4] {
     let times = |k: u8| {
         let mut part = shift(&multiple(k, 1365), -2 * i32::from(k));
         assert_eq!(part.pop(), Some('0'));

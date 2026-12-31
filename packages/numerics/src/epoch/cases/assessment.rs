@@ -22,6 +22,21 @@ pub(super) fn count(n: &str) -> Value {
 pub(super) fn point(n: &str) -> Support {
     exact(q(n))
 }
+/// An exact number, or both ends of a range with a colon between them (´def:pnwidth:aggregates´).
+fn aggregate(n: &str) -> Support {
+    n.split_once(':')
+        .map_or_else(|| point(n), |(lower, upper)| write::range(lower, upper))
+}
+/// The door of Evaluate with the mean on the left, or that of Check with the sum (´alg:pnwidth:door-test´).
+pub(super) fn door(data: &Numbers, left: &str, right: &str) -> Comparison {
+    Comparison::Tested(Tested {
+        subject: None,
+        left: aggregate(left),
+        relation: GreaterEqual,
+        right: point(right),
+        verdict: data.door_verdict(),
+    })
+}
 pub(super) fn amount(unit: &Key, n: &str) -> Value {
     base::value(Quantity::Amount(unit.clone()), n, &t(), &t())
 }
@@ -72,7 +87,7 @@ pub(super) fn price(id: &str) -> &'static str {
         "Q31" | "V23" | "W1" | "W9" | "W10" | "W11" => "6/37",
         "W12" => "120/703",
         // The debit of B, who has one act.
-        "BigFull" | "BigWall" => numbers(id).people[1].books[2],
+        "BigFull" | "BigWall" | "LongMean" | "Policy" => numbers(id).people[1].books[2],
         _ => wall(id),
     }
 }
@@ -251,12 +266,12 @@ fn admission(id: &str, data: &Numbers, u: &Key) -> Admission {
         solution: solution(id, data, u),
         certificate: test(None, q("0"), LessEqual, q("1"), true),
         stamps,
-        stamp_sum: point(sum),
-        mean: Some(point(mean)),
-        headroom: point(headroom),
+        stamp_sum: aggregate(sum),
+        mean: Some(aggregate(mean)),
+        headroom: aggregate(headroom),
         safety,
         thresholds,
-        door: test(None, q(mean), GreaterEqual, q(floor), data.door_holds()),
+        door: door(data, mean, floor),
     }
 }
 

@@ -9,6 +9,9 @@ pub(super) fn parent(id: &str) -> &'static str {
         "Q2" | "Q5" | "Q9" | "Q31" | "H-P9" | "H-P10" | "H-P22" | "Straddle" | "SettledStraddle" | "HalfEmission"
         | "TrialFirst" | "BigFull" => "Q1",
         "LargeUnit" | "BigWall" => "Straddle",
+        "One" => "V3",
+        "Lower" | "Upper" | "Beyond" | "Fit" | "Halves" | "Full" | "Announced" => "One",
+        "Policy" => "S9",
         "TrialRoot" | "WideSupport" | "NoAttempt" => "TrialFirst",
         "RootFirst" | "SilentRoot" => "Q11",
         "Q8" | "Q24" => "Q2",
@@ -333,6 +336,6 @@ fn verdicts(id: &str, c: &mut Causes) {
                 c.entering.completed.reverse();
             }
         }
-        _ => {}
+        _ => door_books::edit(id, c),
     }
 }

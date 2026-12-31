@@ -36,7 +36,6 @@ pub(super) fn opening() -> Vec<Finding> {
 
 fn offset(id: &str, a: &Key) -> u32 {
     let order = match id {
-        "S13" => &["A", "B", "C", "D", "E"][..],
         "V2" => &["B"][..],
         "Q3" => &["D", "C", "B", "A"][..],
         "V12" | "Q14" | "Q16" | "Q33" | "Q39" => &["C", "B", "A"][..],
@@ -46,7 +45,7 @@ fn offset(id: &str, a: &Key) -> u32 {
         "V13" | "V17" | "J17" | "S16" | "S17" | "H11" | "H-P16" | "Q2" | "Q4" | "Q7" | "Q8" | "Q23" | "Q31" | "Q34"
         | "BigFull" => &["B", "A"][..],
         "W6" => &["B", "AB"][..],
-        _ => &["A", "B", "C"][..],
+        _ => &["A", "B", "C", "D", "E"][..],
     };
     u32::try_from(order.iter().position(|k| actor(k) == *a).unwrap()).unwrap()
 }
@@ -156,7 +155,7 @@ fn equilibrium(id: &str, sol: &Solution, findings: &mut Vec<Finding>) {
     }
 }
 
-fn personal_gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
+fn gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
     findings.push(closed(Capacity, "Present.K", None, vec![a.capacity.clone()]));
     findings.push(closed(Policy, "Present.d", None, vec![a.policy.clone()]));
     let certificate = if id == "V29" {
@@ -175,11 +174,8 @@ fn personal_gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Fi
             vec![safe.comparison.clone()],
         ));
     }
-}
-fn gates(id: &str, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
-    personal_gates(id, a, b, findings);
     let d = amounts::numbers(id);
-    let door = test(None, q(d.door[0]), Relation::GreaterEqual, q(d.door[3]), d.door_holds());
+    let door = assessment::door(&d, d.door[0], d.door[3]);
     findings.push(closed(Door, "Epoch.door", None, vec![door]));
     let compared = if branch_row(id) { evidence(id) } else { vec![] };
     findings.push(closed(Delivery, "Epoch.Schedule", None, compared));
@@ -223,7 +219,7 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
     row.accepts(last.place);
     if part == Delivery {
         j.conclusion = Conclusion::Undelivered(barrier(id));
-    } else {
+    } else if row.operand != "–" {
         assert_eq!(last.evidence, [outward::comparison(row)], "{id}");
     }
     j
@@ -257,7 +253,7 @@ pub(super) fn books(id: &str) -> Vec<Finding> {
     findings
 }
 
-/// S15 stops after the attempt. A door stop also keeps the standing and personal gates.
+/// S15 stops after the attempt.
 pub(super) fn before_stop(id: &str) -> Vec<Finding> {
     let a = assessment(id);
     let AfterSolvency::Judged(b) = &a.after else {
@@ -265,10 +261,6 @@ pub(super) fn before_stop(id: &str) -> Vec<Finding> {
     };
     let mut findings = books(id);
     allocation(id, &b.solution, &mut findings);
-    if id != "S15" {
-        equilibrium(id, &b.solution, &mut findings);
-        personal_gates(id, &a, b, &mut findings);
-    }
     findings
 }
 

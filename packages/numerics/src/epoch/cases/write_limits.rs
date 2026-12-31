@@ -1,8 +1,10 @@
-//! The reservation and the last unit of work, each call by its own receipts (´verif:pnwidth:order´).
+//! The reservations and the last payments, each call by its own receipts (´verif:pnwidth:order´),
+//! (´verif:pnwidth:door-work´).
 use super::super::account::{Phase, Receipt};
 use super::*;
 use Category::{Storage, Work};
 use Operation::{Check, Evaluate};
+use fence::ACCOUNT;
 
 const RESERVE: u64 = 1 << 24;
 /// Ample for an epoch without width, and too little for one reservation (´alg:pnwidth:reserve´).
@@ -14,6 +16,11 @@ const SMALL: Limits = Usage {
 /// The limits of a row. A row that needs no reservation shows it by a small one.
 pub(super) fn room(id: &str, op: Operation) -> Limits {
     match (id, op) {
+        // Nobody reaches the door of an insolvent epoch, and its reservation would not fit (´alg:pnwidth:start´).
+        ("N1", _) => Usage {
+            storage: wide::RESERVE,
+            ..AMPLE
+        },
         ("SilentRoot", _) | ("NoAttempt", Check) => SMALL,
         _ if write::terms(id).is_some() && !write::open(id) => SMALL,
         _ => AMPLE,
@@ -38,39 +45,48 @@ fn complete(id: &str, op: Operation, limits: Limits) -> Receipt {
     }
 }
 
-/// Stops a call at a limit. Check keeps the findings before `part` and shows there the comparisons that are paid.
-fn stopped(id: &str, op: Operation, limits: Limits, part: Part, paid: &[Comparison]) -> (Receipt, Fault) {
+/// Stops a call at a limit. The findings are those of Check, and Evaluate has none.
+fn halted(id: &str, op: Operation, limits: Limits) -> (Receipt, Fault, Vec<Finding>) {
     let (c, r) = inputs::input(id);
-    let (receipt, fault) = match op {
+    let (receipt, fault, findings) = match op {
         Evaluate => {
             let reply = evaluate::run(&c, limits);
             let Evaluation::Stopped(fault, diagnostics) = reply.result else {
                 panic!("{id} pays with {limits:?}")
             };
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
-            (reply.receipt, fault)
+            (reply.receipt, fault, diagnostics)
         }
         Check => {
             let reply = check::run(&c, &r, limits);
             let Conclusion::NotEstablished(fault) = reply.result.conclusion else {
                 panic!("{id} pays with {limits:?}")
             };
-            let mut known = replay::recovered(id).findings;
-            known.retain(|finding| finding.part < part);
-            let (last, before) = reply.result.findings.split_last().expect("the unpaid finding");
-            registrations::compare_prefix(&c, before, &known);
-            assert_eq!((reply.result.reached, last.part), (part, part));
-            assert_eq!((last.state, last.reason), (FindingState::Unresolved, Some("limit")));
-            assert_eq!((last.place, &fault.witness), (fault.place, &None));
-            // The guide leaves open what a door shows that is not paid.
-            if part != Part::Door {
-                assert_eq!((&last.subject, &last.detail), (&None, &None));
-                assert_eq!(last.evidence, paid);
-            }
-            (reply.receipt, fault)
+            let findings = reply.result.findings;
+            assert_eq!(findings.last().map(|last| last.part), Some(reply.result.reached));
+            (reply.receipt, fault, findings)
         }
     };
     verdict::receipt(&c, &receipt, op);
+    (receipt, fault, findings)
+}
+
+/// The same with all that Check says. It keeps the findings before `part` and shows there the comparisons that are paid.
+fn stopped(id: &str, op: Operation, limits: Limits, part: Part, paid: &[Comparison]) -> (Receipt, Fault) {
+    let (receipt, fault, findings) = halted(id, op, limits);
+    if op == Check {
+        let mut known = replay::recovered(id).findings;
+        known.retain(|finding| finding.part < part);
+        let (last, before) = findings.split_last().expect("the unpaid finding");
+        registrations::compare_prefix(&inputs::input(id).0, before, &known);
+        assert_eq!((last.part, &last.subject, &last.detail), (part, &None, &None));
+        assert_eq!((last.state, last.reason), (FindingState::Unresolved, Some("limit")));
+        assert_eq!((last.place, &fault.witness), (fault.place, &None));
+        // An open door may leave out the comparison that it has paid (´alg:pnwidth:door-stop´).
+        if part != Part::Door || !last.evidence.is_empty() {
+            assert_eq!(last.evidence, paid);
+        }
+    }
     (receipt, fault)
 }
 
@@ -98,34 +114,83 @@ fn refused(id: &str, op: Operation, limits: Limits, category: Category, part: Pa
         _ => vec![],
     };
     let (receipt, fault) = stopped(id, op, limits, part, &paid);
-    let account = Place {
-        projection: Projection::Epoch,
-        field: "account",
-        row: None,
-    };
-    assert_eq!((fault.place, fault.cause, fault.phase), (account, Cause::Limit, phase(op)));
+    assert_eq!((fault.place, fault.cause, fault.phase), (ACCOUNT, Cause::Limit, phase(op)));
     assert_eq!(fault.witness, None);
     asked(&receipt, &fault, category, limits)
 }
 
-fn reservation(op: Operation) {
-    let short = |storage| refused("Straddle", op, Usage { storage, ..AMPLE }, Storage, Part::Attempts);
-    let first = short(SMALL.storage);
-    assert_eq!(first.1, RESERVE);
-    let enough = first.0.storage + RESERVE;
+/// One byte too few refuse the whole amount, and behind it comes a smaller payment. Returns the spend before it.
+fn reservation(id: &str, op: Operation, amount: u64, part: Part) -> Usage {
+    let short = |storage| refused(id, op, Usage { storage, ..AMPLE }, Storage, part);
+    let first = short(amount);
+    assert_eq!(first.1, amount);
+    let enough = first.0.storage + amount;
     assert_eq!(short(enough - 1), first);
     let (spent, more) = short(enough);
     assert_eq!(spent.storage, enough);
-    assert!((1..RESERVE).contains(&more), "a second reservation of {more}");
+    assert!((1..amount).contains(&more), "a second reservation of {more}");
+    first.0
+}
+
+/// The door reserves once in S9, even for a second start, and before its first product. Each run gives up the last unit of
+/// work that the one before has paid, back to the last loan before the reservation.
+fn before_products(op: Operation) {
+    let paid = reservation("S9", op, wide::RESERVE, Part::Door);
+    let enough = paid.storage + wide::RESERVE;
+    let whole = complete("S9", op, AMPLE).usage.storage;
+    assert!((enough..enough + wide::RESERVE).contains(&whole), "{whole} in all");
+    let mut work = paid.work;
+    let place = loop {
+        let limits = Usage {
+            storage: wide::RESERVE,
+            work: work - 1,
+            ..AMPLE
+        };
+        let (receipt, fault, _) = halted("S9", op, limits);
+        let (spent, more) = asked(&receipt, &fault, Work, limits);
+        assert_eq!((spent.work + more, fault.phase), (work, phase(op)));
+        if fault.cause == Cause::Nrz {
+            break fault.place;
+        }
+        assert_eq!(fault.place, ACCOUNT);
+        work = spent.work;
+    };
+    match op {
+        Evaluate => assert_ne!(place, wide::CURRENT),
+        Check => assert_eq!(place, replay::place("Present.w", None)),
+    }
+}
+
+/// The last two loans of Check in S13, the product kf and the comparison with it (´alg:pnwidth:door-stop´). Only the policy
+/// is long there and nothing starts again, so a whole epoch costs little.
+fn last_loans(whole: Usage) {
+    let bytes = |storage| refused("S13", Check, Usage { storage, ..AMPLE }, Storage, Part::Door);
+    let loan = |work, place| {
+        let limits = Usage { work, ..AMPLE };
+        let (receipt, fault) = stopped("S13", Check, limits, Part::Door, &[]);
+        let (spent, more) = asked(&receipt, &fault, Work, limits);
+        assert_eq!(spent.work + more, work + 1);
+        assert_eq!((fault.place, fault.cause, fault.phase), (place, Cause::Nrz, phase(Check)));
+    };
+    // The row of the comparison is paid last. Its two operands cost one unit of work each after the loan.
+    let (spent, more) = bytes(whole.storage - 1);
+    assert_eq!(spent.storage + more, whole.storage);
+    loan(spent.work - 3, replay::place("Present.d", None));
+    // Before these three rows with four dates comes the text of kf, and right before that the loan of the product.
+    let rows = 2 * size_of::<Value>() + size_of::<Comparison>() + 4 * inputs::t().bytes.len();
+    let text = amounts::numbers("S13").door[3].len() as u64;
+    let (spent, more) = bytes(whole.storage - rows as u64 - 1);
+    assert_eq!((spent.storage + more, more), (whole.storage - rows as u64, text));
+    loan(spent.work - 1, wide::CURRENT);
 }
 
 /// The same answer at its own spend, and one unit less stops the last payment behind every comparison.
 fn last_unit(id: &str, op: Operation, whole: Usage) {
     let short = |work| Usage { work, ..AMPLE };
     assert_eq!(complete(id, op, short(whole.work)).usage, whole);
-    let part = if id == "Straddle" { Part::Door } else { Part::Delivery };
+    let last = replay::recovered(id).findings.pop().expect("a finding");
     let limits = short(whole.work - 1);
-    let (receipt, fault) = stopped(id, op, limits, part, &replay::evidence(id));
+    let (receipt, fault) = stopped(id, op, limits, last.part, &last.evidence);
     let (spent, more) = asked(&receipt, &fault, Work, limits);
     assert_eq!(spent.work + more, whole.work);
 }
@@ -185,14 +250,17 @@ fn undecided(op: Operation) {
 /// Claim: Both calls reserve once, before the gain and its argument, and give no answer before its last unit is paid
 /// (´verif:pnwidth:order´).
 /// Evidence: Straddle, Lead and Q12 at their own spend and one unit short, each measured by one ample call. The same call
-/// of Lead sets the limits inside its last gain (´verif:pnwidth:work´) and its certification, and shows one reservation.
+/// of Lead sets the limits inside its last gain (´verif:pnwidth:work´) and its certification, and shows one reservation of
+/// the gain and another one of the door (´alg:pnwidth:start´).
 /// `BigWall` has too little storage to try its wall.
 /// ´test:unit:verdict-order´
 #[test]
 fn verdict_order() {
     let mut runs = Runs::default();
     for op in [Evaluate, Check] {
-        runs.row(&format!("Reservation {op:?}"), || reservation(op));
+        runs.row(&format!("Reservation {op:?}"), || {
+            reservation("Straddle", op, RESERVE, Part::Attempts);
+        });
         runs.row(&format!("BigWall {op:?}"), || {
             assert_eq!(refused("BigWall", op, SMALL, Storage, Part::Attempts).1, RESERVE);
         });
@@ -209,12 +277,48 @@ fn verdict_order() {
             runs.row(&format!("Lead storage {op:?}"), || {
                 let (before, more) = refused("Lead", op, SMALL, Storage, Part::Attempts);
                 assert_eq!(more, RESERVE);
-                assert!((before.storage + RESERVE..before.storage + 2 * RESERVE).contains(&paid.usage.storage));
+                let enough = before.storage + RESERVE;
+                assert!((enough..enough + RESERVE).contains(&paid.usage.storage));
+                let storage = enough + wide::RESERVE - 1;
+                let (spent, more) = refused("Lead", op, Usage { storage, ..AMPLE }, Storage, Part::Door);
+                assert!(spent.storage >= enough);
+                assert_eq!(more, wide::RESERVE);
             });
             if op == Evaluate {
                 runs.row("Lead certification", || inside_certificate(&paid));
             }
         }
     }
+    runs.finish();
+}
+
+/// Claim: Each call reserves once for a door with acts and before any product, pays its last unit before it answers, and
+/// shows no comparison that is not paid. Check changes the place of a stop exactly at its last comparison.
+/// Evidence: S9 starts again, and S13 fails with a long threshold. The empty epoch has no room for a reservation
+/// (´verif:pnwidth:door-work´).
+/// ´test:unit:door-debits´
+#[test]
+fn door_debits() {
+    let mut runs = Runs::default();
+    for op in [Evaluate, Check] {
+        runs.row(&format!("S9 {op:?}"), || before_products(op));
+        runs.row(&format!("S13 {op:?}"), || {
+            let whole = complete("S13", op, AMPLE).usage;
+            last_unit("S13", op, whole);
+            if op == Check {
+                last_loans(whole);
+            }
+        });
+    }
+    let c = base();
+    let limits = Usage {
+        storage: wide::RESERVE,
+        ..AMPLE
+    };
+    runs.row("Empty Evaluate", || verify_eval(&c, delivered(), &evaluate::run(&c, limits)));
+    runs.row("Empty Check", || {
+        let r = record(&c);
+        verify_check(&c, &r, delivered(), &check::run(&c, &r, limits));
+    });
     runs.finish();
 }

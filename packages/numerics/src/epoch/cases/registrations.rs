@@ -46,7 +46,7 @@ impl Row {
             "K" => Capacity,
             "P" => Policy,
             "S(A)" | "S(B)" | "S(C)" => Safety,
-            "O" | "Size O" => Door,
+            "O" => Door,
             x => panic!("missing part {x}"),
         }
     }
@@ -438,13 +438,13 @@ pub(super) const ROWS: &[Row] = &[
     // R · F A = {40/37+1/10^632}; F B = {40/37+1/(10^632+1)}
     Row::new("S2", "Size", "Size L", "Entering.F", &[None], "add gross at B", "size"),
     // R · F A = {80/37+1/10^632}; d = {1/2+1/(10^632+1)}
-    Row::new("S3", "Size", "OK", "Entering.current", &[None], "subtract headroom", "size"),
+    Row::new("S3", "OK", "OK", "", &[None], "–", ""),
     // V1 · u = {1+1/10^632}; p = {3/37+3/(37*10^632)}; F A = {80/37+80/(37*10^632)}; d = {1/2+1/(10^632+3)}
     Row::new("S4", "Size", "OK", "Entering.F", &[Some(0)], "multiply benchmark door", "size"),
     // V1 · u = {4*10^1231+1}; p = {3*(4*10^1231+1)/37}; F A = {(4*10^1231+5)/5}; d = 3/37
     Row::new("S5", "Size", "Size H(A)", "Entering.F", &[Some(0)], "divide rate", "size"),
     // R · u = {4*10^1231+2}; p = {3*(4*10^1231+2)/37}; F A = {8*10^1230+1}; F B = {8*10^1230+2}; d = 3/37
-    Row::new("S6", "Size", "Size O", "Entering.current", &[None], "add stamp-sum at B", "size"),
+    Row::new("S6", "OK", "OK", "", &[None], "–", ""),
     // R · F A = {2+1/(10^1232+1)}; F B = 0
     Row::new("S7", "Size", "Size L(A)", "Entering.F", &[Some(0)], "subtract balance", "size"),
     // R · F A = 0; F B = {2+1/(10^1232+1)}
@@ -452,7 +452,7 @@ pub(super) const ROWS: &[Row] = &[
     // R · u = {37*⌊2^4096/(20*2^1365*(2^1365+1))⌋}; p = {3*⌊2^4096/(20*2^1365*(2^1365+1))⌋};
     // F A = {6*⌊2^4096/(20*2^1365*(2^1365+1))⌋+1/2^1365}; F B = {6*⌊2^4096/(20*2^1365*(2^1365+1))⌋+1/(2^1365+1)};
     // d = 3/37
-    Row::new("S9", "Size", "Size O", "Entering.current", &[None], "add stamp-sum at A", "size"),
+    Row::new("S9", "OK", "OK", "", &[None], "–", ""),
     // R · F A = 40/37; d = {1-1/(10^1232+1)}
     Row::new("S10", "Size", "OK", "Entering.F", &[Some(0), Some(1)], "add benchmark door", "size"),
     // S1 · K = 1
@@ -481,7 +481,7 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("U13", "U2", "U2", "Entering.current.family", &[Some(0)], "(9,Registration)", "kind"),
     // V3 · acts + d D→PD; acts + e E→PE; anchors + D→PD,d; anchors + E→PE,e; F A = 13/12; F B = 13/12; F C = 13/12;
     // F + D 13/12; F + E 13/12; K = 5; w = 1/12; p = 1/12; d = {(10^1233+3)/12}
-    Row::new("S13", "Size", "Size O", "Entering.current", &[None], "multiply headroom / multiply door", "size"),
+    Row::new("S13", "rejects O", "O", "Present.d", &[None], "–", "door"),
     // V3 · rename acts a→b, b→d, c→e; acts + a A→PA; a.acts = [b]; F B = 43/37; F C = 9/37; u = 2; p = recover;
     // K = 5; order acts = e,b,d,a; order anchors = B,C,A; order F = C,A,B
     Row::new("W9", "rejects S(C), O", "S(C)", "Present.w", &[None], "C: 3/74 ≥ 3/37", "safety"),
@@ -581,22 +581,20 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
     }
     match id {
         "D46" => operands::surplus_leg(w),
-        "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S9" | "S10" | "S11" | "S13" | "S14" | "S15" | "S16" | "S17"
-        | "headroom" => {
-            let operation = if id == "S13" { "door" } else { id };
-            operands::calculation(operation, &w.shown);
+        "S1" | "S2" | "S4" | "S5" | "S7" | "S10" | "S11" | "S14" | "S15" | "S16" | "S17" => {
+            operands::calculation(id, &w.shown);
         }
         _ => panic!("{id} has no operand expectation for {w:?}"),
     }
 }
 
-/// What a fault repeats from its receipt. At an open hull its cause and its phase are fixed as well.
+/// What a fault repeats from its receipt. At an open hull and at a benchmark its cause and its phase are fixed as well.
 fn repeats(row: &Row, f: &Fault, r: &Receipt) {
     assert_eq!(
         (f.operation, f.phase, f.spent, f.child_work),
         (r.operation, r.phase, r.usage, r.child_work)
     );
-    if write::open(row.id) {
+    if write::open(row.id) || matches!(row.id, "S4" | "S10") {
         let cause = if row.word == "size" { Cause::Nrz } else { Cause::Input };
         let phase = match f.operation {
             Operation::Evaluate => Phase::Production,
@@ -617,14 +615,7 @@ fn fault(row: &Row, f: &Fault, r: &Receipt) {
         FaultKind::Unsupported
     };
     assert_eq!(f.kind, kind);
-    problem(
-        row,
-        if row.id == "S13" { "headroom" } else { row.id },
-        row.part(),
-        f.place,
-        f.predicate,
-        f.witness.as_deref(),
-    );
+    problem(row, row.id, row.part(), f.place, f.predicate, f.witness.as_deref());
 }
 
 fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
@@ -725,7 +716,7 @@ fn established(row: &Row) -> Vec<Finding> {
     }
     let base = row.eval.strip_prefix("as ").unwrap_or(row.id);
     let mut findings = match row.check {
-        "Size O" | "Size E(A)" => replay::before_stop(base),
+        "Size E(A)" => replay::before_stop(base),
         "Size L(B)" | "Size L" | "Size H(A)" | "Size H(B)" => replay::books(row.id),
         "Size N" => recovered(row.id).findings,
         "MT" | "XT" | "CT" | "Target" | "Trial" | "Root" | "Size E(B)" | "Size T" => recovered(base).findings,
@@ -803,6 +794,7 @@ pub(super) fn named(id: &str) -> &'static Row {
         .chain(opinions::ROWS)
         .chain(outward::ROWS)
         .chain(write::ROWS)
+        .chain(door_books::ROWS)
         .find(|row| row.id == id)
         .unwrap_or_else(|| panic!("no row {id}"))
 }

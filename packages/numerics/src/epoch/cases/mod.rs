@@ -14,6 +14,7 @@ mod competing;
 mod cuts;
 mod declarations;
 mod door;
+mod door_books;
 mod evidence;
 mod fence;
 mod fields;

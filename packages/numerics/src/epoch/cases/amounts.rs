@@ -1,4 +1,7 @@
 //! Literal columns, gates and displays (´tab:pnfirst:output´).
+use super::Verdict::{self, Fail, Indecisive, Pass};
+
+#[derive(Clone)]
 pub(super) struct Person {
     pub who: &'static str,
     /// Amount, count, debit and balance.
@@ -11,6 +14,7 @@ pub(super) struct Person {
     pub passes: [bool; 4],
 }
 
+#[derive(Clone)]
 pub(super) struct Numbers {
     pub people: Vec<Person>,
     /// Amount, count, debit and balance.
@@ -18,7 +22,7 @@ pub(super) struct Numbers {
     pub slack: &'static str,
     /// Act, author and reduced standing.
     pub stamps: &'static [(&'static str, &'static str, &'static str)],
-    /// Sum, mean, headroom and the count times the threshold.
+    /// Sum, mean, headroom and the count times the threshold. A colon stands between the two ends of a range.
     pub door: [&'static str; 4],
     pub capacity: &'static str,
     pub policy: &'static str,
@@ -34,9 +38,17 @@ impl Numbers {
     pub(super) fn policy_holds(&self) -> bool {
         self.policy != "1/20"
     }
-    /// Where the headroom is not shown the door passes.
-    pub(super) fn door_holds(&self) -> bool {
-        !self.door[2].starts_with('-')
+    /// Where the headroom is not shown the door passes. A range that only begins below zero leaves it open
+    /// (´tab:pnwidth:door´).
+    pub(super) fn door_verdict(&self) -> Verdict {
+        let (lower, upper) = self.door[2].split_once(':').unwrap_or((self.door[2], self.door[2]));
+        if !lower.starts_with('-') {
+            Pass
+        } else if upper.starts_with('-') {
+            Fail
+        } else {
+            Indecisive
+        }
     }
     /// All acts of one author have the same stamp.
     pub(super) fn stamp(&self, who: &str) -> &'static str {
@@ -46,9 +58,13 @@ impl Numbers {
 }
 
 pub(super) fn numbers(id: &str) -> Numbers {
+    if let Some(data) = super::door_books::numbers(id) {
+        return data;
+    }
     match id {
-        "Q36" | "H-P25" | "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S9" | "S10" | "S11" | "S12" | "S13" | "S14" | "S15"
-        | "S16" | "S17" => super::large::columns(id),
+        "Q36" | "H-P25" | "S1" | "S2" | "S4" | "S5" | "S10" | "S11" | "S12" | "S14" | "S15" | "S16" | "S17" => {
+            super::large::columns(id)
+        }
         "R" | "V29" => table_r(),
         "V1" => table_v1(),
         "V2" => table_v2(),
