@@ -839,22 +839,28 @@ pub(in crate::epoch) struct Arrival {
     pub standing: Standing,
 }
 
-// Whether a cell weighs one. Otherwise it weighs nothing or its root ends the hop, and a zero wins even beside a
-// fraction (´alg:pnwidth:weight´).
-fn weighs_one(account: &mut Account, cell: &Cell) -> Checked<bool> {
-    let place = epoch("Epoch.anchor");
+/// What a cell weighs. Its signs have chosen the recipient and count no more. The exact hop ends at a root and the trial
+/// asks for it (´alg:pnwidth:weight´), (´alg:pnwidth:bases´).
+pub(super) enum Weight<'a> {
+    Zero,
+    One,
+    Root(&'a str, &'a str),
+}
+
+// A zero wins even beside a fraction, and only two unit magnitudes make one (´alg:pnwidth:weight´).
+pub(super) fn weight<'a>(account: &mut Account, place: Place, cell: &'a Cell) -> Result<Weight<'a>, Fault> {
     let [x, y] = match cell.coordinates.as_slice() {
-        [] => return Ok(true),
-        [x, y] => [x, y].map(|row| row.value.number.0.trim_start_matches('-').as_bytes()),
-        _ => return Err(mistake(account, place)),
+        [] => return Ok(Weight::One),
+        [x, y] => [x, y].map(|row| row.value.number.0.trim_start_matches('-')),
+        _ => return Err(*mistake(account, place).fault),
     };
-    if account.equal(x, b"0")? || account.equal(y, b"0")? {
-        return Ok(false);
+    if account.equal(x.as_bytes(), b"0")? || account.equal(y.as_bytes(), b"0")? {
+        return Ok(Weight::Zero);
     }
-    if account.equal(x, b"1")? && account.equal(y, b"1")? {
-        return Ok(true);
+    if account.equal(x.as_bytes(), b"1")? && account.equal(y.as_bytes(), b"1")? {
+        return Ok(Weight::One);
     }
-    super::one(account, place, "root", FindingState::Unresolved, &cell.author).map(|()| false)
+    Ok(Weight::Root(x, y))
 }
 
 // Recipient and origin of each unit of weight, sorted by recipient. The self base of each person is one of them. The
@@ -887,11 +893,15 @@ fn incoming(account: &mut Account, rows: &[Frozen<'_>]) -> Checked<Vec<(usize, u
     }
     for (_, origin, cell) in cells {
         account.visit()?;
-        if weighs_one(account, cell)? {
-            let (target, _) = actors
-                .find(account, (&cell.recipient, None))?
-                .ok_or_else(|| mistake(account, place))?;
-            edges.push((target, origin));
+        match weight(account, place, cell)? {
+            Weight::Zero => {}
+            Weight::One => {
+                let (target, _) = actors
+                    .find(account, (&cell.recipient, None))?
+                    .ok_or_else(|| mistake(account, place))?;
+                edges.push((target, origin));
+            }
+            Weight::Root(..) => super::one(account, place, "root", FindingState::Unresolved, &cell.author)?,
         }
     }
     account.order(edges.len(), size_of::<(usize, usize)>())?;

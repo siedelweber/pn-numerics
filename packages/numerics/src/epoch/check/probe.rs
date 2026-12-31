@@ -9,6 +9,8 @@ use super::super::values::{Choice, Hull, Image, Pair};
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
 #[allow(unused_imports, reason = "The trial cases will enter here (´alg:pnwidth:pass´)")]
 pub(in crate::epoch) use super::hop::{Mass, Raw, Score, pass};
+#[allow(unused_imports, reason = "The trial cases will enter here (´verif:pnwidth:scores´)")]
+pub(in crate::epoch) use super::scores::{bases, tilt};
 use super::{
     Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Pending,
     Relation, Reply, Support, Value, Verdict, door, trial,

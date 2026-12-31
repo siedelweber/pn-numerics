@@ -71,6 +71,10 @@ fn power(a: &mut Account, j: u32) -> Answer<Number> {
 pub(in crate::epoch) struct Digits(Number, Number);
 
 impl Digits {
+    pub(super) fn duplicate(&self, a: &mut Account) -> Answer<Self> {
+        Ok(Self(Number::paid(self.0.text(), a)?, Number::paid(self.1.text(), a)?))
+    }
+
     /// Only a mistake of Check itself divides by a range whose lower end is not positive (´arg:pnwidth:divisors´).
     pub(super) fn divisor(self, a: &mut Account) -> Answer<Self> {
         a.visit()?;

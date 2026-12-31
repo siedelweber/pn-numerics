@@ -1,5 +1,6 @@
 //! Check's exact numbers and its questions to nrz. No Evaluate operation is used here.
-//! The transport of the trial will ask for one activation at each clamped coordinate (´alg:pnwidth:transport´).
+//! The trial will ask for a root at each weight that is not plain and for one activation at each clamped coordinate
+//! (´alg:pnwidth:bases´), (´alg:pnwidth:tilt´).
 
 use std::cmp::Ordering;
 
@@ -573,6 +574,31 @@ pub(crate) fn activation(s: &Number, precision: u32, account: &mut Account) -> R
     let denominator = sum(trial, &one, s, account)?;
     let t = quotient(trial, s, &denominator, account)?;
     let question = activation_term(one, t, account)?;
+    ask_width(&question, precision, account)
+}
+
+/// The weight √x·√y from the two magnitudes of a cell. The product of the roots keeps a small weight, which the root of
+/// the product would lose on the grid (´alg:pnwidth:bases´).
+pub(crate) fn root(x: &Number, y: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    use crate::epoch::values::Product;
+    use Node::{Literal, Multiply, SquareRoot};
+
+    check_precision(precision, account)?;
+    account.row::<Question>()?;
+    let mut nodes = Vec::new();
+    let mut radical = |number: &Number| {
+        let value = Number::paid(number.text(), account)?;
+        let index = push_node(&mut nodes, Literal(value.into_fraction()), account)?;
+        push_node(&mut nodes, SquareRoot(index), account)
+    };
+    let left = radical(x)?;
+    let right = radical(y)?;
+    push_node(&mut nodes, Multiply(Product { left, right }), account)?;
+    let question = Question {
+        pairs: vec![],
+        nodes,
+        goal: Goal::Width,
+    };
     ask_width(&question, precision, account)
 }
 
