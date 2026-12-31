@@ -39,7 +39,7 @@ pub(in crate::epoch) fn fence(a: &mut Account, width: &Number, wall: &Number) ->
 }
 
 /// No finer precision is left. The limit names the last g and not b (´tab:pnwidth:stops´).
-fn exhausted(a: &Account, at: Place) -> Fault {
+pub(super) fn exhausted(a: &Account, at: Place) -> Fault {
     a.fault(FaultKind::PrecisionExhausted(96), at, "precision")
 }
 

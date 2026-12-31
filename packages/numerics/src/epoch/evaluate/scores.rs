@@ -1,4 +1,4 @@
-//! The trial will keep one set of bases per precision and tilt them afresh at each proposed point (´alg:pnwidth:bases´).
+//! The trial keeps one set of bases per precision and tilts them afresh at each proposed point (´alg:pnwidth:bases´).
 
 use std::cmp::Ordering::{Equal, Greater, Less};
 

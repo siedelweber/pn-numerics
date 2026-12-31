@@ -1,4 +1,4 @@
-//! The trial will scatter emitted amounts and counts once before intersecting the image with the hulls (´alg:pnwidth:pass´).
+//! The trial scatters emitted amounts and counts once before intersecting the image with the hulls (´alg:pnwidth:pass´).
 //! A step that gives back an operand, such as a factor of one or nothing kept back, is calculated like any other. At full
 //! emission two exact calls in five could go. But a pass of two people costs about a hundredth of one activation, and each
 //! operation would need a second way.

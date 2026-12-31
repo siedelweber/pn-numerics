@@ -2,9 +2,11 @@
 //! The subject is established in request.rs. The books stand in accounts.rs, the standings in standing.rs and the attempt
 //! at a positive width in fence.rs. The gates stand in gates.rs, refusals and their evidence in refusal.rs. The branch
 //! of the next price is proved in price.rs (´alg:pnwidth:probe´), and the nearest allowed price is found in grid.rs
-//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs. The trial will take
-//! the scores of its image from scores.rs (´alg:pnwidth:bases´) and move both masses in hop.rs (´alg:pnwidth:pass´),
+//! (´alg:pnwidth:grid´). Both ends of the stamp sum in wide arithmetic stand in door.rs. The trial takes
+//! the scores of its image from scores.rs (´alg:pnwidth:bases´) and moves both masses in hop.rs (´alg:pnwidth:pass´),
 //! which round with digits.rs. Once that image is checked, recover.rs gives the standing ranges (´alg:pnwidth:radii´).
+//! In propose.rs these make one image after another until every range is narrow enough, and then the outgoing Trial
+//! (´alg:pnwidth:goal´).
 
 mod accounts;
 pub(super) mod digits;
@@ -14,6 +16,9 @@ mod gates;
 mod grid;
 pub(super) mod hop;
 pub(super) mod price;
+// Justified: remove when standing asks for a trial after a pass (´alg:pnwidth:goal´).
+#[allow(dead_code)]
+pub(super) mod propose;
 mod recover;
 mod refusal;
 mod request;
@@ -38,8 +43,6 @@ use gates::{at_most, displays, gates, minimum};
 pub(super) use grid::halve;
 pub(super) use grid::select;
 pub(super) use price::choose;
-// Justified: only the cases call this until the trial reduces the image (´verif:pnwidth:radii´).
-#[allow(unused_imports)]
 pub(super) use recover::recover;
 use refusal::{both, calculate, compared, evidence, show, unequal};
 use request::{Subject, prepare};

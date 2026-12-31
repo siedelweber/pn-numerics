@@ -1,6 +1,6 @@
 //! Evaluate's half of Arithmetic: exact numbers first, then questions (´dec:pninside:arithmetic´).
 //! No Check operation is used here.
-//! The trial will ask for each weight (´alg:pnwidth:bases´) and, after clamping each standing, for its activation
+//! The trial asks for each weight (´alg:pnwidth:bases´) and, after clamping each standing, for its activation
 //! (´alg:pnwidth:one-activation´).
 
 use std::cmp::Ordering;

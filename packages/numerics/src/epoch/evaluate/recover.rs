@@ -1,4 +1,4 @@
-//! Standing will reduce the trial image here, both for a proposal and for its reconstruction (´alg:pnwidth:radii´).
+//! A proposal reduces its image here, and once more what goes out in the Trial (´alg:pnwidth:radii´).
 
 use super::super::values::Pair;
 use super::producer::{Number, difference, order, product, quotient, sum};
@@ -41,8 +41,9 @@ pub(in crate::epoch) fn recover(a: &mut Account, q: &Fraction, people: &[(&Pair,
     Ok(([c.into_fraction(), r.into_fraction(), radius.into_fraction()], reduced))
 }
 
-// Keep both expanded ends until the last intersection, even for an image outside its hull (´alg:pnwidth:intersect´).
-fn intersect(a: &mut Account, hull: &Pair, image: &Pair, expansion: &Number) -> Result<Pair, Fault> {
+// Keep both expanded ends until the last intersection, even for an image outside its hull (´alg:pnwidth:intersect´). With
+// an expansion of zero this lays the hull over a raw image (´alg:pnwidth:clip´).
+pub(super) fn intersect(a: &mut Account, hull: &Pair, image: &Pair, expansion: &Number) -> Result<Pair, Fault> {
     let mut lower = difference(TRIAL, &Number::paid(&image.lower.0, a)?, expansion, a)?;
     let mut upper = sum(TRIAL, &Number::paid(&image.upper.0, a)?, expansion, a)?;
     let floor = Number::paid(&hull.lower.0, a)?;
