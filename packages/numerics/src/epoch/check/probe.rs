@@ -49,10 +49,10 @@ pub(in crate::epoch) fn prove(
     now: &Key,
     map: &Map<'_>,
     hulls: &[Pair],
-    q: &Fraction,
+    trial: Option<(&Fraction, &[Fraction])>,
     claims: &[Claim<'_>],
 ) -> Examined<Proved> {
-    examine(account, |check| check.prove(now, map, hulls, q, claims))
+    examine(account, |check| check.prove(now, map, hulls, trial, claims))
 }
 
 /// Read an image in both of its parts with the functions of the call and end where its proof would begin

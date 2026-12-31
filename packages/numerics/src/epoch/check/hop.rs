@@ -1,5 +1,5 @@
 //! The two channels of Check's trial over one hop or several on given scores, before any hull (´alg:pnwidth:rolling´).
-//! The proof of an image takes one hop at the stated point (´alg:pnwidth:read´).
+//! The proof of an image goes over all hops of its map (´alg:pnwidth:map-four´).
 //!
 //! A factor of one and a term of zero are calculated like any other, although their step could be left out
 //! (´alg:pnwidth:pass´). The mass of a single hop is such a factor too. Where everybody emits everything to ten others,
@@ -182,7 +182,8 @@ pub(in crate::epoch) fn finish(a: &mut Account, powers: &mut Powers, b: u32, rol
     Ok(result)
 }
 
-/// One hop of mass one (´alg:pnwidth:rolling´).
+/// One hop of mass one, for the controls of a single hop (´alg:pnwidth:rolling´).
+#[cfg(test)]
 pub(in crate::epoch) fn pass(
     a: &mut Account,
     powers: &mut Powers,

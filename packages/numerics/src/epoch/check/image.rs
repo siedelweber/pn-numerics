@@ -1,5 +1,5 @@
-//! Check proves the images that a Trial claims for everybody (´alg:pnwidth:read´). The call asks for this after it has read
-//! the rows and before it tests the standings.
+//! Check proves the image that a record claims for everybody, with a point or without one (´alg:pnwidth:read´),
+//! (´alg:pnwidth:constant-in´). The call asks for this after it has read the rows and before it tests the standings.
 //!
 //! Check's own pairs only prove or refute a claim. The standings come from the claimed ends (´arg:pnwidth:image´).
 
@@ -7,7 +7,7 @@ use super::super::values::{Cell, Pair};
 use super::books::keep_list;
 use super::digits::Powers;
 use super::fence::{at_most, precision};
-use super::hop::{Mass, pass};
+use super::hop::{Mass, advance, finish, start};
 use super::recover::{intersect, recover};
 use super::scores::{Roots, bases, tilt};
 use super::{
@@ -18,16 +18,16 @@ use super::{
 /// One validated row in Actor order (´alg:pnwidth:trial-values´).
 pub(in crate::epoch) struct Claim<'a> {
     pub actor: &'a Key,
-    pub point: &'a Fraction,
     pub image: &'a Pair,
 }
 
-/// What one hop takes from the frozen epoch, people in Actor order. The fence has reserved the scratch for its questions
-/// (´alg:pnwidth:reserve´).
+/// What one pass takes from the frozen epoch, people in Actor order, and the depth masses hop by hop. The fence has
+/// reserved the scratch for its questions (´alg:pnwidth:reserve´).
 pub(in crate::epoch) struct Map<'a> {
     pub actors: &'a [&'a Key],
     pub cells: &'a [&'a Cell],
     pub masses: &'a [Mass<'a>],
+    pub hops: &'a [Fraction],
     pub u: &'a Fraction,
     pub wall: &'a Fraction,
 }
@@ -41,8 +41,13 @@ pub(in crate::epoch) struct Proved {
 
 /// Lay the hulls over a whole pass (´alg:pnwidth:clip´).
 pub(in crate::epoch) fn clip(a: &mut Account, hulls: &[Pair], raw: &[Pair]) -> Result<Vec<Pair>, Fault> {
+    clipped(a, hulls, raw.iter())
+}
+
+// The ranges are those of a pass or the published ones of a constant image (´alg:pnwidth:constant-in´).
+fn clipped<'a>(a: &mut Account, hulls: &[Pair], ranges: impl Iterator<Item = &'a Pair>) -> Result<Vec<Pair>, Fault> {
     let mut pairs = keep_list(a, hulls.len())?;
-    for (hull, pair) in hulls.iter().zip(raw) {
+    for (hull, pair) in hulls.iter().zip(ranges) {
         a.visit()?;
         let ends = (Number::paid(&pair.lower.0, a)?, Number::paid(&pair.upper.0, a)?);
         pairs.push(intersect(a, hull, ends)?);
@@ -50,28 +55,44 @@ pub(in crate::epoch) fn clip(a: &mut Account, hulls: &[Pair], raw: &[Pair]) -> R
     Ok(pairs)
 }
 
-impl Map<'_> {
-    /// One pass before the hulls, or nothing if a scalar was insufficient. Bases, powers and activations end with it,
-    /// because Check makes only one pass at each b (´conv:pnwidth:proof´).
-    fn raw(&self, a: &mut Account, b: u32, point: &[Fraction]) -> Result<Option<Vec<Pair>>, Fault> {
-        a.visit()?;
-        // How many pairs of people score is not known yet. Everybody does at home, so this stays within n+E+D
-        // (´conv:pnwidth:digits´).
-        let mut powers = Powers::new(2 * self.actors.len() + 1);
-        let Some(bases) = bases(a, &mut powers, b, self.actors, self.cells)? else {
-            return Ok(None);
+/// One pass over all hops before the hulls, or nothing if a scalar was insufficient. Without a point the bases are the
+/// scores of every hop (´alg:pnwidth:map-four´). Bases, powers and activations end with the pass, because Check makes only
+/// one at each b (´conv:pnwidth:proof´).
+pub(in crate::epoch) fn raw(
+    a: &mut Account,
+    map: &Map<'_>,
+    b: u32,
+    point: Option<&[Fraction]>,
+) -> Result<Option<Vec<Pair>>, Fault> {
+    a.visit()?;
+    // How many pairs of people score is not known yet. Everybody does at home, so this stays within n+E+D
+    // (´conv:pnwidth:digits´).
+    let mut powers = Powers::new(2 * map.actors.len() + 1);
+    let Some(bases) = bases(a, &mut powers, b, map.actors, map.cells)? else {
+        return Ok(None);
+    };
+    let mut rolling = start(a, &mut powers, b, map.u, map.masses)?;
+    let mut roots = Roots::default();
+    for mass in map.hops {
+        let tilted;
+        let scores = if let Some(point) = point {
+            let Some(next) = tilt(a, &mut powers, b, &bases, map.wall, point, &mut roots)? else {
+                return Ok(None);
+            };
+            tilted = next;
+            &tilted
+        } else {
+            &bases
         };
-        let Some(scores) = tilt(a, &mut powers, b, &bases, self.wall, point, &mut Roots::default())? else {
-            return Ok(None);
-        };
-        let rows = pass(a, &mut powers, b, self.u, self.masses, &scores)?;
-        let mut pairs = keep_list(a, rows.len())?;
-        for row in rows {
-            a.visit()?;
-            pairs.push(row.image.into_pair());
-        }
-        Ok(Some(pairs))
+        advance(a, &mut powers, b, &mut rolling, scores, mass)?;
     }
+    let rows = finish(a, &mut powers, b, rolling)?;
+    let mut pairs = keep_list(a, rows.len())?;
+    for row in rows {
+        a.visit()?;
+        pairs.push(row.image.into_pair());
+    }
+    Ok(Some(pairs))
 }
 
 impl Check {
@@ -135,18 +156,21 @@ impl Check {
         Ok(())
     }
 
-    /// Prove every claim, by the hulls alone or by a pass at the stated point, and recover the standings from the stated
-    /// ends. Here q is the published upper end of the accepted fence (´alg:pnwidth:recover´).
+    /// Prove every claim, by the hulls alone or by a pass, and recover the standings from the stated ends. A Trial brings
+    /// its points and the published upper end q of the accepted fence (´alg:pnwidth:recover´). Without them the image is
+    /// the standing itself, and its ends only meet the hulls (´alg:pnwidth:constant-in´).
     pub(super) fn prove(
         &mut self,
         now: &Key,
         map: &Map<'_>,
         hulls: &[Pair],
-        q: &Fraction,
+        trial: Option<(&Fraction, &[Fraction])>,
         claims: &[Claim<'_>],
     ) -> Checked<Proved> {
         // A person without a claim would drop out of every round unseen.
-        if claims.len() != hulls.len() {
+        let count = map.actors.len();
+        let points = trial.map_or(count, |(_, points)| points.len());
+        if [claims.len(), hulls.len(), map.masses.len(), points] != [count; 4] {
             return Err(mistake(&self.account, epoch("Epoch.trial")));
         }
         let mut proof = None;
@@ -158,14 +182,10 @@ impl Check {
             }
             proof = Some(pairs);
         } else {
-            let mut point = keep_list(&mut self.account, claims.len())?;
-            for claim in claims {
-                self.account.visit()?;
-                point.push(self.account.keep(claim.point)?);
-            }
+            let point = trial.map(|(_, points)| points);
             for b in [48, 80, 144] {
                 let a = &mut self.account;
-                let own = map.raw(a, b, &point)?.map(|raw| clip(a, hulls, &raw)).transpose()?;
+                let own = raw(a, map, b, point)?.map(|raw| clip(a, hulls, &raw)).transpose()?;
                 if self.judge(now, Some(b), claims, own.as_deref())? {
                     proof = own;
                     break;
@@ -175,12 +195,17 @@ impl Check {
         let a = &mut self.account;
         // The last round proves everybody or stops.
         let pairs = proof.ok_or_else(|| mistake(a, epoch("Epoch.trial")))?;
-        let mut rows = keep_list(a, claims.len())?;
-        for (hull, claim) in hulls.iter().zip(claims) {
-            a.visit()?;
-            rows.push((hull, claim.point, claim.image));
-        }
-        let (_, ranges) = recover(a, q, &rows)?;
+        let ranges = if let Some((q, points)) = trial {
+            let mut rows = keep_list(a, claims.len())?;
+            for ((hull, claim), point) in hulls.iter().zip(claims).zip(points) {
+                a.visit()?;
+                rows.push((hull, point, claim.image));
+            }
+            recover(a, q, &rows)?.1
+        } else {
+            // The published ends count, even where the own pairs are sharper (´inv:evidence:supplied-verdict´).
+            clipped(a, hulls, claims.iter().map(|claim| claim.image))?
+        };
         Ok(Proved { ranges, pairs })
     }
 }
@@ -232,12 +257,14 @@ mod tests {
                     emission: &least,
                 },
             ],
+            hops: std::slice::from_ref(&one),
             u: &one,
             wall: &one,
         };
         let hulls = [pair("3/5", "3/5"), pair("2/5", "3/5")];
         let inside = pair("139707244779579/281474976710656", "279414489559173/562949953421312");
-        let claims = [(&a, &most, &hulls[0]), (&b, &least, &inside)].map(|(actor, point, image)| Claim { actor, point, image });
+        let points = ["3/5", "2/5"].map(fraction);
+        let claims = [(&a, &hulls[0]), (&b, &inside)].map(|(actor, image)| Claim { actor, image });
         let mut check = Check::new(Limits {
             read: 0,
             storage: 1 << 30,
@@ -250,12 +277,12 @@ mod tests {
             short.is_err_and(|stop| stop.fault.predicate == "identity"),
             "B passed without a pair"
         );
-        let missing = check.prove(&now, &map, &hulls, &one, &claims[..1]);
+        let missing = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims[..1]);
         assert!(
             missing.is_err_and(|stop| stop.fault.predicate == "identity"),
             "B dropped out without a claim"
         );
-        let Ok(proved) = check.prove(&now, &map, &hulls, &one, &claims) else {
+        let Ok(proved) = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims) else {
             panic!("the pass at 80 proved nothing");
         };
         let second = pair(

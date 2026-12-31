@@ -140,8 +140,8 @@ fn last<T>(r: &Receipt, judged: Judged<'_>, verdicts: &[Verdict]) -> Shown<T> {
 
 fn claims<'a>(actors: &'a [Key], point: &'a [Fraction], images: &'a [Pair]) -> Vec<Claim<'a>> {
     assert_eq!([point.len(), images.len()], [actors.len(); 2]);
-    let rows = actors.iter().zip(point).zip(images);
-    rows.map(|((actor, point), image)| Claim { actor, point, image }).collect()
+    let rows = actors.iter().zip(images);
+    rows.map(|(actor, image)| Claim { actor, image }).collect()
 }
 
 /// One round at b, or with 0 over the hulls. Points, claims and own pairs.
@@ -239,16 +239,16 @@ const MAPS: &[(&str, [&str; 8])] = &[
         "309485009821345068724781056 618970019642690137449562112, 0 1", "5/12"]),
 ];
 
-/// Calls one side with a map of the table. Only the private types of the two sides differ, and only Evaluate’s names its hops.
+/// Calls one side with a map of the table. Only the private types of the two sides differ.
 macro_rules! with_map {
-    ($side:ident $($hops:ident)?, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
+    ($side:ident, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
         let (_, columns) = MAPS.iter().find(|(known, _)| *known == $name).unwrap();
         let [cells, u, balances, counts, emissions, wall, hulls, q] = columns;
         let [balances, counts, emissions] = [balances, counts, emissions].map(|text| points(text));
         let ($hulls, $q, cells, keys) = (pairs(hulls), number(q), spread::cells(cells), people());
         let masses = balances.iter().zip(&counts).zip(&emissions);
         let $map = $side::Map {
-            $($hops: &points("1"),)?
+            hops: &points("1"),
             actors: &keys.iter().take($hulls.len()).collect::<Vec<_>>(),
             cells: &cells.iter().collect::<Vec<_>>(),
             masses: &masses
@@ -274,7 +274,7 @@ fn prove(name: &str, work: u64, point: &str, images: &str) -> Reply<Shown<Proved
         &t(),
         &map,
         &hulls,
-        &q,
+        Some((&q, &point)),
         &claims
     ))
 }
@@ -546,7 +546,7 @@ fn door(pass: &Accepted) {
 
 /// `SameEnds` alone takes the q that Own has in the table. Here it is zero.
 fn propose(a: &mut Account, name: &str) -> Result<Accepted, Fault> {
-    with_map!(forward hops, name, |map, hulls, q| {
+    with_map!(forward, name, |map, hulls, q| {
         let q = if name == "Own" { number("0") } else { q };
         forward::propose(a, &map, &hulls, &q)
     })

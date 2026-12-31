@@ -1,10 +1,10 @@
 //! Independent checks in the order of (´tab:pninside:check´).
 //! The record gives its copy of the causes and its attempts. Every premise comes from the caller.
 //! The comparison of the copy stands in copy.rs, the rules for acts in acts.rs, the attempt at a positive width in
-//! fence.rs, the rows of a Trial in trial.rs, the proof of its images in image.rs, the scores for it in scores.rs, the
-//! hop in hop.rs and their arithmetic in digits.rs, the ranges of the standings after it in recover.rs, the choice of the
-//! next wall in price.rs, the price on a grid in grid.rs, the stamp sum and the door in door.rs and all else that is
-//! calculated for persons in books.rs.
+//! fence.rs, the rows of an image in trial.rs, their proof in image.rs, the scores for it in scores.rs, the hops in hop.rs
+//! and their arithmetic in digits.rs, the ranges of the standings after it in recover.rs, the choice of the next wall in
+//! price.rs, the price on a grid in grid.rs, the stamp sum and the door in door.rs and all else that is calculated for
+//! persons in books.rs.
 
 use super::{
     account::{Account, Limits, Phase, Reply},
@@ -1634,18 +1634,23 @@ impl Check {
             a.visit()?;
             claims.push(image::Claim {
                 actor: &row.actor,
-                point: &row.point.number,
                 image,
             });
         }
+        let mut points = keep_list(a, rows.len())?;
+        for row in rows {
+            a.visit()?;
+            points.push(a.keep(&row.point.number)?);
+        }
         let map = image::Map {
+            hops: &[literal(a, epoch("Epoch.trial"), "1")?.into_fraction()],
             actors: &actors,
             cells: &cells,
             masses: &masses,
             u: &causes.present.numeraire.number,
             wall: &causes.present.wall.number,
         };
-        self.prove(&causes.frame.current, &map, &hulls, q, &claims)
+        self.prove(&causes.frame.current, &map, &hulls, Some((q, &points)), &claims)
     }
 
     fn capacity_and_policy(&mut self, causes: &Causes, ledger: &Ledger) -> Checked {
