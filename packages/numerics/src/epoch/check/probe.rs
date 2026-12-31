@@ -8,9 +8,9 @@ use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Cell, Choice, Hull, Image, Pair, Source};
 pub(in crate::epoch) use super::digits::{Digits, Powers, enclose, product, quotient, sum};
-pub(in crate::epoch) use super::hop::{Mass, Score, pass};
+pub(in crate::epoch) use super::hop::{Mass, Raw, Rolling, Score, advance, finish, pass, start};
 pub(in crate::epoch) use super::image::{Claim, Map, Proved, clip};
-pub(in crate::epoch) use super::scores::{Roots, bases, tilt};
+pub(in crate::epoch) use super::scores::{Roots, bases, next, tilt};
 use super::{
     Account, Attempt, Causes, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part,
     Pending, Record, Relation, Reply, Support, Value, Verdict, door, trial,

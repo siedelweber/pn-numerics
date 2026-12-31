@@ -4,12 +4,14 @@ use super::super::arithmetic::questions::{ascending, stop};
 use super::super::arithmetic::{producer, verifier};
 use super::super::leaves::place;
 use super::*;
-use Answer::{Images, Insufficient, Scores};
-use Call::{Bases, Pass, Tilt};
+use Answer::{Images, Insufficient, Scores, Steps};
+use Call::{Bases, Pass, Tilt, Walk};
 use Operation::{Check, Evaluate};
 use base::power;
 use fence::{ACCOUNT, EXPRESSION, bill, charged, opened, requested, short, too_large};
 use trial::{activation, closed, interval};
+
+mod four;
 
 const AT: Place = place(Projection::Epoch, "Epoch.trial");
 const SPACE: u64 = ROOM - OPENING.storage;
@@ -27,8 +29,11 @@ type Passed<'a> = (&'a str, &'a str, &'a [Person<'a>], &'a str, &'a [Person<'a>]
 #[derive(Clone, Copy)]
 enum Call<'a> {
     Bases(usize, &'a [Cell]),
-    Tilt(&'a [Edge], &'a str, &'a [&'a str]),
+    /// Bases, wall and point, and how often they are asked with the same roots.
+    Tilt(&'a [Edge], &'a str, &'a [&'a str], usize),
     Pass(&'a str, &'a [Person<'a>], &'a [Edge]),
+    /// A pass with one hop for each depth mass. A point tilts its scores before every hop, at the wall one.
+    Walk(&'a str, &'a [Person<'a>], &'a [Edge], &'a str, &'a [&'a str]),
 }
 
 #[derive(Debug, PartialEq)]
@@ -36,13 +41,15 @@ enum Answer {
     Scores(Vec<Edge>),
     Insufficient,
     Images(Vec<[Pair; 3]>),
+    /// What one set of roots has given, in order.
+    Steps(Vec<Answer>),
 }
 
 /// The names of Evaluate in one place, as the probe has those of Check.
 mod forward {
     pub(super) use super::evaluate::digits::{Digits, Powers, enclose};
-    pub(super) use super::evaluate::hop::{Mass, pass};
-    pub(super) use super::evaluate::scores::{Roots, Score, bases, tilt};
+    pub(super) use super::evaluate::hop::{Mass, Raw, Rolling, advance, finish, pass, start};
+    pub(super) use super::evaluate::scores::{Roots, Score, bases, next, tilt};
 }
 
 // Only the private types and the imports differ. Supplied scores are enclosed on another account, so the receipt shows
@@ -79,12 +86,18 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
                     let cells: Vec<_> = cells.iter().collect();
                     route::bases(&mut a, &mut powers, b, &actors, &cells).map(show)
                 }
-                Tilt(edges, wall, point) => {
+                Tilt(edges, wall, point, steps) => {
+                    let mut roots = route::Roots::default();
+                    let scores = supplied(edges);
                     let point: Vec<_> = point.iter().copied().map(fraction).collect();
-                    let roots = &mut route::Roots::default();
-                    route::tilt(&mut a, &mut powers, b, &supplied(edges), &fraction(wall), &point, roots).map(show)
+                    let mut tilt = || route::tilt(&mut a, &mut powers, b, &scores, &fraction(wall), &point, &mut roots).map(show);
+                    if steps == 1 {
+                        tilt()
+                    } else {
+                        (0..steps).map(|_| tilt()).collect::<Result<Vec<_>, _>>().map(Steps)
+                    }
                 }
-                Pass(unit, people, edges) => {
+                Pass(unit, people, edges) | Walk(unit, people, edges, ..) => {
                     let values: Vec<_> = people.iter().map(|person| person.map(fraction)).collect();
                     let people: Vec<_> = values
                         .iter()
@@ -94,9 +107,39 @@ fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Repl
                             emission,
                         })
                         .collect();
-                    route::pass(&mut a, &mut powers, b, &fraction(unit), &people, &supplied(edges)).map(|list| {
+                    let scores = supplied(edges);
+                    let u = fraction(unit);
+                    let mut steps = Vec::new();
+                    let mut pass = || {
+                        let Walk(.., masses, point) = call else {
+                            return route::pass(&mut a, &mut powers, b, &u, &people, &scores);
+                        };
+                        let mut rolling: route::Rolling = route::start(&mut a, &mut powers, b, &u, &people)?;
+                        let mut roots = route::Roots::default();
+                        let wall = fraction("1");
+                        let point: Vec<_> = point.iter().copied().map(fraction).collect();
+                        for mass in masses.split(' ') {
+                            let tilted = if point.is_empty() {
+                                None
+                            } else {
+                                route::tilt(&mut a, &mut powers, b, &scores, &wall, &point, &mut roots)?
+                            };
+                            let current = tilted.as_ref().unwrap_or(&scores);
+                            route::advance(&mut a, &mut powers, b, &mut rolling, current, &fraction(mass))?;
+                            if tilted.is_some() {
+                                steps.push(show(tilted));
+                            }
+                        }
+                        route::finish(&mut a, &mut powers, b, rolling)
+                    };
+                    pass().map(|list: Vec<route::Raw>| {
                         let rows = list.into_iter().map(|x| [x.amount, x.count, x.image]);
-                        Images(rows.map(|row| row.map(route::Digits::into_pair)).collect())
+                        let images = Images(rows.map(|row| row.map(route::Digits::into_pair)).collect());
+                        if steps.is_empty() {
+                            return images;
+                        }
+                        steps.push(images);
+                        Steps(steps)
                     })
                 }
             }
@@ -138,6 +181,28 @@ fn edges(text: &str) -> Vec<Edge> {
 
 fn images(people: &[Person<'_>]) -> Answer {
     Images(people.iter().map(|person| person.map(interval)).collect())
+}
+
+/// The whole answer on its own spend, and none of it on one unit of work or one byte less (´verif:pnwidth:pass-stop´). The
+/// last work is that of this loan or a payment behind it. Only for a pass do spent and requested have to be the whole
+/// (´verif:pnwidth:roots´).
+pub(super) fn limits<T: std::fmt::Debug + PartialEq>(ask: &dyn Fn(u64, u64) -> Reply<Result<T, Fault>>, want: &T, loan: Place) {
+    let Reply { result, receipt } = ask(SPACE, WORK);
+    assert_eq!(result.as_ref(), Ok(want));
+    let Usage { storage, work, .. } = charged(&receipt);
+    assert_eq!(ask(SPACE, work).result.as_ref(), Ok(want), "exact work");
+    let Reply { result, receipt } = ask(SPACE, work - 1);
+    let fault = result.unwrap_err();
+    let at = if fault.place == ACCOUNT { ACCOUNT } else { loan };
+    let missing = if loan == AT {
+        work - charged(&receipt).work
+    } else {
+        requested(&fault)
+    };
+    assert_eq!(fault, short(&receipt, work - 1, missing, at), "last work");
+    let Reply { result, receipt } = ask(storage - 1, WORK);
+    let fault = result.unwrap_err();
+    assert_eq!(fault, bill(&receipt, storage - 1, requested(&fault)), "last byte");
 }
 
 /// Claim: Weights add at the frozen recipient and only other scores take its clamped activation
@@ -196,12 +261,12 @@ fn spread_scores() {
         });
         for (name, b, input, wall, point, want) in &tilts {
             row(name, &|| {
-                assert_eq!(run(half, *b, Tilt(&edges(input), wall, point)), *want);
+                assert_eq!(run(half, *b, Tilt(&edges(input), wall, point, 1)), *want);
             });
         }
         row("T1 OneQuestionForTwo", &|| {
             let point = ["1/2", "1/8", "1/4", "1"];
-            let receipt = ask(half, 32, Tilt(&edges(homes), "1/3", &point), SPACE, WORK).receipt;
+            let receipt = ask(half, 32, Tilt(&edges(homes), "1/3", &point, 1), SPACE, WORK).receipt;
             let alone = |s| activation(half, s, 48, SPACE, WORK).receipt.child_work;
             assert!(receipt.child_work < 2 * alone("1/3") + alone("1"), "{receipt:?}");
         });
@@ -210,7 +275,7 @@ fn spread_scores() {
             ("T5 LargestSum", two, "1", &["1", odd][..], EXPRESSION),
         ] {
             row(name, &|| {
-                let Reply { result, receipt } = ask(half, 32, Tilt(&edges(input), wall, point), SPACE, WORK);
+                let Reply { result, receipt } = ask(half, 32, Tilt(&edges(input), wall, point, 1), SPACE, WORK);
                 assert_eq!(result.unwrap_err(), too_large(&receipt, at));
             });
         }
@@ -267,26 +332,10 @@ fn spread_pass() {
                 assert_eq!(result.unwrap_err(), want);
             });
         }
-        // P2 again, first for what it spends.
         let (_, unit, people, scores, want) = table[1];
-        let again = |storage, work| ask(half, 4, Pass(unit, people, &edges(scores)), storage, work);
-        let Usage { storage, work, .. } = charged(&again(SPACE, WORK).receipt);
-        row("P7 ExactWork", &|| {
-            let Reply { result, receipt } = again(SPACE, work);
-            assert_eq!(result.unwrap(), images(want));
-            assert_eq!(charged(&receipt).work, work);
-        });
-        row("P8 LastWork", &|| {
-            let Reply { result, receipt } = again(SPACE, work - 1);
-            let fault = result.unwrap_err();
-            let debit = work - charged(&receipt).work;
-            let at = if fault.place == ACCOUNT { ACCOUNT } else { AT };
-            assert_eq!(fault, short(&receipt, work - 1, debit, at));
-        });
-        row("P9 LastByte", &|| {
-            let Reply { result, receipt } = again(storage - 1, WORK);
-            let fault = result.unwrap_err();
-            assert_eq!(fault, bill(&receipt, storage - 1, requested(&fault)));
+        row("P7 ExactWork, P8 LastWork, P9 LastByte", &|| {
+            let again = |storage, work| ask(half, 4, Pass(unit, people, &edges(scores)), storage, work);
+            limits(&again, &images(want), AT);
         });
     }
     runs.finish();
@@ -310,7 +359,7 @@ fn spread_joined() {
                 let Scores(bases) = run(half, 32, Bases(2, &input)) else {
                     panic!("no bases")
                 };
-                let Scores(tilted) = run(half, 32, Tilt(&bases, "3/37", &["1", coordinate])) else {
+                let Scores(tilted) = run(half, 32, Tilt(&bases, "3/37", &["1", coordinate], 1)) else {
                     panic!("no scores")
                 };
                 let Images(list) = run(half, 32, Pass("1", &[["2", "2", "1"], ["1"; 3]], &tilted)) else {

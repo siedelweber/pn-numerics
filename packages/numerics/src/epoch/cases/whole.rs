@@ -110,7 +110,7 @@ pub(super) fn support(id: &str) -> Option<[&'static str; 2]> {
 }
 
 /// One exact operation on small numbers. It asks neither of the two calls.
-fn op(left: &str, sign: char, right: &str) -> String {
+pub(super) fn op(left: &str, sign: char, right: &str) -> String {
     let mut budget = Budget::new(reference::bounds()).unwrap();
     let [x, y] = [left, right].map(|text| Rational::parse(text, &mut budget).unwrap());
     let result = match sign {

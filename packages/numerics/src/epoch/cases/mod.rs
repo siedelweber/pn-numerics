@@ -14,6 +14,7 @@ mod competing;
 mod cuts;
 mod declarations;
 mod declared;
+mod depth;
 mod digits;
 mod door;
 mod door_books;

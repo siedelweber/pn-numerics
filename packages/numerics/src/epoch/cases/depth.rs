@@ -1,0 +1,308 @@
+//! Reach, scales and settings over several hops (´alg:pnwidth:reach´), (´sec:pnwidth:four´).
+use super::super::account::{Phase, Receipt};
+use super::super::arithmetic::questions::gain::{OPENING, ROOM};
+use super::super::arithmetic::questions::stop;
+use super::super::arithmetic::{producer, verifier};
+use super::*;
+use FindingState::{Contradicted, Defective, Unresolved};
+use Operand::{Key as Date, Length, Number, Value as Given};
+use Operation::{Check, Evaluate};
+use assessment::q;
+use evaluate::accounts::Edge;
+use fence::{bill, charged, opened, phase, too_large};
+use inputs::{actor, s, t};
+use operands::both;
+use replay::place;
+use trial::{closed, interval};
+
+const SPACE: u64 = ROOM - OPENING.storage;
+const WORK: u64 = ROOM - OPENING.work;
+const NAMES: [&str; 5] = ["A", "B", "C", "D", "E"];
+
+/// Two numbers for each person in the order of the names. One stands for both if they are equal.
+fn pairs(text: &str) -> impl Iterator<Item = (Key, Value, Value)> {
+    let people = text.split_terminator(", ").map(interval).zip(NAMES);
+    people.map(|(Pair { lower, upper }, name)| (actor(name), q(&lower.0), q(&upper.0)))
+}
+
+fn hulls(text: &str) -> Vec<Hull> {
+    let hull = |(actor, least, greatest)| Hull { actor, least, greatest };
+    pairs(text).map(hull).collect()
+}
+
+/// `AB` is an edge from A to B. Check gets the edges as cells and beside them the Registration of each person at home.
+fn reach(half: Operation, hops: usize, [edges, people]: [&str; 2], storage: u64, work: u64) -> Reply<Result<Vec<Hull>, Fault>> {
+    let source = |(actor, rate, emission)| Source { actor, rate, emission };
+    let sources: Vec<_> = pairs(people).map(source).collect();
+    let mut a = opened(half, storage, work);
+    let answer = if half == Evaluate {
+        let person = |letter: u8| usize::from(letter - b'A');
+        let edge = |ab: &[u8]| Edge {
+            from: person(ab[0]),
+            to: person(ab[1]),
+        };
+        let edges: Vec<_> = edges.split_whitespace().map(|ab| edge(ab.as_bytes())).collect();
+        evaluate::standing::reach(&mut a, hops, &sources, &edges)
+    } else {
+        let cells = NAMES.map(|name| {
+            let mut cells = vec![opinion_cells::cell(name, &["r"], name, None)];
+            for ab in edges.split_whitespace().filter(|ab| ab.starts_with(name)) {
+                cells.push(opinion_cells::cell(name, &["o"], &ab[1..], Some(("1", "1"))));
+            }
+            cells
+        });
+        let people: Vec<_> = sources.iter().zip(cells.iter().map(Vec::as_slice)).collect();
+        check::probe::reach(&mut a, hops, &people)
+    };
+    closed(half, a, answer)
+}
+
+/// Claim: A silent recipient can forward both extrema on a later hop, and every hop is taken (´verif:pnwidth:reach´),
+/// (´verif:pnwidth:reach-width´), (´verif:pnwidth:reach-meet´).
+/// Evidence: Reversing names exposes an in-place update. Two first arrivals must survive in either order. The greatest width
+/// can stand still, or every hull, while a hop is still owed.
+/// ´claim:pnwidth:four-reach´
+/// ´test:unit:four-reach´
+#[test]
+fn four_reach() {
+    type Case<'a> = (&'a str, [&'a str; 2], usize, &'a [&'a str]);
+    let moving = ["AB BC CD", "1 1, 2 1, 3 1, 4 1"];
+    let last = "1, 1 2, 1 3, 1 4";
+    // Name, edges by source, rate and emission of each person, and the hulls from this number of hops on.
+    #[rustfmt::skip]
+    let cases: [Case<'_>; 10] = [
+        ("SilentRelay", ["AB BC CD", "4 1, 0 0, 2 1, 3 1"], 1, &["4, 0 4, 2, 2 3", "4, 0 4, 2 4, 2 3", "4, 0 4, 2 4, 2 4"]),
+        ("SilentRelay reversed", ["BA CB DC", "3 1, 2 1, 0 0, 4 1"], 1,
+            &["2 3, 2, 0 4, 4", "2 3, 2 4, 0 4, 4", "2 4, 2 4, 0 4, 4"]),
+        ("BothEndsMove", moving, 1, &["1, 1 2, 2 3, 3 4", "1, 1 2, 1 3, 2 4", last, last]),
+        ("WidestFirst", ["AB BC CD", "4 1, 1 1, 2 1, 3 1"], 3, &["4, 1 4, 1 4, 1 4"]),
+        ("FourthEdge", ["AB BC CD DE", "1 1, 2 1, 3 1, 4 1, 5 1"], 3, &["1, 1 2, 1 3, 1 4, 2 5", "1, 1 2, 1 3, 1 4, 1 5"]),
+        ("HalfEmitter", ["AB BC CD", "1/2 1/2, 0 0, 2 1, 3 1"], 2, &["1/2, 0 1/2, 1/2 2, 2 3"]),
+        ("EmptyForTwoSteps", ["AB BC CD", "0 0, 0 0, 2 1, 3 1"], 2, &["0, 0, 2, 2 3"]),
+        ("TwoArrive", ["AC BC CD", "4 1, 1 1, 0 0, 2 1"], 1, &["4, 1, 0 4, 2", "4, 1, 0 4, 1 4"]),
+        ("TwoArrive reversed", ["BA CB DB", "2 1, 0 0, 1 1, 4 1"], 1, &["2, 0 4, 1, 4", "1 4, 0 4, 1, 4"]),
+        ("Nobody", ["", ""], 4, &[""]),
+    ];
+    let mut runs = Runs::default();
+    for half in [Evaluate, Check] {
+        for (name, graph, first, answers) in cases {
+            for (hops, want) in (first..).zip(answers) {
+                runs.row(&format!("{name} {half:?} {hops}"), || {
+                    assert_eq!(reach(half, hops, graph, SPACE, WORK).result, Ok(hulls(want)));
+                });
+            }
+        }
+        let ask = |hops, storage, work| reach(half, hops, moving, storage, work);
+        let work = [3, 4, 5].map(|hops| charged(&ask(hops, SPACE, WORK).receipt).work);
+        runs.row(&format!("MoreWorkAtFour {half:?}"), || {
+            assert!(work[0] < work[1] && work[1] < work[2], "{work:?}");
+        });
+        runs.row(&format!("ReachLastWork, ReachLastByte {half:?}"), || {
+            let three = |storage, work| ask(3, storage, work);
+            spread::limits(&three, &hulls(last), place("Epoch.width", None));
+        });
+    }
+    runs.finish();
+}
+
+/// Claim: Price inverts the entire margin at full strength (´verif:pnwidth:four-factor´).
+/// Evidence: A seventh distinguishes exact division and the final fitting input separates cancellation from overflow.
+/// ´claim:pnwidth:four-scales´
+/// ´test:unit:four-scales´
+#[test]
+fn four_scales() {
+    let (big, fits, last) = (base::power(4095), base::power(4093), base::multiple(75, 4089));
+    let inverse = format!("1/{last}");
+    let rows = [
+        ("OneExponent", 1, "1/5", "1/2", "2"),
+        ("FullShape", 4, "1/5", "15/16", "16/15"),
+        ("HalfAsWide", 4, "1/10", "15/32", "32/15"),
+        ("NoBinaryForm", 4, "1/7", "75/112", "112/75"),
+        ("LastThatFits", 4, &fits, &last, &inverse),
+        ("TooLong", 4, &big, "size", "size"),
+        ("LiteralFirst", 4, &big, "limit", "limit"),
+    ];
+    let mut runs = Runs::default();
+    for half in [Evaluate, Check] {
+        for (name, depth, width, factor, target) in rows {
+            for (field, want) in [("Epoch.fence", factor), ("Present.w", target)] {
+                runs.row(&format!("{name} {field} {half:?}"), || {
+                    let at = place(field, None);
+                    let mut a = opened(half, if want == "limit" { 0 } else { 1 << 20 }, WORK);
+                    macro_rules! call {
+                        ($half:ident, $factor:path, $target:path) => {{
+                            let x = $half::read(at, &fraction(width), &mut opened(half, SPACE, WORK)).unwrap();
+                            let call = if field == "Epoch.fence" { $factor } else { $target };
+                            call(&mut a, depth, &x).map($half::Number::into_fraction)
+                        }};
+                    }
+                    let result = match half {
+                        Evaluate => call!(producer, evaluate::fence::factor, evaluate::price::target),
+                        Check => call!(verifier, check::probe::factor, check::probe::target),
+                    };
+                    let receipt = &closed(half, a, ()).receipt;
+                    let expected = match want {
+                        "size" => Err(too_large(receipt, at)),
+                        // The text 75/16, or 16/75 for the target of Evaluate.
+                        "limit" => Err(bill(receipt, 0, 5)),
+                        _ => Ok(fraction(want)),
+                    };
+                    assert_eq!(result, expected);
+                });
+            }
+        }
+    }
+    runs.finish();
+}
+
+/// The four hops of (´def:pniface:charter´).
+fn charter(p: &mut Profile) {
+    p.depth.number = fraction("4");
+    p.depth_masses = ["1/2", "1/4", "1/8", "1/8"].map(q).to_vec();
+    p.hop_shape = ["1", "1/2", "1/4", "1/8"].map(q).to_vec();
+}
+
+/// The causes of (´ex:pncase:grid´) with that profile.
+fn causes() -> Causes {
+    let mut c = inputs::input("PriceCap").0;
+    declared::declare(&mut c.present.representation, &declared::GRID);
+    charter(&mut c.standing);
+    c
+}
+
+/// Nothing wanted means success. Only a refusal of scope leaves a fault beside the finding (´conv:pnfirst:witness´).
+/// Evaluate sees no copy, so a difference there is asked of Check alone.
+fn settings(c: &Causes, change: fn(&mut Profile), want: Option<(Place, &'static str, Shown)>) {
+    let mut r = record(c);
+    sound::range(&mut r, "0", "4");
+    change(&mut r.causes.standing);
+    let mut a = opened(Evaluate, SPACE, WORK);
+    a.phase(Phase::Preparation);
+    let answer = evaluate::request::settings(&mut a, c);
+    let made = a.reply(()).receipt;
+    let reply = check::probe::settings(opened(Check, SPACE, WORK), c, &r);
+    assert_eq!((made.phase, reply.receipt.phase), (Phase::Preparation, phase(Check)));
+    let mut findings = replay::opening();
+    findings[1].evidence = verdict::declaration_evidence(c);
+    let Some((at, reason, shown)) = want else {
+        assert_eq!(answer, Ok(()));
+        assert_eq!(reply.result, (findings, Ok(())));
+        return;
+    };
+    let (kind, state) = match reason {
+        "setting" | "rungs" => (FaultKind::Unsupported, Unresolved),
+        "spelling" => (FaultKind::InvalidRequest, Defective),
+        _ => (FaultKind::InvalidRequest, Contradicted),
+    };
+    let fault = |receipt: &Receipt| stop(receipt, kind, at, reason, Cause::Input);
+    let witness = Box::new(Witness { within: None, shown });
+    if reason == "binding" {
+        findings.pop();
+    } else {
+        let mut stopped = fault(&made);
+        stopped.witness = Some(witness.clone());
+        assert_eq!(answer, Err(stopped));
+    }
+    let last = findings.last_mut().unwrap();
+    let conclusion = if state == Unresolved {
+        Conclusion::NotEstablished(fault(&reply.receipt))
+    } else {
+        last.evidence.clear();
+        Conclusion::Invalid
+    };
+    last.place = at;
+    last.state = state;
+    last.reason = Some(reason);
+    last.detail = Some(Detail::Refusal(witness));
+    assert_eq!(reply.result, (findings, Err(conclusion)));
+}
+
+/// Claim: Four hops require the listed numbers in position, with copy and spelling first (´verif:pnwidth:settings´).
+/// Evidence: Exchanging entries preserves their sum, while an extra or missing copy defeats even a bad depth. The entries
+/// still refuse the whole profile, since they would answer it for one hop.
+/// ´claim:pnwidth:four-settings´
+/// ´test:unit:four-settings´
+#[test]
+fn four_settings() {
+    type Row = (&'static str, fn(&mut Causes), &'static str, Option<u32>, &'static str, Shown);
+    type Copied = (&'static str, fn(&mut Profile), &'static str, u32, [Option<Operand>; 2]);
+    const DEPTH: &str = "Profile.depth";
+    const MASSES: &str = "Profile.depth-masses";
+    const SHAPE: &str = "Profile.shape";
+    const RUNGS: &str = "Profile.rungs";
+    fn old(c: &mut Causes) {
+        c.standing.depth.number = fraction("1");
+    }
+    fn cut(c: &mut Causes) {
+        old(c);
+        c.standing.depth_masses.truncate(3);
+        c.standing.hop_shape.truncate(3);
+    }
+    let number = |x| Shown::One(Number(fraction(x)));
+    let len = |n| Shown::One(Length(n));
+    let dates = || both(Date(t()), Date(s()));
+    let eighth = || Some(Given(q("1/8")));
+    let mut later = q("1/8");
+    later.vintage = s();
+    #[rustfmt::skip]
+    let table: [Row; 28] = [
+        ("EachNumberFixed", |c| c.standing.depth.number = fraction("2"), DEPTH, None, "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.depth_masses[0] = q("2"), MASSES, Some(0), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.depth_masses[1] = q("2"), MASSES, Some(1), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.depth_masses[2] = q("2"), MASSES, Some(2), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.depth_masses[3] = q("2"), MASSES, Some(3), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.hop_shape[0] = q("2"), SHAPE, Some(0), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.hop_shape[1] = q("2"), SHAPE, Some(1), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.hop_shape[2] = q("2"), SHAPE, Some(2), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.hop_shape[3] = q("2"), SHAPE, Some(3), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.rungs[0] = q("2"), RUNGS, Some(0), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.rungs[1] = q("2"), RUNGS, Some(1), "setting", number("2")),
+        ("EachNumberFixed", |c| c.controller.full_strength.number = fraction("2"),
+            "Controller.full", None, "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.self_base.number = fraction("2"), "Profile.self-base", None, "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.weights[0].value.number = fraction("2"),
+            "Profile.weights", Some(0), "setting", number("2")),
+        ("SameNumbersExchanged", |c| c.standing.depth_masses.swap(0, 1), MASSES, Some(0), "setting", number("1/4")),
+        ("SameNumbersExchanged", |c| c.standing.hop_shape.swap(2, 3), SHAPE, Some(2), "setting", number("1/8")),
+        ("LadderFirst", |c| { cut(c); c.standing.rungs.insert(1, q("2/3")); }, RUNGS, None, "rungs", len(3)),
+        ("MassesBeforeShape", cut, MASSES, None, "setting", len(3)),
+        ("ShapeBeforeDepth", |c| { old(c); c.standing.hop_shape.truncate(3); }, SHAPE, None, "setting", len(3)),
+        ("DepthLast", old, DEPTH, None, "setting", number("1")),
+        ("ShortLadder", |c| { old(c); c.standing.rungs.truncate(1); }, RUNGS, None, "setting", len(1)),
+        ("ShortLadder at depth 4", |c| c.standing.rungs.truncate(1), RUNGS, None, "setting", len(1)),
+        ("FifthEntry", |c| c.standing.depth_masses.push(q("0")), MASSES, None, "setting", len(5)),
+        ("FifthEntry", |c| c.standing.hop_shape.push(q("1/16")), SHAPE, None, "setting", len(5)),
+        ("OldProfile", |c| { old(c); (c.standing.depth_masses, c.standing.hop_shape) = (vec![q("1")], vec![q("1")]); },
+            MASSES, None, "setting", len(1)),
+        ("SpellingFirst", |c| c.standing.rungs.push(q("2/2")), RUNGS, Some(2), "spelling", number("2/2")),
+        ("DateOfTheFourth", |c| c.standing.depth_masses[3].vintage = s(), MASSES, Some(3), "vintage", dates()),
+        ("DateOfTheFourth", |c| c.standing.hop_shape[3].boundary = s(), SHAPE, Some(3), "use", dates()),
+    ];
+    #[rustfmt::skip]
+    let copies: [Copied; 3] = [
+        ("MissingInTheCopy", |p| p.depth_masses.truncate(3), "Record.causes.Profile.depth-masses", 3, [eighth(), None]),
+        ("ExtraInTheCopy", |p| p.depth_masses.push(q("1/8")), "Record.causes.Profile.depth-masses", 4, [None, eighth()]),
+        ("DateInTheCopy", |p| p.hop_shape[3].vintage = s(), "Record.causes.Profile.shape", 3, [eighth(), Some(Given(later))]),
+    ];
+    let mut runs = Runs::default();
+    runs.row("FourAccepted", || settings(&causes(), |_| (), None));
+    let mut calls = base();
+    charter(&mut calls.standing);
+    matched(&mut runs, "CharterWaits", &calls, expect(MASSES, None, Why::Setting));
+    for (name, edit, field, row, reason, shown) in table {
+        runs.row(&format!("{name} {field} {row:?}"), || {
+            let mut c = causes();
+            edit(&mut c);
+            settings(&c, |_| (), Some((place(field, row), reason, shown)));
+        });
+    }
+    for (name, change, field, row, [expected, actual]) in copies {
+        runs.row(name, || {
+            let mut c = causes();
+            old(&mut c);
+            let shown = Shown::Both { expected, actual };
+            settings(&c, change, Some((place(field, Some(row)), "binding", shown)));
+        });
+    }
+    runs.finish();
+}
