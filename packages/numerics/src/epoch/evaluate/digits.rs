@@ -15,6 +15,10 @@ const AT: Place = place(Epoch, "Epoch.trial");
 pub(in crate::epoch) struct Digits(Number, Number);
 
 impl Digits {
+    pub(super) fn copy(&self, a: &mut Account) -> Result<Self, Fault> {
+        Ok(Self(Number::paid(self.0.text(), a)?, Number::paid(self.1.text(), a)?))
+    }
+
     pub(in crate::epoch) fn into_pair(self) -> Pair {
         Pair {
             lower: self.0.into_fraction(),
@@ -23,7 +27,7 @@ impl Digits {
     }
 }
 
-fn identity(a: &Account) -> Fault {
+pub(super) fn identity(a: &Account) -> Fault {
     a.fault(FaultKind::BackendFailure, AT, "identity")
 }
 

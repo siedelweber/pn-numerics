@@ -1,6 +1,7 @@
 //! Evaluate's half of Arithmetic: exact numbers first, then questions (´dec:pninside:arithmetic´).
 //! No Check operation is used here.
-//! The trial will ask for activation after clamping each standing (´alg:pnwidth:one-activation´).
+//! The trial will ask for each weight (´alg:pnwidth:bases´) and, after clamping each standing, for its activation
+//! (´alg:pnwidth:one-activation´).
 
 use std::cmp::Ordering;
 
@@ -730,6 +731,32 @@ pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<
     ask_width(&question, precision, account)
 }
 
+/// The weight √x·√y of two magnitudes. The roots come before the product, because each is then off by one step of the grid
+/// at most, while the root of a small product would stay too wide (´alg:pnwidth:bases´).
+pub(crate) fn root(x: &Number, y: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
+    use crate::epoch::values::Product;
+    const ROWS: usize = 5;
+
+    width_precision(precision, account)?;
+    account.row::<Question>()?;
+    for _ in 0..ROWS {
+        account.row::<Node>()?;
+    }
+    let nodes: [Node; ROWS] = [
+        literal(x.text(), account)?,
+        literal(y.text(), account)?,
+        Node::SquareRoot(0),
+        Node::SquareRoot(1),
+        Node::Multiply(Product { left: 2, right: 3 }),
+    ];
+    let question = Question {
+        pairs: vec![],
+        nodes: nodes.into(),
+        goal: Goal::Width,
+    };
+    ask_width(&question, precision, account)
+}
+
 /// The fourth root of Q(t)/Q(1). The argument t and the one are already paid (´alg:pnwidth:one-activation´).
 pub(super) fn activation_term(t: Number, one: Number, account: &mut Account) -> Result<Question, Fault> {
     use crate::epoch::values::{Difference, Power, Product, Quotient};
@@ -801,6 +828,26 @@ mod tests {
         account::Usage,
         values::{Operation, Power},
     };
+
+    /// Claim: A weight pays for both literals, even when equal, and for its whole question before the first visit.
+    /// Evidence: Two halves take six bytes. Beside the loan six rows and five visits cost work, so a shared literal or an
+    /// extra product changes a sum. With one byte less than the question needs its second literal is refused before any
+    /// visit. An unpaid or late row would show in either.
+    /// (´alg:pnwidth:bases´) (´tab:pnfirst:charges´) ´claim:pnwidth:producer-root-cost´
+    /// ´test:unit:root-exact-storage´
+    #[test]
+    fn root_exact_storage() {
+        let half = Number("1/2".into());
+        let bytes = u64::try_from(6 + size_of::<Question>() + 5 * size_of::<Node>()).unwrap();
+        let mut account = ample(1 << 20);
+        let ends = root(&half, &half, 48, &mut account).unwrap().unwrap();
+        let printed = u64::try_from(ends.lower.0.len() + ends.upper.0.len()).unwrap();
+        let receipt = account.reply(()).receipt;
+        assert_eq!(receipt.usage.storage, bytes + printed);
+        assert_eq!(receipt.usage.work - receipt.child_work, 6 + 5);
+        let fault = root(&half, &half, 48, &mut ample(bytes - 1)).unwrap_err();
+        assert_eq!((fault.spent.storage, fault.spent.work), (bytes - 3, 6));
+    }
 
     fn ample(storage: u64) -> Account {
         let limits = Usage {
