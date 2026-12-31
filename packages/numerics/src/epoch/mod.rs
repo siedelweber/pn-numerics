@@ -17,6 +17,11 @@
 //! either `hop` what everybody has after one step (´alg:pnwidth:bases´), (´alg:pnwidth:tilt´), (´alg:pnwidth:pass´).
 //! From these `evaluate::propose` makes a Trial (´alg:pnwidth:goal´), and `check::image` proves what one claims
 //! (´alg:pnwidth:read´). A case reaches Check through `check::probe`.
+//!
+//! The parts of four hops stand beside the calls until they are joined (´conv:pnwidth:four´). `reach` gives the hulls over
+//! any number of hops, `settings` accepts the profile, and `factor` and `target` scale fence and price by the depth. `tilt`
+//! keeps its `Roots` from hop to hop, and `start`, `advance` and `finish` are the pass in three calls. One hop already uses
+//! `reach`, `factor`, `target`, `tilt` and `pass`.
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;

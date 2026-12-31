@@ -3,7 +3,7 @@
 //! into its reading of a Trial with given hulls (´verif:pnwidth:trial-rows´).
 //! Cases also ask for rounded ends (´verif:pnwidth:digits´), for scores (´verif:pnwidth:scores´), for one hop
 //! (´verif:pnwidth:chain´), for reduced ranges (´verif:pnwidth:radii´) and for one round or the whole proof of an image
-//! (´verif:pnwidth:box´) without a record.
+//! (´verif:pnwidth:box´) without a record. The parts of four hops are asked one by one (´conv:pnwidth:four´).
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Cell, Choice, Hull, Image, Pair, Source};
