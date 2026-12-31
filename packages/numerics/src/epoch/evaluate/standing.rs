@@ -194,7 +194,7 @@ fn verify_attempt(a: &mut Account, s: &Subject<'_>, solution: &Solution, pair: &
 
 pub(super) fn solve(a: &mut Account, subject: &Subject<'_>, frozen: Frozen, ledger: &Ledger) -> Result<Solution, Fault> {
     let now = &subject.causes.frame.current;
-    let hulls = reach(a, 1, &frozen.sources, &frozen.edges)?;
+    let hulls = reach(a, subject.depth(), &frozen.sources, &frozen.edges)?;
     if let Some(w) = width(a, &hulls)? {
         return anchored(a, subject, frozen, ledger, hulls, w);
     }
@@ -230,7 +230,7 @@ fn anchored(
     w: Number,
 ) -> Result<Solution, Fault> {
     let now = &subject.causes.frame.current;
-    let (pair, verdict) = fence(a, &w, &subject.wall)?;
+    let (pair, verdict) = fence(a, subject.depth(), &w, &subject.wall)?;
     if verdict == Verdict::Pass {
         return tilted(a, subject, frozen, ledger, hulls, w, &pair);
     }
@@ -291,9 +291,14 @@ fn tilted(
         a.visit()?;
         cells.push(cell);
     }
-    let one = Number::paid("1", a)?.into_fraction();
+    // The accepted masses in their order, one for each hop (´alg:pnwidth:map-four´).
+    let mut hops = rows::<Fraction>(a, s.depth())?;
+    for mass in &s.causes.standing.depth_masses {
+        a.visit()?;
+        hops.push(a.keep(&mass.number)?);
+    }
     let map = Map {
-        hops: &[one],
+        hops: &hops,
         actors: &actors,
         cells: &cells,
         masses: &masses,

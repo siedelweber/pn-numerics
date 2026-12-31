@@ -26,8 +26,8 @@ pub(in crate::epoch) fn factor(a: &mut Account, depth: usize, width: &Number) ->
 }
 
 /// W is positive. The join supplies the dates for the completing Range (´alg:pnwidth:choose´).
-pub(in crate::epoch) fn fence(a: &mut Account, width: &Number, wall: &Number) -> Result<(Pair, Verdict), Fault> {
-    let factor = factor(a, 1, width)?;
+pub(in crate::epoch) fn fence(a: &mut Account, depth: usize, width: &Number, wall: &Number) -> Result<(Pair, Verdict), Fault> {
+    let factor = factor(a, depth, width)?;
     a.debit(0, 16_777_216, 0)?; // One reservation across all questions (´alg:pnwidth:reserve´).
     for (b, step) in PRECISIONS {
         a.visit()?;
@@ -220,7 +220,7 @@ mod tests {
         let width = literal(&mut inputs, FENCE, "2/5").unwrap();
         let wall = literal(&mut inputs, FENCE, "1").unwrap();
         for (limit, spent, requested, visits) in [(16_777_222, 7, 16_777_216, 0), (16_777_224, 16_777_224, 1, 1)] {
-            let fault = fence(&mut open(limit), &width, &wall).unwrap_err();
+            let fault = fence(&mut open(limit), 1, &width, &wall).unwrap_err();
             assert_eq!(
                 fault.kind,
                 FaultKind::ResourceExhausted(Exhausted {

@@ -63,6 +63,13 @@ pub(super) struct Subject<'a> {
     _sealed: (),
 }
 
+impl Subject<'_> {
+    /// The accepted list of masses answers for reach, fence, image and price alike (´alg:pnwidth:join-four´).
+    pub(super) fn depth(&self) -> usize {
+        self.causes.standing.depth_masses.len()
+    }
+}
+
 pub(super) struct Maps<'a> {
     pub(super) acts: Index<'a, Act>,
     pub(super) writers: Index<'a, Act>,
@@ -78,10 +85,14 @@ pub(super) struct Quantities {
     pub(super) per_act: Quantity,
 }
 
+// The depth that the settings admit. Whatever is calculated behind them reads its own from the accepted profile
+// (´alg:pnwidth:join-four´).
+pub(super) const DEPTH: usize = 1;
+
 // The four steps in their order. Each finishes before the next.
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
-    prepared(account, causes, 1)
+    prepared(account, causes, DEPTH)
 }
 
 /// Four hops behind the opening debit (´alg:pnwidth:settings´).

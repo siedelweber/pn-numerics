@@ -173,9 +173,9 @@ pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Resul
 /// Only for a W and wall at which the fence has failed. The target then lies above L, so a pass at H proves the hold
 /// and no row from the lower edge down is asked (´arg:pnwidth:upper´). At any other W a hold could be wrong.
 /// Once H fails, D ≤ w/20 proves the cap without a second gain. Both step caps count from the old wall
-/// (´tab:pnwidth:probe´).
+/// (´tab:pnwidth:probe´). The hand calculations are those of one hop (´conv:pnwidth:earlier´).
 pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) -> Result<Choice, Fault> {
-    decide(a, width, wall, false, Direction::Up)
+    decide(a, 1, width, wall, false, Direction::Up)
 }
 
 /// T=1/(2mSW), from the width alone, whatever the fence has decided (´alg:pnwidth:four-factor´).
@@ -189,13 +189,14 @@ pub(in crate::epoch) fn target(a: &mut Account, depth: usize, width: &Number) ->
 // it. Only Exact needs its failure as evidence (´alg:pnwidth:show´). Grid uses the proved direction and T.
 pub(in crate::epoch) fn decide(
     a: &mut Account,
+    depth: usize,
     width: &Fraction,
     wall: &Value,
     exact: bool,
     direction: Direction,
 ) -> Result<Choice, Fault> {
     let width = read(WALL, width, a)?;
-    let target = target(a, 1, &width)?;
+    let target = target(a, depth, &width)?;
     let w = read(WALL, &wall.number, a)?;
     let (edge, inside, reached) = match direction {
         Direction::Up => ("21/20", Relation::LessEqual, Relation::GreaterEqual),

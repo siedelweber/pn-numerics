@@ -372,7 +372,7 @@ fn choice_rows() {
     // other prices after a pass stand behind a Trial in `write`.
     runs.row("Evaluate DownToFloor", || {
         let mut a = opened(Evaluate, ROOM, ROOM);
-        let found = evaluate::price::decide(&mut a, &fraction("1/10"), &q("10/111"), true, Down);
+        let found = evaluate::price::decide(&mut a, 1, &fraction("1/10"), &q("10/111"), true, Down);
         let (branch, ideal) = (key(Key::DECLARATION, "floor"), fraction(F));
         assert_eq!(found, Ok(Choice::Chosen { branch, ideal }));
     });

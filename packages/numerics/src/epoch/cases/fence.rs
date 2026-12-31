@@ -86,7 +86,7 @@ fn produce(input: Input<'_>, storage: u64) -> Reply<Produced> {
     let read = |text| producer::read(FENCE, &fraction(text), &mut opened(Evaluate, ROOM, ROOM)).unwrap();
     let mut a = opened(Evaluate, storage, ROOM);
     let result = match input {
-        Whole(w, wall) => fence(&mut a, &read(w), &read(wall)).map(|(pair, verdict)| (Some(pair), Some(verdict))),
+        Whole(w, wall) => fence(&mut a, 1, &read(w), &read(wall)).map(|(pair, verdict)| (Some(pair), Some(verdict))),
         Rounded(pair, b) => choose(&mut a, pair, b).map(|verdict| (None, verdict)),
     };
     let reply = a.reply(result);

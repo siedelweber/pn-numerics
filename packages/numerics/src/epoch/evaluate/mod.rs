@@ -40,6 +40,8 @@ use gates::{at_most, displays, gates, minimum};
 #[allow(unused_imports)]
 pub(super) use grid::halve;
 pub(super) use grid::select;
+// Justified: the independent price controls call this directly (´alg:pnwidth:probe´).
+#[allow(unused_imports)]
 pub(super) use price::choose;
 pub(super) use recover::recover;
 use refusal::{both, calculate, compared, evidence, show, unequal};
@@ -163,12 +165,11 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     // positive W the rung tells which side the fence has settled (´arg:pnwidth:upper´).
     let choice = if account.equal(width.number.0.as_bytes(), b"0")? {
         price::choose_at_zero(account, &subject.wall, &present.wall)?
-    } else if account.equal(answer.solution.rung.number.0.as_bytes(), b"1")? {
-        price::decide(account, &width.number, &present.wall, grid.is_none(), Direction::Down)?
-    } else if grid.is_some() {
-        choose(account, &width.number, &present.wall)?
     } else {
-        price::decide(account, &width.number, &present.wall, true, Direction::Up)?
+        let passed = account.equal(answer.solution.rung.number.0.as_bytes(), b"1")?;
+        let direction = if passed { Direction::Down } else { Direction::Up };
+        let exact = grid.is_none();
+        price::decide(account, subject.depth(), &width.number, &present.wall, exact, direction)?
     };
     let frame = &subject.causes.frame;
     let next = &frame.successor;
