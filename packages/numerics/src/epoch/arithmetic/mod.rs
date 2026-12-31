@@ -35,7 +35,7 @@
 //! A case reads its literals with the `read` of the half on another account and forms longer numbers there by wide
 //! calls. It then sees only what the call under test spends (´verif:pnwidth:wide´).
 //!
-//! For a question both halves offer the same five functions, so that one control can run on either.
+//! For a question both halves offer the same six functions, so that one control can run on either.
 //!
 //! ```text
 //! pub(super) fn ask(question: &Question, account: &mut Account) -> Result<(Pair, Option<bool>), Fault>
@@ -45,6 +45,8 @@
 //! pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault>
 //!
 //! pub(crate) fn activation(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault>
+//!
+//! pub(crate) fn root(x: &Number, y: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault>
 //!
 //! pub(super) fn admit<T>(
 //!     question: &Question,
@@ -57,15 +59,16 @@
 //!
 //! `ask_width` asks for the width at one precision, so that a route sees the range before it pays for a finer
 //! one (´alg:pnwidth:once´). `gain` builds the question for the gain at the wall `s`
-//! (´arg:pnderiv:gain-formula´) and `activation` the one for the influence of the clamped standing `s`
-//! (´alg:pnwidth:one-activation´). Both ask through `ask_width`. Each half accepts the precisions of both
-//! routes, and any other stops each of the three before the first payment. A range that is missing or too wide
-//! is no stop, and all three give `None` for it (´tab:pnwidth:answer´). They are for the routes and so as
+//! (´arg:pnderiv:gain-formula´), `activation` the one for the influence of the clamped standing `s`
+//! (´alg:pnwidth:one-activation´) and `root` the one for the weight √x·√y of two magnitudes
+//! (´alg:pnwidth:bases´). All three ask through `ask_width`. Each half accepts the precisions of both
+//! routes, and any other stops each of the four before the first payment. A range that is missing or too wide
+//! is no stop, and all four give `None` for it (´tab:pnwidth:answer´). They are for the routes and so as
 //! visible as the exact calls.
 //!
-//! `s` has been read and found positive before. `Number` is a type of the half, so a case keeps `s` as a
-//! fraction, and each half reads it with its own `read` on another account. The case then sees only what
-//! the call spends.
+//! `s`, `x` and `y` have been read and found positive before. `Number` is a type of the half, so a case keeps
+//! `s` as a fraction, and each half reads it with its own `read` on another account. The case then sees only
+//! what the call spends.
 //!
 //! In `admit` the function `inside` runs once, when the request is complete and the loan still open, because
 //! nothing of nrz outlives a loan (´req:pnfirst:reserve´). There a control looks at box, operations, goal and

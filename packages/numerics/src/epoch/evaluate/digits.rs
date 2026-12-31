@@ -1,6 +1,6 @@
-//! Enclosures on b significant binary digits. The trial will round with them after every completed operation
-//! (´alg:pnwidth:round´). Each end stands on the grid of its own scale (´def:pnwidth:digits´). A long division proposes
-//! the scale and the neighbours, and exact calls alone prove them (´alg:pnwidth:digits´).
+//! Enclosures on b significant binary digits. The scores and the hop of the trial round with them after every completed
+//! operation (´alg:pnwidth:round´). Each end stands on the grid of its own scale (´def:pnwidth:digits´). A long division
+//! proposes the scale and the neighbours, and exact calls alone prove them (´alg:pnwidth:digits´).
 
 use std::borrow::Cow;
 use std::cmp::Ordering::{Equal, Greater, Less};

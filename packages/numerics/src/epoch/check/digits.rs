@@ -1,4 +1,4 @@
-//! Check's trial will carry these ends through transport (´alg:pnwidth:round´).
+//! The scores and the hop of Check's trial carry these ends (´alg:pnwidth:round´).
 //!
 //! Scaling makes the step of an end equal to one. Its decimal digits then propose an integer, and one exact difference
 //! proves it the right neighbour (´alg:pnwidth:digits´). So the step never has to be a number, and only the last test of

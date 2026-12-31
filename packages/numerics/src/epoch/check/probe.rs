@@ -1,8 +1,8 @@
 //! The one way for a case into the fence of Check (´verif:pnwidth:fence´), into its choice of the next wall
 //! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), into its stamp sum (´verif:pnwidth:side´) and
 //! into its reading of a Trial with given hulls (´verif:pnwidth:trial-rows´).
-//! Cases also ask for rounded ends (´verif:pnwidth:digits´) and for reduced ranges (´verif:pnwidth:radii´), which no call
-//! needs before it proves an image.
+//! Cases also ask for rounded ends (´verif:pnwidth:digits´), for scores (´verif:pnwidth:scores´), for one hop
+//! (´verif:pnwidth:chain´) and for reduced ranges (´verif:pnwidth:radii´), which no call needs before it proves an image.
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Choice, Hull, Image, Pair};
