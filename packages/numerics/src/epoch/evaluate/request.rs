@@ -89,8 +89,8 @@ pub(super) struct Quantities {
 // (´alg:pnwidth:join-four´).
 pub(super) const DEPTH: usize = 4;
 
-// The four steps in their order. Each finishes before the next. The entry takes at most two strengths, because the power
-// between them is still open (´open:pnwidth:first-power´).
+// The four steps in their order. Each finishes before the next. The entry takes at most two strengths, because the map does
+// not raise an activation to one between them yet (´alg:pnwidth:first-power´).
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
     prepared(account, causes, 2)

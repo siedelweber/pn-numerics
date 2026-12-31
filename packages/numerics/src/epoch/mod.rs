@@ -24,8 +24,8 @@
 //! alone (´conv:pnwidth:earlier´).
 //!
 //! `evaluate::fence::fence` goes down the strengths to the first that passes, and `check::probe::attempts` follows the
-//! attempts of a record (´sec:pnwidth:prefix´). They and `settings` take any number of strengths, the two entries still
-//! only one and zero (´open:pnwidth:first-power´).
+//! attempts of a record (´sec:pnwidth:prefix´). They and `settings` take any number of strengths, the two entries only one
+//! and zero until a trial can use the others (´alg:pnwidth:first-power´).
 
 pub(crate) mod account;
 pub(crate) mod arithmetic;

@@ -1143,7 +1143,7 @@ fn evaluate_open_settings() {
     assert_eq!((stop.place.field, stop.predicate), ("Profile.depth-masses", "setting"));
 }
 
-/// Claim: The entry refuses a longer list for its length alone, and only after the order in it (´open:pnwidth:first-power´).
+/// Claim: The entry refuses a longer list for its length alone, and only after the order in it (´alg:pnwidth:rungs´).
 /// Evidence: The same list with a half passes the private settings. A repeated one is named before the length, which a
 /// refusal on import or ahead of the identities would hide.
 /// ´claim:pnwidth:evaluate-rung-entry´

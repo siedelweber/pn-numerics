@@ -237,8 +237,8 @@ fn anchored(
         u: &s.causes.present.numeraire.number,
         wall: &s.causes.present.wall.number,
     };
-    // A pass is always the last attempt. Without one zero is selected (´alg:pnwidth:produce´). The map still has full
-    // strength, so it is right for a pass at one alone, and the entry admits no other (´open:pnwidth:first-power´).
+    // A pass is always the last attempt. Without one zero is selected (´alg:pnwidth:produce´). The map does not raise an
+    // activation yet (´alg:pnwidth:first-power´), so it is right for a pass at one alone, and the entry admits no other.
     let (rung, accepted) = if *verdict == Verdict::Pass {
         (&rungs[prefix.len() - 1], propose(a, &map, &bounds, &pair.upper)?)
     } else {

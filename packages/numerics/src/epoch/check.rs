@@ -253,7 +253,7 @@ impl Check {
     }
 
     fn verify(&mut self, causes: &Causes, recorded: &Record) -> Checked<Conclusion> {
-        // The activation at a strength between one and zero is still open (´open:pnwidth:first-power´).
+        // Until the trial carries the selection, only the fixed ends can reach it (´alg:pnwidth:selected´).
         let maps = self.through_settings(causes, recorded, 2)?;
         let recovered = self.books(causes, &maps)?;
         let start = self.findings.len();
