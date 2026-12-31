@@ -189,15 +189,15 @@ pub(in crate::epoch) fn reach(account: &mut Account, hops: usize, people: &[(&So
     super::books::reach(account, hops, &columns).map_err(|error| *error.fault)
 }
 
-/// Association and Declarations of the call, with the settings of four hops (´alg:pnwidth:settings´). The account is open
-/// already.
+/// Association and Declarations of the call, with the settings of four hops and any number of strengths
+/// (´alg:pnwidth:settings´). The account is open already.
 pub(in crate::epoch) fn settings(account: Account, causes: &Causes, record: &Record) -> Examined<()> {
     let mut check = Check {
         account,
         ..Check::new(Limits::default())
     };
     let result = check
-        .through_settings(causes, record)
+        .through_settings(causes, record, usize::MAX)
         .map(|_| ())
         .map_err(|error| check.stop(error));
     check.account.reply((check.findings, result))

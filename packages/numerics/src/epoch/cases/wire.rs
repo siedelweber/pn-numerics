@@ -699,54 +699,49 @@ fn wire_weight() {
     row.produce();
 }
 
+/// Both public calls end in the declarations with the same answer (´alg:pnwidth:settings´).
+pub(super) fn refused(c: &Causes, r: &Record, want: (Place, &'static str, Shown)) {
+    let made = evaluate::run(c, AMPLE);
+    verdict::receipt(c, &made.receipt, Evaluate);
+    let reply = check::run(c, r, AMPLE);
+    verdict::receipt(c, &reply.receipt, Check);
+    let (fault, (findings, conclusion)) = depth::refusal(c, &made.receipt, &reply.receipt, want);
+    assert_eq!(made.result, Evaluation::Stopped(fault, vec![]));
+    let want = Judgment {
+        reached: Part::Declarations,
+        findings,
+        conclusion,
+    };
+    assert_eq!(reply.result, want);
+}
+
+/// Until the entries take longer lists, `rungs` names one that descends and `order` one that does not
+/// (´verif:pnwidth:rungs´).
 fn old_request() {
-    use super::super::arithmetic::questions::stop;
     let mut runs = Runs::default();
     for middle in ["", "1/2", "1"] {
         runs.row("OldRequest", || {
             let second = find("Second").unwrap();
             let mut c = second.causes();
-            let (field, reason, length) = if middle.is_empty() {
+            if middle.is_empty() {
                 let profile = &mut c.standing;
                 profile.depth.number = fraction("1");
                 profile.depth_masses = vec![q("1")];
                 profile.hop_shape = vec![q("1")];
-                ("Profile.depth-masses", "setting", 1)
             } else {
                 c.standing.rungs.insert(1, q(middle));
-                ("Profile.rungs", "rungs", 3)
-            };
+            }
             let mut r = record(&c);
             sound::range(&mut r, "3", "4");
             r.image = second.image(second.claims);
-            let at = replay::place(field, None);
-            let witness = Box::new(Witness {
-                within: None,
-                shown: Shown::One(Operand::Length(length)),
-            });
-            let made = evaluate::run(&c, AMPLE);
-            verdict::receipt(&c, &made.receipt, Evaluate);
-            let mut fault = stop(&made.receipt, FaultKind::Unsupported, at, reason, Cause::Input);
-            fault.witness = Some(witness.clone());
-            assert_eq!(made.result, Evaluation::Stopped(fault, vec![]));
-            let reply = check::run(&c, &r, AMPLE);
-            verdict::receipt(&c, &reply.receipt, Check);
-            let mut findings = replay::opening();
-            let last = &mut findings[1];
-            last.evidence = verdict::declaration_evidence(&c);
-            last.place = at;
-            last.reason = Some(reason);
-            last.state = FindingState::Unresolved;
-            last.detail = Some(Detail::Refusal(witness));
-            let fault = stop(&reply.receipt, FaultKind::Unsupported, at, reason, Cause::Input);
-            assert_eq!(
-                reply.result,
-                Judgment {
-                    reached: Part::Declarations,
-                    findings,
-                    conclusion: Conclusion::NotEstablished(fault)
-                }
-            );
+            let length = |n| Shown::One(Operand::Length(n));
+            let equal = assessment::test(None, q("1"), Relation::Less, q("1"), false);
+            let (field, row, reason, shown) = match middle {
+                "" => ("Profile.depth-masses", None, "setting", length(1)),
+                "1" => ("Profile.rungs", Some(1), "order", Shown::Compared(vec![equal])),
+                _ => ("Profile.rungs", None, "rungs", length(3)),
+            };
+            refused(&c, &r, (replay::place(field, row), reason, shown));
         });
     }
     runs.finish();

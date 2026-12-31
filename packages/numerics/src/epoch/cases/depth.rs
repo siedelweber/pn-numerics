@@ -170,9 +170,54 @@ fn causes() -> Causes {
     c
 }
 
-/// Nothing wanted means success. Only a refusal of scope leaves a fault beside the finding (´conv:pnfirst:witness´).
-/// Evaluate sees no copy, so a difference there is asked of Check alone.
-fn settings(c: &Causes, change: fn(&mut Profile), want: Option<(Place, &'static str, Shown)>) {
+/// The fault of Evaluate, then the findings and the conclusion of Check. Only a refusal of scope leaves a fault beside the
+/// finding. A wrong number, length or price stands behind the tests that passed before it (´conv:pnfirst:witness´), a list
+/// that does not descend shows its failed comparison alone (´alg:pnwidth:rungs´).
+pub(super) fn refusal(
+    c: &Causes,
+    made: &Receipt,
+    seen: &Receipt,
+    (at, reason, shown): (Place, &'static str, Shown),
+) -> (Fault, (Vec<Finding>, Conclusion)) {
+    let (kind, state) = match reason {
+        "setting" | "rungs" | "size" => (FaultKind::Unsupported, Unresolved),
+        "spelling" => (FaultKind::InvalidRequest, Defective),
+        _ => (FaultKind::InvalidRequest, Contradicted),
+    };
+    // A number that is too long is refused in the name of nrz (´alg:pnfirst:arithmetic´).
+    let cause = if reason == "size" { Cause::Nrz } else { Cause::Input };
+    let fault = |receipt| stop(receipt, kind, at, reason, cause);
+    let witness = Box::new(Witness { within: None, shown });
+    let mut stopped = fault(made);
+    stopped.witness = Some(witness.clone());
+    let mut findings = replay::opening();
+    if reason == "binding" {
+        findings.pop();
+    }
+    let last = findings.last_mut().unwrap();
+    last.place = at;
+    last.state = state;
+    last.reason = Some(reason);
+    if matches!(reason, "setting" | "rungs" | "price") {
+        last.evidence = verdict::declaration_evidence(c);
+    }
+    if let Shown::Compared(failed) = &witness.shown {
+        // The price stands before the last one of the six, the declared error.
+        last.evidence.pop();
+        last.evidence.extend_from_slice(failed);
+    } else {
+        last.detail = Some(Detail::Refusal(witness));
+    }
+    let conclusion = if state == Unresolved {
+        Conclusion::NotEstablished(fault(seen))
+    } else {
+        Conclusion::Invalid
+    };
+    (stopped, (findings, conclusion))
+}
+
+/// Nothing wanted means success. Evaluate sees no copy, so a difference there is asked of Check alone.
+pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut Profile), want: Option<(Place, &'static str, Shown)>) {
     let mut r = record(c);
     sound::range(&mut r, "0", "4");
     change(&mut r.causes.standing);
@@ -182,38 +227,18 @@ fn settings(c: &Causes, change: fn(&mut Profile), want: Option<(Place, &'static 
     let made = a.reply(()).receipt;
     let reply = check::probe::settings(opened(Check, SPACE, WORK), c, &r);
     assert_eq!((made.phase, reply.receipt.phase), (Phase::Preparation, phase(Check)));
-    let mut findings = replay::opening();
-    findings[1].evidence = verdict::declaration_evidence(c);
-    let Some((at, reason, shown)) = want else {
+    let Some(want) = want else {
+        let mut findings = replay::opening();
+        findings[1].evidence = verdict::declaration_evidence(c);
         assert_eq!(answer, Ok(()));
         assert_eq!(reply.result, (findings, Ok(())));
         return;
     };
-    let (kind, state) = match reason {
-        "setting" | "rungs" => (FaultKind::Unsupported, Unresolved),
-        "spelling" => (FaultKind::InvalidRequest, Defective),
-        _ => (FaultKind::InvalidRequest, Contradicted),
-    };
-    let fault = |receipt: &Receipt| stop(receipt, kind, at, reason, Cause::Input);
-    let witness = Box::new(Witness { within: None, shown });
-    if reason == "binding" {
-        findings.pop();
-    } else {
-        let mut stopped = fault(&made);
-        stopped.witness = Some(witness.clone());
-        assert_eq!(answer, Err(stopped));
+    let copied = want.1 == "binding";
+    let (fault, (findings, conclusion)) = refusal(c, &made, &reply.receipt, want);
+    if !copied {
+        assert_eq!(answer, Err(fault));
     }
-    let last = findings.last_mut().unwrap();
-    let conclusion = if state == Unresolved {
-        Conclusion::NotEstablished(fault(&reply.receipt))
-    } else {
-        last.evidence.clear();
-        Conclusion::Invalid
-    };
-    last.place = at;
-    last.state = state;
-    last.reason = Some(reason);
-    last.detail = Some(Detail::Refusal(witness));
     assert_eq!(reply.result, (findings, Err(conclusion)));
 }
 
@@ -263,7 +288,7 @@ fn four_settings() {
             "Profile.weights", Some(0), "setting", number("2")),
         ("SameNumbersExchanged", |c| c.standing.depth_masses.swap(0, 1), MASSES, Some(0), "setting", number("1/4")),
         ("SameNumbersExchanged", |c| c.standing.hop_shape.swap(2, 3), SHAPE, Some(2), "setting", number("1/8")),
-        ("LadderFirst", |c| { cut(c); c.standing.rungs.insert(1, q("2/3")); }, RUNGS, None, "rungs", len(3)),
+        ("LadderFirst", |c| { cut(c); c.standing.rungs.insert(1, q("2/3")); }, MASSES, None, "setting", len(3)),
         ("MassesBeforeShape", cut, MASSES, None, "setting", len(3)),
         ("ShapeBeforeDepth", |c| { old(c); c.standing.hop_shape.truncate(3); }, SHAPE, None, "setting", len(3)),
         ("DepthLast", old, DEPTH, None, "setting", number("1")),

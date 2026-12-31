@@ -1460,6 +1460,36 @@ fn personal_pairs() {
     assert_eq!(failed.findings.len(), check.findings.len() - 2);
 }
 
+/// Claim: The entry judges the descent before the length (´alg:pnwidth:rungs´), and the passed comparisons stand until the
+/// failed one is paid that replaces them (´conv:pnfirst:witness´).
+/// Evidence: The settings alone accept (1,2/3,1/3,0), and the entry refuses its length. With the middle two exchanged the
+/// entry has to end at the second of them, with that comparison alone. One byte less refuses its row. The four of
+/// Declarations then have to stand, and dropping them before the payment leaves none.
+/// ´claim:pnwidth:entry-rungs´
+/// ´test:unit:entry-rungs´
+#[test]
+fn entry_rungs() {
+    let mut causes = empty_causes();
+    let now = &causes.frame.current;
+    causes.standing.rungs = ["1", "2/3", "1/3", "0"].map(|s| ratio(s, now)).to_vec();
+    let record = empty_record(&causes);
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    let reply = super::probe::settings(check.account, &causes, &record);
+    assert!(reply.result.1.is_ok());
+    let last = |input: &Causes, storage| {
+        let reply = run(input, &empty_record(input), Limits { storage, ..AMPLE });
+        let finding = reply.result.findings.last().unwrap();
+        let seen = (finding.reason, finding.place.row, finding.evidence.len());
+        (seen, reply.receipt.usage.storage)
+    };
+    assert_eq!(last(&causes, AMPLE.storage).0, (Some("rungs"), None, 4));
+    causes.standing.rungs.swap(1, 2);
+    let (seen, spent) = last(&causes, AMPLE.storage);
+    assert_eq!(seen, (Some("order"), Some(2), 1));
+    assert_eq!(last(&causes, spent - 1).0, (Some("limit"), None, 4));
+}
+
 /// Claim: Nothing is left to pay once the attempt has its finding, whether a trial follows or not (´tab:pnfirst:findings´).
 /// Evidence: One byte less than the attempt spends has to stop it before the finding. A certificate that is paid for behind
 /// the finding would put a stop beside an established attempt. Only a positive width hands the published end to a trial.

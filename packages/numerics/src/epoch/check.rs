@@ -212,8 +212,9 @@ struct Check {
 }
 
 impl Check {
-    // Association and Declarations precede the ledger (´alg:pnwidth:settings´).
-    fn through_settings<'a>(&mut self, causes: &'a Causes, recorded: &Record) -> Checked<Maps<'a>> {
+    // Association and Declarations precede the ledger. The caller names the greatest number of strengths
+    // (´alg:pnwidth:settings´).
+    fn through_settings<'a>(&mut self, causes: &'a Causes, recorded: &Record, most: usize) -> Checked<Maps<'a>> {
         let account = &mut self.account;
 
         // A bad caller edition must not cause a walk of the (potentially much larger) record.
@@ -245,14 +246,15 @@ impl Check {
         self.establish(record("Record.causes"));
 
         self.begin(Part::Declarations, 1)?;
-        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence)?;
+        declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence, most)?;
         self.establish(field("Present.price"));
 
         Ok(maps)
     }
 
     fn verify(&mut self, causes: &Causes, recorded: &Record) -> Checked<Conclusion> {
-        let maps = self.through_settings(causes, recorded)?;
+        // The activation at a strength between one and zero is still open (´open:pnwidth:first-power´).
+        let maps = self.through_settings(causes, recorded, 2)?;
         let recovered = self.books(causes, &maps)?;
         let start = self.findings.len();
         let (points, width) = self.allocation(causes, &recovered)?;
@@ -584,7 +586,15 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
             V(value, Ratio, now, Some("1"))
         }
         Field::Lower(value) => V(value, Ratio, now, Some("-1")),
-        Field::Rung(value) => V(value, Ratio, now, Some(if leaf.place.row == Some(0) { "1" } else { "0" })),
+        Field::Rung(value) => {
+            // Only the two ends have one supported number (´alg:pnwidth:fixed´).
+            let setting = match leaf.place.row {
+                Some(0) => Some("1"),
+                Some(i) if i as usize + 1 == causes.standing.rungs.len() => Some("0"),
+                _ => None,
+            };
+            V(value, Ratio, now, setting)
+        }
         Field::Deadband(value) => V(value, Ratio, now, Some("1/20")),
         Field::AbsoluteCap(value) => V(value, Ratio, now, Some("1/100")),
         Field::RelativeCap(value) => V(value, Ratio, now, Some("1/10")),
@@ -1065,13 +1075,36 @@ fn declarations(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
+    most: usize,
 ) -> Checked {
     subjects_and_spelling(account, causes, entries)?;
     coverage(account, causes, maps)?;
     acts::coverage(account, causes, maps)?;
     acts::ranges(account, maps, evidence)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
-    settings(account, causes, maps, entries, evidence)
+    descent(account, &causes.standing.rungs, evidence)?;
+    settings(account, causes, maps, entries, evidence, most)
+}
+
+// Each strength between the two ends against zero, then against the one before it as supplied, because whether the first
+// one is supported shows only later (´alg:pnwidth:rungs´).
+fn descent(account: &mut Account, rungs: &[Value], evidence: &mut Vec<Comparison>) -> Checked {
+    let between = rungs.len().saturating_sub(2);
+    for (index, pair) in rungs.windows(2).take(between).enumerate() {
+        account.visit()?;
+        let place = at(field("Profile.rungs"), index + 1);
+        let zero = zero_like(account, place, &pair[1])?;
+        for (left, right) in [(&zero, &pair[1]), (&pair[1], &pair[0])] {
+            let (passes, test) = compare_values(account, place, left, Relation::Less, right)?;
+            if !passes {
+                // The passed comparisons stand until this one is paid (´conv:pnfirst:witness´).
+                witness(account, evidence, test)?;
+                evidence.drain(..evidence.len() - 1);
+                return Err(invalid(account, place, "order", FindingState::Contradicted));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn subjects_and_spelling(account: &mut Account, causes: &Causes, entries: &[Entry<'_>]) -> Checked {
@@ -1246,6 +1279,7 @@ fn settings(
     maps: &Maps<'_>,
     entries: &[Entry<'_>],
     evidence: &mut Vec<Comparison>,
+    most: usize,
 ) -> Checked {
     // A passed test of the next Grid is not listed here (´alg:pnwidth:declarations´).
     for (limit, form, listed) in [
@@ -1275,15 +1309,15 @@ fn settings(
         }
     }
     let profile = &causes.standing;
-    for (name, size, required) in [
-        ("Profile.rungs", profile.rungs.len(), 2),
-        ("Profile.depth-masses", profile.depth_masses.len(), 4),
-        ("Profile.shape", profile.hop_shape.len(), 4),
+    for (name, size, supported) in [
+        ("Profile.rungs", profile.rungs.len(), 2..=most),
+        ("Profile.depth-masses", profile.depth_masses.len(), 4..=4),
+        ("Profile.shape", profile.hop_shape.len(), 4..=4),
     ] {
         account.visit()?;
-        if size != required {
+        if !supported.contains(&size) {
             // The rungs come first, so a longer list of them is the row that fails (´alg:pnwidth:fixed´).
-            let reason = if profile.rungs.len() > 2 { "rungs" } else { "setting" };
+            let reason = if profile.rungs.len() > most { "rungs" } else { "setting" };
             return unsupported(account, field(name), reason, Operand::Length(size));
         }
     }
