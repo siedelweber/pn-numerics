@@ -1,9 +1,9 @@
 //! The one way for a case into the fence of Check (´verif:pnwidth:fence´), into its choice of the next wall
 //! (´alg:pnwidth:probe´) and its price on a grid (´alg:pnwidth:select´), and into its stamp sum (´verif:pnwidth:side´).
-//! The state of Check is private to this module.
+//! Cases also ask for reduced ranges before the trial reads a record (´verif:pnwidth:radii´).
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
-use super::super::values::Choice;
+use super::super::values::{Choice, Pair};
 use super::{
     Account, Attempt, Check, Checked, Comparison, Conclusion, Fault, Finding, Fraction, Key, Limits, Number, Part, Relation,
     Reply, Support, Value, Verdict, door,
@@ -17,6 +17,15 @@ pub(in crate::epoch) fn sum_ends(
     k: &Value,
 ) -> Result<(Number, Number), Fault> {
     door::sum_ends(account, permit, rows, k).map_err(|stop| *stop.fault)
+}
+
+/// The caller has opened the account in its own phase and supplied the proved rows (´alg:pnwidth:radii´).
+pub(in crate::epoch) fn recover(
+    account: &mut Account,
+    q: &Fraction,
+    rows: &[(&Pair, &Fraction, &Pair)],
+) -> Result<([Fraction; 3], Vec<Pair>), Fault> {
+    super::recover::recover(account, q, rows).map_err(|stop| *stop.fault)
 }
 
 /// W and the wall, or both ends of a pair that is rounded already and their b.
