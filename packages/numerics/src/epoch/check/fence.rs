@@ -253,7 +253,7 @@ impl Check {
 
 #[cfg(test)]
 mod tests {
-    use super::{Check, Gains, Number, epoch, fence, literal, outward};
+    use super::{Check, Gains, Number, Verdict, at_most, epoch, fence, literal, outward};
     use crate::epoch::{
         account::Limits,
         fixtures::{empty_causes, empty_record},
@@ -264,6 +264,24 @@ mod tests {
         storage: u64::MAX,
         work: u64::MAX,
     };
+
+    /// Claim: To pass, every left value must be at most every right value (´alg:pnwidth:contain´).
+    /// Evidence: Ordered corresponding ends still allow 2 > 1. Touching at one passes and separation in reverse fails.
+    /// ´test:unit:two-ranges´
+    #[test]
+    fn two_ranges() {
+        let mut check = Check::new(AMPLE);
+        let account = &mut check.account;
+        account.open().unwrap();
+        let [zero, one, two, three] = ["0", "1", "2", "3"].map(|text| literal(account, fence(), text).unwrap());
+        for (left, right, expected) in [
+            ((&zero, &two), (&one, &three), Verdict::Indecisive),
+            ((&zero, &one), (&one, &three), Verdict::Pass),
+            ((&two, &three), (&zero, &one), Verdict::Fail),
+        ] {
+            assert_eq!(at_most(account, fence(), left, right).unwrap(), expected);
+        }
+    }
 
     /// Claim: An insufficient gain is asked for once, like any other (´alg:pnwidth:ladder´), (´conv:pnwidth:roots´).
     /// Evidence: At the wall 2⁻⁴⁰ no precision suffices (´tab:pnwidth:fence´), so the first strength asks for three gains

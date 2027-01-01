@@ -27,6 +27,7 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("AcrossTheWall", "–", "S(B)", "present.wall", &[None], "B: 1/20:1/10 ≥ 3/37 ?", "safety"),
     Row::new("MiddlePersonOpen", "–", "S(B)", "present.wall", &[None], "B: 1/20:13/100 ≥ 3/37 ?", "safety"),
     Row::new("FalseClaimForA", "–", "E(A)", "record.image", &[Some(0)], "A: 11/10 ≤ 1:1", "support"),
+    Row::new("ExchangedRanges", "–", "E(B)", "record.image", &[Some(1)], "–", "support"),
     Row::new("FalseClaimForB", "–", "E(B)", "record.image", &[Some(1)], "B: 9/10:1 ≤ 0", "support"),
     Row::new("WholeHulls", "–", "K", "present.capacity", &[None], "3 ≤ 2", "capacity"),
     Row::new("DoorPasses", "OK", "OK", "", &[None], "++ +! +", ""),
@@ -82,6 +83,7 @@ const CASES: &[Case] = &[
     ("MiddlePersonOpen", "Chain", ["3/37", "5"], ["0", "3/4"], &["1/10:13/100", "1/20:13/100", "1/10"], &[["13/100", "1/10 13/100", "1/10 13/100"], ["1/20", "1/20 13/100", "1/20 13/100"], TENTH]),
     // A refused image shows nobody's standing.
     ("FalseClaimForA", "Door", ["1/2", "4"], ["0", "1"], &["1", "9/10:1"], &[["1", "11/10 6/5", "1"], HULL]),
+    ("ExchangedRanges", "Door", ["39/40", "4"], ["0", "3/4"], &["1", "9/10:1"], &[["1", "9/10 1", "1"], ["9/10", "1", "237/250 949/1000"]]),
     ("FalseClaimForB", "Door", ["39/40", "2"], ["0", "1"], &["1", "9/10:1"], &[ONE, ["9/10", "0", "9/10 1"]]),
     ("WholeHulls", "Door", ["39/40", "2"], ["0", "1"], &["1", "9/10:1"], &[ONE, HULL]),
     // Only Check knows its range of B here.
@@ -299,7 +301,12 @@ pub(super) fn proofs(id: &str, findings: &[Finding]) -> Vec<Vec<Comparison>> {
     rows.iter()
         .zip(case.5)
         .map(|(row, claim)| {
-            if claim[2].len() > 45 {
+            if id == "ExchangedRanges" && claim[0] == "9/10" {
+                let range = own(findings);
+                let (low, high) = claim[2].split_once(' ').unwrap();
+                assert!(!less(&range.lower.0, low) && !less(high, &range.upper.0));
+                within(row, &range)
+            } else if claim[2].len() > 45 {
                 let range = own(findings);
                 let fixed = op(claim[2], '+', "0");
                 wire::contains([&range.lower.0, &range.upper.0], &fixed, "1/1099511627776");
@@ -537,7 +544,8 @@ fn still_open() {
 /// (´verif:pnwidth:safety´). What Evaluate delivers gives the same standings in Check (´verif:pnwidth:trial-door´).
 /// Evidence: In `AlmostThere` the honest range alone leaves the door open, and in `DoorStaysOpen` the policy lies in every
 /// honest range. In `MiddlePersonOpen` safety fails neither for the first nor for the last person nor for the first with a
-/// range. The gates would pass in `FalseClaimForA`. Numeraire, wall, weight and emission differ from one in some row.
+/// range. The gates would pass in `FalseClaimForA`. In `ExchangedRanges` each claim holds the image of the other person, so
+/// only the name beside it is wrong. Numeraire, wall, weight and emission differ from one in some row.
 /// ´test:unit:whole-epochs´
 #[test]
 fn whole_epochs() {

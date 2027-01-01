@@ -631,7 +631,8 @@ impl<'a> Sheet<'a> {
 }
 
 /// Claim: Only completed events move both cells, without billing yesterday again (´verif:pntrade:pair´).
-/// Evidence: Ask both calls on the ledger rows and give Check also the independent ranges.
+/// Evidence: Ask both calls on the ledger rows and give Check also the independent ranges. Strength zero ends every wide
+/// row, so `SaleTrial` gives Check a Trial, in which the silent seller has a row and does not count at the door.
 /// ´claim:pntrade:sale-epochs´
 /// ´test:unit:sale-epochs´
 #[test]
@@ -644,5 +645,53 @@ fn sale_epochs() {
             if id=="Both"{let mut j=c;j.entering.new_settlements[0].item=key(4,"J");Sheet::new(id,&j).both();}
         });
     }
+    runs.row("SaleTrial", sale_trial);
     runs.finish();
+}
+
+// The seller keeps 363/185 − 6/37 for two acts. Accept and Ratify give both people the hull [9/10,1].
+fn sale_trial() {
+    let mut c = epoch("Sale");
+    c.entering.gross[0].amount.number = fraction("363/185");
+    c.entering.prior_amounts[1].gross.number = fraction("363/185");
+    let today = &c.frame.current;
+    let band = |low, high| RangeSupport {
+        boundary: today.clone(),
+        vintage: today.clone(),
+        quantity: Quantity::Ratio,
+        lower: fraction(low),
+        upper: fraction(high),
+    };
+    let mut r = record(&c);
+    r.attempts = vec![Attempt {
+        rung: ratio("1", today),
+        support: Support::Range(Box::new(band("0", "1"))),
+    }];
+    r.image = Image::Trial(
+        [("B", "1"), ("S", "9/10")]
+            .map(|(who, at)| TrialRow {
+                actor: actor(who),
+                point: ratio(at, today),
+                range: band("9/10", "1"),
+            })
+            .into(),
+    );
+    let answer = check::run(&c, &r, AMPLE).result;
+    let Conclusion::Valid { standing, schedule, .. } = &answer.conclusion else {
+        panic!("{answer:?}")
+    };
+    let hull = Support::Range(Box::new(band("9/10", "1")));
+    let people = standing.iter().map(|p| (&p.actor, &p.reduced)).collect::<Vec<_>>();
+    assert_eq!(people, [(&actor("B"), &hull), (&actor("S"), &hull)]);
+    let door = Comparison::Tested(Tested {
+        subject: None,
+        left: Support::Range(Box::new(band("9/5", "2"))),
+        relation: Ge,
+        right: exact(ratio("1", today)),
+        verdict: Pass,
+    });
+    let gate = answer.findings.iter().find(|f| f.part == Part::Door).unwrap();
+    assert_eq!(gate.evidence, [door]);
+    assert_eq!(schedule.branch, key(7, "hold"));
+    assert_eq!(schedule.price.number, fraction("3/37"));
 }

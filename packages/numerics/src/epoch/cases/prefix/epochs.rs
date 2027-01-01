@@ -253,6 +253,7 @@ fn delivered(&[id, path, gross_b, target, real]: &Epoch) {
 /// full strength (´alg:pnwidth:selected´).
 /// Evidence: `LastCaps` has a fence below one, and `ZeroAfterThree` none that passes. Only `HalfWeight` has a weight that a
 /// strength could change. Only `NoQuickStart` needs corrections, and there each of the two is reached by the other.
+/// `NeverNarrow` stays too wide at every precision, so each call ends at the fence with its own last one.
 /// ´test:unit:prefix-epochs´
 #[test]
 fn prefix_epochs() {
@@ -260,7 +261,49 @@ fn prefix_epochs() {
     for row in EPOCHS {
         runs.row(row[0], || delivered(row));
     }
+    runs.row("NeverNarrow", never_narrow);
     runs.finish();
+}
+
+// Two charges for A and one for B leave rates 1 + 2¹⁶⁸/75 and 1, the width of NeverNarrow in prefix_stops.
+fn never_narrow() {
+    let wall = base::power(90);
+    let mut c = epoch(GRID);
+    c.present.capacity.number = fraction("4");
+    c.present.numeraire.number = fraction("1");
+    c.present.wall.number = fraction(&wall);
+    supplied(&mut c).number = fraction(&wall);
+    c.present.policy.number = fraction(&wall);
+    let gross_b = op(&wall, '+', "1");
+    let gross_a = op(&op("2", '*', &gross_b), '+', &format!("{}/75", base::power(169)));
+    c.entering.gross = vec![gross("A", &gross_a), gross("B", &gross_b)];
+
+    let made = evaluate::run(&c, AMPLE);
+    assert_eq!(made.receipt.phase, crate::epoch::account::Phase::Production);
+    verdict::receipt(&c, &made.receipt, Evaluate);
+    assert_eq!(
+        made.result,
+        Evaluation::Stopped {
+            fault: exhausted(&made.receipt, FENCE),
+            findings: vec![],
+        }
+    );
+
+    let mut r = record(&c);
+    r.attempts = vec![claim("1 0 1")];
+    let reply = check::run(&c, &r, AMPLE);
+    verdict::receipt(&c, &reply.receipt, Check);
+    let j = reply.result;
+    let fault = exhausted(&reply.receipt, FENCE);
+    let open = [4, 8, 12, 16].map(|high| {
+        let evidence = comparisons(&r.attempts[0].support, &grid(0, 0, high), &[Pass, Indecisive]);
+        finding(FENCE, Unresolved, Some(fault.reason), evidence)
+    });
+    assert!(open.contains(j.findings.last().unwrap()), "{j:?}");
+    assert_eq!(
+        (j.reached, j.conclusion),
+        (Part::Attempts, Conclusion::NotEstablished { fault })
+    );
 }
 
 /// Claim: Check proves and recovers at the strength and the end that the record publishes (´alg:pnwidth:selected´),

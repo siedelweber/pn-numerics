@@ -288,5 +288,5 @@ fn exact(at: &Key) -> Representation {
 
 |Piece|Where|Lines|Needs|
 |-----|-----|-----|-----|
-|Records written by hand, refusals and every class of fault|cases under `epoch/cases` against both `run`|350–500|—|
+|The two calls from a crate outside, with a record by hand and a fault of each class that an input reaches. Inside the crate both are tested (`rec:coverage:fault-classes`)|doctests or tests of the package|100–200|—|
 |Rehearsal with the network’s declarations|the example with other settings, and its bills|100–180|the network’s settings|
