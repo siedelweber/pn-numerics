@@ -1067,9 +1067,9 @@ fn large_rate_and_full() {
     assert_eq!(calculation(stop), ("multiply", Some("full")));
 }
 
-/// Claim: An Opinion takes exactly its two coordinates between −1 and 1, a Registration none (´tab:pnfirst:places´).
-/// Evidence: Drop each name once, add a third and give one to a Registration. Then polarity lies above its range and
-/// reaction below. Every refusal names family and coordinate, and only a range shows a comparison, which names no person.
+/// Claim: Each Opinion needs its own two bounded coordinates (´alg:pnfirst:subject´), (´conv:pnfirst:witness´).
+/// Evidence: Missing or extra names stop before the comparisons. A bad bound follows the two numeraires, floor
+/// and both receipts in actor order. The failed comparison names nobody and precedes even a wrong source.
 /// ´claim:pnfirst:own-coordinates´
 /// ´test:unit:own-coordinates´
 #[test]
@@ -1104,12 +1104,49 @@ fn own_coordinates() {
             right: Support::Exact(Box::new(number(right))),
             verdict: Verdict::Fail,
         });
+        let mut expected = Vec::new();
+        if reason == "range" {
+            let comparison = |subject, left, relation, right| {
+                Comparison::Tested(Tested {
+                    subject,
+                    left: Support::Exact(Box::new(left)),
+                    relation,
+                    right: Support::Exact(Box::new(right)),
+                    verdict: Verdict::Pass,
+                })
+            };
+            for unit in [&causes.present.numeraire, &causes.controller.next_numeraire] {
+                let mut zero = unit.clone();
+                zero.number.0 = "0".into();
+                expected.push(comparison(None, unit.clone(), Relation::Greater, zero));
+            }
+            expected.push(comparison(
+                None,
+                causes.controller.floor.clone(),
+                Relation::LessEqual,
+                causes.present.wall.clone(),
+            ));
+            for row in causes.entering.completed.iter().rev() {
+                let mut zero = row.amount.clone();
+                zero.number.0 = "0".into();
+                expected.push(comparison(
+                    Some(row.actor.clone()),
+                    row.amount.clone(),
+                    Relation::GreaterEqual,
+                    zero,
+                ));
+            }
+            expected.push(bound);
+            if wrong == "reaction" {
+                act.source = key(Key::ACTOR, "B");
+            }
+        }
         causes.entering.current.push(act);
         let reply = run(&causes, &empty_record(&causes), AMPLE).result;
         let last = reply.findings.last().unwrap();
         assert_eq!(last.reason, Some(reason));
         assert_eq!(last.place, at(field("Entering.current.mandatory"), 2));
-        assert_eq!(last.evidence, if reason == "range" { vec![bound] } else { vec![] });
+        assert_eq!(last.evidence, expected);
         let within = Some(Within::Coordinate {
             family: key(Key::DECLARATION, family),
             name: key(Key::DECLARATION, wrong),

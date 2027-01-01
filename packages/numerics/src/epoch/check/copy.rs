@@ -28,11 +28,6 @@ impl<'a> Copied<'a> {
                 self.copy.frame.overrides.first().map(|r| &r.name),
                 "Record.causes.Frame.overrides",
             ),
-            (entering.prior.first().map(|r| &r.identity), "Record.causes.Entering.prior"),
-            (
-                entering.prior_amounts.first().map(|r| &r.actor),
-                "Record.causes.Entering.prior-amounts",
-            ),
             (
                 entering.persistent_settlements.first().map(|r| &r.item),
                 "Record.causes.Entering.persistent-settlements",
@@ -81,7 +76,9 @@ impl<'a> Copied<'a> {
                 _ => {}
             }
         }
-        self.current(&own.acts, &copy.acts)?;
+        self.catalogue(&own.prior, &copy.prior, true)?;
+        self.catalogue(&own.acts, &copy.acts, false)?;
+        self.paired(&own.amounts, &copy.amounts, leaves::prior_amounts)?;
         self.paired(&own.rules, &copy.rules, leaves::rules)?;
         self.paired(&own.families, &copy.families, leaves::families)?;
         self.paired(&own.coordinates, &copy.coordinates, leaves::coordinates)?;
@@ -161,16 +158,16 @@ impl<'a> Copied<'a> {
     }
 
     // Acts pair by identity like the rows of any map. After that both orders agree step by step.
-    fn current(&mut self, own: &Index<'a, Act>, copy: &Index<'a, Act>) -> Checked {
-        self.paired(own, copy, leaves::current)?;
+    fn catalogue(&mut self, own: &Index<'a, Act>, copy: &Index<'a, Act>, prior: bool) -> Checked {
+        self.paired(own, copy, if prior { leaves::prior } else { leaves::current })?;
         for (&left, &right) in own.rows().iter().zip(copy.rows()) {
             self.account.visit()?;
-            self.inside(left, right)?;
+            self.inside(left, right, prior)?;
         }
         Ok(())
     }
 
-    fn inside(&mut self, own: (usize, &'a Act), copy: (usize, &'a Act)) -> Checked {
+    fn inside(&mut self, own: (usize, &'a Act), copy: (usize, &'a Act), prior: bool) -> Checked {
         let (x, y) = (own.1, copy.1);
         let first = legs(self.account, &x.incidence, leg)?;
         let second = legs(self.account, &y.incidence, leg)?;
@@ -180,15 +177,16 @@ impl<'a> Copied<'a> {
             absent(account, self.causes, self.copy, leaf, true)
         };
         macro_rules! rows {
-            ($name:ident,$a:expr,$b:expr,$cmp:ident) => {{
+            ($name:ident,$old:ident,$a:expr,$b:expr,$cmp:ident) => {{
                 let (a, b) = ($a, $b);
+                let lend = if prior { leaves::$old } else { leaves::$name };
                 for i in 0..a.rows().len().max(b.rows().len()) {
                     self.account.visit()?;
                     match (a.rows().get(i), b.rows().get(i)) {
                         (Some(&(l, u)), Some(&(r, v))) => {
                             let order = $cmp(self.account, a.key(u), b.key(v))?;
-                            let mut left = leaves::$name(self.account, own, l)?;
-                            let right = leaves::$name(self.account, copy, r)?;
+                            let mut left = lend(self.account, own, l)?;
+                            let right = lend(self.account, copy, r)?;
                             match order {
                                 Ordering::Equal => self.bind(&left, &right)?,
                                 Ordering::Less => return Err(missing(self.account, &mut left[0])?),
@@ -196,11 +194,11 @@ impl<'a> Copied<'a> {
                             }
                         }
                         (Some(&(l, _)), None) => {
-                            let mut row = leaves::$name(self.account, own, l)?;
+                            let mut row = lend(self.account, own, l)?;
                             return Err(missing(self.account, &mut row[0])?);
                         }
                         (None, Some(&(r, _))) => {
-                            let extra = leaves::$name(self.account, copy, r)?;
+                            let extra = lend(self.account, copy, r)?;
                             return Err(absent(self.account, self.causes, self.copy, &extra[0], false)?);
                         }
                         (None, None) => break,
@@ -208,27 +206,31 @@ impl<'a> Copied<'a> {
                 }
             }};
         }
-        rows!(incidence, first, second, compare_leg);
+        rows!(incidence, prior_incidence, first, second, compare_leg);
         rows!(
             mandatory,
+            prior_mandatory,
             sorted(self.account, &x.mandatory, |v| (&v.name, None))?,
             sorted(self.account, &y.mandatory, |v| (&v.name, None))?,
             compare
         );
         rows!(
             contextual,
+            prior_contextual,
             sorted(self.account, &x.contextual, |v| (&v.name, None))?,
             sorted(self.account, &y.contextual, |v| (&v.name, None))?,
             compare
         );
         rows!(
             act_references,
+            prior_act_references,
             sorted(self.account, &x.act_references, |v| (v, None))?,
             sorted(self.account, &y.act_references, |v| (v, None))?,
             compare
         );
         rows!(
             profile_references,
+            prior_profile_references,
             sorted(self.account, &x.profile_references, |v| (v, None))?,
             sorted(self.account, &y.profile_references, |v| (v, None))?,
             compare
@@ -245,7 +247,12 @@ enum InnerRow<'a> {
 }
 
 fn inner_row<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Option<InnerRow<'a>> {
-    let act = causes.entering.current.get(leaf.place.row? as usize)?;
+    let list = if leaf.prior_child() {
+        &causes.entering.prior
+    } else {
+        &causes.entering.current
+    };
+    let act = list.get(leaf.place.row? as usize)?;
     let offset = leaf.inner?;
     let index = offset as usize;
     Some(match leaf.field {
@@ -324,11 +331,20 @@ fn difference(
     let expected = left.map(|l| operand(account, own, l)).transpose()?;
     let actual = right.map(|r| operand(account, copy, r)).transpose()?;
     let mut place = leaf.copy;
-    if (left.is_none() || right.is_none()) && matches!(leaf.field, Field::ActIdentity(_)) {
-        place.field = "Record.causes.Entering.current";
+    if left.is_none() || right.is_none() {
+        place.field = match leaf.field {
+            Field::PriorIdentity(_) => "Record.causes.Entering.prior",
+            Field::ActIdentity(_) => "Record.causes.Entering.current",
+            Field::PriorActor(_) => "Record.causes.Entering.prior-amounts",
+            _ => place.field,
+        };
     }
     if matches!(within, Some(Within::Leg(_))) {
-        place.field = "Record.causes.Entering.current.incidence";
+        place.field = if leaf.prior_child() {
+            "Record.causes.Entering.prior.incidence"
+        } else {
+            "Record.causes.Entering.current.incidence"
+        };
     }
     Ok(refusal(
         account,

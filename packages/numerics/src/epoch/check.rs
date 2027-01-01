@@ -231,6 +231,18 @@ impl Check {
         edition(account, record("Record.form"), &recorded.form, b"FirstRecord")?;
         // Keep the opening reserve free for explaining a refused row debit.
         account.row::<Finding>()?;
+        // Until the ledger and the gates know both lists, a call with a history ends here (´tab:pnsecond:pieces´).
+        for (key, path) in [
+            (
+                causes.entering.prior_amounts.first().map(|row| &row.actor),
+                "Entering.prior-amounts",
+            ),
+            (causes.entering.prior.first().map(|row| &row.identity), "Entering.prior"),
+        ] {
+            if let Some(key) = key {
+                one(account, at(field(path), 0), "form", FindingState::Unresolved, key)?;
+            }
+        }
         let maps = Maps::index(account, causes)?;
         let entries = fields(account, causes)?;
         kinds(account, causes, &entries, recorded, &maps)?;
@@ -394,6 +406,8 @@ pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Jud
 struct Maps<'a> {
     anchors: Index<'a, Anchor>,
     completed: Index<'a, Completed>,
+    prior: Index<'a, Act>,
+    amounts: Index<'a, super::values::PriorAmounts>,
     acts: Index<'a, Act>,
 
     rules: Index<'a, Rule>,
@@ -411,6 +425,8 @@ impl<'a> Maps<'a> {
         Ok(Self {
             anchors: sorted(account, &causes.frame.anchors, |row| (&row.actor, None))?,
             completed: sorted(account, &causes.entering.completed, |row| (&row.actor, None))?,
+            prior: sorted(account, &causes.entering.prior, |row| (&row.identity, None))?,
+            amounts: sorted(account, &causes.entering.prior_amounts, |row| (&row.actor, None))?,
             acts: sorted(account, &causes.entering.current, |row| (&row.identity, None))?,
             rules: sorted(account, &causes.controller.rules, |row| (&row.name, None))?,
             families: sorted(account, &profile.families, |key| (key, None))?,
@@ -515,35 +531,37 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Metric::Price => Price(&frame.unit),
         Metric::Wall => Ratio,
     };
-    // Only the two row keys supply evidence until history is admitted (´tab:pnsecond:pieces´).
-    if leaf.prior_child() {
-        return Held::Bare;
-    }
     match leaf.field {
         Field::Override(row) => Held::Excluded(&row.name),
-        Field::PriorIdentity(key) | Field::PriorActor(key) => Held::Excluded(key),
-        Field::PriorAuthor(_key) | Field::PriorFamily(_key) | Field::PriorSource(_key) | Field::PriorTarget(_key) => Held::Bare,
-        Field::PriorCompletion(_completion) => Held::Bare,
-        Field::PriorGross(_amount) | Field::PriorDebit(_amount) => Held::Bare,
         Field::Persistent(row) | Field::New(row) => Held::Excluded(&row.item),
-        Field::AnchorActor(x) | Field::CompletedActor(x) | Field::ActAuthor(x) => K(x, Key::ACTOR, Free),
+        Field::AnchorActor(x) | Field::PriorActor(x) | Field::CompletedActor(x) | Field::PriorAuthor(x) | Field::ActAuthor(x) => {
+            K(x, Key::ACTOR, Free)
+        }
         Field::AnchorProfile(x) | Field::ProfileReference(x) => K(x, Key::PROFILE, Free),
-        Field::AnchorRegistration(x) | Field::ActIdentity(x) | Field::ActReference(x) => K(x, Key::ACT, Free),
-        Field::ActFamily(x) => K(x, decl, Allowed(FAMILIES)),
-        Field::ActSource(x) | Field::ActTarget(x) | Field::LegEndpoint(x) => {
-            let act = leaf.place.row.and_then(|row| causes.entering.current.get(row as usize));
-            let tag = if matches!(leaf.field, Field::ActSource(_)) {
+        Field::AnchorRegistration(x) | Field::PriorIdentity(x) | Field::ActIdentity(x) | Field::ActReference(x) => {
+            K(x, Key::ACT, Free)
+        }
+        Field::PriorFamily(x) | Field::ActFamily(x) => K(x, decl, Allowed(FAMILIES)),
+        Field::PriorSource(x) | Field::PriorTarget(x) | Field::ActSource(x) | Field::ActTarget(x) | Field::LegEndpoint(x) => {
+            let old = leaf.prior_child() || matches!(leaf.field, Field::PriorSource(_) | Field::PriorTarget(_));
+            let list = if old {
+                &causes.entering.prior
+            } else {
+                &causes.entering.current
+            };
+            let act = leaf.place.row.and_then(|row| list.get(row as usize));
+            let tag = if matches!(leaf.field, Field::ActSource(_) | Field::PriorSource(_)) {
                 Key::ACTOR
             } else {
                 Key::PROFILE
             };
             Held::Conditional(x, act.map(|act| &act.family), tag)
         }
-        Field::ActCompletion(x) => Held::Complete(x),
+        Field::PriorCompletion(x) | Field::ActCompletion(x) => Held::Complete(x),
         Field::LegRole(x) => K(x, Key::ROLE, Free),
         Field::LegPosition(x) => Held::Position(*x),
         Field::MandatoryName(x) | Field::ContextualName(x) => K(x, decl, Free),
-        Field::CompletedAmount(x) => V(x, Magnitude::Money(&frame.unit), now, None),
+        Field::PriorGross(x) | Field::PriorDebit(x) | Field::CompletedAmount(x) => V(x, Magnitude::Money(&frame.unit), now, None),
         Field::MandatoryValue(x) | Field::ContextualValue(x) => V(x, Ratio, now, None),
         Field::RepresentationDelivery(x) | Field::NextDelivery(x) => Held::Delivery(x.tag()),
         Field::Granularity(Granularity::Rational)
@@ -618,17 +636,7 @@ fn fields<'a>(account: &mut Account, causes: &'a Causes) -> Checked<Vec<Entry<'a
     leaves::walk(account, causes, |_, leaf| {
         let held = answer(causes, &leaf);
         entries.push(Entry {
-            place: match leaf.field {
-                Field::PriorIdentity(_) => Place {
-                    field: "Entering.prior",
-                    ..leaf.place
-                },
-                Field::PriorActor(_) => Place {
-                    field: "Entering.prior-amounts",
-                    ..leaf.place
-                },
-                _ => leaf.place,
-            },
+            place: leaf.place,
             held,
             leaf,
         });
@@ -881,15 +889,15 @@ fn key_pair(
     Err(refusal(account, place, reason, state, None, shown))
 }
 
-fn judge_subject(
+// The quantity with its unit and then the use, without the vintage.
+fn judge_use(
     account: &mut Account,
     place: Place,
-    subject: Subject<'_>,
+    (quantity, boundary, _): Subject<'_>,
     expected: Magnitude<'_>,
     state: FindingState,
     at: &Key,
 ) -> Checked {
-    let (quantity, boundary, vintage) = subject;
     account.visit()?;
     match (quantity, expected) {
         (Quantity::Count, Magnitude::Count) | (Quantity::Ratio, Magnitude::Ratio) => {}
@@ -918,9 +926,35 @@ fn judge_subject(
     if !used {
         return key_pair(account, place, "use", state, at, boundary);
     }
+    Ok(())
+}
+
+fn judge_subject(
+    account: &mut Account,
+    place: Place,
+    subject: Subject<'_>,
+    expected: Magnitude<'_>,
+    state: FindingState,
+    at: &Key,
+) -> Checked {
+    judge_use(account, place, subject, expected, state, at)?;
+    let (_, _, vintage) = subject;
     let declared = account.same(vintage, at)?;
     if !declared {
         return key_pair(account, place, "vintage", state, at, vintage);
+    }
+    Ok(())
+}
+
+// A coordinate of an earlier act is used now and keeps its own date. Keys have no order in time, so only the current
+// boundary and the successor can be refused (´alg:pnsecond:dates´).
+fn judge_earlier(account: &mut Account, place: Place, value: &Value, expected: Magnitude<'_>, frame: &Frame) -> Checked {
+    let state = FindingState::Contradicted;
+    judge_use(account, place, subject(value), expected, state, &frame.current)?;
+    for boundary in [&frame.current, &frame.successor] {
+        if account.same(&value.vintage, boundary)? {
+            return one(account, place, "vintage", state, &value.vintage);
+        }
     }
     Ok(())
 }
@@ -1091,7 +1125,6 @@ fn declarations(
     subjects_and_spelling(account, causes, entries)?;
     coverage(account, causes, maps)?;
     acts::coverage(account, causes, maps)?;
-    acts::ranges(account, maps, evidence)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
     descent(account, &causes.standing.rungs, evidence)?;
     settings(account, causes, maps, entries, evidence)
@@ -1125,8 +1158,12 @@ fn subjects_and_spelling(account: &mut Account, causes: &Causes, entries: &[Entr
         account.visit()?;
         let place = entry.place;
         if let Held::Value(value, magnitude, at, _) = &entry.held {
-            judge_subject(account, place, subject(value), *magnitude, FindingState::Contradicted, at)
-                .map_err(|error| located(account, causes, &entry.leaf, error))?;
+            let judged = if entry.leaf.prior_child() {
+                judge_earlier(account, place, value, *magnitude, &causes.frame)
+            } else {
+                judge_subject(account, place, subject(value), *magnitude, FindingState::Contradicted, at)
+            };
+            judged.map_err(|error| located(account, causes, &entry.leaf, error))?;
             // Only a supplied number outside the reader's range can wait.
             // Account overflow is also Unsupported (´tab:pnfirst:stops´).
             match spelling(account, place, value, *magnitude) {

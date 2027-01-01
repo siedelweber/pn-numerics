@@ -10,6 +10,49 @@ use super::{
     repeated, sorted, unrepeated, zero_like,
 };
 
+const P: &str = "Entering.prior-amounts";
+
+// The field of an act is named in the list that holds it (´tab:pnsecond:tests´).
+fn path(prior: bool, current: &'static str) -> &'static str {
+    if !prior {
+        return current;
+    }
+    match current {
+        "Entering.current.act-references" => "Entering.prior.act-references",
+        "Entering.current.completion" => "Entering.prior.completion",
+        "Entering.current.contextual" => "Entering.prior.contextual",
+        "Entering.current.family" => "Entering.prior.family",
+        "Entering.current.incidence" => "Entering.prior.incidence",
+        "Entering.current.incidence.endpoint" => "Entering.prior.incidence.endpoint",
+        "Entering.current.incidence.position" => "Entering.prior.incidence.position",
+        "Entering.current.incidence.role" => "Entering.prior.incidence.role",
+        "Entering.current.mandatory" => "Entering.prior.mandatory",
+        "Entering.current.profile-references" => "Entering.prior.profile-references",
+        "Entering.current.source" => "Entering.prior.source",
+        "Entering.current.target" => "Entering.prior.target",
+        _ => "Entering.prior",
+    }
+}
+
+impl<'a> Maps<'a> {
+    // The acts of both lists with their rows, the prior ones first and each list in key order (´tab:pnsecond:order´).
+    fn catalogue(&self) -> impl Iterator<Item = (bool, usize, &'a Act)> {
+        self.prior
+            .rows()
+            .iter()
+            .map(|&(i, a)| (true, i, a))
+            .chain(self.acts.rows().iter().map(|&(i, a)| (false, i, a)))
+    }
+
+    // No identity stands in both lists by now.
+    fn lookup(&self, account: &mut Account, key: &Key) -> Checked<Option<(usize, &'a Act)>> {
+        if let Some(row) = self.prior.find(account, (key, None))? {
+            return Ok(Some(row));
+        }
+        Ok(self.acts.find(account, (key, None))?)
+    }
+}
+
 const ACTS: &str = "Entering.current";
 const BINDINGS: &str = "Frame.anchors";
 const MONEY: &str = "Entering.F";
@@ -29,8 +72,11 @@ pub(super) fn leg(row: &Incidence) -> (&Key, &Key, u32) {
 pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
     distinct(account, &maps.anchors, leaves::anchors)?;
     distinct(account, &maps.completed, leaves::completed)?;
-    unrepeated(account, &maps.acts, |_, (index, _)| Ok(at(field(ACTS), index)))?;
-    for &(index, act) in maps.acts.rows() {
+    unrepeated(account, &maps.amounts, |_, (index, _)| Ok(at(field(P), index)))?;
+    for (prior, list) in [(true, &maps.prior), (false, &maps.acts)] {
+        unrepeated(account, list, |_, (index, _)| Ok(at(field(path(prior, ACTS)), index)))?;
+    }
+    for (prior, index, act) in maps.catalogue() {
         account.visit()?;
         let legs = legs(account, &act.incidence, leg)?;
         for pair in legs.rows().windows(2) {
@@ -38,12 +84,18 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             if compare_leg(account, leg(pair[0].1), leg(pair[1].1))?.is_eq() {
                 account.row::<Witness>()?;
                 let within = Within::Leg(account.keep(pair[1].1)?);
-                repeated(account, at(field(LEGS), index), pair[0].0, pair[1].0, Some(within))?;
+                repeated(
+                    account,
+                    at(field(path(prior, LEGS)), index),
+                    pair[0].0,
+                    pair[1].0,
+                    Some(within),
+                )?;
             }
         }
         for (list, path) in [
-            (&act.mandatory, "Entering.current.mandatory"),
-            (&act.contextual, "Entering.current.contextual"),
+            (&act.mandatory, path(prior, "Entering.current.mandatory")),
+            (&act.contextual, path(prior, "Entering.current.contextual")),
         ] {
             let names = sorted(account, list, |r| (&r.name, None))?;
             for pair in names.rows().windows(2) {
@@ -59,8 +111,8 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             }
         }
         for (list, path) in [
-            (&act.act_references, "Entering.current.act-references"),
-            (&act.profile_references, "Entering.current.profile-references"),
+            (&act.act_references, path(prior, "Entering.current.act-references")),
+            (&act.profile_references, path(prior, "Entering.current.profile-references")),
         ] {
             let keys = sorted(account, list, |key| (key, None))?;
             for pair in keys.rows().windows(2) {
@@ -76,29 +128,17 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             }
         }
     }
-    Ok(())
-}
-
-pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
-    for (index, act) in causes.entering.current.iter().enumerate() {
+    for &(index, act) in maps.acts.rows() {
         account.visit()?;
-        let family = at(field("Entering.current.family"), index);
-        known(account, &act.family, FAMILIES, family)?;
-        for leg in &act.incidence {
-            account.visit()?;
-            if !account.equal(&leg.role.bytes, b"Binary")? {
-                let role = at(field("Entering.current.incidence.role"), index);
-                return leg_error(account, role, leg, "name", FindingState::Unresolved, None);
-            }
-        }
-        if let Completion::Incomplete(_) = &act.completion {
+        if let Some((old, _)) = maps.prior.find(account, (&act.identity, None))? {
+            // Different lists keep their positions in list order (´conv:pnsecond:defects´).
             account.row::<Witness>()?;
-            let shown = Shown::One(Operand::Completion(account.keep(&act.completion)?));
+            let shown = Shown::Positions(position(old), position(index));
             return Err(refusal(
                 account,
-                at(field("Entering.current.completion"), index),
-                "form",
-                FindingState::Unresolved,
+                at(field(ACTS), index),
+                "duplicate",
+                FindingState::Defective,
                 None,
                 shown,
             ));
@@ -107,8 +147,38 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
     Ok(())
 }
 
-// A list by person has to name exactly the authors of the current acts.
-fn exactly<T>(account: &mut Account, authors: &Index<'_, Act>, list: &Index<'_, T>, name: &'static str) -> Checked {
+pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
+    for (prior, list) in [(true, &causes.entering.prior), (false, &causes.entering.current)] {
+        for (index, act) in list.iter().enumerate() {
+            account.visit()?;
+            let family = at(field(path(prior, "Entering.current.family")), index);
+            known(account, &act.family, FAMILIES, family)?;
+            for leg in &act.incidence {
+                account.visit()?;
+                if !account.equal(&leg.role.bytes, b"Binary")? {
+                    let role = at(field(path(prior, "Entering.current.incidence.role")), index);
+                    return leg_error(account, role, leg, "name", FindingState::Unresolved, None);
+                }
+            }
+            if let Completion::Incomplete(_) = &act.completion {
+                account.row::<Witness>()?;
+                let shown = Shown::One(Operand::Completion(account.keep(&act.completion)?));
+                return Err(refusal(
+                    account,
+                    at(field(path(prior, "Entering.current.completion")), index),
+                    "form",
+                    FindingState::Unresolved,
+                    None,
+                    shown,
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+// A list by person has to name exactly the authors in the supplied lists.
+fn exactly<T>(account: &mut Account, authors: &Index<'_, &Act>, list: &Index<'_, T>, name: &'static str) -> Checked {
     for (_, act) in authors.rows() {
         account.visit()?;
         if list.find(account, (&act.author, None))?.is_none() {
@@ -129,7 +199,7 @@ fn exactly<T>(account: &mut Account, authors: &Index<'_, Act>, list: &Index<'_, 
 pub(super) fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
     for &(i, anchor) in maps.anchors.rows() {
         account.visit()?;
-        if maps.acts.find(account, (&anchor.registration, None))?.is_none() {
+        if maps.lookup(account, &anchor.registration)?.is_none() {
             return one(
                 account,
                 at(field(BINDINGS), i),
@@ -139,14 +209,20 @@ pub(super) fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) 
             );
         }
     }
-    let authors = sorted(account, &causes.entering.current, |act| (&act.author, None))?;
+    let old = &causes.entering.prior;
+    let mut people = super::books::keep_list(account, old.len() + causes.entering.current.len())?;
+    people.extend(old);
+    let earlier = sorted(account, &people, |act: &&Act| (&act.author, None))?;
+    exactly(account, &earlier, &maps.amounts, P)?;
+    people.extend(&causes.entering.current);
+    let authors = sorted(account, &people, |act: &&Act| (&act.author, None))?;
     exactly(account, &authors, &maps.anchors, BINDINGS)?;
     exactly(account, &authors, &maps.completed, MONEY)?;
-    for &(index, act) in maps.acts.rows() {
+    for (prior, index, act) in maps.catalogue() {
         account.visit()?;
         for (offset, key) in act.act_references.iter().enumerate() {
             account.visit()?;
-            if maps.acts.find(account, (key, None))?.is_none() {
+            if maps.lookup(account, key)?.is_none() {
                 account.row::<Witness>()?;
                 let row = Within::Reference {
                     offset: position(offset),
@@ -154,7 +230,7 @@ pub(super) fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) 
                 };
                 return Err(refusal(
                     account,
-                    at(field("Entering.current.act-references"), index),
+                    at(field(path(prior, "Entering.current.act-references")), index),
                     "missing",
                     FindingState::Contradicted,
                     Some(row),
@@ -186,6 +262,7 @@ fn leg_error(
 
 pub(super) fn bindings(account: &mut Account, causes: &Causes, maps: &Maps<'_>, evidence: &mut Vec<Comparison>) -> Checked {
     nonnegative(account, maps, evidence)?;
+    ranges(account, maps, evidence)?;
     anchors(account, causes, maps)?;
     legs_and_targets(account, causes, maps)
 }
@@ -194,7 +271,7 @@ fn anchors(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
     for &(i, anchor) in maps.anchors.rows() {
         account.visit()?;
         // Coverage has found the act of every anchor.
-        let Some((_, act)) = maps.acts.find(account, (&anchor.registration, None))? else {
+        let Some((_, act)) = maps.lookup(account, &anchor.registration)? else {
             return Err(mistake(account, at(field(BINDINGS), i)));
         };
         if !account.equal(&act.family.bytes, b"Registration")?
@@ -230,28 +307,40 @@ fn anchors(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
 }
 
 fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
-    for &(index, act) in maps.acts.rows() {
+    for (prior, index, act) in maps.catalogue() {
         account.visit()?;
         let location = |name| at(field(name), index);
         if let Completion::Complete(boundary) = &act.completion {
-            both(
-                account,
-                location("Entering.current.completion"),
-                "boundary",
-                &causes.frame.current,
-                boundary,
-            )?;
+            if prior {
+                if account.same(boundary, &causes.frame.successor)? {
+                    return one(
+                        account,
+                        location(path(prior, "Entering.current.completion")),
+                        "boundary",
+                        FindingState::Contradicted,
+                        boundary,
+                    );
+                }
+            } else {
+                both(
+                    account,
+                    location(path(prior, "Entering.current.completion")),
+                    "boundary",
+                    &causes.frame.current,
+                    boundary,
+                )?;
+            }
         }
         both(
             account,
-            location("Entering.current.source"),
+            location(path(prior, "Entering.current.source")),
             "source",
             &act.author,
             &act.source,
         )?;
         if account.equal(&act.family.bytes, b"Registration")? {
             // Coverage has found the anchor of every author.
-            let target = location("Entering.current.target");
+            let target = location(path(prior, "Entering.current.target"));
             let Some((_, anchor)) = maps.anchors.find(account, (&act.author, None))? else {
                 return Err(mistake(account, target));
             };
@@ -270,7 +359,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             };
             return Err(refusal(
                 account,
-                location(LEGS),
+                location(path(prior, LEGS)),
                 "missing",
                 FindingState::Contradicted,
                 Some(Within::Leg(required)),
@@ -281,12 +370,19 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             for row in &act.incidence {
                 account.visit()?;
                 if row.position != 0 || !account.same(&row.endpoint, &act.target)? {
-                    return leg_error(account, location(LEGS), row, "extra", FindingState::Contradicted, None);
+                    return leg_error(
+                        account,
+                        location(path(prior, LEGS)),
+                        row,
+                        "extra",
+                        FindingState::Contradicted,
+                        None,
+                    );
                 }
             }
         }
         if !account.same(&first.endpoint, &act.target)? {
-            let place = location("Entering.current.incidence.endpoint");
+            let place = location(path(prior, "Entering.current.incidence.endpoint"));
             return leg_error(
                 account,
                 place,
@@ -297,19 +393,43 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             );
         }
         if first.position != 0 {
-            let place = location("Entering.current.incidence.position");
+            let place = location(path(prior, "Entering.current.incidence.position"));
             return leg_error(account, place, first, "position", FindingState::Contradicted, None);
         }
     }
     Ok(())
 }
 
-// Show F ≥ 0 for each person (´alg:pnfirst:subject´). One finding holds the comparisons of all, so pay for them and
-// make their room at once. One by one, each would move all earlier ones.
+// Show D > 0 and G ≥ D for each earlier author (´tab:pnsecond:order´) and then F ≥ 0 for each participant
+// (´alg:pnfirst:subject´). One finding holds the comparisons of all, so pay for them and make their room at once. One by
+// one, each would move all earlier ones.
 fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>) -> Checked {
-    let rows = maps.completed.rows();
-    rows.iter().try_for_each(|_| account.row::<Comparison>())?;
-    evidence.reserve_exact(rows.len());
+    let (amounts, rows) = (maps.amounts.rows(), maps.completed.rows());
+    let count = 2 * amounts.len() + rows.len();
+    (0..count).try_for_each(|_| account.row::<Comparison>())?;
+    evidence.reserve_exact(count);
+    for &(i, row) in amounts {
+        account.visit()?;
+        let debit = at(field("Entering.prior-amounts.debit"), i);
+        let zero = zero_like(account, debit, &row.debit)?;
+        for (place, left, relation, right, reason) in [
+            (debit, &row.debit, Relation::Greater, &zero, "positive"),
+            (
+                at(field("Entering.prior-amounts.gross"), i),
+                &row.gross,
+                Relation::GreaterEqual,
+                &row.debit,
+                "order",
+            ),
+        ] {
+            let (valid, mut comparison) = compare_values(account, place, left, relation, right)?;
+            if let Comparison::Tested(test) = &mut comparison {
+                test.subject = Some(account.keep(&row.actor)?);
+            }
+            evidence.push(comparison);
+            prove(account, valid, place, reason)?;
+        }
+    }
     for &(i, row) in rows {
         account.visit()?;
         let location = at(field(MONEY), i);
@@ -360,9 +480,9 @@ pub(super) fn coordinate(account: &mut Account, place: Place, why: &'static str,
 
 // No name stands twice in an act by now (´alg:pnfirst:priority´).
 pub(super) fn mandatory(account: &mut Account, maps: &Maps<'_>) -> Checked {
-    for &(index, act) in maps.acts.rows() {
+    for (prior, index, act) in maps.catalogue() {
         account.visit()?;
-        let place = at(field(REQUIRED), index);
+        let place = at(field(path(prior, REQUIRED)), index);
         for row in &act.mandatory {
             account.visit()?;
             if !has(account, &act.family, &row.name)? {
@@ -382,10 +502,10 @@ pub(super) fn mandatory(account: &mut Account, maps: &Maps<'_>) -> Checked {
 }
 
 // Only a failure identifies the coordinate whose comparison a reader sees (´alg:pnfirst:subject´).
-pub(super) fn ranges(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>) -> Checked {
-    for &(index, act) in maps.acts.rows() {
+fn ranges(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>) -> Checked {
+    for (prior, index, act) in maps.catalogue() {
         account.visit()?;
-        let place = at(field(REQUIRED), index);
+        let place = at(field(path(prior, REQUIRED)), index);
         for row in &act.mandatory {
             account.visit()?;
             let value = &row.value;
