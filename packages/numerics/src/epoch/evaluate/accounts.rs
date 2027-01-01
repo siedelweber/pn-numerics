@@ -250,6 +250,7 @@ fn projection(act: &Act) -> (CellKey<'_>, &Key) {
         (
             [&act.author, &act.family, &act.source, &act.target],
             (&leg.role, &leg.endpoint, leg.position),
+            act.incidence.get(1).map(|leg| (&leg.role, &leg.endpoint, leg.position)),
         ),
         &act.identity,
     )

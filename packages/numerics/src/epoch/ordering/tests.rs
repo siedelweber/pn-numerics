@@ -3,7 +3,7 @@ use crate::epoch::{
     account::{Account, Limits},
     fixtures::key,
     tests::AMPLE,
-    values::{FaultKind, Key, Operation},
+    values::{FaultKind, Incidence, Key, Operation},
 };
 
 fn budget(work: u64) -> Account {
@@ -74,7 +74,6 @@ fn ordered_lookup_pays_for_both_parts() {
 /// ´test:unit:leg-position-orders-numerically´
 #[test]
 fn leg_position_orders_numerically() {
-    use crate::epoch::values::Incidence;
     let role = key(6, &"r".repeat(63));
     let endpoint = key(2, "p");
     let rows = [256, 1].map(|position| Incidence {
@@ -97,7 +96,8 @@ type Row = ([Key; 6], u32, Key);
 
 fn project(row: &Row) -> (super::CellKey<'_>, &Key) {
     let ([author, family, source, target, role, endpoint], position, identity) = row;
-    (([author, family, source, target], (role, endpoint, *position)), identity)
+    let cell = ([author, family, source, target], (role, endpoint, *position), None);
+    (cell, identity)
 }
 
 /// Claim: Each cell part precedes identity (´alg:pnfirst:cells´) and costs
@@ -199,5 +199,66 @@ fn cell_order_pays_for_longest_projection() {
         let index = super::cells(&mut exact, &rows, project).unwrap();
         assert_eq!(exact.usage().work, work, "identity length {length}");
         assert_eq!(index.rows(), &[(1, &rows[1]), (0, &rows[0])]);
+    }
+}
+
+/// Claim: Both legs order a cell, whichever is stored first (´alg:pnfirst:cells´),
+/// and every comparison of them is paid (´tab:pnfirst:charges´).
+/// Evidence: The same two legs stand in both stored orders, beside a cell with
+/// the first alone, one that differs only in its second position, and one whose
+/// lesser second end must not decide. Identities oppose the order of the cells. The
+/// second end fills the block of the sort, leaves it, and then makes a leg of two.
+/// ´claim:pnacts:both-legs-order-cells´
+/// ´test:unit:both-legs-order-cells´
+#[test]
+fn both_legs_order_cells() {
+    use std::cmp::Ordering::{Equal, Less};
+
+    type Act = ([Key; 4], Vec<Incidence>, Key);
+    fn paired((fields, legs, identity): &Act) -> (super::CellKey<'_>, &Key) {
+        let mut legs = legs.iter().map(|leg| (&leg.role, &leg.endpoint, leg.position));
+        let cell = (fields.each_ref(), legs.next().unwrap(), legs.next());
+        (cell, identity)
+    }
+    let leg = |role: &str, end: &str, position| Incidence {
+        role: key(6, role),
+        endpoint: key(2, end),
+        position,
+    };
+    let act = |legs, identity| ([1, 2, 3, 4].map(|tag| key(tag, "a")), legs, key(3, identity));
+    for (length, sort, own) in [(48, 26, 1), (49, 41, 1), (60, 41, 2)] {
+        let [low, high] = ["a", "p"].map(|end| end.repeat(length));
+        let rows = [
+            act(vec![leg("A", "b", 0), leg("T", &low, 1)], "a"),
+            act(vec![leg("A", "a", 0), leg("T", &high, 2)], "b"),
+            act(vec![leg("A", "a", 0), leg("T", &high, 1)], "y"),
+            act(vec![leg("T", &high, 1), leg("A", "a", 0)], "x"),
+            act(vec![leg("A", "a", 0)], "z"),
+        ];
+        // One index, five visits and five rows, then 5 * 3 for each block of the longest key.
+        let mut short = budget(sort - 1);
+        assert!(super::cells(&mut short, &rows, paired).is_err(), "{length}");
+        assert_eq!(short.usage().work, 11, "{length}");
+        let mut exact = budget(sort);
+        let index = super::cells(&mut exact, &rows, paired).unwrap();
+        assert_eq!(exact.usage().work, sort, "{length}");
+        let offsets: Vec<_> = index.rows().iter().map(|pair| pair.0).collect();
+        assert_eq!(offsets, [4, 3, 2, 1, 0], "{length}");
+        // Four fields, the order within each act of two legs, then the parts of both legs up to a difference.
+        let costs = [
+            (Less, 4 + 2 * own + 2),
+            (Less, 4 + 2 * own + 6),
+            (Equal, 4 + 2 * own + 6),
+            (Less, 4 + own + 3),
+        ];
+        for (pair, (expected, work)) in rows.windows(2).zip(costs) {
+            let (left, right) = (index.group(&pair[1]), index.group(&pair[0]));
+            let mut exact = budget(work);
+            assert_eq!(super::compare_cell(&mut exact, left, right), Ok(expected), "{pair:?}");
+            assert_eq!(exact.usage().work, work, "{pair:?}");
+            let reverse = super::compare_cell(&mut budget(work), right, left);
+            assert_eq!(reverse, Ok(expected.reverse()), "{pair:?}");
+            assert!(super::compare_cell(&mut budget(work - 1), left, right).is_err(), "{pair:?}");
+        }
     }
 }

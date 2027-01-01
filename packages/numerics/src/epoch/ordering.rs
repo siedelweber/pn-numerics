@@ -13,13 +13,21 @@ type Parts<'a> = (&'a Key, Option<&'a Key>);
 // endpoint or position a type error and keeps ordinary paired indices unchanged.
 type Triple<'a> = (&'a Key, &'a Key, u32);
 
+fn leg_length((role, endpoint, _): Triple<'_>) -> usize {
+    role.bytes
+        .len()
+        .saturating_add(endpoint.bytes.len())
+        .saturating_add(size_of::<u32>())
+}
+
 pub(super) struct Index<'a, T, F = fn(&T) -> Parts<'_>> {
     rows: Vec<(usize, &'a T)>,
     key: F,
 }
 
 pub(super) fn sorted<'a, T>(account: &mut Account, rows: &'a [T], key: fn(&T) -> Parts<'_>) -> Result<Index<'a, T>, Fault> {
-    let rows = build(account, rows, key, |(first, second)| {
+    let rows = build(account, rows, key, |row| {
+        let (first, second) = key(row);
         first.bytes.len().saturating_add(second.map_or(0, |k| k.bytes.len()))
     })?;
     Ok(Index { rows, key })
@@ -32,18 +40,24 @@ pub(super) fn legs<'a>(
     rows: &'a [Incidence],
     key: fn(&Incidence) -> Triple<'_>,
 ) -> Result<LegIndex<'a>, Fault> {
-    let rows = build(account, rows, key, |(role, endpoint, _)| {
-        role.bytes
-            .len()
-            .saturating_add(endpoint.bytes.len())
-            .saturating_add(size_of::<u32>())
-    })?;
+    let rows = build(account, rows, key, |row| leg_length(key(row)))?;
     Ok(Index { rows, key })
 }
 
-// Author, family, source and target precede the whole leg (´alg:pnfirst:cells´). A projection cannot refuse, so a call
-// proves the single leg of each act first (´alg:pnfirst:legs´).
-pub(super) type CellKey<'a> = ([&'a Key; 4], Triple<'a>);
+// Author, family, source and target precede the legs (´alg:pnfirst:cells´). Only a paired act has a second one
+// (´conv:pnacts:legs´), and the two may stand here as the act stores them. A projection cannot refuse, so a call proves
+// before that no act has fewer legs or more.
+pub(super) type CellKey<'a> = ([&'a Key; 4], Triple<'a>, Option<Triple<'a>>);
+
+// The stored order of two legs means nothing (´dec:pnfirst:order´). Finding theirs compares them, so pay before: a sort
+// does so at the length of its longest key, and `compare_cell` for each act.
+fn in_key_order((fields, first, second): CellKey<'_>) -> CellKey<'_> {
+    match second {
+        Some(leg) if leg < first => (fields, leg, Some(first)),
+        _ => (fields, first, second),
+    }
+}
+
 pub(super) type CellIndex<'a, T> = Index<'a, T, fn(&T) -> (CellKey<'_>, &Key)>;
 
 pub(super) fn cells<'a, T>(
@@ -51,12 +65,22 @@ pub(super) fn cells<'a, T>(
     rows: &'a [T],
     key: fn(&T) -> (CellKey<'_>, &Key),
 ) -> Result<CellIndex<'a, T>, Fault> {
-    let rows = build(account, rows, key, |((fields, (role, endpoint, _)), identity)| {
-        fields
-            .into_iter()
-            .chain([role, endpoint, identity])
-            .fold(size_of::<u32>(), |length, part| length.saturating_add(part.bytes.len()))
-    })?;
+    let rows = build(
+        account,
+        rows,
+        |row| {
+            let (cell, identity) = key(row);
+            (in_key_order(cell), identity)
+        },
+        |row| {
+            let ((fields, first, second), identity) = key(row);
+            let legs = leg_length(first).saturating_add(second.map_or(0, leg_length));
+            fields
+                .into_iter()
+                .chain([identity])
+                .fold(legs, |length, part| length.saturating_add(part.bytes.len()))
+        },
+    )?;
     Ok(Index { rows, key })
 }
 
@@ -74,21 +98,38 @@ pub(super) fn compare_cell(account: &mut Account, left: CellKey<'_>, right: Cell
             return Ok(order);
         }
     }
-    compare_leg(account, left.1, right.1)
+    for (_, first, second) in [left, right] {
+        if let Some(second) = second {
+            account.order(1, leg_length(first).max(leg_length(second)))?;
+        }
+    }
+    let (_, first, second) = in_key_order(left);
+    let (_, other, tail) = in_key_order(right);
+    let order = compare_leg(account, first, other)?;
+    if !order.is_eq() {
+        return Ok(order);
+    }
+    match (second, tail) {
+        (Some(second), Some(tail)) => compare_leg(account, second, tail),
+        // A missing leg stands before any other, as in the sort. No key is read to see that.
+        _ => Ok(second.cmp(&tail)),
+    }
 }
 
+// The length is measured on the row and not on its key, because the key of a cell compares legs and waits for the
+// payment of the sort.
 fn build<'a, T, K: Ord>(
     account: &mut Account,
     rows: &'a [T],
-    key: fn(&'a T) -> K,
-    length: impl Fn(K) -> usize,
+    key: impl Fn(&'a T) -> K,
+    length: impl Fn(&'a T) -> usize,
 ) -> Result<Vec<(usize, &'a T)>, Fault> {
     account.row::<Index<'_, T>>()?;
     let mut longest = 0;
     for row in rows {
         account.visit()?;
         account.row::<(usize, &T)>()?;
-        longest = longest.max(length(key(row)));
+        longest = longest.max(length(row));
     }
     account.order(rows.len(), longest)?;
     let mut ordered: Vec<_> = rows.iter().enumerate().collect();

@@ -223,6 +223,7 @@ fn binding(act: &Act) -> (CellKey<'_>, &Key) {
         (
             [&act.author, &act.family, &act.source, &act.target],
             acts::leg(&act.incidence[0]),
+            act.incidence.get(1).map(acts::leg),
         ),
         &act.identity,
     )
