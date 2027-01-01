@@ -1,7 +1,7 @@
 //! Whole charges (´alg:pnfirst:books´), then the frozen sources, cells and edges of transport (´alg:pnfirst:cells´).
 use super::super::ordering::{CellKey, cells, compare_cell, sorted};
 use super::super::values::{Act, AuthorColumns, Cell, Charge, Key, Named, Source};
-use super::request::{MANDATORY, NAMES};
+use super::request::{NAMES, PRIOR, act_field};
 use super::{
     Account, CURRENT, Columns, FUNDS, Fault, FaultKind, Input, Ledger, Ordering, Personal, Quantity, Subject, Value, at,
     calculate, count_value, current, integer, literal, minimum, place, producer, rows, zero,
@@ -25,18 +25,47 @@ pub(super) struct Frozen {
     pub(super) sources: Vec<Source>,
 }
 
+// Only writers add to the debit. Prior rows enter once, even when they complete now (´alg:pnsecond:books´).
+struct Opening {
+    gross: Value,
+    debit: Value,
+    closing: producer::Number,
+    count: usize,
+}
+
 fn columns(
     a: &mut Account,
     subject: &Subject<'_>,
-    count: usize,
+    (loc, count): (super::Place, usize),
     gross: &Value,
     charge: Value,
     balance: Value,
+    opening: Option<Opening>,
 ) -> Result<Columns, Fault> {
     let frame = &subject.causes.frame;
     let unit = &subject.quantities.amount;
     let now = &frame.current;
     let added = count_value(a, frame, count)?;
+    if let Some(old) = opening {
+        let g = producer::read(loc, &old.gross.number, a)?;
+        let d = producer::read(loc, &old.debit.number, a)?;
+        let f = producer::read(loc, &gross.number, a)?;
+        let residual = calculate(a, "subtract", "residual", None, |a| producer::difference(loc, &g, &d, a))?;
+        let increment = calculate(a, "subtract", "increment", None, |a| producer::difference(loc, &f, &g, a))?;
+        return Ok(Columns {
+            prior_gross: old.gross,
+            prior_debit: old.debit,
+            prior_count: count_value(a, frame, old.count)?,
+            residual: current(a, subject, unit, &residual)?,
+            increment: current(a, subject, unit, &increment)?,
+            added,
+            debit: current(a, subject, unit, &old.closing)?,
+            charge,
+            gross: a.keep(gross)?,
+            balance,
+            count: count_value(a, frame, count + old.count)?,
+        });
+    }
     Ok(Columns {
         prior_gross: zero(a, unit, now, now)?,
         prior_debit: zero(a, unit, now, now)?,
@@ -52,14 +81,9 @@ fn columns(
     })
 }
 
-pub(super) fn account(a: &mut Account, subject: &Subject<'_>) -> Result<Books, Fault> {
+fn charges(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Charge>, Fault> {
     let maps = &subject.maps;
-    let frame = &subject.causes.frame;
-    let unit = &subject.quantities.amount;
     let mut acts = rows::<Charge>(a, maps.acts.rows().len())?;
-    let mut authors = rows::<AuthorColumns>(a, maps.funding.rows().len())?;
-    let mut solvency = rows::<Personal>(a, maps.funding.rows().len())?;
-    let total = place(Input, FUNDS);
     let price = current(a, subject, &subject.quantities.per_act, &subject.price)?;
     for (_, act) in maps.acts.rows() {
         a.visit()?;
@@ -69,30 +93,75 @@ pub(super) fn account(a: &mut Account, subject: &Subject<'_>) -> Result<Books, F
             price: a.keep(&price)?,
         });
     }
+    Ok(acts)
+}
+
+// Coverage and the common Actor order let each cursor advance just once (´alg:pnsecond:books´).
+fn author_count(a: &mut Account, rest: &[(usize, &Act)], actor: &Key) -> Result<usize, Fault> {
+    let mut count = 0;
+    for (_, act) in rest {
+        a.visit()?;
+        if !a.same(&act.author, actor)? {
+            break;
+        }
+        count += 1;
+    }
+    Ok(count)
+}
+
+pub(super) fn account(a: &mut Account, subject: &Subject<'_>) -> Result<Books, Fault> {
+    let maps = &subject.maps;
+    let frame = &subject.causes.frame;
+    let unit = &subject.quantities.amount;
+    let mut authors = rows::<AuthorColumns>(a, maps.funding.rows().len())?;
+    let mut solvency = rows::<Personal>(a, maps.funding.rows().len())?;
+    let total = place(Input, FUNDS);
+    let acts = charges(a, subject)?;
     let mut gross_sum = literal(a, total, "0")?;
     let mut debit_sum = literal(a, total, "0")?;
     let mut balance_sum = literal(a, total, "0")?;
+    let mut opening = if maps.history.rows().is_empty() {
+        None
+    } else {
+        Some((literal(a, total, "0")?, literal(a, total, "0")?))
+    };
+    let mut previous = 0;
     let mut solvent = true;
     let mut offset = 0;
     for &(i, row) in maps.funding.rows() {
         a.visit()?;
         let location = at(total, i);
-        let mut count = 0;
-        for (_, act) in &maps.writers.rows()[offset..] {
-            a.visit()?;
-            if !a.same(&act.author, &row.actor)? {
-                break;
-            }
-            count += 1;
-        }
+        let count = author_count(a, &maps.writers.rows()[offset..], &row.actor)?;
         offset += count;
         let n = integer(a, location, count)?;
         let gross = producer::read(location, &row.amount.number, a)?;
         let payment = calculate(a, "multiply", "charge", None, |a| {
             producer::product(location, &n, &subject.price, a)
         })?;
+        let mut start = None;
+        if let Some((g, d)) = &mut opening
+            && let Some((_, amounts)) = maps.amounts.find(a, (&row.actor, None))?
+        {
+            let prior_count = author_count(a, &maps.earlier.rows()[previous..], &row.actor)?;
+            previous += prior_count;
+            let old = producer::read(location, &amounts.gross.number, a)?;
+            let due = producer::read(location, &amounts.debit.number, a)?;
+            *g = calculate(a, "add", "prior-gross", Some(&row.actor), |a| {
+                producer::sum(total, g, &old, a)
+            })?;
+            *d = calculate(a, "add", "prior-debit", Some(&row.actor), |a| {
+                producer::sum(total, d, &due, a)
+            })?;
+            let closing = calculate(a, "add", "debit", None, |a| producer::sum(location, &due, &payment, a))?;
+            start = Some(Opening {
+                gross: a.keep(&amounts.gross)?,
+                debit: a.keep(&amounts.debit)?,
+                closing,
+                count: prior_count,
+            });
+        }
         let balance = calculate(a, "subtract", "balance", None, |a| {
-            producer::difference(location, &gross, &payment, a)
+            producer::difference(location, &gross, start.as_ref().map_or(&payment, |old| &old.closing), a)
         })?;
         let actor = Some(&row.actor);
         gross_sum = calculate(a, "add", "gross", actor, |a| producer::sum(total, &gross_sum, &gross, a))?;
@@ -111,18 +180,29 @@ pub(super) fn account(a: &mut Account, subject: &Subject<'_>) -> Result<Books, F
         });
         authors.push(AuthorColumns {
             actor: a.keep(&row.actor)?,
-            columns: columns(a, subject, count, &row.amount, charge, net)?,
+            columns: columns(a, subject, (location, count), &row.amount, charge, net, start)?,
         });
     }
-    // The counts of all authors make k (´alg:pnfirst:books´). After the coverage only a mistake of this call fails here.
-    a.order(1, size_of::<usize>())?;
-    if offset != acts.len() {
+    // The counts of all authors make k and its earlier part (´alg:pnfirst:books´). After the coverage only a mistake of this
+    // call fails here.
+    a.order(1, size_of::<(usize, usize)>())?;
+    if (offset, previous) != (acts.len(), maps.history.rows().len()) {
         return Err(a.fault(FaultKind::BackendFailure, total, "identity"));
     }
     let gross = current(a, subject, unit, &gross_sum)?;
     let debit = current(a, subject, unit, &debit_sum)?;
     let balance = current(a, subject, unit, &balance_sum)?;
-    let total = columns(a, subject, offset, &gross, debit, balance)?;
+    let prior = opening
+        .map(|(g, d)| -> Result<Opening, Fault> {
+            Ok(Opening {
+                gross: current(a, subject, unit, &g)?,
+                debit: current(a, subject, unit, &d)?,
+                closing: calculate(a, "add", "debit", None, |a| producer::sum(total, &d, &debit_sum, a))?,
+                count: previous,
+            })
+        })
+        .transpose()?;
+    let total = columns(a, subject, (total, offset), &gross, debit, balance, prior)?;
     let ledger = Ledger { acts, authors, total };
     let frozen = if solvent { Some(freeze(a, subject, &ledger)?) } else { None };
     Ok(Books {
@@ -175,24 +255,41 @@ fn projection(act: &Act) -> (CellKey<'_>, &Key) {
     )
 }
 
-type Run<'a> = Vec<(usize, &'a Act)>;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Member<'a> {
+    pub(super) prior: bool,
+    pub(super) row: usize,
+    pub(super) act: &'a Act,
+}
 
-// Each Registration closes its own run. Preserve supplied positions alongside identities (´alg:pnfirst:cells´).
-pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<Run<'a>>, Fault> {
-    let loc = place(Input, CURRENT);
-    for act in acts {
-        a.visit()?;
-        if act.incidence.len() != 1 {
-            return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
+impl Member<'_> {
+    fn mandatory(&self) -> super::Place {
+        at(place(Input, act_field!(self.prior, "mandatory")), self.row)
+    }
+}
+
+pub(super) type Run<'a> = Vec<Member<'a>>;
+
+// Each Registration closes its own run. A member keeps its list and its supplied row (´alg:pnsecond:cells´).
+pub(super) fn groups<'a>(a: &mut Account, prior: &'a [Act], current: &'a [Act]) -> Result<Vec<Run<'a>>, Fault> {
+    let mut members = rows::<Member<'_>>(a, prior.len() + current.len())?;
+    for (old, list) in [(true, prior), (false, current)] {
+        for (row, act) in list.iter().enumerate() {
+            a.visit()?;
+            if act.incidence.len() != 1 {
+                let loc = place(Input, if old { PRIOR } else { CURRENT });
+                return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
+            }
+            members.push(Member { prior: old, row, act });
         }
     }
-    let index = cells(a, acts, projection)?;
-    let mut groups = rows::<Run<'_>>(a, acts.len())?;
+    let index = cells(a, &members, |member| projection(member.act))?;
+    let mut groups = rows::<Run<'_>>(a, members.len())?;
     let mut rest = index.rows();
     while let Some(&(_, first)) = rest.first() {
         a.visit()?;
         let mut length = 1;
-        if a.equal(&first.family.bytes, b"Opinion")? {
+        if a.equal(&first.act.family.bytes, b"Opinion")? {
             for (_, next) in &rest[1..] {
                 a.visit()?;
                 if !compare_cell(a, index.group(first), index.group(next))?.is_eq() {
@@ -201,8 +298,8 @@ pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<Run<'a>
                 length += 1;
             }
         }
-        let mut group = rows::<(usize, &Act)>(a, length)?;
-        group.extend_from_slice(&rest[..length]);
+        let mut group = rows::<Member<'_>>(a, length)?;
+        group.extend(rest[..length].iter().map(|(_, m)| **m));
         groups.push(group);
         rest = &rest[length..];
     }
@@ -210,9 +307,9 @@ pub(super) fn groups<'a>(a: &mut Account, acts: &'a [Act]) -> Result<Vec<Run<'a>
 }
 
 // Both names are present and distinct after step three (´tab:pnfirst:places´).
-fn pair<'a>(a: &mut Account, act: &'a Act) -> Result<[&'a Named; 2], Fault> {
-    let [first, second] = act.mandatory.as_slice() else {
-        return Err(a.fault(FaultKind::BackendFailure, place(Input, MANDATORY), "identity"));
+fn pair<'a>(a: &mut Account, member: Member<'a>) -> Result<[&'a Named; 2], Fault> {
+    let [first, second] = member.act.mandatory.as_slice() else {
+        return Err(a.fault(FaultKind::BackendFailure, member.mandatory(), "identity"));
     };
     a.visit()?;
     a.visit()?;
@@ -225,12 +322,12 @@ fn pair<'a>(a: &mut Account, act: &'a Act) -> Result<[&'a Named; 2], Fault> {
 
 fn add(
     a: &mut Account,
-    i: usize,
+    member: Member<'_>,
     column: &'static str,
     prior: &producer::Number,
     row: &Named,
 ) -> Result<producer::Number, Fault> {
-    let loc = at(place(Input, MANDATORY), i);
+    let loc = member.mandatory();
     let next = producer::read(loc, &row.value.number, a)?;
     calculate(a, "add", column, None, |a| producer::sum(loc, prior, &next, a))
 }
@@ -249,17 +346,17 @@ fn clip(a: &mut Account, loc: super::Place, sum: producer::Number) -> Result<pro
 }
 
 // Fold both axes before clipping either. A root is identified by its operands (´dec:pnfirst:weights´).
-fn fold(a: &mut Account, s: &Subject<'_>, members: &[(usize, &Act)]) -> Result<Vec<Named>, Fault> {
-    let loc = at(place(Input, MANDATORY), members[0].0);
+fn fold(a: &mut Account, s: &Subject<'_>, members: &[Member<'_>]) -> Result<Vec<Named>, Fault> {
+    let loc = members[0].mandatory();
     let mut x = literal(a, loc, "0")?;
     let mut y = literal(a, loc, "0")?;
-    for &(i, act) in members {
+    for &member in members {
         a.visit()?;
-        let [polarity, reaction] = pair(a, act)?;
-        x = add(a, i, NAMES[0], &x, polarity)?;
-        y = add(a, i, NAMES[1], &y, reaction)?;
+        let [polarity, reaction] = pair(a, member)?;
+        x = add(a, member, NAMES[0], &x, polarity)?;
+        y = add(a, member, NAMES[1], &y, reaction)?;
     }
-    let names = pair(a, members[0].1)?;
+    let names = pair(a, members[0])?;
     let mut result = rows::<Named>(a, 2)?;
     for (row, sum) in names.into_iter().zip([x, y]) {
         let clipped = clip(a, loc, sum)?;
@@ -272,8 +369,9 @@ fn fold(a: &mut Account, s: &Subject<'_>, members: &[(usize, &Act)]) -> Result<V
 }
 
 // Only an Opinion with two positive coordinates can reach another person (´alg:pnfirst:recipient´).
-fn recipient(a: &mut Account, s: &Subject<'_>, (i, act): (usize, &Act), coordinates: &[Named]) -> Result<Key, Fault> {
-    let loc = at(place(Input, "Entering.current.target"), i);
+fn recipient(a: &mut Account, s: &Subject<'_>, member: Member<'_>, coordinates: &[Named]) -> Result<Key, Fault> {
+    let act = member.act;
+    let loc = at(place(Input, act_field!(member.prior, "target")), member.row);
     let nil = literal(a, loc, "0")?;
     for row in coordinates {
         a.visit()?;
@@ -289,12 +387,13 @@ fn recipient(a: &mut Account, s: &Subject<'_>, (i, act): (usize, &Act), coordina
 }
 
 fn allocation(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault> {
-    let groups = groups(a, &subject.causes.entering.current)?;
+    let input = &subject.causes.entering;
+    let groups = groups(a, &input.prior, &input.current)?;
     let mut result = rows::<Cell>(a, groups.len())?;
     let mut longest = 0;
     for group in groups {
         a.visit()?;
-        let (_, act) = group[0];
+        let act = group[0].act;
         longest = longest.max(act.identity.bytes.len());
         let (coordinates, recipient) = if a.equal(&act.family.bytes, b"Registration")? {
             (Vec::new(), a.keep(&act.author)?)
@@ -304,9 +403,9 @@ fn allocation(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault
             (folded, reached)
         };
         let mut acts = rows::<Key>(a, group.len())?;
-        for (_, member) in group {
+        for member in group {
             a.visit()?;
-            acts.push(a.keep(&member.identity)?);
+            acts.push(a.keep(&member.act.identity)?);
         }
         result.push(Cell {
             author: a.keep(&act.author)?,

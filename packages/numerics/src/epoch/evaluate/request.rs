@@ -709,7 +709,6 @@ fn ruled<const N: usize>(
         .find_map(|((_, _, field), present)| (!present).then_some(*field)))
 }
 
-pub(super) const MANDATORY: &str = "Entering.current.mandatory";
 pub(super) const NAMES: [&str; 2] = ["polarity", "reaction"];
 
 // The duplicate pass has already made each name unique (´tab:pnfirst:places´).

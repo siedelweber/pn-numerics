@@ -311,8 +311,12 @@ fn evaluate_cells() -> Result<(), Fault> {
     let mut second = first.clone();
     second.identity = key(Key::ACT, "z");
     let equal = [second.clone(), first.clone()];
-    let runs = accounts::groups(&mut a, &equal)?;
-    assert_eq!(runs, [vec![(1, &first), (0, &second)]]);
+    let runs = accounts::groups(&mut a, &[], &equal)?;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        runs[0].iter().map(|m| (m.row, m.act)).collect::<Vec<_>>(),
+        [(1, &first), (0, &second)]
+    );
     for part in 0..7 {
         let mut other = second.clone();
         let leg = &mut other.incidence[0];
@@ -325,7 +329,11 @@ fn evaluate_cells() -> Result<(), Fault> {
             5 => leg.endpoint.bytes.push(1),
             _ => leg.position = 1,
         }
-        assert_eq!(accounts::groups(&mut a, &[first.clone(), other])?.len(), 2, "part {part}");
+        assert_eq!(
+            accounts::groups(&mut a, &[], &[first.clone(), other])?.len(),
+            2,
+            "part {part}"
+        );
     }
     let books = accounts::account(&mut a, &subject)?;
     let mut authors = books.ledger.authors;
