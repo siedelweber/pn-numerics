@@ -1174,7 +1174,6 @@ fn forms(i: usize, mode: &str, c: &mut Causes) {
         24 => row!(c.frame.overrides, name),
         25 => row!(e.prior, identity),
         26 => row!(e.prior_amounts, actor),
-        // No wrong kind in a refused row takes the place of `form` (´tab:pnfirst:priority´).
         27 => row!(e.persistent_settlements, accept, ratify, item, seller, buyer, boundary),
         28 => row!(e.new_settlements, accept, ratify, item, seller, buyer, boundary),
         _ => unreachable!(),

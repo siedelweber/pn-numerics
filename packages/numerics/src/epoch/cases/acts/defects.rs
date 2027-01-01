@@ -6,24 +6,24 @@ use Part::{Association, Declarations};
 use Shown::{Both, One, Row};
 use assessment::{q, test};
 
-type Proof = (Option<Within>, Shown);
+pub(super) type Proof = (Option<Within>, Shown);
 /// A field without the prefix of the copy, its row and what stands there.
 type Answer = (String, Option<u32>, Proof);
 
-fn one(x: Key) -> Proof {
+pub(super) fn one(x: Key) -> Proof {
     (None, One(K(x)))
 }
-fn leg(x: Incidence) -> Proof {
+pub(super) fn leg(x: Incidence) -> Proof {
     incident(x, Row)
 }
-fn incident(leg: Incidence, shown: Shown) -> Proof {
+pub(super) fn incident(leg: Incidence, shown: Shown) -> Proof {
     (Some(Within::Leg(leg)), shown)
 }
-fn coord(f: &str, n: &str) -> Proof {
+pub(super) fn coord(f: &str, n: &str) -> Proof {
     let (family, name) = (name(f), name(n));
     (Some(Within::Coordinate { family, name }), Row)
 }
-fn change(expected: Operand, actual: Operand) -> Shown {
+pub(super) fn change(expected: Operand, actual: Operand) -> Shown {
     Both {
         expected: Some(expected),
         actual: Some(actual),
@@ -36,9 +36,9 @@ fn dated(old: bool, x: &str) -> Value {
     }
     v
 }
-fn bounds(old: bool, f: &str, n: &str, x: &str) -> Proof {
+pub(super) fn bounds(f: &str, n: &str, x: &str, value: impl Fn(&'static str) -> Value) -> Proof {
     let (left, right) = if x == "2" { ("2", "1") } else { ("-1", "-2") };
-    let failed = test(None, dated(old, left), Relation::LessEqual, dated(old, right), false);
+    let failed = test(None, value(left), Relation::LessEqual, value(right), false);
     (coord(f, n).0, Shown::Compared(vec![failed]))
 }
 fn field(old: bool, tail: &str) -> String {
@@ -46,7 +46,7 @@ fn field(old: bool, tail: &str) -> String {
 }
 
 // Each side gives one of the answers. Check shows a failed comparison behind the passed ones and not in its detail.
-fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
+pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     let copy = why == "binding";
     let first = answers[0].0.as_str();
     let (fault, findings, end) = history::pair(c, r, copy);
@@ -96,6 +96,7 @@ fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     let mut passed = verdict::declaration_evidence(c);
     passed.truncate(match why {
         "setting" => passed.len(),
+        _ if !early && (first.contains("settlements") || first.ends_with("act-references")) => passed.len() - 1,
         "range" | "boundary" | "source" | "anchor" | "endpoint" | "position" => passed.len() - 1,
         "missing" | "extra" if first.ends_with(".incidence") => passed.len() - 1,
         _ => 0,
@@ -120,7 +121,7 @@ fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
         assert_eq!(end, Err(Conclusion::Invalid));
     }
 }
-fn refuse(c: &Causes, old: bool, i: usize, tail: &str, why: &str, proof: Proof) {
+pub(super) fn refuse(c: &Causes, old: bool, i: usize, tail: &str, why: &str, proof: Proof) {
     stop(c, &record(c), why, &[(field(old, tail), u32::try_from(i).ok(), proof)]);
 }
 pub(super) fn kind(c: &Causes, target: bool, i: usize, k: Key) {
@@ -130,7 +131,7 @@ pub(super) fn kind(c: &Causes, target: bool, i: usize, k: Key) {
     let l = c.entering.current[i].incidence.iter().find(|l| l.endpoint == k).unwrap();
     refuse(c, false, i, "incidence.endpoint", "kind", incident(l.clone(), One(K(k))));
 }
-fn ca(c: &mut Causes, old: bool, i: usize) -> &mut Act {
+pub(super) fn ca(c: &mut Causes, old: bool, i: usize) -> &mut Act {
     let rows = if old { &mut c.entering.prior } else { &mut c.entering.current };
     &mut rows[i]
 }
@@ -150,7 +151,7 @@ fn two_lists() -> Causes {
 #[test]
 fn act_columns() {
     let mut runs = Runs::default();
-    for (i, &(f, ends, names, _)) in FAMILIES.iter().enumerate() {
+    for (i, &(f, ends, names, _)) in FAMILIES[..17].iter().enumerate() {
         for old in [false, true] {
             runs.row(&format!("{f} {old}"), || {
                 let c = either(old, subject(i));
@@ -163,7 +164,7 @@ fn act_columns() {
                 for (k, n) in names.split_whitespace().enumerate() {
                     fails("mandatory", "missing", coord(f, n), &|a| drop(a.mandatory.remove(k)));
                     for x in ["2", "-2"] {
-                        fails("mandatory", "range", bounds(old, f, n, x), &|a| {
+                        fails("mandatory", "range", bounds(f, n, x, |v| dated(old, v)), &|a| {
                             a.mandatory[k].value.number = fraction(x);
                         });
                     }
@@ -197,7 +198,7 @@ fn empty() -> Causes {
     c.frame.anchors.clear();
     c
 }
-fn small(p: &mut Profile) {
+pub(super) fn small(p: &mut Profile) {
     p.families.truncate(2);
     p.coordinates.truncate(2);
     p.masses.truncate(2);
@@ -221,15 +222,10 @@ fn gaps() -> [Gap; 12] {
         ("NarrowClip high", |p| { publish_first(p); p.coordinates[5].upper = q("1/2"); },
             "Profile.clips.coordinates.high", Some(5), "setting", number("1/2")),
         ("NoNames", |p| drop(p.coordinates.drain(2..4)), enthusiasm, None, "missing", none()),
-        ("NoNames later", |p| { p.coordinates.drain(2..4); p.families.pop(); p.masses.pop(); }, enthusiasm, None, "missing", none()),
+        ("NoNames later", |p| { p.coordinates.drain(2..4); p.families.remove(16); p.masses.remove(16); }, enthusiasm, None, "missing", none()),
         ("ForeignName", |p| { publish_first(p); p.coordinates[5].name = name("relevance"); },
             "Profile.clips.coordinates", Some(5), "extra", coord("Invitation", "relevance")),
-        ("Later", |p| {
-            p.families.push(name("Accept"));
-            for n in ["comfort", "equity"] {
-                p.coordinates.push(Coordinate { family: name("Accept"), name: name(n), ..p.coordinates[0].clone() });
-            }
-        }, "Profile.clips", Some(17), "name", one(name("Accept"))),
+        ("Later", |p| { p.families.truncate(17); p.coordinates.truncate(21); }, "Profile.clips[Accept]", None, "missing", none()),
     ]
 }
 fn publish_first(p: &mut Profile) {
@@ -264,6 +260,13 @@ fn act_declarations() {
         p.weights = domains.map(|name| Named { name, value: q("1") }).collect();
         good(&c);
     });
+    for family in ["Accept", "Ratify"] {
+        runs.row(&format!("Later {family}"), || {
+            let mut c = now();
+            c.entering.current[2] = row("c", family, "PA", "1 1");
+            refuse(&c, false, 2, "target", "kind", one(node("PA")));
+        });
+    }
     for (id, edit, field, row, why, proof) in gaps() {
         runs.row(id, || fails(empty(), &edit, field, row, why, proof));
     }
@@ -283,7 +286,7 @@ fn act_declarations() {
             2,
             "mandatory",
             "range",
-            bounds(false, "Invitation", "urgency", "2"),
+            bounds("Invitation", "urgency", "2", |v| dated(false, v)),
         );
     });
     for (i, &(f, _, names, _)) in FAMILIES.iter().enumerate().skip(2) {
@@ -296,16 +299,6 @@ fn act_declarations() {
                 let edit = |p: &mut Profile| p.coordinates.retain(|x| x.family != name(f) || x.name != name(n));
                 lacks(&edit, &format!("{clips}.coordinates[{n}]"), "missing");
             }
-        });
-    }
-    for n in ["Accept", "Ratify"] {
-        runs.row(n, || {
-            let mut c = now();
-            let a = &mut c.entering.current[2];
-            a.family = name(n);
-            a.mandatory = vec![note("comfort", "1"), note("equity", "1")];
-            a.incidence = vec![triple("Binary", "PA", 0)];
-            refuse(&c, false, 2, "family", "name", one(name(n)));
         });
     }
     runs.finish();
@@ -362,7 +355,7 @@ fn defect(c: &mut Causes, old: bool, id: &str) -> (&'static str, Answer) {
         }
         "RangeFirst" => {
             a.mandatory[0].value.number = fraction("2"); a.source = actor("A"); a.incidence.pop();
-            ("mandatory", "range", bounds(old, "Invitation", "urgency", "2"))
+            ("mandatory", "range", bounds("Invitation", "urgency", "2", |v| dated(old, v)))
         }
         "TooLate" => {
             a.source = actor("A"); a.incidence.remove(0); a.completion = Completion::Complete(inputs::s());
@@ -461,8 +454,8 @@ fn act_binding() {
         runs.row(&format!("{id} {old}"), || {
             let mut c = if id == "OldFirst" { two_lists() } else { either(old, now()) };
             if id == "ContextGap" {
-                c.standing.families.pop();
-                c.standing.masses.pop();
+                c.standing.families.remove(16);
+                c.standing.masses.remove(16);
             }
             if id == "NamesMoved" {
                 ca(&mut c, old, 2).mandatory[0].value.number = fraction("1/4");

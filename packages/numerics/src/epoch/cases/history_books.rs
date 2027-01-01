@@ -96,23 +96,30 @@ fn lines(id: &str) -> &'static [Line] {
     }
 }
 
-fn cash(n: i32) -> Value {
+pub(super) fn cash(n: i32) -> Value {
     assessment::amount(&name("U"), &op(&n.to_string(), '/', "370"))
 }
 
-fn columns([base, old, held, left, change, size, fee, end, paid, net, all]: [i32; 11]) -> Columns {
+fn columns(day: &Key, [base, old, held, left, change, size, fee, end, paid, net, all]: [i32; 11]) -> Columns {
+    let now = |v| Value {
+        boundary: day.clone(),
+        vintage: day.clone(),
+        ..v
+    };
+    let amount = |x| now(cash(x));
+    let number = |x: i32| now(count(&x.to_string()));
     Columns {
-        prior_gross: cash(base),
-        prior_debit: cash(old),
-        prior_count: count(&held.to_string()),
-        residual: cash(left),
-        increment: cash(change),
-        added: count(&size.to_string()),
-        charge: cash(fee),
-        gross: cash(end),
-        debit: cash(paid),
-        balance: cash(net),
-        count: count(&all.to_string()),
+        prior_gross: amount(base),
+        prior_debit: amount(old),
+        prior_count: number(held),
+        residual: amount(left),
+        increment: amount(change),
+        added: number(size),
+        charge: amount(fee),
+        gross: amount(end),
+        debit: amount(paid),
+        balance: amount(net),
+        count: number(all),
     }
 }
 
@@ -147,7 +154,7 @@ pub(super) fn listed(c: &Causes, lines: &[Line]) -> Ledger {
     for &(who, letters, row, _) in rows {
         authors.push(AuthorColumns {
             actor: actor(who),
-            columns: columns(row),
+            columns: columns(&c.frame.current, row),
         });
         for a in letters.chars() {
             acts.push(Charge {
@@ -161,7 +168,20 @@ pub(super) fn listed(c: &Causes, lines: &[Line]) -> Ledger {
     Ledger {
         acts,
         authors,
-        total: columns(total.2),
+        total: columns(&c.frame.current, total.2),
+    }
+}
+
+pub(super) fn ledger_entry(book: &Ledger, author: AuthorColumns) -> Detail {
+    let acts = book
+        .acts
+        .iter()
+        .filter(|x| x.author == author.actor)
+        .map(|x| x.act.clone())
+        .collect();
+    Detail::Ledger {
+        account: Box::new(author),
+        acts,
     }
 }
 
@@ -713,12 +733,6 @@ pub(super) fn verify_record(id: &str, c: &Causes, r: &Record, hand: bool) {
     for author in &book.authors {
         let entry = entries.next().unwrap();
         let identity = &author.actor;
-        let acts = book
-            .acts
-            .iter()
-            .filter(|x| &x.author == identity)
-            .map(|x| x.act.clone())
-            .collect();
         let b = author.columns.balance.clone();
         let pass = !matches!(id, "Short" | "Owing");
         assert_eq!(entry.subject.as_ref(), Some(identity));
@@ -727,13 +741,7 @@ pub(super) fn verify_record(id: &str, c: &Causes, r: &Record, hand: bool) {
             negative(id, &verdict);
             return;
         }
-        assert_eq!(
-            entry.detail,
-            Some(Detail::Ledger {
-                account: Box::new(author.clone()),
-                acts
-            })
-        );
+        assert_eq!(entry.detail, Some(ledger_entry(&book, author.clone())));
     }
     assert_eq!(
         entries.next().unwrap().detail,

@@ -311,9 +311,9 @@ pub(super) const ROWS: &[Row] = &[
     // R · prior-amounts + A 1 1
     Row::new("U5", "C4", "C4", "Entering.prior-amounts", &[Some(0)], "A", "extra"),
     // R · persistent-settlements + x y i B A t
-    Row::new("U6", "U3", "U3", "Entering.persistent-settlements", &[Some(0)], "x", "form"),
+    Row::new("U6", "C4", "C4", "Entering.persistent-settlements.accept", &[Some(0)], "x", "missing"),
     // R · new-settlements + x y i B A t
-    Row::new("U7", "U3", "U3", "Entering.new-settlements", &[Some(0)], "x", "form"),
+    Row::new("U7", "C4", "C4", "Entering.new-settlements.accept", &[Some(0)], "x", "missing"),
     // R · overrides + w 1
     Row::new("U8", "U3", "U3", "Frame.overrides", &[Some(0)], "w", "form"),
     // R · anchors + C→PC,a
@@ -907,13 +907,13 @@ fn variants(i: usize) -> &'static [(&'static str, &'static str, &'static str)] {
             ("copy vintage", "Bind", "binding"),
             ("copy number", "Bind", "binding"),
         ],
-        25 | 26 => &[
+        25..=28 => &[
             ("wrong", "M2", "kind"),
             ("unknown", "U2", "kind"),
             ("duplicate", "M2", "duplicate"),
             ("copy", "Bind", "binding"),
         ],
-        24 | 27 | 28 => &[
+        24 => &[
             ("wrong", "U3", "form"),
             ("unknown", "U3", "form"),
             ("duplicate", "U3", "form"),
@@ -1103,9 +1103,15 @@ fn field_variants(
                     (25, "wrong" | "unknown") => "Entering.prior.identity",
                     (26, "wrong" | "unknown") => "Entering.prior-amounts.actor",
                     _ if class == "Bind" => copy,
+                    (27, _) => "Entering.persistent-settlements.accept",
+                    (28, _) => "Entering.new-settlements.accept",
                     _ => field,
                 },
-                offsets,
+                if matches!(i, 27 | 28) && mode == "duplicate" {
+                    &[Some(0), Some(1)]
+                } else {
+                    offsets
+                },
                 mode,
                 word,
             );

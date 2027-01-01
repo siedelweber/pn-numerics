@@ -11,10 +11,11 @@ use spread::act_bases;
 mod cells;
 mod defects;
 pub(super) mod epochs;
+mod sale;
 
 // Family, payload letters along the path, mandatory columns and recipient.
 #[rustfmt::skip]
-const FAMILIES:[(&str,&str,&str,&str);17]=[
+const FAMILIES:[(&str,&str,&str,&str);19]=[
 ("Registration","PB","","—"),
 ("Opinion","PA","polarity reaction","A"),
 ("Reference","R PA","enthusiasm effort","A"),
@@ -32,6 +33,8 @@ const FAMILIES:[(&str,&str,&str,&str);17]=[
 ("Rescind","PA","","B"),
 ("Leave","PA","","B"),
 ("De-invite","C PA","","B"),
+("Accept","A","comfort equity","B"),
+("Ratify","A","comfort equity","B"),
 ];
 
 fn node(x: &str) -> Key {
@@ -179,27 +182,23 @@ fn passes(c: &Causes, want: &[Cell]) {
     good(c);
     check_cells(c, want);
 }
-fn check_book(c: &Causes, want: &Ledger) {
+fn ledgers(c: &Causes) -> (Ledger, Vec<Finding>) {
     let a = |side| opened(side, 1 << 62, 1 << 62);
-    assert_eq!(&evaluate::tests::family_ledger(&mut a(Evaluate), c), want);
+    let made = evaluate::tests::family_ledger(&mut a(Evaluate), c);
     let (findings, result) = check::probe::family_ledger(a(Check), c, &record(c)).result;
     result.unwrap();
+    (made, findings)
+}
+fn check_book(c: &Causes, want: &Ledger) {
+    let (book, findings) = ledgers(c);
+    assert_eq!(&book, want);
     for (i, x) in want.authors.iter().enumerate() {
-        let ids = want
-            .acts
-            .iter()
-            .filter(|v| v.author == x.actor)
-            .map(|v| v.act.clone())
-            .collect();
-        assert_eq!(
-            findings[i + 2].detail,
-            Some(Detail::Ledger {
-                account: Box::new(x.clone()),
-                acts: ids
-            })
-        );
+        assert_eq!(findings[i + 2].detail, Some(history_books::ledger_entry(want, x.clone())));
     }
-    assert_eq!(findings[4].detail, Some(Detail::Totals(Box::new(want.total.clone()))));
+    assert_eq!(
+        findings[want.authors.len() + 2].detail,
+        Some(Detail::Totals(Box::new(want.total.clone())))
+    );
 }
 // B holds 1600 and owes 30 for each of these acts, which are all current or all prior.
 fn billed(c: &Causes, letters: &'static str) {
@@ -226,7 +225,7 @@ fn billed(c: &Causes, letters: &'static str) {
 #[test]
 fn act_families() {
     let mut runs = Runs::default();
-    for (i, &(f, _, names, to)) in FAMILIES.iter().enumerate() {
+    for (i, &(f, _, names, to)) in FAMILIES[..17].iter().enumerate() {
         let xy = values(names);
         let want = |xy: &str, to: &str| if i == 0 { roots() } else { with_c(f, xy, to) };
         runs.row(f, || {
@@ -275,7 +274,7 @@ fn act_families() {
 #[test]
 fn act_ends() {
     let mut runs = Runs::default();
-    for (i, &(f, ends, ..)) in FAMILIES.iter().enumerate() {
+    for (i, &(f, ends, ..)) in FAMILIES[..17].iter().enumerate() {
         for leg in 0..ends.split(' ').count() {
             let kinds: &[u8] = match (f, leg) {
                 ("Registration", _) | ("Invitation" | "De-invite", 1) => &[2],

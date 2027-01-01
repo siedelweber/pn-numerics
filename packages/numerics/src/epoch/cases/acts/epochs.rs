@@ -80,9 +80,7 @@ fn act_epochs() {
 
 fn use_at(c: Causes, op: Operation) -> Usage {
     if op == Evaluate {
-        let (u, f) = history::spend(op, c, AMPLE, true);
-        assert_eq!(f.unwrap().predicate, "edition");
-        u
+        history::import(op, c)
     } else {
         let original = if c.entering.prior.is_empty() { now() } else { carried(now()) };
         let mut r = record(&original);

@@ -29,7 +29,7 @@ type Passed<'a> = (&'a str, &'a str, &'a [Person<'a>], &'a str, &'a [Person<'a>]
 
 #[derive(Clone, Copy)]
 enum Call<'a> {
-    Bases(usize, &'a [Cell]),
+    Bases(&'a str, &'a [Cell]),
     /// Bases, wall and point, and how often they are asked with the same roots.
     Tilt(&'a [Edge], &'a str, &'a [&'a str], usize),
     Pass(&'a str, &'a [Person<'a>], &'a [Edge]),
@@ -94,9 +94,9 @@ fn ask_strength(
                 None => Insufficient,
             };
             match call {
-                Bases(count, cells) => {
-                    let keys = ["A", "B", "C", "D"].map(inputs::actor);
-                    let actors: Vec<_> = keys[..count].iter().collect();
+                Bases(letters, cells) => {
+                    let keys: Vec<_> = letters.chars().map(|x| inputs::actor(&x.to_string())).collect();
+                    let actors: Vec<_> = keys.iter().collect();
                     let cells: Vec<_> = cells.iter().collect();
                     route::bases(&mut a, &mut powers, b, &actors, &cells).map(show)
                 }
@@ -264,11 +264,11 @@ fn spread_scores() {
         let mut row = |name: &str, f: &dyn Fn()| runs.row(&format!("{name} {half:?}"), f);
         for (name, b, count, input, want) in bases {
             row(name, &|| {
-                assert_eq!(run(half, b, Bases(count, &cells(input))), Scores(edges(want)));
+                assert_eq!(run(half, b, Bases(&"ABCD"[..count], &cells(input))), Scores(edges(want)));
             });
         }
         row("B3 TinyPair", &|| {
-            let answer = run(half, 32, Bases(2, &cells(&format!("AA, BB, AB {tiny} {tiny}"))));
+            let answer = run(half, 32, Bases("AB", &cells(&format!("AA, BB, AB {tiny} {tiny}"))));
             let Scores(list) = &answer else { panic!("{answer:?}") };
             let upper = &list[1].2.upper.0;
             ascending(&[tiny, upper, "1/281474976710656"]);
@@ -371,7 +371,7 @@ fn spread_joined() {
             ("J2 DifferentCoordinates", "1/10", [("40/27", "3/2"), ("3/2", "41/27")]),
         ] {
             runs.row(&format!("{name} {half:?}"), || {
-                let Scores(bases) = run(half, 32, Bases(2, &input)) else {
+                let Scores(bases) = run(half, 32, Bases("AB", &input)) else {
                     panic!("no bases")
                 };
                 let Scores(tilted) = run(half, 32, Tilt(&bases, "3/37", &["1", coordinate], 1)) else {
@@ -397,6 +397,26 @@ fn spread_joined() {
 /// Compare the visible scores (´tab:pnacts:one´).
 pub(super) fn act_bases(bits: u32, cells: &[Cell], scores: &str) {
     for half in [Evaluate, Check] {
-        assert_eq!(run(half, bits, Bases(2, cells)), Scores(edges(scores)), "{half:?}");
+        assert_eq!(run(half, bits, Bases("AB", cells)), Scores(edges(scores)), "{half:?}");
+    }
+}
+pub(super) fn sale_bases(actors: &str, cells: &[Cell], expected: &str) {
+    let rows: Vec<_> = expected.split(", ").collect();
+    let index = |s: &str| actors.find(s).unwrap();
+    for half in [Evaluate, Check] {
+        let Scores(scores) = run(half, 32, Bases(actors, cells)) else {
+            panic!("{half:?}")
+        };
+        assert_eq!(scores.len(), rows.len());
+        for ((from, to, weight), entry) in scores.iter().zip(&rows) {
+            assert_eq!((*from, *to), (index(&entry[..1]), index(&entry[1..2])));
+            if let Some(n) = entry[3..].strip_prefix('^') {
+                let low = whole::op(n, '-', "1/536870912");
+                let high = whole::op(n, '+', "1/536870912");
+                ascending(&[&low, &weight.lower.0, n, &weight.upper.0, &high]);
+            } else {
+                assert_eq!(*weight, interval(&entry[3..]));
+            }
+        }
     }
 }

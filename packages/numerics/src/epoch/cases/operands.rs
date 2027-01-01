@@ -407,7 +407,7 @@ fn form(id: &str, mode: &str, w: &Witness) {
         "I26" => (1, "A"),
         _ => (3, "x"),
     };
-    let shown = if mode == "duplicate" && matches!(id, "I25" | "I26") {
+    let shown = if mode == "duplicate" && id != "I24" {
         Positions(0, 1)
     } else if mode == "copy" {
         Both {

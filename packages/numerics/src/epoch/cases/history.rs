@@ -22,7 +22,7 @@ pub(super) fn old() -> Key {
     key(0, "t")
 }
 
-fn prior(who: &str, g: &str, d: &str) -> PriorAmounts {
+pub(super) fn prior(who: &str, g: &str, d: &str) -> PriorAmounts {
     PriorAmounts {
         actor: actor(who),
         gross: gross(who, g).amount,
@@ -553,6 +553,38 @@ pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> 
     }
 }
 
+// The wrong edition stops a call right behind its import, so this is what the import costs.
+pub(super) fn import(op: Operation, c: Causes) -> Usage {
+    let (paid, fault) = spend(op, c, AMPLE, true);
+    assert_eq!(fault.unwrap().predicate, "edition");
+    paid
+}
+
+// One unit less than a run spends stops it in that category, however ample the other limits are.
+pub(super) fn one_short(op: Operation, c: &Causes, cost: Usage) {
+    for (category, limits) in charges::short(cost) {
+        let mut room = AMPLE;
+        match category {
+            Category::Read => room.read = limits.read,
+            Category::Storage => room.storage = limits.storage,
+            Category::Work => room.work = limits.work,
+        }
+        let (_, failure) = spend(op, c.clone(), room, false);
+        let fault = failure.unwrap();
+        let FaultKind::ResourceExhausted(x) = fault.kind else {
+            panic!("{fault:?}")
+        };
+        assert_eq!(x.category, category);
+        assert_eq!((fault.operation, fault.predicate), (op, "limit"));
+        if fault.cause == Cause::Limit {
+            assert_eq!(fault.place, fence::ACCOUNT);
+        } else {
+            assert_eq!((category, fault.cause), (Category::Work, Cause::Nrz));
+            assert_ne!(fault.place.field, "account");
+        }
+    }
+}
+
 /// Claim: Each import pays for the supplied history (´verif:pnsecond:cost´).
 /// Evidence: Stop at edition before interpretation, then withhold the last unit separately per limit.
 /// ´claim:pnsecond:history-prices´
@@ -560,11 +592,7 @@ pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> 
 #[test]
 fn history_prices() {
     for op in [Evaluate, Check] {
-        let import = |c| {
-            let (u, f) = spend(op, c, AMPLE, true);
-            assert_eq!(f.unwrap().predicate, "edition");
-            u
-        };
+        let import = |c| import(op, c);
         let full = import(priced());
         for (id, read, work, owned) in [("Total", 191, 11, 15), ("OldOpinion", 441, 25, 41)] {
             let mut c = priced();
@@ -620,27 +648,7 @@ fn history_prices() {
         );
         let (cost, ok) = spend(op, priced(), AMPLE, false);
         assert_eq!(ok, None);
-        for (category, limits) in charges::short(cost) {
-            let mut room = AMPLE;
-            match category {
-                Category::Read => room.read = limits.read,
-                Category::Storage => room.storage = limits.storage,
-                Category::Work => room.work = limits.work,
-            }
-            let (_, failure) = spend(op, priced(), room, false);
-            let fault = failure.unwrap();
-            let FaultKind::ResourceExhausted(x) = fault.kind else {
-                panic!("{fault:?}")
-            };
-            assert_eq!(x.category, category);
-            assert_eq!((fault.operation, fault.predicate), (op, "limit"));
-            if fault.cause == Cause::Limit {
-                assert_eq!(fault.place, fence::ACCOUNT);
-            } else {
-                assert_eq!((category, fault.cause), (Category::Work, Cause::Nrz));
-                assert_ne!(fault.place.field, "account");
-            }
-        }
+        one_short(op, &priced(), cost);
     }
 }
 
