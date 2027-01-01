@@ -5,12 +5,12 @@ use std::cmp::Ordering;
 use super::super::account::Account;
 use super::super::arithmetic::producer;
 use super::super::leaves::{self, Field, Leaf, at, place};
-use super::super::ordering::{Index, compare_leg, legs, sorted};
+use super::super::ordering::{Index, compare, compare_leg, legs, sorted};
 use super::super::values::Projection::Causes as Input;
 use super::super::values::{
     Act, Anchor, Causes, Completed, Completion, Coordinate, Fault, FaultKind, Fraction, Granularity, Incidence, Key, Mass,
-    Metric, Named, NextPolicy, Operand, Place, PriceForm, Profile, Quantity, Relation, Representation, Rule, Shown, Value,
-    Within,
+    Metric, Named, NextPolicy, Operand, Place, PriceForm, PriorAmounts, Profile, Quantity, Relation, Representation, Rule, Shown,
+    Value, Within,
 };
 use super::refusal::{
     both, compared, context, coordinate, inside, key_stop, leg_stop, position, positions, show, unequal, unit, value_failure,
@@ -48,6 +48,29 @@ fn representations(c: &Causes) -> [Declaration<'_>; 2] {
     ]
 }
 
+pub(super) const PRIOR: &str = "Entering.prior";
+const P: &str = "Entering.prior-amounts";
+
+macro_rules! act_field {
+    ($prior:expr, $suffix:literal) => {
+        if $prior {
+            concat!("Entering.prior.", $suffix)
+        } else {
+            concat!("Entering.current.", $suffix)
+        }
+    };
+}
+pub(super) use act_field;
+
+fn catalogue(c: &Causes) -> impl Iterator<Item = (bool, usize, &Act)> {
+    c.entering
+        .prior
+        .iter()
+        .enumerate()
+        .map(|(i, act)| (true, i, act))
+        .chain(c.entering.current.iter().enumerate().map(|(i, act)| (false, i, act)))
+}
+
 const ANCHORS: &str = "Frame.anchors";
 
 // Siblings read the fields but cannot build a Subject, because only this module checks its premises (´tab:pnfirst:exports´).
@@ -70,9 +93,14 @@ impl Subject<'_> {
     }
 }
 
+// Current acts stand by identity in `acts` and by author in `writers`, prior ones in `history` and `earlier`
+// (´tab:pnsecond:who´).
 pub(super) struct Maps<'a> {
     pub(super) acts: Index<'a, Act>,
     pub(super) writers: Index<'a, Act>,
+    pub(super) history: Index<'a, Act>,
+    pub(super) earlier: Index<'a, Act>,
+    pub(super) amounts: Index<'a, PriorAmounts>,
     anchors: Index<'a, Anchor>,
     pub(super) funding: Index<'a, Completed>,
     families: Index<'a, Key>,
@@ -92,15 +120,16 @@ pub(super) const DEPTH: usize = 4;
 // The four steps in their order. Each finishes before the next.
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
-    prepared(account, causes)
+    prepared(account, causes, true)
 }
 
 /// The same steps for a caller that has paid for the opening (´alg:pnwidth:settings´).
 pub(in crate::epoch) fn settings(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
-    prepared(a, causes).map(drop)
+    prepared(a, causes, false).map(drop)
 }
 
-fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
+// A whole call refuses history until every later part has read it (´tab:pnsecond:pieces´).
+pub(super) fn prepared<'a>(account: &mut Account, causes: &'a Causes, guarded: bool) -> Result<Subject<'a>, Fault> {
     account.import(causes)?;
     account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
     for (field, key, edition) in [
@@ -120,7 +149,7 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>
         per_act: Quantity::AmountPerAct(account.keep(&causes.frame.unit)?),
     };
     let maps = kinds_and_duplicates(account, causes, &quantities)?;
-    forms(account, causes)?;
+    forms(account, causes, guarded)?;
     let families = declarations(account, causes, maps.families.rows())?;
     act_coordinates(account, causes)?;
 
@@ -164,17 +193,20 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         Metric::Wall => &Quantity::Ratio,
     };
     match leaf.field {
-        // The form pass still refuses history before these fields are interpreted (´tab:pnsecond:pieces´).
-        _ if leaf.prior_child() => Elsewhere,
-        F::AnchorActor(k) | F::CompletedActor(k) | F::ActAuthor(k) => Expect::Key(k, Key::ACTOR),
+        F::PriorActor(k) | F::PriorAuthor(k) | F::AnchorActor(k) | F::CompletedActor(k) | F::ActAuthor(k) => {
+            Expect::Key(k, Key::ACTOR)
+        }
         F::AnchorProfile(k) | F::ProfileReference(k) => Expect::Key(k, Key::PROFILE),
-        F::ActIdentity(k) | F::AnchorRegistration(k) | F::ActReference(k) => Expect::Key(k, Key::ACT),
+        F::PriorIdentity(k) | F::ActIdentity(k) | F::AnchorRegistration(k) | F::ActReference(k) => Expect::Key(k, Key::ACT),
         F::LegRole(k) => Expect::Key(k, Key::ROLE),
-        F::ActCompletion(Completion::Incomplete(roles)) => Expect::Roles(roles),
-        F::CompletedAmount(v) => Magnitude(v, &quantities.amount, now, None),
-        F::ActSource(k) => Expect::Endpoint(k, Key::ACTOR),
-        F::ActTarget(k) | F::LegEndpoint(k) => Expect::Endpoint(k, Key::PROFILE),
-        F::ActCompletion(Completion::Complete(k))
+        F::PriorCompletion(Completion::Incomplete(roles)) | F::ActCompletion(Completion::Incomplete(roles)) => {
+            Expect::Roles(roles)
+        }
+        F::PriorGross(v) | F::PriorDebit(v) | F::CompletedAmount(v) => Magnitude(v, &quantities.amount, now, None),
+        F::PriorSource(k) | F::ActSource(k) => Expect::Endpoint(k, Key::ACTOR),
+        F::PriorTarget(k) | F::ActTarget(k) | F::LegEndpoint(k) => Expect::Endpoint(k, Key::PROFILE),
+        F::PriorCompletion(Completion::Complete(k))
+        | F::ActCompletion(Completion::Complete(k))
         | F::Current(k)
         | F::Successor(k)
         | F::Boundary(k)
@@ -183,6 +215,7 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::NextRepresentationBoundary(k) => Expect::Key(k, Key::BOUNDARY),
         F::MandatoryName(k)
         | F::ContextualName(k)
+        | F::PriorFamily(k)
         | F::ActFamily(k)
         | F::Interpretation(k)
         | F::Unit(k)
@@ -206,17 +239,8 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::ThresholdName(k) => Expect::Key(k, Key::DECLARATION),
         F::WeightName(k) | F::MassDomain(k) => Expect::Key(k, Key::DOMAIN),
         F::Override(_)
-        | F::PriorActor(_)
-        | F::PriorGross(_)
-        | F::PriorDebit(_)
         | F::Persistent(_)
         | F::New(_)
-        | F::PriorIdentity(_)
-        | F::PriorAuthor(_)
-        | F::PriorFamily(_)
-        | F::PriorSource(_)
-        | F::PriorTarget(_)
-        | F::PriorCompletion(_)
         | F::LegPosition(_)
         | F::Price(PriceForm::RecoverFromProduct)
         | F::NextPolicy(NextPolicy::Carry)
@@ -267,7 +291,7 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
             Expect::Key(key, tag) => key_kind(account, key, tag, leaf.place, &mut unknown),
             Expect::Roles(roles) => role_kinds(account, leaf.place, roles, &mut unknown),
             Expect::Magnitude(value, ..) => shape_value(account, leaf.place, value, &mut unknown),
-            Expect::Endpoint(key, tag) if listed_family(account, causes, leaf.place)? => {
+            Expect::Endpoint(key, tag) if listed_family(account, causes, &leaf)? => {
                 key_kind(account, key, tag, leaf.place, &mut unknown)
             }
             Expect::Endpoint(..) | Expect::Elsewhere => Ok(()),
@@ -294,14 +318,27 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
         (&r.family, Some(&r.name))
     })?;
     let entering = &causes.entering;
+    let history = unique(account, PRIOR, &entering.prior, |r| (&r.identity, None))?;
+    let amounts = unique(account, P, &entering.prior_amounts, |r| (&r.actor, None))?;
     let acts = unique(account, CURRENT, &entering.current, |r| (&r.identity, None))?;
+    let earlier = sorted(account, &entering.prior, |r| (&r.author, None))?;
     // Several acts may have the same author. This index serves only membership and whole runs.
     let writers = sorted(account, &entering.current, |r| (&r.author, None))?;
     let anchors = unique(account, ANCHORS, &causes.frame.anchors, |r| (&r.actor, None))?;
     let funding = unique(account, FUNDS, &entering.completed, |r| (&r.actor, None))?;
-    for (i, act) in entering.current.iter().enumerate() {
+    for (prior, i, act) in catalogue(causes) {
         account.visit()?;
-        inner_maps(account, i, act)?;
+        inner_maps(account, prior, i, act)?;
+    }
+    // The positions belong to different lists (´conv:pnsecond:defects´).
+    if !history.rows().is_empty() {
+        for &(j, act) in acts.rows() {
+            account.visit()?;
+            if let Some((i, _)) = history.find(account, (&act.identity, None))? {
+                let fault = account.fault(FaultKind::InvalidRequest, at(place(Input, CURRENT), j), "duplicate");
+                return Err(show(account, fault, None, Shown::Positions(position(i), position(j)))?);
+            }
+        }
     }
     if let Some((leaf, key)) = waiting {
         let fault = account.fault(FaultKind::Unsupported, leaf.place, "kind");
@@ -312,6 +349,9 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
     Ok(Maps {
         acts,
         writers,
+        history,
+        earlier,
+        amounts,
         anchors,
         funding,
         families,
@@ -358,12 +398,18 @@ fn shape_value<'a>(account: &mut Account, location: Place, value: &'a Value, unk
     Ok(())
 }
 
-fn listed_family(a: &mut Account, c: &Causes, loc: Place) -> Result<bool, Fault> {
+fn listed_family(a: &mut Account, c: &Causes, leaf: &Leaf<'_>) -> Result<bool, Fault> {
+    let loc = leaf.place;
     let Some(index) = loc.row else {
         return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
     };
     a.visit()?;
-    let act = &c.entering.current[index as usize];
+    let list = if leaf.prior_child() || matches!(leaf.field, Field::PriorSource(_) | Field::PriorTarget(_)) {
+        &c.entering.prior
+    } else {
+        &c.entering.current
+    };
+    let act = &list[index as usize];
     Ok(a.equal(&[act.family.tag], &[Key::DECLARATION])?
         && (a.equal(&act.family.bytes, b"Registration")? || a.equal(&act.family.bytes, b"Opinion")?))
 }
@@ -395,14 +441,14 @@ fn unique<'a, T>(
     Ok(index)
 }
 
-fn inner_maps(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
+fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), Fault> {
     let index = legs(a, &act.incidence, |leg| (&leg.role, &leg.endpoint, leg.position))?;
     for pair in index.rows().windows(2) {
         a.visit()?;
         let (x, left) = pair[0];
         let (y, right) = pair[1];
         if compare_leg(a, index.key(left), index.key(right))?.is_eq() {
-            let fault = positions(a, at(place(Input, "Entering.current.incidence"), i), "duplicate", x, y)?;
+            let fault = positions(a, at(place(Input, act_field!(prior, "incidence")), i), "duplicate", x, y)?;
             return Err({
                 let leg = a.keep(right)?;
                 inside(a, fault, Within::Leg(leg))
@@ -410,8 +456,8 @@ fn inner_maps(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
         }
     }
     for (field, rows) in [
-        ("Entering.current.mandatory", &act.mandatory),
-        ("Entering.current.contextual", &act.contextual),
+        (act_field!(prior, "mandatory"), &act.mandatory),
+        (act_field!(prior, "contextual"), &act.contextual),
     ] {
         let index = sorted(a, rows, |r| (&r.name, None))?;
         for pair in index.rows().windows(2) {
@@ -429,8 +475,8 @@ fn inner_maps(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
         }
     }
     for (field, rows) in [
-        ("Entering.current.act-references", &act.act_references),
-        ("Entering.current.profile-references", &act.profile_references),
+        (act_field!(prior, "act-references"), &act.act_references),
+        (act_field!(prior, "profile-references"), &act.profile_references),
     ] {
         let index = sorted(a, rows, |r| (r, None))?;
         for pair in index.rows().windows(2) {
@@ -451,12 +497,15 @@ fn inner_maps(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
 }
 
 // Lists that have to be empty, then family, completion and roles of each act (´tab:pnfirst:priority´), step 3.
-fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
+fn forms(a: &mut Account, c: &Causes, guarded: bool) -> Result<(), Fault> {
     let e = &c.entering;
     for (field, key) in [
         ("Frame.overrides", c.frame.overrides.first().map(|r| &r.name)),
-        ("Entering.prior", e.prior.first().map(|r| &r.identity)),
-        ("Entering.prior-amounts", e.prior_amounts.first().map(|r| &r.actor)),
+        ("Entering.prior", e.prior.first().filter(|_| guarded).map(|r| &r.identity)),
+        (
+            "Entering.prior-amounts",
+            e.prior_amounts.first().filter(|_| guarded).map(|r| &r.actor),
+        ),
         (
             "Entering.persistent-settlements",
             e.persistent_settlements.first().map(|r| &r.item),
@@ -468,16 +517,16 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
             return Err(key_stop(a, at(place(Input, field), 0), "form", key)?);
         }
     }
-    for (i, act) in e.current.iter().enumerate() {
+    for (prior, i, act) in catalogue(c) {
         a.visit()?;
-        let loc = at(place(Input, "Entering.current.family"), i);
+        let loc = at(place(Input, act_field!(prior, "family")), i);
         if !a.equal(&act.family.bytes, b"Registration")? && !a.equal(&act.family.bytes, b"Opinion")? {
             return Err(key_stop(a, loc, "name", &act.family)?);
         }
         if let Completion::Incomplete(_) = &act.completion {
             let fault = a.fault(
                 FaultKind::Unsupported,
-                at(place(Input, "Entering.current.completion"), i),
+                at(place(Input, act_field!(prior, "completion")), i),
                 "form",
             );
             let operand = Operand::Completion(a.keep(&act.completion)?);
@@ -486,7 +535,7 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
         for leg in &act.incidence {
             a.visit()?;
             if !a.equal(&leg.role.bytes, b"Binary")? {
-                return Err(leg_stop(a, i, leg, "name", None)?);
+                return Err(leg_stop(a, prior, i, leg, "name", None)?);
             }
         }
     }
@@ -665,11 +714,11 @@ pub(super) const NAMES: [&str; 2] = ["polarity", "reaction"];
 
 // The duplicate pass has already made each name unique (´tab:pnfirst:places´).
 fn act_coordinates(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
-    for (i, act) in causes.entering.current.iter().enumerate() {
+    for (prior, i, act) in catalogue(causes) {
         a.visit()?;
         let opinion = a.equal(&act.family.bytes, b"Opinion")?;
         let mut found = [false; 2];
-        let loc = at(place(Input, MANDATORY), i);
+        let loc = at(place(Input, act_field!(prior, "mandatory")), i);
         for row in &act.mandatory {
             a.visit()?;
             if opinion && a.equal(&row.name.bytes, NAMES[0].as_bytes())? {
@@ -708,12 +757,17 @@ fn subject_and_spelling(account: &mut Account, causes: &Causes, quantities: &Qua
     let mut oversized = None;
     leaves::walk(account, causes, |account, leaf| {
         if let Expect::Magnitude(value, quantity, date, _) = expect(&leaf, causes, quantities)
-            && let Err(fault) = check_value(account, leaf.place, value, quantity, date)
+            && let Err(fault) = check_value(account, &leaf, value, quantity, date, causes)
         {
             if fault.kind == FaultKind::Unsupported && fault.predicate == "size" {
                 oversized.get_or_insert((fault, leaf, value));
             } else {
-                let fault = value_failure(account, fault, value, quantity, date)?;
+                let fault = if leaf.prior_child() && fault.predicate == "vintage" {
+                    let operand = Operand::Key(account.keep(&value.vintage)?);
+                    show(account, fault, None, Shown::One(operand))?
+                } else {
+                    value_failure(account, fault, value, quantity, date)?
+                };
                 return Err(context(account, causes, &leaf, fault)?);
             }
         }
@@ -728,7 +782,15 @@ fn subject_and_spelling(account: &mut Account, causes: &Causes, quantities: &Qua
 }
 
 // The number comes last. When it is too large and waits, all other tests of its value are done.
-fn check_value(account: &mut Account, location: Place, value: &Value, quantity: &Quantity, date: &Key) -> Result<(), Fault> {
+fn check_value(
+    account: &mut Account,
+    leaf: &Leaf<'_>,
+    value: &Value,
+    quantity: &Quantity,
+    date: &Key,
+    c: &Causes,
+) -> Result<(), Fault> {
+    let location = leaf.place;
     if !account.same(&value.quantity, quantity)? {
         let reason = match (&value.quantity, quantity) {
             (Quantity::Amount(_), Quantity::Amount(_)) | (Quantity::AmountPerAct(_), Quantity::AmountPerAct(_)) => "unit",
@@ -736,10 +798,17 @@ fn check_value(account: &mut Account, location: Place, value: &Value, quantity: 
         };
         return Err(account.fault(FaultKind::InvalidRequest, location, reason));
     }
-    for (field, reason) in [(&value.boundary, "use"), (&value.vintage, "vintage")] {
-        if !account.same(field, date)? {
-            return Err(account.fault(FaultKind::InvalidRequest, location, reason));
-        }
+    if !account.same(&value.boundary, date)? {
+        return Err(account.fault(FaultKind::InvalidRequest, location, "use"));
+    }
+    let here = account.same(&value.vintage, date)?;
+    let wrong = if leaf.prior_child() {
+        here || account.same(&value.vintage, &c.frame.successor)?
+    } else {
+        !here
+    };
+    if wrong {
+        return Err(account.fault(FaultKind::InvalidRequest, location, "vintage"));
     }
     if matches!(quantity, Quantity::Count) {
         producer::natural(location, value, account)?;
@@ -752,45 +821,81 @@ fn check_value(account: &mut Account, location: Place, value: &Value, quantity: 
 fn act_coverage(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
     for &(i, row) in m.anchors.rows() {
         a.visit()?;
-        if m.acts.find(a, (&row.registration, None))?.is_none() {
+        if m.lookup(a, &row.registration)?.is_none() {
             return Err(key_stop(a, at(place(Input, ANCHORS), i), "missing", &row.registration)?);
         }
     }
-    exactly_authors(a, m, &m.anchors, ANCHORS)?;
-    exactly_authors(a, m, &m.funding, FUNDS)?;
-    for &(i, act) in m.acts.rows() {
-        a.visit()?;
-        for (j, key) in act.act_references.iter().enumerate() {
+    exactly_authors(a, &[&m.earlier], &m.amounts, P)?;
+    exactly_authors(a, &[&m.earlier, &m.writers], &m.anchors, ANCHORS)?;
+    exactly_authors(a, &[&m.earlier, &m.writers], &m.funding, FUNDS)?;
+    for (prior, index) in [(true, &m.history), (false, &m.acts)] {
+        for &(i, act) in index.rows() {
             a.visit()?;
-            if m.acts.find(a, (key, None))?.is_none() {
-                let fault = a.fault(
-                    FaultKind::InvalidRequest,
-                    at(place(Input, "Entering.current.act-references"), i),
-                    "missing",
-                );
-                let within = Within::Reference {
-                    offset: position(j),
-                    key: a.keep(key)?,
-                };
-                return Err(show(a, fault, Some(within), Shown::Row)?);
+            for (j, key) in act.act_references.iter().enumerate() {
+                a.visit()?;
+                if m.lookup(a, key)?.is_none() {
+                    let fault = a.fault(
+                        FaultKind::InvalidRequest,
+                        at(place(Input, act_field!(prior, "act-references")), i),
+                        "missing",
+                    );
+                    let within = Within::Reference {
+                        offset: position(j),
+                        key: a.keep(key)?,
+                    };
+                    return Err(show(a, fault, Some(within), Shown::Row)?);
+                }
             }
         }
     }
     Ok(())
 }
 
-// The authors of the current acts are exactly the persons of this list, first none missing, then none too many.
-fn exactly_authors<T>(a: &mut Account, m: &Maps<'_>, persons: &Index<'_, T>, field: &'static str) -> Result<(), Fault> {
-    for (_, act) in m.acts.rows() {
-        a.visit()?;
-        if persons.find(a, (&act.author, None))?.is_none() {
-            return Err(key_stop(a, place(Input, field), "missing", &act.author)?);
+impl<'a> Maps<'a> {
+    fn lookup(&self, a: &mut Account, key: &Key) -> Result<Option<(usize, &'a Act)>, Fault> {
+        if let Some(row) = self.history.find(a, (key, None))? {
+            return Ok(Some(row));
         }
+        self.acts.find(a, (key, None))
+    }
+}
+
+// Of all missing authors the one with the least Key, and before any surplus (´conv:pnsecond:defects´).
+fn exactly_authors<T>(
+    a: &mut Account,
+    authors: &[&Index<'_, Act>],
+    persons: &Index<'_, T>,
+    field: &'static str,
+) -> Result<(), Fault> {
+    let mut missing: Option<&Key> = None;
+    for index in authors {
+        for (_, act) in index.rows() {
+            a.visit()?;
+            if persons.find(a, (&act.author, None))?.is_some() {
+                continue;
+            }
+            let least = match missing {
+                Some(other) => compare(a, (&act.author, None), (other, None))?.is_lt(),
+                None => true,
+            };
+            if least {
+                missing = Some(&act.author);
+            }
+            // The rows stand by author, so this index has no lesser one.
+            break;
+        }
+    }
+    if let Some(key) = missing {
+        return Err(key_stop(a, place(Input, field), "missing", key)?);
     }
     for &(i, row) in persons.rows() {
         a.visit()?;
         let (actor, _) = persons.key(row);
-        if m.writers.find(a, (actor, None))?.is_none() {
+        let mut known = false;
+        for index in authors {
+            known = known || index.find(a, (actor, None))?.is_some();
+        }
+        if !known {
             return Err(key_stop(a, at(place(Input, field), i), "extra", actor)?);
         }
     }
@@ -914,6 +1019,7 @@ fn bounds_and_identities<'a>(
             &present.wall,
         )?);
     }
+    entering_bounds(account, &maps)?;
     funds_not_negative(account, &maps)?;
     ranges(account, causes)?;
     let profiles = bindings(account, causes, &maps)?;
@@ -1007,6 +1113,42 @@ fn binding(a: &mut Account, loc: Place, left: &Key, right: &Key, reason: &'stati
     Ok(())
 }
 
+// The carried comparisons precede the present gross, in Actor order (´tab:pnsecond:order´).
+fn entering_bounds(account: &mut Account, maps: &Maps<'_>) -> Result<(), Fault> {
+    for &(i, row) in maps.amounts.rows() {
+        account.visit()?;
+        let loc = at(place(Input, "Entering.prior-amounts.debit"), i);
+        let debit = producer::read(loc, &row.debit.number, account)?;
+        let nil = literal(account, loc, "0")?;
+        if !producer::order(loc, &debit, &nil, account)?.is_gt() {
+            let zero = current_zero(account, &row.debit)?;
+            let fault = account.fault(FaultKind::InvalidRequest, loc, "positive");
+            return Err(compared(
+                account,
+                fault,
+                Some(&row.actor),
+                &row.debit,
+                Relation::Greater,
+                &zero,
+            )?);
+        }
+        let loc = at(place(Input, "Entering.prior-amounts.gross"), i);
+        let gross = producer::read(loc, &row.gross.number, account)?;
+        if producer::order(loc, &gross, &debit, account)?.is_lt() {
+            let fault = account.fault(FaultKind::InvalidRequest, loc, "order");
+            return Err(compared(
+                account,
+                fault,
+                Some(&row.actor),
+                &row.gross,
+                Relation::GreaterEqual,
+                &row.debit,
+            )?);
+        }
+    }
+    Ok(())
+}
+
 // F is not negative for any actor (´alg:pnfirst:subject´).
 fn funds_not_negative(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
     let zero = literal(a, place(Input, FUNDS), "0")?;
@@ -1029,11 +1171,12 @@ fn funds_not_negative(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
     Ok(())
 }
 
-// Every value by itself, even if another act would cancel it. Only the failed bound is shown (´alg:pnfirst:subject´).
+// Every value by itself, even if another act would cancel it. Only the failed bound is shown, with the dates of the value
+// beside it (´alg:pnfirst:subject´).
 fn ranges(a: &mut Account, c: &Causes) -> Result<(), Fault> {
-    for (i, act) in c.entering.current.iter().enumerate() {
+    for (prior, i, act) in catalogue(c) {
         a.visit()?;
-        let loc = at(place(Input, MANDATORY), i);
+        let loc = at(place(Input, act_field!(prior, "mandatory")), i);
         for row in &act.mandatory {
             a.visit()?;
             let value = &row.value;
@@ -1060,8 +1203,7 @@ fn bindings<'a>(a: &mut Account, c: &'a Causes, m: &Maps<'_>) -> Result<Index<'a
         a.visit()?;
         let loc = at(place(Input, ANCHORS), i);
         let (_, act) = m
-            .acts
-            .find(a, (&row.registration, None))?
+            .lookup(a, &row.registration)?
             .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
         if !a.equal(&act.family.bytes, b"Registration")?
             || !a.same(&row.actor, &act.author)?
@@ -1083,28 +1225,35 @@ fn bindings<'a>(a: &mut Account, c: &'a Causes, m: &Maps<'_>) -> Result<Index<'a
             )?);
         }
     }
-    for (i, act) in c.entering.current.iter().enumerate() {
+    for (prior, i, act) in catalogue(c) {
         a.visit()?;
         let here = |field| at(place(Input, field), i);
         if let Completion::Complete(date) = &act.completion {
-            binding(a, here("Entering.current.completion"), &c.frame.current, date, "boundary")?;
+            let loc = here(act_field!(prior, "completion"));
+            if prior {
+                if a.same(date, &c.frame.successor)? {
+                    return Err(key_stop(a, loc, "boundary", date)?);
+                }
+            } else {
+                binding(a, loc, &c.frame.current, date, "boundary")?;
+            }
         }
-        binding(a, here("Entering.current.source"), &act.author, &act.source, "source")?;
+        binding(a, here(act_field!(prior, "source")), &act.author, &act.source, "source")?;
         if a.equal(&act.family.bytes, b"Registration")? {
-            let loc = here("Entering.current.target");
+            let loc = here(act_field!(prior, "target"));
             let (_, anchor) = m
                 .anchors
                 .find(a, (&act.author, None))?
                 .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
             binding(a, loc, &anchor.profile, &act.target, "target")?;
         }
-        incidence(a, i, act)?;
+        incidence(a, prior, i, act)?;
     }
     Ok(by_profile)
 }
 
 // The single leg of (´tab:pnfirst:names´). Its role is already known from the forms.
-fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
+fn incidence(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), Fault> {
     if act.incidence.is_empty() {
         a.text(6)?;
         let leg = Incidence {
@@ -1115,7 +1264,7 @@ fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
             endpoint: a.keep(&act.target)?,
             position: 0,
         };
-        return Err(leg_stop(a, i, &leg, "missing", None)?);
+        return Err(leg_stop(a, prior, i, &leg, "missing", None)?);
     }
     for leg in &act.incidence {
         a.visit()?;
@@ -1123,12 +1272,12 @@ fn incidence(a: &mut Account, i: usize, act: &Act) -> Result<(), Fault> {
         let first = a.same(&leg.position, &0)?;
         if act.incidence.len() > 1 {
             if !matches || !first {
-                return Err(leg_stop(a, i, leg, "extra", None)?);
+                return Err(leg_stop(a, prior, i, leg, "extra", None)?);
             }
         } else if !matches {
-            return Err(leg_stop(a, i, leg, "endpoint", Some(&act.target))?);
+            return Err(leg_stop(a, prior, i, leg, "endpoint", Some(&act.target))?);
         } else if !first {
-            return Err(leg_stop(a, i, leg, "position", None)?);
+            return Err(leg_stop(a, prior, i, leg, "position", None)?);
         }
     }
     Ok(())

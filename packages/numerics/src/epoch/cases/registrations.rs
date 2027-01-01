@@ -907,7 +907,9 @@ fn variants(i: usize) -> &'static [(&'static str, &'static str, &'static str)] {
             ("copy vintage", "Bind", "binding"),
             ("copy number", "Bind", "binding"),
         ],
-        24..=28 => &[
+        // Evaluate tests the Keys of both lists before it refuses them, and Check does not yet (´tab:pnsecond:pieces´).
+        25 | 26 => &[("copy", "Bind", "binding")],
+        24 | 27 | 28 => &[
             ("wrong", "U3", "form"),
             ("unknown", "U3", "form"),
             ("duplicate", "U3", "form"),

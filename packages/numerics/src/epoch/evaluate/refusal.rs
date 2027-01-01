@@ -11,6 +11,7 @@ use super::super::values::{
     Causes, Comparison, Fault, FaultKind, Incidence, Key, Operand, Place, Quantity, Relation, Shown, Support, Tested, Value,
     Verdict, Within, Witness,
 };
+use super::request::act_field;
 
 pub(super) fn position(index: usize) -> u32 {
     u32::try_from(index).expect("import accepts only offsets that fit in a place")
@@ -77,16 +78,17 @@ pub(super) fn unequal(a: &mut Account, loc: Place, reason: &'static str, actual:
 
 pub(super) fn leg_stop(
     a: &mut Account,
+    prior: bool,
     i: usize,
     leg: &Incidence,
     reason: &'static str,
     target: Option<&Key>,
 ) -> Result<Fault, Fault> {
     let field = match reason {
-        "position" => "Entering.current.incidence.position",
-        "name" => "Entering.current.incidence.role",
-        "endpoint" => "Entering.current.incidence.endpoint",
-        _ => "Entering.current.incidence",
+        "position" => act_field!(prior, "incidence.position"),
+        "name" => act_field!(prior, "incidence.role"),
+        "endpoint" => act_field!(prior, "incidence.endpoint"),
+        _ => act_field!(prior, "incidence"),
     };
     let kind = if reason == "name" {
         FaultKind::Unsupported
@@ -185,7 +187,12 @@ pub(super) fn context(a: &mut Account, c: &Causes, leaf: &Leaf<'_>, fault: Fault
     let Some(index) = leaf.place.row else { return Ok(fault) };
     let i = index as usize;
     a.visit()?;
-    let act = &c.entering.current[i];
+    let acts = if leaf.prior_child() {
+        &c.entering.prior
+    } else {
+        &c.entering.current
+    };
+    let act = &acts[i];
     let j = offset as usize;
     let within = match leaf.field {
         Field::LegRole(_) | Field::LegEndpoint(_) | Field::LegPosition(_) => Within::Leg(a.keep(&act.incidence[j])?),
