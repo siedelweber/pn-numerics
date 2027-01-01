@@ -15,8 +15,8 @@ use super::{
         Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
         DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, ImageTag,
         Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm, Projection,
-        Quantity, RangeSupport, Record, Relation, Rule, Schedule, Shown, Standing, Support, Tested, Value, Verdict, Within,
-        Witness,
+        Quantity, RangeSupport, Record, Relation, Rule, Schedule, Settlement, Shown, Standing, Support, Tested, Value, Verdict,
+        Within, Witness,
     },
 };
 use acts::FAMILIES;
@@ -400,6 +400,10 @@ struct Maps<'a> {
     amounts: Index<'a, super::values::PriorAmounts>,
     acts: Index<'a, Act>,
 
+    // The events of either list by Accept (´tab:pntrade:tests´).
+    persistent: Index<'a, Settlement>,
+    fresh: Index<'a, Settlement>,
+
     rules: Index<'a, Rule>,
     families: Index<'a, Key>,
     coordinates: Index<'a, Coordinate>,
@@ -418,6 +422,8 @@ impl<'a> Maps<'a> {
             prior: sorted(account, &causes.entering.prior, |row| (&row.identity, None))?,
             amounts: sorted(account, &causes.entering.prior_amounts, |row| (&row.actor, None))?,
             acts: sorted(account, &causes.entering.current, |row| (&row.identity, None))?,
+            persistent: sorted(account, &causes.entering.persistent_settlements, |row| (&row.accept, None))?,
+            fresh: sorted(account, &causes.entering.new_settlements, |row| (&row.accept, None))?,
             rules: sorted(account, &causes.controller.rules, |row| (&row.name, None))?,
             families: sorted(account, &profile.families, |key| (key, None))?,
             coordinates: sorted(account, &profile.coordinates, |row| (&row.family, Some(&row.name)))?,

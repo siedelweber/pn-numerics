@@ -1896,3 +1896,292 @@ fn lost_history() {
     assert_eq!(stop.fault.predicate, "identity");
     assert_eq!(check.findings.last().unwrap().subject, Some(key(Key::ACTOR, "B")));
 }
+
+// The families beyond the first two and their coordinates, written down a second time to notice a slip in the table.
+const MORE: &[(&str, &[&str])] = &[
+    ("Reference", &["enthusiasm", "effort"]),
+    ("Invitation", &["urgency", "formality"]),
+    ("Publish", &["attachment"]),
+    ("Owner", &["attachment"]),
+    ("Affinity", &["association", "attraction"]),
+    ("Join Request", &["urgency", "formality"]),
+    ("Tag", &["relevance", "confidence"]),
+    ("Review", &["enthusiasm", "effort"]),
+    ("Send", &["importance"]),
+    ("Bid", &["generosity", "urgency"]),
+    ("Participant", &["interactivity", "responsibility"]),
+    ("Withdraw", &[]),
+    ("Rescind", &[]),
+    ("Leave", &[]),
+    ("De-invite", &[]),
+];
+
+fn declare_all(c: &mut Causes) {
+    let profile = &mut c.standing;
+    for &(family, names) in MORE {
+        let family = key(Key::DECLARATION, family);
+        profile.families.push(family.clone());
+        let mut mass = profile.masses[0].clone();
+        mass.family = family.clone();
+        profile.masses.push(mass);
+        for name in names {
+            let mut row = profile.coordinates[0].clone();
+            row.family = family.clone();
+            row.name = key(Key::DECLARATION, name);
+            profile.coordinates.push(row);
+        }
+    }
+}
+
+fn allocation_rows(rows: &[super::Finding]) -> impl Iterator<Item = &Cell> + Clone {
+    rows.iter().flat_map(|row| match &row.detail {
+        Some(Detail::Allocation(cells, _, _)) => cells.as_slice(),
+        _ => &[],
+    })
+}
+
+// In place of the Opinion c, B invites PA through Chat C. The act stores T before A.
+fn invitation(c: &mut Causes) {
+    use crate::epoch::values::Incidence;
+    let act = c.entering.current.last_mut().unwrap();
+    act.family = key(Key::DECLARATION, "Invitation");
+    for (row, name) in act.mandatory.iter_mut().zip(["urgency", "formality"]) {
+        row.name = key(Key::DECLARATION, name);
+    }
+    act.incidence[0].role = key(Key::ROLE, "T");
+    act.incidence[0].position = 1;
+    act.incidence.push(Incidence {
+        role: key(Key::ROLE, "A"),
+        endpoint: key(Key::CHAT, "C"),
+        position: 0,
+    });
+}
+
+// The field and the reason of the first refusal up to the settings.
+fn reading(causes: &Causes) -> Option<(&'static str, &'static str)> {
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    let stop = check.through_settings(causes, &empty_record(causes)).err()?;
+    Some((stop.fault.place.field, stop.fault.predicate))
+}
+
+// The causes at t and v of (´ex:pntrade:wait´) and (´ex:pntrade:reply´). B stands first in F.
+fn sale(reply: bool) -> Causes {
+    use crate::epoch::values::{Completion, Named, PriorAmounts, Settlement};
+    let mut c = taking_back(false);
+    declare_all(&mut c);
+    invitation(&mut c);
+    let now = &c.frame.current;
+    let list = &mut c.entering.current;
+    for row in &mut c.entering.completed {
+        row.amount.number.0 = if row.actor == key(Key::ACTOR, "B") { "80/37" } else { "43/37" }.into();
+    }
+    for (row, name) in list.iter_mut().zip(["reg-b", "reg-a"]) {
+        row.identity = key(Key::ACT, name);
+        let anchor = c.frame.anchors.iter_mut().find(|r| r.actor == row.author).unwrap();
+        anchor.registration = row.identity.clone();
+    }
+    let bid = &mut list[2];
+    bid.identity = key(Key::ACT, "b");
+    bid.family = key(Key::DECLARATION, "Bid");
+    bid.target = key(Key::OFFER, "O");
+    bid.incidence[0].endpoint = bid.target.clone();
+    bid.incidence[1].endpoint = key(Key::ITEM, "I");
+    for (row, name) in bid.mandatory.iter_mut().zip(["generosity", "urgency"]) {
+        row.name = key(Key::DECLARATION, name);
+    }
+    let mut half = list[1].clone();
+    half.identity = key(Key::ACT, "a");
+    half.family = key(Key::DECLARATION, "Accept");
+    half.target = key(Key::ACTOR, "B");
+    half.incidence[0].endpoint = half.target.clone();
+    half.act_references.push(key(Key::ACT, "b"));
+    half.mandatory = ["comfort", "equity"]
+        .map(|name| Named {
+            name: key(Key::DECLARATION, name),
+            value: ratio("1/4", now),
+        })
+        .into();
+    list.push(half.clone());
+    if reply {
+        let past = key(Key::BOUNDARY, "t");
+        c.entering.prior = std::mem::take(list);
+        for act in &mut c.entering.prior {
+            act.completion = Completion::Complete(past.clone());
+            for row in &mut act.mandatory {
+                row.value.vintage = past.clone();
+            }
+        }
+        for row in &c.entering.completed {
+            let mut debit = row.amount.clone();
+            debit.number.0 = "6/37".into();
+            c.entering.prior_amounts.push(PriorAmounts {
+                actor: row.actor.clone(),
+                gross: row.amount.clone(),
+                debit,
+            });
+        }
+        let buyer = c
+            .entering
+            .completed
+            .iter_mut()
+            .find(|r| r.actor == key(Key::ACTOR, "B"))
+            .unwrap();
+        buyer.amount.number.0 = "160/37".into();
+        half.family = key(Key::DECLARATION, "Ratify");
+        half.author = key(Key::ACTOR, "B");
+        half.source = half.author.clone();
+        half.target = key(Key::ACTOR, "A");
+        half.incidence[0].endpoint = half.target.clone();
+        half.act_references.push(key(Key::ACT, "a"));
+        for (id, amount) in [("s", "1/2"), ("r", "1")] {
+            half.identity = key(Key::ACT, id);
+            for row in &mut half.mandatory {
+                row.value = ratio(amount, now);
+            }
+            list.push(half.clone());
+        }
+        c.entering.new_settlements.push(Settlement {
+            accept: key(Key::ACT, "a"),
+            ratify: key(Key::ACT, "r"),
+            item: key(Key::ITEM, "I"),
+            seller: key(Key::ACTOR, "A"),
+            buyer: key(Key::ACTOR, "B"),
+            boundary: now.clone(),
+        });
+    }
+    c
+}
+
+// The field, its row and the reason of the first refusal by the tests of the events alone.
+fn judged(c: &Causes) -> Option<(&'static str, Option<u32>, &'static str)> {
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    let maps = Maps::index(&mut check.account, c).ok().unwrap();
+    let fault = super::acts::events(&mut check.account, c, &maps).err()?.fault;
+    Some((fault.place.field, fault.place.row, fault.predicate))
+}
+
+/// Claim: The Ratify has to name the Accept, and both the Bid, whichever list holds the act (´conv:pntrade:links´).
+/// Evidence: The Ratify completes now and stands among the new acts, then among the prior ones
+/// (´alg:pnsecond:completion´). The event is new both times, so a place taken from its list instead of the list of the
+/// act shows a wrong act.
+/// ´claim:pntrade:event-links´
+/// ´test:unit:event-links´
+#[test]
+fn event_links() {
+    let mut c = sale(true);
+    assert_eq!(judged(&c), None);
+    let whole = c.entering.current[1].act_references.clone();
+    c.entering.current[1].act_references.retain(|id| *id != key(Key::ACT, "a"));
+    assert_eq!(judged(&c), Some(("Entering.current.act-references", Some(1), "missing")));
+    let ratify = c.entering.current.pop().unwrap();
+    c.entering.prior.push(ratify);
+    assert_eq!(judged(&c), Some(("Entering.prior.act-references", Some(4), "missing")));
+    c.entering.prior[4].act_references = whole;
+    assert_eq!(judged(&c), None);
+    for index in [3, 4] {
+        let mut changed = c.clone();
+        let named = &mut changed.entering.prior[index].act_references;
+        named.retain(|id| *id != key(Key::ACT, "b"));
+        assert_eq!(judged(&changed), Some(("Entering.new-settlements.item", Some(0), "bid")));
+    }
+}
+
+/// Claim: Every lawful form of a sale passes (´conv:pntrade:links´), (´tab:pntrade:variants´).
+/// Evidence: Both acts name an older Ratify and a Bid for a different Item before the Bid that fits, and the Ratify also
+/// a second Accept. Trying only the first common act, or refusing any but a Bid, breaks the sale. So does a test that
+/// seller and buyer differ.
+/// ´claim:pntrade:event-choices´
+/// ´test:unit:event-choices´
+#[test]
+fn event_choices() {
+    let mut c = sale(true);
+    let mut other = c.entering.prior[2].clone();
+    other.identity = key(Key::ACT, "e");
+    other.incidence[1].endpoint = key(Key::ITEM, "J");
+    let mut second = c.entering.prior[3].clone();
+    second.identity = key(Key::ACT, "c");
+    c.entering.prior.extend([other, second]);
+    c.entering.prior[3].act_references = ["s", "e", "b"].map(|id| key(Key::ACT, id)).into();
+    c.entering.current[1].act_references = ["c", "s", "e", "b", "a"].map(|id| key(Key::ACT, id)).into();
+    for item in ["I", "J"] {
+        c.entering.new_settlements[0].item = key(Key::ITEM, item);
+        assert_eq!(judged(&c), None, "{item}");
+    }
+    c.entering.new_settlements[0].item = key(Key::ITEM, "K");
+    assert_eq!(judged(&c), Some(("Entering.new-settlements.item", Some(0), "bid")));
+
+    let mut c = sale(true);
+    let alone = key(Key::ACTOR, "A");
+    c.entering.prior[2].author = alone.clone();
+    c.entering.prior[3].target = alone.clone();
+    c.entering.current[1].author = alone.clone();
+    c.entering.new_settlements[0].buyer = alone;
+    assert_eq!(judged(&c), None);
+}
+
+/// Claim: Seller and buyer are each compared with both acts, and the Bid with the buyer (´tab:pntrade:tests´).
+/// Evidence: One Actor is changed at a time. A comparison that is left out, or made with the other act, passes one.
+/// ´claim:pntrade:event-parties´
+/// ´test:unit:event-parties´
+#[test]
+fn event_parties() {
+    type Party = fn(&mut crate::epoch::values::Entering) -> &mut Key;
+    let changes: [(Party, &str, &str); 5] = [
+        (|e| &mut e.prior[3].author, "Entering.new-settlements.seller", "party"),
+        (|e| &mut e.current[1].target, "Entering.new-settlements.seller", "party"),
+        (|e| &mut e.current[1].author, "Entering.new-settlements.buyer", "party"),
+        (|e| &mut e.prior[3].target, "Entering.new-settlements.buyer", "party"),
+        (|e| &mut e.prior[2].author, "Entering.new-settlements.item", "bid"),
+    ];
+    for (actor, field, why) in changes {
+        let mut c = sale(true);
+        *actor(&mut c.entering) = key(Key::ACTOR, "C");
+        assert_eq!(judged(&c), Some((field, Some(0), why)));
+    }
+}
+
+/// Claim: One event is finished before the next, in the order of the Accepts (´tab:pntrade:tests´).
+/// Evidence: The first row lacks its Accept, which sorts last. The second then gets a wrong seller. Going through the
+/// rows as supplied, or through all identities before any party, still shows the absent act. At last the second row has
+/// its two acts exchanged, and both are there.
+/// ´claim:pntrade:event-order´
+/// ´test:unit:event-order´
+#[test]
+fn event_order() {
+    let mut c = sale(true);
+    let mut absent = c.entering.new_settlements[0].clone();
+    absent.accept = key(Key::ACT, "z");
+    c.entering.new_settlements.insert(0, absent);
+    assert_eq!(judged(&c), Some(("Entering.new-settlements.accept", Some(0), "missing")));
+    c.entering.new_settlements[1].seller = key(Key::ACTOR, "B");
+    assert_eq!(judged(&c), Some(("Entering.new-settlements.seller", Some(1), "party")));
+    let event = &mut c.entering.new_settlements[1];
+    std::mem::swap(&mut event.accept, &mut event.ratify);
+    assert_eq!(judged(&c), Some(("Entering.new-settlements.accept", Some(1), "family")));
+}
+
+/// Claim: The list dates the sale, and its completion dates each act (´tab:pntrade:tests´).
+/// Evidence: A new event has an older Accept, and the same sale carried over needs both acts in the past. An Accept that
+/// completes now reaches the last of these tests only when the Ratify agrees with the event.
+/// ´claim:pntrade:event-boundaries´
+/// ´test:unit:event-boundaries´
+#[test]
+fn event_boundaries() {
+    use crate::epoch::values::Completion;
+    let past = key(Key::BOUNDARY, "t");
+    let mut c = sale(true);
+    c.entering.new_settlements[0].boundary = past.clone();
+    assert_eq!(judged(&c), Some(("Entering.new-settlements.boundary", Some(0), "boundary")));
+    let mut c = sale(true);
+    c.entering.persistent_settlements = std::mem::take(&mut c.entering.new_settlements);
+    let refused = Some(("Entering.persistent-settlements.boundary", Some(0), "boundary"));
+    assert_eq!(judged(&c), refused);
+    c.entering.persistent_settlements[0].boundary = past.clone();
+    assert_eq!(judged(&c), refused);
+    c.entering.current[1].completion = Completion::Complete(past);
+    assert_eq!(judged(&c), None);
+    c.entering.prior[3].completion = Completion::Complete(c.frame.current.clone());
+    assert_eq!(judged(&c), refused);
+}

@@ -2,7 +2,7 @@
 
 use super::super::{
     ordering::{compare_leg, legs},
-    values::{Act, Incidence},
+    values::{Act, Incidence, Settlement},
 };
 use super::{
     ANY_NODE, Account, Causes, Checked, Comparison, Completion, FindingState, Index, Key, Maps, Operand, Place, Relation, Shown,
@@ -132,12 +132,14 @@ impl<'a> Maps<'a> {
             .chain(self.acts.rows().iter().map(|&(i, a)| (false, i, a)))
     }
 
-    // No identity stands in both lists by now.
-    fn lookup(&self, account: &mut Account, key: &Key) -> Checked<Option<(usize, &'a Act)>> {
-        if let Some(row) = self.prior.find(account, (key, None))? {
-            return Ok(Some(row));
+    // No identity stands in both lists by now. Like the catalogue, the answer says which list holds the act.
+    fn lookup(&self, account: &mut Account, key: &Key) -> Checked<Option<(bool, usize, &'a Act)>> {
+        for (prior, list) in [(true, &self.prior), (false, &self.acts)] {
+            if let Some((index, act)) = list.find(account, (key, None))? {
+                return Ok(Some((prior, index, act)));
+            }
         }
-        Ok(self.acts.find(account, (key, None))?)
+        Ok(None)
     }
 }
 
@@ -359,14 +361,15 @@ pub(super) fn bindings(account: &mut Account, causes: &Causes, maps: &Maps<'_>, 
     nonnegative(account, maps, evidence)?;
     ranges(account, maps, evidence)?;
     anchors(account, causes, maps)?;
-    legs_and_targets(account, causes, maps)
+    legs_and_targets(account, causes, maps)?;
+    events(account, causes, maps)
 }
 
 fn anchors(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
     for &(i, anchor) in maps.anchors.rows() {
         account.visit()?;
         // Coverage has found the act of every anchor.
-        let Some((_, act)) = maps.lookup(account, &anchor.registration)? else {
+        let Some((.., act)) = maps.lookup(account, &anchor.registration)? else {
             return Err(mistake(account, at(field(BINDINGS), i)));
         };
         if !account.equal(&act.family.bytes, b"Registration")?
@@ -655,6 +658,109 @@ fn ranges(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>
                     super::witness(account, evidence, test)?;
                     return coordinate(account, place, "range", &act.family, &row.name);
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+// The fields of an event in its own list, in the order of a row (´tab:pntrade:tests´).
+fn places(old: bool, index: usize) -> [Place; 6] {
+    let names = if old {
+        [
+            "Entering.persistent-settlements.accept",
+            "Entering.persistent-settlements.ratify",
+            "Entering.persistent-settlements.item",
+            "Entering.persistent-settlements.seller",
+            "Entering.persistent-settlements.buyer",
+            "Entering.persistent-settlements.boundary",
+        ]
+    } else {
+        [
+            "Entering.new-settlements.accept",
+            "Entering.new-settlements.ratify",
+            "Entering.new-settlements.item",
+            "Entering.new-settlements.seller",
+            "Entering.new-settlements.buyer",
+            "Entering.new-settlements.boundary",
+        ]
+    };
+    names.map(|name| at(field(name), index))
+}
+
+// The act that an event names, with the list that holds it. The event itself may stand in the other one.
+fn named<'a>(
+    account: &mut Account,
+    maps: &Maps<'a>,
+    place: Place,
+    id: &Key,
+    family: &'static str,
+) -> Checked<(bool, usize, &'a Act)> {
+    let Some(found) = maps.lookup(account, id)? else {
+        one(account, place, "missing", FindingState::Contradicted, id)?;
+        return Err(mistake(account, place));
+    };
+    let (.., act) = found;
+    if !account.equal(&act.family.bytes, family.as_bytes())? {
+        let expected = declared(account, family)?;
+        key_pair(account, place, "family", FindingState::Contradicted, &expected, &act.family)?;
+    }
+    Ok(found)
+}
+
+// A reference has no role, so every act that both name is a candidate, and one that fits is enough
+// (´conv:pntrade:links´).
+fn common_bid(account: &mut Account, maps: &Maps<'_>, sale: &Settlement, accept: &Act, links: &Index<'_, Key>) -> Checked<bool> {
+    for id in &accept.act_references {
+        account.visit()?;
+        if links.find(account, (id, None))?.is_some()
+            && let Some((.., bid)) = maps.lookup(account, id)?
+            && account.equal(&bid.family.bytes, b"Bid")?
+            && account.same(&bid.author, &sale.buyer)?
+        {
+            for leg in &bid.incidence {
+                account.visit()?;
+                if account.equal(&leg.role.bytes, b"A")? && account.same(&leg.endpoint, &sale.item)? {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Each event to its end before the next, after all acts have passed their own tests (´tab:pntrade:tests´).
+pub(super) fn events(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
+    let now = &causes.frame.current;
+    for (old, order) in [(true, &maps.persistent), (false, &maps.fresh)] {
+        for &(index, sale) in order.rows() {
+            account.visit()?;
+            let [a, r, item, seller, buyer, boundary] = places(old, index);
+            let (.., accept) = named(account, maps, a, &sale.accept, "Accept")?;
+            let (prior, row, ratify) = named(account, maps, r, &sale.ratify, "Ratify")?;
+            both(account, seller, "party", &accept.author, &sale.seller)?;
+            both(account, seller, "party", &ratify.target, &sale.seller)?;
+            both(account, buyer, "party", &ratify.author, &sale.buyer)?;
+            both(account, buyer, "party", &accept.target, &sale.buyer)?;
+            // The list dates an event: a new one now, a persistent one neither now nor at the next boundary.
+            let when = &sale.boundary;
+            if account.same(when, now)? == old || (old && account.same(when, &causes.frame.successor)?) {
+                return one(account, boundary, "boundary", FindingState::Contradicted, when);
+            }
+            let (Completion::Complete(start), Completion::Complete(end)) = (&accept.completion, &ratify.completion) else {
+                return Err(mistake(account, boundary));
+            };
+            both(account, boundary, "boundary", end, when)?;
+            if old && account.same(start, now)? {
+                return key_pair(account, boundary, "boundary", FindingState::Contradicted, start, when);
+            }
+            let links = sorted(account, &ratify.act_references, |id| (id, None))?;
+            if links.find(account, (&sale.accept, None))?.is_none() {
+                let place = at(field(path(prior, "Entering.current.act-references")), row);
+                return one(account, place, "missing", FindingState::Contradicted, &sale.accept);
+            }
+            if !common_bid(account, maps, sale, accept, &links)? {
+                return one(account, item, "bid", FindingState::Contradicted, &sale.item);
             }
         }
     }
