@@ -1,4 +1,4 @@
-//! Writer displays, stamps and admission (´alg:pnfirst:gates´), (´alg:pnfirst:views´).
+//! Displays, stamps and admission (´alg:pnfirst:gates´), (´alg:pnfirst:views´). Who counts where says (´tab:pnsecond:who´).
 
 use std::cmp::Ordering;
 
@@ -42,7 +42,17 @@ pub(super) fn at_most(
     Ok((passes, evidence(account, left, right, verdict)?))
 }
 
-// Balances against the price and the three benchmarks (´alg:pnfirst:views´).
+// A writer has a current act. Without history coverage has already proved this for every participant (´tab:pnsecond:who´).
+fn silent(a: &mut Account, s: &Subject<'_>, actor: &Key) -> Result<bool, Fault> {
+    Ok(!s.maps.history.rows().is_empty() && s.maps.writers.find(a, (actor, None))?.is_none())
+}
+
+// Room for the writers before anybody has counted them. They are at most the participants and at most the current acts.
+fn writer_bound(s: &Subject<'_>, ledger: &Ledger) -> usize {
+    ledger.authors.len().min(s.maps.acts.rows().len())
+}
+
+// Everybody's balance against the price, and the three benchmarks of each writer (´alg:pnfirst:views´).
 pub(super) fn displays(
     a: &mut Account,
     s: &Subject<'_>,
@@ -50,7 +60,7 @@ pub(super) fn displays(
     threshold: &Value,
 ) -> Result<(Vec<Personal>, Vec<Benchmarks>), Fault> {
     let mut balances = rows::<Personal>(a, ledger.authors.len())?;
-    let mut benchmarks = rows::<Benchmarks>(a, ledger.authors.len())?;
+    let mut benchmarks = rows::<Benchmarks>(a, writer_bound(s, ledger))?;
     let price = current(a, s, &s.quantities.per_act, &s.price)?;
     for (author, (i, _)) in ledger.authors.iter().zip(s.maps.funding.rows()) {
         a.visit()?;
@@ -62,6 +72,9 @@ pub(super) fn displays(
             actor: a.keep(actor)?,
             comparison,
         });
+        if silent(a, s, actor)? {
+            continue;
+        }
         let h = producer::read(loc, &columns.count.number, a)?;
         let debit = producer::read(loc, &columns.debit.number, a)?;
         let level = |a: &mut Account, limit: &Value, column| {
@@ -116,9 +129,10 @@ fn standing_minimum(
     Ok((pass, Comparison::Tested(test)))
 }
 
-// Rung zero has no attempt and its fence is exactly zero, so there the certificate is 0 ≤ 1 (´alg:pnfirst:gates´).
+// Rung zero has no attempt and its fence is exactly zero, so there the certificate is 0 ≤ 1 (´alg:pnfirst:gates´). A selected
+// strength needs its proof without new acts too, so only an epoch without participants has none (´alg:pnsecond:gates´).
 fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(bool, Comparison), Fault> {
-    if s.maps.acts.rows().is_empty() {
+    if s.maps.funding.rows().is_empty() {
         return Ok((true, Comparison::Empty("no acts")));
     }
     let loc = place(Input, CURRENT);
@@ -151,20 +165,9 @@ fn aggregate(a: &mut Account, now: &Key, lower: Number, upper: Option<Number>) -
     support(a, now, &Quantity::Ratio, lower, upper)
 }
 
-// Everything that needs the standing: certificate, stamps, safety, mean and door (´alg:pnfirst:gates´).
-pub(super) fn gates(
-    a: &mut Account,
-    s: &Subject<'_>,
-    solution: Solution,
-    threshold: &Value,
-    count: &producer::Number,
-    ledger: &Ledger,
-) -> Result<(Admission, bool), Fault> {
+fn stamps_for(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<Vec<Stamp>, Fault> {
     let loc = place(Input, CURRENT);
     let mut stamps = rows::<Stamp>(a, s.maps.acts.rows().len())?;
-    let mut thresholds = rows::<Thresholds>(a, ledger.authors.len())?;
-    let mut safety = rows::<Personal>(a, ledger.authors.len())?;
-    let (mut passes, certificate) = certify(a, s, &solution)?;
     let ordered = sorted(a, &solution.standing, |r| (&r.actor, None))?;
     for (_, act) in s.maps.acts.rows() {
         a.visit()?;
@@ -177,18 +180,38 @@ pub(super) fn gates(
             reduced: a.keep(&person.reduced)?,
         });
     }
+    Ok(stamps)
+}
+
+// Everything that needs the standing: certificate, stamps, safety, mean and door (´alg:pnfirst:gates´).
+pub(super) fn gates(
+    a: &mut Account,
+    s: &Subject<'_>,
+    solution: Solution,
+    threshold: &Value,
+    count: &producer::Number,
+    ledger: &Ledger,
+) -> Result<(Admission, bool), Fault> {
+    let loc = place(Input, CURRENT);
+    let mut thresholds = rows::<Thresholds>(a, ledger.authors.len())?;
+    let mut safety = rows::<Personal>(a, writer_bound(s, ledger))?;
+    let (mut passes, certificate) = certify(a, s, &solution)?;
+    let stamps = stamps_for(a, s, &solution)?;
+    // Both comparisons are shown for everybody, but only a writer has to pass the first one (´tab:pnsecond:who´).
     for (person, (i, _)) in solution.standing.iter().zip(s.maps.funding.rows()) {
         a.visit()?;
         let actor = &person.actor;
         let rate = &person.reduced;
         let field = at(place(Input, FUNDS), *i);
         let (safe, wall) = standing_minimum(a, field, actor, rate, &s.causes.present.wall)?;
-        passes &= safe;
         let (_, door) = standing_minimum(a, field, actor, rate, threshold)?;
-        safety.push(Personal {
-            actor: a.keep(actor)?,
-            comparison: a.keep(&wall)?,
-        });
+        if !silent(a, s, actor)? {
+            passes &= safe;
+            safety.push(Personal {
+                actor: a.keep(actor)?,
+                comparison: a.keep(&wall)?,
+            });
+        }
         thresholds.push(Thresholds {
             actor: a.keep(actor)?,
             wall,
@@ -203,9 +226,12 @@ pub(super) fn gates(
     } else {
         // Both tables follow funding keys. Only the private sum forms weighted products (´alg:pnwidth:start´).
         let permit = producer::reserve_wide(a)?;
-        let mut writers = rows::<_>(a, ledger.authors.len())?;
+        let mut writers = rows::<_>(a, writer_bound(s, ledger))?;
         for (author, person) in ledger.authors.iter().zip(&solution.standing) {
             a.visit()?;
+            if silent(a, s, &author.actor)? {
+                continue;
+            }
             writers.push((&author.actor, &person.reduced, &author.columns.added));
         }
         let (lower, upper) = sum_ends(a, &permit, &writers, &ledger.total.added)?;

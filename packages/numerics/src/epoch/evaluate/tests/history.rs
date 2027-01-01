@@ -164,3 +164,96 @@ fn evaluate_clip() -> Result<(), Fault> {
     assert_eq!(cell.coordinates, pair(&c, "1", "1"));
     Ok(())
 }
+
+fn judged(c: &Causes) -> Result<(Assessment, bool), Fault> {
+    let mut a = Account::new(Operation::Evaluate, wide());
+    a.open()?;
+    let subject = request::prepared(&mut a, c, false)?;
+    assess(&mut a, &subject, standing::solve)
+}
+
+// The balance against the price, then the standing against wall and door, of the person in this row.
+fn shown(answer: &Assessment, row: usize) -> [Verdict; 3] {
+    let AfterSolvency::Judged(result) = &answer.after else {
+        panic!("without solvency there is no standing")
+    };
+    let balance = &answer.balances[row];
+    let standing = &result.thresholds[row];
+    assert_eq!(standing.actor, balance.actor);
+    [&balance.comparison, &standing.wall, &standing.door].map(|display| {
+        let Comparison::Tested(test) = display else {
+            panic!("a display compares two numbers")
+        };
+        test.verdict.clone()
+    })
+}
+
+/// Claim: A prior-only epoch still proves the chosen rung and still shows everybody (´alg:pnsecond:gates´).
+/// Evidence: Two singleton hulls make the certificate exact. The same empty current list leaves
+/// no stamps, no mean and no door test. An empty participant list alone excuses the certificate.
+/// Both silent persons keep their three displays (´tab:pnsecond:who´).
+/// ´claim:pnsecond:evaluate-silence´
+/// ´test:unit:evaluate-silence´
+#[test]
+fn evaluate_silence() -> Result<(), Fault> {
+    let c = history();
+    let (answer, pass) = judged(&c)?;
+    assert!(pass);
+    assert_eq!(answer.balances.len(), 2);
+    for row in 0..2 {
+        assert_eq!(shown(&answer, row), [Verdict::Pass, Verdict::Pass, Verdict::Pass]);
+    }
+    assert_eq!(answer.benchmarks.len(), 0);
+    assert_eq!(answer.slack.number, fraction("4"));
+    let AfterSolvency::Judged(result) = answer.after else {
+        panic!("both opening balances are solvent")
+    };
+    assert_eq!(result.solution.standing.len(), 2);
+    assert_eq!(result.solution.rung.number, fraction("1"));
+    assert_eq!(result.solution.width, aggregate(&c, "0"));
+    assert!(matches!(result.certificate, Comparison::Tested(_)));
+    assert_eq!(result.safety.len(), 0);
+    assert_eq!(result.thresholds.len(), 2);
+    assert_eq!(result.stamps.len(), 0);
+    assert_eq!(result.stamp_sum, aggregate(&c, "0"));
+    assert_eq!(result.headroom, aggregate(&c, "0"));
+    assert_eq!(result.mean, None);
+    assert_eq!(result.door, Comparison::Empty("no acts"));
+    Ok(())
+}
+
+/// Claim: Only the writer needs safety, even when the silent actor fails the wall (´tab:pnsecond:who´).
+/// Evidence: B retains standing zero. An unconditional personal test or an unweighted mean would
+/// include B, and charging either old registration would change the expected benchmark. All three displays show
+/// that B fails, and the epoch passes all the same.
+/// ´claim:pnsecond:evaluate-writer´
+/// ´test:unit:evaluate-writer´
+#[test]
+fn evaluate_writer() -> Result<(), Fault> {
+    let mut c = history();
+    c.entering.completed[0].amount.number = fraction("3/37");
+    let mut update = c.entering.prior[1].clone();
+    update.identity = key(Key::ACT, "c");
+    c.entering.current.push(update);
+    let (answer, pass) = judged(&c)?;
+    assert!(pass);
+    assert_eq!(answer.balances.len(), 2);
+    assert_eq!(shown(&answer, 0), [Verdict::Pass, Verdict::Pass, Verdict::Pass]);
+    assert_eq!(shown(&answer, 1), [Verdict::Fail, Verdict::Fail, Verdict::Fail]);
+    assert_eq!(answer.benchmarks.len(), 1);
+    assert_eq!(answer.benchmarks[0].actor, key(Key::ACTOR, "A"));
+    assert_eq!(answer.benchmarks[0].payment.number, fraction("6/37"));
+    assert_eq!(answer.benchmarks[0].wall.number, fraction("12/37"));
+    assert_eq!(answer.benchmarks[0].door.number, fraction("43/37"));
+    let AfterSolvency::Judged(result) = answer.after else {
+        panic!("both balances are nonnegative")
+    };
+    assert_eq!(result.solution.standing[1].reduced, aggregate(&c, "0"));
+    assert_eq!(result.safety.len(), 1);
+    assert_eq!(result.safety[0].actor, key(Key::ACTOR, "A"));
+    assert_eq!(result.thresholds.len(), 2);
+    assert_eq!(result.stamps.len(), 1);
+    assert_eq!(result.stamp_sum, aggregate(&c, "1"));
+    assert_eq!(result.mean, Some(aggregate(&c, "1")));
+    Ok(())
+}
