@@ -1659,6 +1659,29 @@ fn silent_certificate() {
     assert!(matches!(end[2].evidence.as_slice(), [Comparison::Empty("no acts")]));
 }
 
+/// Claim: A held price may start a complete epoch without writers (´tab:pnsecond:who´).
+/// Evidence: Width vanishes in both isolated profiles. Dropping the catalogue would also give zero width,
+/// but would lose both persons, and skipping the certificate would lose its operands.
+/// ´claim:pnsecond:quiet-call´
+/// ´test:unit:quiet-call´
+#[test]
+fn quiet_call() {
+    let causes = carried_registrations();
+    let mut record = empty_record(&causes);
+    record.causes.entering.prior.reverse();
+    record.causes.entering.prior_amounts.reverse();
+    let result = run(&causes, &record, AMPLE).result;
+    let Conclusion::Valid(ledger, standing, _) = result.conclusion else {
+        panic!("{:?}", result.findings.last())
+    };
+    assert_eq!(ledger.authors.len(), 2);
+    assert_eq!(standing.len(), 2);
+    assert_eq!(ledger.total.prior_count.number.0, "2");
+    assert_eq!(ledger.total.debit.number.0, "6/37");
+    assert_eq!(ledger.total.charge.number.0, "0");
+    assert_eq!(ledger.total.balance.number.0, "0");
+}
+
 /// Write the separate declarations of (´ex:pnsecond:causes´), including the carried price at the later instant.
 fn taking_back(later: bool) -> Causes {
     use crate::epoch::{
@@ -1713,6 +1736,91 @@ fn taking_back(later: bool) -> Causes {
         c.present.price = PriceForm::Supplied(value(Quantity::AmountPerAct(c.frame.unit.clone()), "33/370", now, now));
     }
     c
+}
+
+/// The two hand images are fixed before any calculation (´ex:pnsecond:first´), (´ex:pnsecond:second´).
+fn hand(c: &Causes, later: bool) -> super::Record {
+    use crate::epoch::{
+        fixtures::fraction,
+        values::{Image, RangeSupport, ZeroRow},
+    };
+    let mut record = empty_record(c);
+    if !later {
+        let now = &c.frame.current;
+        let range = |lo, hi| RangeSupport {
+            quantity: Quantity::Ratio,
+            boundary: now.clone(),
+            vintage: now.clone(),
+            lower: fraction(lo),
+            upper: fraction(hi),
+        };
+        record.attempts[0].mc = Support::Range(Box::new(range("7", "8")));
+        record.image = Image::ZeroAnchor(vec![
+            ZeroRow {
+                actor: key(Key::ACTOR, "A"),
+                range: range("49/100", "1/2"),
+            },
+            ZeroRow {
+                actor: key(Key::ACTOR, "B"),
+                range: range("1", "1"),
+            },
+        ]);
+    }
+    record
+}
+
+/// Claim: Opposite Opinions cancel without a second payment for c (´tab:pnsecond:ledger´).
+/// Evidence: The two supplied records require different image tags. Omitting either Opinion, repricing history, asking
+/// silent A for safety or counting the earlier acts of B at the door changes a displayed figure or defeats delivery.
+/// ´claim:pnsecond:hand-deliveries´
+/// ´test:unit:hand-deliveries´
+#[test]
+fn hand_deliveries() {
+    for later in [false, true] {
+        let causes = taking_back(later);
+        let mut record = hand(&causes, later);
+        record.causes.entering.prior.reverse();
+        record.causes.entering.current.reverse();
+        record.causes.entering.prior_amounts.reverse();
+        let reply = run(&causes, &record, AMPLE);
+        assert!(reply.receipt.usage.work > reply.receipt.child_work);
+        let Conclusion::Valid(ledger, standing, schedule) = reply.result.conclusion else {
+            panic!("later={later} {:?}", reply.result.findings.last())
+        };
+        assert_eq!(standing.len(), 2);
+        let total = &ledger.total;
+        assert_eq!(total.count.number.0, if later { "4" } else { "3" });
+        assert_eq!(total.added.number.0, if later { "1" } else { "3" });
+        assert_eq!(total.balance.number.0, if later { "707/370" } else { "2" });
+        assert_eq!(schedule.price.number.0, if later { "3/37" } else { "33/370" });
+        if later {
+            assert_eq!(ledger.acts.len(), 1);
+            assert_eq!(ledger.acts[0].act, key(Key::ACT, "d"));
+            let b = &ledger.authors[1].columns;
+            assert_eq!(b.prior_count.number.0, "2");
+            assert_eq!(b.prior_debit.number.0, "6/37");
+            assert_eq!(b.increment.number.0, "0");
+            assert_eq!(b.charge.number.0, "33/370");
+            assert_eq!(b.debit.number.0, "93/370");
+            assert_eq!(b.count.number.0, "3");
+            let safety: Vec<_> = reply.result.findings.iter().filter(|f| f.part == Part::Safety).collect();
+            assert_eq!(safety.len(), 1);
+            assert_eq!(safety[0].subject, Some(key(Key::ACTOR, "B")));
+            assert_eq!(
+                standing[0].reduced,
+                Support::Exact(Box::new(ratio("0", &causes.frame.current)))
+            );
+            assert_eq!(
+                standing[1].reduced,
+                Support::Exact(Box::new(ratio("707/1110", &causes.frame.current)))
+            );
+            let door = reply.result.findings.iter().find(|f| f.part == Part::Door).unwrap();
+            let [Comparison::Tested(sum)] = door.evidence.as_slice() else {
+                panic!("missing sum")
+            };
+            assert_eq!(sum.left, standing[1].reduced);
+        }
+    }
 }
 
 /// Claim: The cell keeps both supplied positions even with counts and order opposed (´alg:pnsecond:cells´).

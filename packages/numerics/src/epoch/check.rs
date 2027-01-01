@@ -231,18 +231,6 @@ impl Check {
         edition(account, record("Record.form"), &recorded.form, b"FirstRecord")?;
         // Keep the opening reserve free for explaining a refused row debit.
         account.row::<Finding>()?;
-        // Until the ledger and the gates know both lists, a call with a history ends here (´tab:pnsecond:pieces´).
-        for (key, path) in [
-            (
-                causes.entering.prior_amounts.first().map(|row| &row.actor),
-                "Entering.prior-amounts",
-            ),
-            (causes.entering.prior.first().map(|row| &row.identity), "Entering.prior"),
-        ] {
-            if let Some(key) = key {
-                one(account, at(field(path), 0), "form", FindingState::Unresolved, key)?;
-            }
-        }
         let maps = Maps::index(account, causes)?;
         let entries = fields(account, causes)?;
         kinds(account, causes, &entries, recorded, &maps)?;

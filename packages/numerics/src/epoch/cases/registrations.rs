@@ -307,9 +307,9 @@ pub(super) const ROWS: &[Row] = &[
     // R · a.family = Other; a.target = (4,i)
     Row::new("U3", "U3", "U3", "Entering.current.family", &[Some(0)], "Other", "name"),
     // R · prior + z A→PA
-    Row::new("U4", "U3", "U3", "Entering.prior", &[Some(0)], "z", "form"),
+    Row::new("U4", "C4", "C4", "Entering.prior-amounts", &[None], "A", "missing"),
     // R · prior-amounts + A 1 1
-    Row::new("U5", "U3", "U3", "Entering.prior-amounts", &[Some(0)], "A", "form"),
+    Row::new("U5", "C4", "C4", "Entering.prior-amounts", &[Some(0)], "A", "extra"),
     // R · persistent-settlements + i x y A B t
     Row::new("U6", "U3", "U3", "Entering.persistent-settlements", &[Some(0)], "i", "form"),
     // R · new-settlements + i x y A B t
@@ -542,8 +542,8 @@ pub(super) const FIELDS: &[(&str,&str,&str,&[Option<u32>])] = &[
     ("I22", "Entering.F", "Record.causes.Entering.F", &[Some(1)]),
     ("I23", "Entering.current.contextual", "Record.causes.Entering.current.contextual", &[Some(1)]),
     ("I24", "Frame.overrides", "Record.causes.Frame.overrides", &[Some(0)]),
-    ("I25", "Entering.prior", "Record.causes.Entering.prior", &[Some(0)]),
-    ("I26", "Entering.prior-amounts", "Record.causes.Entering.prior-amounts", &[Some(0)]),
+    ("I25", "Entering.prior", "Record.causes.Entering.prior", &[Some(0), Some(1)]),
+    ("I26", "Entering.prior-amounts", "Record.causes.Entering.prior-amounts", &[Some(0), Some(1)]),
     ("I27", "Entering.persistent-settlements", "Record.causes.Entering.persistent-settlements", &[Some(0)]),
     ("I28", "Entering.new-settlements", "Record.causes.Entering.new-settlements", &[Some(0)]),
     ("I29", "Entering.current.mandatory", "Record.causes.Entering.current.mandatory", &[Some(3)]),
@@ -907,8 +907,12 @@ fn variants(i: usize) -> &'static [(&'static str, &'static str, &'static str)] {
             ("copy vintage", "Bind", "binding"),
             ("copy number", "Bind", "binding"),
         ],
-        // Evaluate tests the Keys of both lists before it refuses them, and Check does not yet (´tab:pnsecond:pieces´).
-        25 | 26 => &[("copy", "Bind", "binding")],
+        25 | 26 => &[
+            ("wrong", "M2", "kind"),
+            ("unknown", "U2", "kind"),
+            ("duplicate", "M2", "duplicate"),
+            ("copy", "Bind", "binding"),
+        ],
         24 | 27 | 28 => &[
             ("wrong", "U3", "form"),
             ("unknown", "U3", "form"),
@@ -1095,7 +1099,12 @@ fn field_variants(
                 id,
                 eval,
                 class,
-                if class == "Bind" { copy } else { field },
+                match (i, mode) {
+                    (25, "wrong" | "unknown") => "Entering.prior.identity",
+                    (26, "wrong" | "unknown") => "Entering.prior-amounts.actor",
+                    _ if class == "Bind" => copy,
+                    _ => field,
+                },
                 offsets,
                 mode,
                 word,

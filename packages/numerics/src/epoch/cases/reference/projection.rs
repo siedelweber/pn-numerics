@@ -78,7 +78,8 @@ fn row(act: &Act) -> ActRow {
 }
 
 pub(super) fn project(causes: &Causes, numeric: &mut NumericContext) -> PreparationCauses {
-    assert_eq!(causes.entering.prior.len(), 0);
+    // This reference covers the first boundary only (´tab:pnsecond:ask´).
+    assert!(causes.entering.prior.is_empty() && causes.entering.prior_amounts.is_empty());
     let nu = numeraire(&causes.present.numeraire, numeric);
     // The closed declaration requires all nineteen families. Registration and Opinion, the two that occur here,
     // have one domain each, with weight and mass one as in the profile of both calls.

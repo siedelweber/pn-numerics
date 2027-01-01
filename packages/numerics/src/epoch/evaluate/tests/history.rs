@@ -82,8 +82,7 @@ fn evaluate_people() {
 
 fn books(c: &Causes) -> Result<accounts::Books, Fault> {
     let mut a = Account::new(Operation::Evaluate, wide());
-    a.open()?;
-    let subject = request::prepared(&mut a, c, false)?;
+    let subject = prepare(&mut a, c)?;
     accounts::account(&mut a, &subject)
 }
 
@@ -167,8 +166,7 @@ fn evaluate_clip() -> Result<(), Fault> {
 
 fn judged(c: &Causes) -> Result<(Assessment, bool), Fault> {
     let mut a = Account::new(Operation::Evaluate, wide());
-    a.open()?;
-    let subject = request::prepared(&mut a, c, false)?;
+    let subject = prepare(&mut a, c)?;
     assess(&mut a, &subject, standing::solve)
 }
 
@@ -256,4 +254,179 @@ fn evaluate_writer() -> Result<(), Fault> {
     assert_eq!(result.stamp_sum, aggregate(&c, "1"));
     assert_eq!(result.mean, Some(aggregate(&c, "1")));
     Ok(())
+}
+
+// Use one-byte tags throughout. The earlier Opinion retains its declaration even though its use moves.
+fn first() -> Causes {
+    let mut c = writers();
+    c.entering.current[0].identity = key(Key::ACT, "b");
+    c.entering.current[1].identity = key(Key::ACT, "a");
+    c.frame.anchors[0].registration = key(Key::ACT, "a");
+    c.frame.anchors[1].registration = key(Key::ACT, "b");
+    c.entering.completed[0].amount.number = fraction("80/37");
+    c.entering.completed[1].amount.number = fraction("3/37");
+    let mut act = opinion(&c, "c", "PA", "1", "1");
+    act.author = key(Key::ACTOR, "B");
+    act.source.clone_from(&act.author);
+    c.entering.current.push(act);
+    c
+}
+
+fn second(c: &Causes) -> Causes {
+    let mut next = c.clone();
+    let now = &c.frame.successor;
+    let then = key(Key::BOUNDARY, "2");
+    next.frame.current.clone_from(now);
+    next.frame.successor.clone_from(&then);
+    let present = &mut next.present;
+    present.boundary.clone_from(now);
+    present.representation.boundary.clone_from(now);
+    let PriceForm::Supplied(price) = &mut present.price else {
+        panic!("the price is supplied")
+    };
+    price.number = fraction("33/370");
+    present.wall.number = fraction("33/370");
+    for amount in [
+        &mut present.numeraire,
+        &mut present.wall,
+        &mut present.policy,
+        &mut present.capacity,
+        &mut present.representation.limit,
+        price,
+    ] {
+        amount.boundary.clone_from(now);
+        amount.vintage.clone_from(now);
+    }
+    let controller = &mut next.controller;
+    controller.next_boundary.clone_from(&then);
+    controller.next_representation.boundary.clone_from(&then);
+    for amount in [&mut controller.next_numeraire, &mut controller.next_representation.limit] {
+        amount.boundary.clone_from(&then);
+        amount.vintage.clone_from(&then);
+    }
+    // Move the remaining exact declarations with their common date.
+    for amount in [
+        &mut controller.floor,
+        &mut controller.full_strength,
+        &mut controller.deadband,
+        &mut controller.absolute_cap,
+        &mut controller.relative_cap,
+    ] {
+        amount.boundary.clone_from(now);
+        amount.vintage.clone_from(now);
+    }
+    let profile = &mut next.standing;
+    let fixed = [&mut profile.self_base, &mut profile.depth, &mut profile.margin];
+    for amount in fixed
+        .into_iter()
+        .chain(&mut profile.depth_masses)
+        .chain(&mut profile.hop_shape)
+        .chain(&mut profile.rungs)
+        .chain(profile.masses.iter_mut().map(|r| &mut r.value))
+        .chain(profile.weights.iter_mut().map(|r| &mut r.value))
+        .chain(profile.parameters.iter_mut().map(|r| &mut r.value))
+        .chain(profile.coordinates.iter_mut().flat_map(|r| [&mut r.lower, &mut r.upper]))
+    {
+        amount.boundary.clone_from(now);
+        amount.vintage.clone_from(now);
+    }
+    let mut update = c.entering.current[2].clone();
+    update.identity = key(Key::ACT, "d");
+    update.completion = Completion::Complete(now.clone());
+    update.mandatory = pair(&next, "-1", "-1");
+    next.entering.prior = std::mem::replace(&mut next.entering.current, vec![update]);
+    for row in &mut next.entering.prior[2].mandatory {
+        row.value.boundary.clone_from(now);
+    }
+    for (row, old) in next.entering.completed.iter_mut().zip(["6/37", "3/37"]) {
+        row.amount.boundary.clone_from(now);
+        row.amount.vintage.clone_from(now);
+        let mut debit = row.amount.clone();
+        debit.number = fraction(old);
+        next.entering.prior_amounts.push(PriorAmounts {
+            actor: row.actor.clone(),
+            gross: row.amount.clone(),
+            debit,
+        });
+    }
+    next
+}
+
+/// Claim: Both complete deliveries implement the cancellation (´ex:pnsecond:causes´), (´tab:pnsecond:ledger´).
+/// Evidence: First the unresolved edge makes the stronger certificate fail. Refolding the old Opinion
+/// with its withdrawal makes the width vanish. Repricing history or dropping the silent recipient
+/// changes at least one of the emitted totals, the selected image or the wall. Silent A fails all three displays
+/// of a delivered epoch.
+/// ´claim:pnsecond:evaluate-carry´
+/// ´test:unit:evaluate-carry´
+#[test]
+fn evaluate_carry() {
+    let t = first();
+    let v = second(&t);
+    let initial = run(&t, wide());
+    let following = run(&v, wide());
+    let Evaluation::Delivered(open, up, old) = initial.result else {
+        panic!("first delivery: {:?}", initial.result)
+    };
+    assert_eq!(up.branch.bytes, b"cap");
+    assert_eq!(up.wall.number, fraction("33/370"));
+    assert_eq!(up.price.number, fraction("33/370"));
+    assert_eq!(up.policy.boundary, v.frame.current);
+    assert_eq!(up.policy.vintage, t.frame.current);
+    assert_eq!(open.ledger.acts.len(), 3);
+    assert_eq!(open.ledger.total.charge.number, fraction("9/37"));
+    assert_eq!(open.ledger.total.balance.number, fraction("2"));
+    assert_eq!(open.slack.number, fraction("1"));
+    let AfterSolvency::Judged(one) = open.after else {
+        panic!("both funded")
+    };
+    assert_eq!(one.solution.width, aggregate(&t, "1"));
+    assert_eq!(one.solution.rung.number, fraction("0"));
+    assert_eq!(old.attempts.len(), 1);
+    let Evaluation::Delivered(answer, down, record) = following.result else {
+        panic!("second delivery: {:?}", following.result)
+    };
+    assert_eq!(down.branch.bytes, b"floor");
+    assert_eq!(down.wall.number, fraction("3/37"));
+    assert_eq!(down.price.number, fraction("3/37"));
+    assert_eq!(record.causes, v);
+    assert_eq!(record.attempts.len(), 1);
+    assert_eq!(record.image, Image::Unique);
+    assert_eq!(answer.ledger.acts.len(), 1);
+    assert_eq!(answer.ledger.acts[0].act, key(Key::ACT, "d"));
+    assert_eq!(answer.ledger.total.prior_count.number, fraction("3"));
+    assert_eq!(answer.ledger.total.count.number, fraction("4"));
+    assert_eq!(answer.ledger.total.balance.number, fraction("707/370"));
+    assert_eq!(answer.ledger.total.charge.number, fraction("33/370"));
+    assert_eq!(answer.ledger.total.debit.number, fraction("123/370"));
+    assert_eq!(answer.slack.number, fraction("3"));
+    assert_eq!(answer.benchmarks.len(), 1);
+    assert_eq!(answer.benchmarks[0].payment.number, fraction("93/370"));
+    assert_eq!(answer.benchmarks[0].wall.number, fraction("96/185"));
+    assert_eq!(answer.benchmarks[0].door.number, fraction("324/185"));
+    assert_eq!(shown(&answer, 0), [Verdict::Fail, Verdict::Fail, Verdict::Fail]);
+    assert_eq!(shown(&answer, 1), [Verdict::Pass, Verdict::Pass, Verdict::Pass]);
+    let AfterSolvency::Judged(two) = answer.after else {
+        panic!("the withdrawal is funded")
+    };
+    let cell = &two.solution.cells[2];
+    assert_eq!(cell.acts, ["c", "d"].map(|id| key(Key::ACT, id)));
+    assert_eq!(cell.recipient, key(Key::ACTOR, "B"));
+    assert_eq!(cell.coordinates, pair(&v, "0", "0"));
+    assert_eq!(two.solution.width, aggregate(&v, "0"));
+    assert_eq!(two.solution.rung.number, fraction("1"));
+    assert_eq!(two.solution.standing[0].reduced, aggregate(&v, "0"));
+    assert_eq!(two.solution.standing[1].reduced, aggregate(&v, "707/1110"));
+    assert_eq!(two.stamps.len(), 1);
+    assert_eq!(two.stamp_sum, aggregate(&v, "707/1110"));
+    assert_eq!(two.mean, Some(aggregate(&v, "707/1110")));
+    assert_eq!(two.headroom, aggregate(&v, "76/555"));
+    let mut reversed = v.clone();
+    reversed.entering.prior.reverse();
+    let Evaluation::Delivered(same, schedule, _) = run(&reversed, wide()).result else {
+        panic!("reversal must deliver")
+    };
+    assert_eq!(schedule, down);
+    assert_eq!(same.ledger, answer.ledger);
+    assert_eq!(same.after, AfterSolvency::Judged(two));
 }

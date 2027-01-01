@@ -120,16 +120,15 @@ pub(super) const DEPTH: usize = 4;
 // The four steps in their order. Each finishes before the next.
 pub(super) fn prepare<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.open()?;
-    prepared(account, causes, true)
+    prepared(account, causes)
 }
 
 /// The same steps for a caller that has paid for the opening (´alg:pnwidth:settings´).
 pub(in crate::epoch) fn settings(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
-    prepared(a, causes, false).map(drop)
+    prepared(a, causes).map(drop)
 }
 
-// A whole call refuses history until every later part has read it (´tab:pnsecond:pieces´).
-pub(super) fn prepared<'a>(account: &mut Account, causes: &'a Causes, guarded: bool) -> Result<Subject<'a>, Fault> {
+fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.import(causes)?;
     account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
     for (field, key, edition) in [
@@ -149,7 +148,7 @@ pub(super) fn prepared<'a>(account: &mut Account, causes: &'a Causes, guarded: b
         per_act: Quantity::AmountPerAct(account.keep(&causes.frame.unit)?),
     };
     let maps = kinds_and_duplicates(account, causes, &quantities)?;
-    forms(account, causes, guarded)?;
+    forms(account, causes)?;
     let families = declarations(account, causes, maps.families.rows())?;
     act_coordinates(account, causes)?;
 
@@ -497,15 +496,10 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
 }
 
 // Lists that have to be empty, then family, completion and roles of each act (´tab:pnfirst:priority´), step 3.
-fn forms(a: &mut Account, c: &Causes, guarded: bool) -> Result<(), Fault> {
+fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
     let e = &c.entering;
     for (field, key) in [
         ("Frame.overrides", c.frame.overrides.first().map(|r| &r.name)),
-        ("Entering.prior", e.prior.first().filter(|_| guarded).map(|r| &r.identity)),
-        (
-            "Entering.prior-amounts",
-            e.prior_amounts.first().filter(|_| guarded).map(|r| &r.actor),
-        ),
         (
             "Entering.persistent-settlements",
             e.persistent_settlements.first().map(|r| &r.item),

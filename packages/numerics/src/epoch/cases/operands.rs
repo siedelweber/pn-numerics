@@ -101,11 +101,11 @@ fn keys(id: &str, i: u32) -> Option<Shown> {
         "C14" | "U9" | "D28" | "D16" | "D08" => One(K(actor("B"))),
         "D17" => One(K(actor("a"))),
         "D18" | "C1" => One(K(key(2, "B"))),
-        "D23" | "U4" => One(K(act("z"))),
+        "D23" => One(K(act("z"))),
         "D30" => One(K(key(2, "a"))),
         "D31" => One(K(key(3, "PB"))),
         "D47" | "D33" => One(K(act("b"))),
-        "D05" | "U10" | "D34" | "U5" | "A4" => One(K(actor("A"))),
+        "D05" | "U10" | "D34" | "U4" | "U5" | "A4" => One(K(actor("A"))),
         "C15" | "C16" | "D35" | "A1" | "A2" => One(K(actor("C"))),
         "A5" => One(K(act("a"))),
         "U6" | "U7" => One(K(key(4, "i"))),
@@ -407,7 +407,9 @@ fn form(id: &str, mode: &str, w: &Witness) {
         "I26" => (1, "A"),
         _ => (4, "i"),
     };
-    let shown = if mode == "copy" {
+    let shown = if mode == "duplicate" && matches!(id, "I25" | "I26") {
+        Positions(0, 1)
+    } else if mode == "copy" {
         Both {
             expected: None,
             actual: Some(K(key(tag, name))),
