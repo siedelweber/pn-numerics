@@ -52,7 +52,7 @@ macro_rules! family {
 const ANY: u8 = u8::MAX;
 // Registration and Opinion, which a standing Profile may declare alone (´dec:pnacts:declared´).
 const BASIC: usize = 2;
-const TABLE: [Family; 17] = [
+const TABLE: [Family; 19] = [
     family!(false, "Registration", Key::PROFILE, None, []),
     family!(true, "Opinion", ANY, None, ["polarity", "reaction"]),
     family!(true, "Reference", ANY, Some(ANY), ["enthusiasm", "effort"]),
@@ -76,6 +76,8 @@ const TABLE: [Family; 17] = [
     family!(false, "Rescind", ANY, None, []),
     family!(false, "Leave", ANY, None, []),
     family!(false, "De-invite", Key::CHAT, Some(Key::PROFILE), []),
+    family!(false, "Accept", Key::ACTOR, None, ["comfort", "equity"]),
+    family!(false, "Ratify", Key::ACTOR, None, ["comfort", "equity"]),
 ];
 
 impl Family {
@@ -701,22 +703,12 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
     Ok(())
 }
 
-// Lists that have to be empty, then family, completion and roles of each act (´tab:pnfirst:priority´), step 3.
+// No override, then family, completion and roles of each act (´tab:pnfirst:priority´), step 3.
 // The answer says whether an act needs every family declared (´dec:pnacts:declared´).
 fn forms(a: &mut Account, c: &Causes) -> Result<bool, Fault> {
-    let e = &c.entering;
-    for (field, key) in [
-        ("Frame.overrides", c.frame.overrides.first().map(|r| &r.name)),
-        (
-            "Entering.persistent-settlements",
-            e.persistent_settlements.first().map(|r| &r.accept),
-        ),
-        ("Entering.new-settlements", e.new_settlements.first().map(|r| &r.accept)),
-    ] {
-        if let Some(key) = key {
-            a.visit()?;
-            return Err(key_stop(a, at(place(Input, field), 0), "form", key)?);
-        }
+    if let Some(row) = c.frame.overrides.first() {
+        a.visit()?;
+        return Err(key_stop(a, at(place(Input, "Frame.overrides"), 0), "form", &row.name)?);
     }
     let mut all = false;
     for (prior, i, act) in catalogue(c) {
@@ -1548,17 +1540,6 @@ fn events(a: &mut Account, c: &Causes, m: &Maps<'_>) -> Result<(), Fault> {
         }
     }
     Ok(())
-}
-
-// The entry refuses every event until both halves of a sale are built, so the control comes in here (´tab:pntrade:pieces´).
-#[cfg(test)]
-pub(super) fn check_events(a: &mut Account, c: &Causes) -> Result<(), Fault> {
-    let quantities = Quantities {
-        amount: Quantity::Amount(a.keep(&c.frame.unit)?),
-        per_act: Quantity::AmountPerAct(a.keep(&c.frame.unit)?),
-    };
-    let maps = kinds_and_duplicates(a, c, &quantities)?;
-    events(a, c, &maps)
 }
 
 // Nothing in the act says where a missing A would end, so both roles show alone (´conv:pnacts:missing´).

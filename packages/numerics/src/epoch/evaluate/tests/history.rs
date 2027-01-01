@@ -450,6 +450,8 @@ fn full_profile(c: &mut Causes) {
         ("Rescind", ""),
         ("Leave", ""),
         ("De-invite", ""),
+        ("Accept", "comfort equity"),
+        ("Ratify", "comfort equity"),
     ] {
         let family = key(Key::DECLARATION, name);
         let mut mass = profile.masses[0].clone();
@@ -689,8 +691,7 @@ fn evaluate_event_search() -> Result<(), Fault> {
 
 fn checked_events(c: &Causes) -> Result<(), Fault> {
     let mut a = Account::new(Operation::Evaluate, wide());
-    a.open()?;
-    request::check_events(&mut a, c)
+    prepare(&mut a, c).map(drop)
 }
 
 /// Claim: The shared Bid need not be the first reference of either act (´conv:pntrade:links´).
@@ -783,4 +784,147 @@ fn evaluate_event_order() {
     );
     c.entering.persistent_settlements[0].ratify = c.entering.current[2].identity.clone();
     assert_eq!(checked_events(&c).unwrap_err().predicate, "family");
+}
+
+// The first epoch of (´ex:pntrade:wait´), where nobody has ratified the Accept yet.
+fn pending() -> Causes {
+    let mut c = handshake();
+    c.entering.new_settlements.clear();
+    c.entering.current.pop();
+    c.entering.completed[1].amount.number = fraction("43/37");
+    c
+}
+
+// The second epoch of (´ex:pntrade:reply´). B writes the Ratifies f and g, and the event names f.
+fn completed(t: &Causes) -> Causes {
+    let mut v = second(t);
+    let now = &v.frame.current;
+    let present = &mut v.present;
+    let PriceForm::Supplied(price) = &mut present.price else {
+        panic!("supplied price")
+    };
+    price.number = fraction("3/37");
+    present.wall.number = fraction("3/37");
+    for row in &mut v.entering.prior[3].mandatory {
+        row.value.boundary.clone_from(now);
+    }
+    let sample = handshake();
+    let mut row = sample.entering.new_settlements[0].clone();
+    row.boundary.clone_from(now);
+    v.entering.new_settlements.push(row);
+    v.entering.current.clear();
+    for (id, number) in [("f", "1"), ("g", "1/2")] {
+        let mut reply = sample.entering.current[4].clone();
+        reply.identity = key(Key::ACT, id);
+        reply.completion = Completion::Complete(now.clone());
+        for column in &mut reply.mandatory {
+            column.value.number = fraction(number);
+            column.value.boundary.clone_from(now);
+            column.value.vintage.clone_from(now);
+        }
+        v.entering.current.push(reply);
+    }
+    v.entering.prior_amounts[1].debit.number = fraction("6/37");
+    for (row, gross) in v.entering.completed.iter_mut().zip(["160/37", "43/37"]) {
+        row.amount.number = fraction(gross);
+    }
+    v
+}
+
+/// Claim: A prior Accept changes direction once without another charge (´ex:pntrade:reply´).
+/// Evidence: The two whole calls distinguish waiting from completion. The individual cells disambiguate exchanges
+/// and the two independent standings expose a wrong weight even with the right recipient (´calc:pntrade:reply´).
+/// ´claim:pntrade:evaluate-sale´
+/// ´test:unit:evaluate-sale´
+#[test]
+fn evaluate_sale() -> Result<(), Fault> {
+    let t = pending();
+    let v = completed(&t);
+    for (input, charge, price, recipients, standings) in [
+        (&t, "12/37", "3/37", "ABBA", ["1/2", "1"]),
+        (&v, "6/37", "33/370", "ABBBAB", ["523/726", "173/183"]),
+    ] {
+        let reply = run(input, wide());
+        let Evaluation::Delivered(answer, next, record) = reply.result else {
+            panic!("sale: {:?}", reply.result)
+        };
+        assert_eq!(&record.causes, input);
+        assert_eq!(answer.ledger.total.charge.number, fraction(charge));
+        assert_eq!(next.price.number, fraction(price));
+        let AfterSolvency::Judged(judged) = answer.after else {
+            panic!("funded")
+        };
+        let solution = judged.solution;
+        assert_eq!(solution.cells.len(), recipients.len());
+        for (cell, actor) in solution.cells.iter().zip(recipients.as_bytes()) {
+            assert_eq!(cell.recipient.bytes, [*actor]);
+        }
+        for (row, value) in solution.standing.iter().zip(standings) {
+            contains_value(&row.reduced, value)?;
+            contains_value(&row.full, value)?;
+        }
+    }
+    Ok(())
+}
+
+/// Claim: A nonpositive coordinate stops only its own cell (´tab:pntrade:variants´).
+/// Evidence: The waiting cell moves when its event arrives. With either sign changed, the opposite act still travels.
+/// ´claim:pntrade:evaluate-sale-signs´
+/// ´test:unit:evaluate-sale-signs´
+#[test]
+fn evaluate_sale_signs() -> Result<(), Fault> {
+    let v = completed(&pending());
+    for (side, expected) in [(0, "AAB"), (1, "BBB"), (2, "BBA")] {
+        for column in 0..2 {
+            let mut c = v.clone();
+            match side {
+                0 => c.entering.prior[3].mandatory[column].value.number = fraction("-1/4"),
+                1 => c.entering.current[0].mandatory[column].value.number = fraction("0"),
+                _ => c.entering.new_settlements[0].ratify = key(Key::ACT, "g"),
+            }
+            let frozen = books(&c)?.frozen.unwrap();
+            for (cell, actor) in frozen.cells[3..].iter().zip(expected.as_bytes()) {
+                assert_eq!(cell.recipient.bytes, [*actor]);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Claim: An Accept can wait for somebody without an anchor (´conv:pntrade:complete´).
+/// Evidence: The Bid of this person never completed, so the Accept names none and the person stands nowhere else
+/// (´alg:pnfirst:coverage´). Asking for the anchor of every target would refuse the epoch, and the target for a recipient
+/// would take the cell from its author.
+/// ´claim:pntrade:evaluate-stranger´
+/// ´test:unit:evaluate-stranger´
+#[test]
+fn evaluate_stranger() -> Result<(), Fault> {
+    let mut c = pending();
+    let accept = &mut c.entering.current[3];
+    accept.act_references.clear();
+    accept.target = key(Key::ACTOR, "C");
+    accept.incidence[0].endpoint.clone_from(&accept.target);
+    let frozen = books(&c)?.frozen.unwrap();
+    assert_eq!(frozen.cells[3].acts, [key(Key::ACT, "e")]);
+    assert_eq!(frozen.cells[3].recipient, key(Key::ACTOR, "A"));
+    Ok(())
+}
+
+/// Claim: Both sale rows are required before the first sale (´dec:pnacts:declared´).
+/// Evidence: Removing both last rows isolates the old declaration. Removing only masses leaves all clips present.
+/// ´claim:pntrade:evaluate-sale-profile´
+/// ´test:unit:evaluate-sale-profile´
+#[test]
+fn evaluate_sale_profile() {
+    let c = pending();
+    let mut missing = c.clone();
+    let p = &mut missing.standing;
+    p.masses.truncate(17);
+    p.families.drain(..2);
+    p.coordinates.drain(..4);
+    missing.entering.current.pop();
+    assert_eq!(invalid(&missing).place.field, "Profile.clips[Accept]");
+    let mut unpriced = c;
+    unpriced.standing.masses.truncate(17);
+    assert_eq!(invalid(&unpriced).place.field, "Profile.masses[Accept]");
 }
