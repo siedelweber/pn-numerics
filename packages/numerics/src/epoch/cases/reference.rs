@@ -361,7 +361,7 @@ fn at_open_hull(id: &str, causes: &Causes, reference: &OrdinaryPrepared, now: Re
         "OK" => price_pair(&assessment::schedule(id), &successor(id, causes, reference).unwrap()),
         "Barrier" => refused(id, causes, reference),
         // The closed controller encloses the inverse or the overlap and delivers neither as an exact number.
-        "Open" if row.word == "target" => {
+        "Open" if row.word == "no exact price" => {
             let path = controller(id, causes, reference);
             assert!(path.delivered.is_none());
             assert_eq!(path.stopped_at, Some(Stage::Delivery));

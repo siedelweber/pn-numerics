@@ -179,14 +179,14 @@
 |Door fails or stays indecisive|`present.policy`|none|both operands|`door`|
 |Next policy below the next wall|`controller.next_policy` if announced, `present.policy` if carried|none|both operands|`next policy`|
 
-**Table (Stops)** · `tab:pnfirst:stops` A calculation beyond what nrz accepts for one number is Unsupported (`dec:pninside:classify`). Only where the row asks for them, name the step `add`, `subtract`, `multiply` or `divide` and the column, which is the field of the answer being filled, spelled as there, like `prior_gross`, `balance` or `rate`. Category, debit and origin are fields of the fault itself (`tab:pnfirst:output`). The two calls calculate differently. One can stop at another step or column than the other, or finish where the other stops. If both stop at the same calculation, class, part, place and reason agree. The signs of a cell are no such calculation. They belong to its numbers and serve its recipient, so work lent for them may stand at `.mandatory` or at `.target` of the act. The last five rows test a call against itself. Only its own mistake can fail them, so they give BackendFailure. The same class with `identity`, at the field that it serves, is due if a call counts other than k acts or no longer finds a row that it has found before.
+**Table (Stops)** · `tab:pnfirst:stops` A calculation beyond what nrz accepts for one number is Unsupported (`dec:pninside:classify`). Only where the row asks for them, name the step `add`, `subtract`, `multiply` or `divide` and the column, which is the field of the answer being filled, spelled as there, like `prior_gross`, `balance` or `rate`. Category, debit and origin are fields of the fault itself (`tab:pnfirst:output`). The two calls calculate differently. One can stop at another step or column than the other, or finish where the other stops. If both stop at the same calculation, class, part, place and reason agree. The signs of a cell are no such calculation. They belong to its numbers and serve its recipient, so work lent for them may stand at `.mandatory` or at `.target` of the act. The last six rows test a call against itself. Only its own mistake can fail them, so they give BackendFailure. The same class with `identity`, at the field that it serves, is due if a call counts other than k acts or no longer finds a row that it has found before.
 
 |Failed test|Field|Position|Evidence|Reason|
 |-----------|-----|--------|--------|------|
 |Present price too large to calculate|`present.price`|none|—|`size`|
 |Branch arithmetic (`tab:pnwidth:delivery`) too large to calculate|`present.wall`|none|—|`size`|
 |Next price too large to calculate|`controller.next_numeraire`|none|—|`size`|
-|A participant’s charge np, debit, balance, emission, rate, standing or benchmark too large|`entering.gross`|the participant’s row|step, column or benchmark|`size`|
+|A participant’s charge np (`charge`), debit D′ (`debit`), balance, emission, rate, standing or benchmark too large|`entering.gross`|the participant’s row|step, column or benchmark|`size`|
 |Sum of a coordinate in a cell too large|`entering.current.mandatory`|the act whose value was added|step and column, which is the name of the coordinate, such as `polarity`|`size`|
 |Total of the ledger too large|`entering.gross`|none|step, column and the Actor key at which the sum stopped, or no Actor if the call forms the total of `residual`, `increment` or `debit` from other totals|`size`|
 |Door in wide arithmetic|`entering.current`, `present.policy` or `account` (`alg:pnwidth:door-stop`)|none|—|as in (`tab:pnwidth:wide`) or `identity`|
@@ -199,7 +199,7 @@
 |Any other refusal by nrz|the field that it serves|the row if any|the origin|`nrz refusal`|
 |The two balances of Check differ|`entering.gross`|the participant’s row|expected and actual|`identity`|
 |Schedule of Evaluate differing before the numerical tests (`conv:pnwidth:schedule`)|`Epoch.schedule`|none|expected and actual|`hold` for boundary or wall on a proved hold, otherwise `identity`|
-|Schedule of Evaluate with its wall below its floor|`Epoch.schedule.floor`|none|the failed comparison|`floor`|
+|Schedule of Evaluate with its wall below its floor|`Epoch.schedule.floor`|none|the failed comparison|`identity`|
 |Schedule of Evaluate with a price other than u′w′|`Epoch.schedule.price`|none|the failed comparison|`identity`|
 |Schedule of Evaluate with a wall moved against its ideal|`Epoch.schedule.wall`|none|the failed comparison|`identity`|
 |Schedule of Evaluate with a step above a cap|`Epoch.schedule.wall`|none|the failed comparison|`cap`|

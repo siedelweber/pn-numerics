@@ -176,7 +176,8 @@ fn columns(
     let count = unit.count(account, place, size)?;
     let n = number(account, place, &count)?;
     let p = number(account, place, price)?;
-    let charge = verifier::product(place, &n, &p, account).map_err(|f| calculation(account, f, "multiply", "debit", None))?;
+    // The sum of these charges is the same number and comes first, so no caller sees this product stop at its size.
+    let charge = verifier::product(place, &n, &p, account).map_err(|f| calculation(account, f, "multiply", "charge", None))?;
     let gross = number(account, place, &author.amount)?;
     let mut columns = zero_columns(account, &causes.frame)?;
     if let Some(row) = carried {

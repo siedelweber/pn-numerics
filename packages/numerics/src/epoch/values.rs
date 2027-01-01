@@ -1222,7 +1222,7 @@ pub(crate) enum Choice {
 }
 
 /// Why an epoch ends without a next price. With `grid` and `next policy` there cannot be one under these declarations, and with
-/// `branch`, `selection` and `target` none could be proved (´tab:pnwidth:price´).
+/// `branch`, `selection` and `no exact price` none could be proved (´tab:pnwidth:price´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Barrier {
     /// Why there is none, as a code to match and a sentence to read.

@@ -102,8 +102,7 @@ reasons! {
     RANGE: "range" =>
         "Every coordinate must lie between -1 and 1, so correct the one that the witness names.",
     FLOOR: "floor" =>
-        "This release has 3/37 as the floor of the wall, so declare that, and report a fault of the library if the place \
-         begins with `Epoch`.",
+        "This release has 3/37 as the floor of the wall, so declare that.",
     BELOW_FLOOR: "below floor" =>
         "The present wall lies below the floor of the controller, so correct `present.wall`.",
     PRICE: "price" =>
@@ -120,8 +119,10 @@ reasons! {
     SOURCE: "source" =>
         "An act must start at its author, so give `source` and `author` the same key.",
     TARGET: "target" =>
-        "A Registration must go to the profile that `frame.anchors` gives its author. Where it concerns the next price, no exact \
-         one can be proved, so declare a grid.",
+        "A Registration must go to the profile that `frame.anchors` gives its author, so correct one of the two.",
+    NO_EXACT_PRICE: "no exact price" =>
+        "The next price can be bounded, but its exact value cannot be proved, so declare a grid in \
+         `controller.next_representation`.",
     ENDPOINT: "endpoint" =>
         "This leg must end at the `target` of its act, so correct one of the two.",
     POSITION: "position" =>

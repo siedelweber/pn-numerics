@@ -1993,7 +1993,7 @@ impl Check {
             }
         } else {
             let Branch::Rational { ideal } = branch else {
-                return self.barrier(field("present.wall"), FindingState::Unresolved, Reason::TARGET);
+                return self.barrier(field("present.wall"), FindingState::Unresolved, Reason::NO_EXACT_PRICE);
             };
             let account = &mut self.account;
             let delivery = field("controller.next_numeraire");

@@ -189,7 +189,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     let (proof, price) = match choice {
         Choice::Undecided(evidence) => {
             let reason = match &evidence {
-                Comparison::Gain(gain) if gain.verdict == Verdict::Fail => Reason::TARGET,
+                Comparison::Gain(gain) if gain.verdict == Verdict::Fail => Reason::NO_EXACT_PRICE,
                 _ => Reason::BRANCH,
             };
             account.row::<Barrier>()?;
@@ -408,7 +408,11 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
     let wall = producer::read(place(Epoch, "Epoch.schedule.wall"), &schedule.wall.number, account)?;
     let floor = producer::read(place(Epoch, "Epoch.schedule.floor"), &schedule.floor.number, account)?;
     if producer::order(place(Epoch, "Epoch.schedule.floor"), &floor, &wall, account)? == Ordering::Greater {
-        let fault = account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule.floor"), Reason::FLOOR);
+        let fault = account.fault(
+            FaultKind::BackendFailure,
+            place(Epoch, "Epoch.schedule.floor"),
+            Reason::IDENTITY,
+        );
         return Err(compared(
             account,
             fault,

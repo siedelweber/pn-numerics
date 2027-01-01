@@ -213,7 +213,7 @@
 |Verdict, Evaluate: take W from the last open hull, not the widest|first_verdicts|evaluate_hop|
 |Verdict, Evaluate: stop with `trial` on a settled straddle too|first_verdicts, reference_common|none|
 |Verdict, Evaluate: run the hop before the fence|first_verdicts, reference_common|none|
-|Verdict, Evaluate: ask the schedule before the stop `target`|first_verdicts, reference_common|none|
+|Verdict, Evaluate: ask the schedule before the stop `no exact price`|first_verdicts, reference_common|none|
 |Verdict, Evaluate: certify with the attempt at rung one, although zero is selected|Q9, Q10, Q12–Q20, Q22, Q30, Q33, Q38, Q39, first_verdicts, reference_common, registration_limits, verdict_order|evaluate_opinion_recipient|
 |Verdict, Evaluate: stay in the phase of verification after the comparison|Q9, Q10, Q12, Q14–Q18, Q22, Q30, Q33, Q38, Q39, first_verdicts, registration_limits|none|
 |Verdict, Evaluate: divide by the next u in the hop|first_verdicts, reference_common|none|
@@ -222,7 +222,7 @@
 |Verdict, Check: test capacity and policy before the hop|197 numbered rows, first_verdicts and verdict_order, 22 tests in all|none|
 |Verdict, Check: place a standing by the order of Actors, not of F|Q14–Q18, Q33, Q38, Q39, first_verdicts|none|
 |Verdict, Check: leave `trial` in the part of the attempts|first_verdicts|none|
-|Verdict, Check: leave out the stop `target`|Q9, Q10, Q12, Q14–Q18, Q33, Q38, Q39, answer_comparisons, first_verdicts, reference_common, registration_limits|none|
+|Verdict, Check: leave out the stop `no exact price`|Q9, Q10, Q12, Q14–Q18, Q33, Q38, Q39, answer_comparisons, first_verdicts, reference_common, registration_limits|none|
 |Verdict, Check: take the hop at W=0 too|H3, H4, H10, H11, H16, H-X2, H-X5, I29–I32, Q3, Q7, Q31, answer_comparisons, first_verdicts, reference_common, registration_limits|none|
 |Verdict, Check: ask for the gain at the floor, not at the wall|first_verdicts|none|
 |Verdict, Check: divide by the next u in the hop|first_verdicts, reference_common|none|

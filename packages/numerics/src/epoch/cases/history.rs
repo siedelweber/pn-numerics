@@ -731,7 +731,8 @@ fn history_cells() {
 }
 
 /// Claim: Intermediate results have their own size stops (´alg:pnsecond:books´), (´alg:pnsecond:cells´).
-/// Evidence: A small net debit hides an oversized difference. Moving Y changes the list at the failure.
+/// Evidence: A small net debit hides an oversized difference. Moving Y changes the list at the failure. Two acts of one
+/// person cost too much together. Evaluate multiplies and Check adds, and both name `charge`.
 /// ´claim:pnsecond:history-size´
 /// ´test:unit:history-size´
 #[test]
@@ -740,6 +741,7 @@ fn history_size() {
     for (id, field, row, operation, column) in [
         ("Residual", F, 0, "subtract", "residual"),
         ("Increment", F, 0, "subtract", "increment"),
+        ("TwoCharges", F, 0, "multiply", "charge"),
         ("OldSum", SIGN, 3, "add", "polarity"),
         ("NewSum", "entering.current.mandatory", 0, "add", "polarity"),
     ] {
@@ -761,8 +763,13 @@ fn history_size() {
         } else {
             c.entering.current.push(registration("i", "B", "PB"));
             let big = base::power(4095);
-            c.entering.gross[0].amount.number = fraction(&big);
-            c.entering.prior_amounts[0] = prior("B", if id == "Residual" { &big } else { "34/37" }, "34/37");
+            if id == "TwoCharges" {
+                c.entering.current.push(registration("j", "B", "PB"));
+                sound::set_price(&mut c, &big);
+            } else {
+                c.entering.gross[0].amount.number = fraction(&big);
+                c.entering.prior_amounts[0] = prior("B", if id == "Residual" { &big } else { "34/37" }, "34/37");
+            }
         }
         let (made, findings, end) = books(&c);
         let Err(Conclusion::NotEstablished { fault: stop }) = end else {
@@ -777,21 +784,22 @@ fn history_size() {
                 "{id}"
             );
         }
-        let witness = Witness {
+        let witness = |word| Witness {
             within: None,
             shown: Shown::Calculation {
-                step: operation,
+                step: word,
                 column: Some(column),
                 term: None,
             },
         };
-        assert_eq!(made.witness.as_deref(), Some(&witness), "{id}");
+        assert_eq!(made.witness.as_deref(), Some(&witness(operation)), "{id}");
         let last = findings.last().unwrap();
         assert_eq!(
             (&last.subject, last.place, last.reason.map(Reason::code), last.state),
             (&Some(actor("B")), at, Some("size"), FindingState::Unresolved)
         );
-        assert_eq!(last.detail, Some(Detail::Refusal(Box::new(witness))));
+        let own = if id == "TwoCharges" { "add" } else { operation };
+        assert_eq!(last.detail, Some(Detail::Refusal(Box::new(witness(own)))));
         if sums {
             assert_eq!(last.part, Part::Allocation);
             assert_eq!(findings.iter().filter(|x| x.part == Part::Allocation).count(), 1);

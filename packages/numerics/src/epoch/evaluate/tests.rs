@@ -954,7 +954,7 @@ fn evaluate_schedule_bounds() -> Result<(), Fault> {
     let mut a = Account::new(Operation::Evaluate, wide());
     let subject = prepare(&mut a, &c)?;
     for (wall, field, reason, date, left, right) in [
-        ("1/20", "Epoch.schedule.floor", "floor", next, "3/37", "1/20"),
+        ("1/20", "Epoch.schedule.floor", "identity", next, "3/37", "1/20"),
         ("1/2", "Epoch.schedule.wall", "cap", now, "31/74", "1/100"),
         ("337/3700", "Epoch.schedule.wall", "cap", now, "1/100", "3/370"),
     ] {
