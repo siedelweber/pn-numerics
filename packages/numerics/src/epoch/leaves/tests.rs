@@ -7,7 +7,7 @@ use crate::epoch::{
     tests::AMPLE,
     values::{
         Act, Anchor, Completed, Completion, Incidence, Named, NextPolicy, Operation, PriceForm, PriorAmounts, Projection,
-        Settlement,
+        Settlement, Value,
     },
 };
 
@@ -43,25 +43,30 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
         registration: tagged(3, "Frame.anchors registration"),
     });
     let input = &mut c.entering;
-    input.prior.push(Act {
-        incidence: vec![],
-        completion: Completion::Incomplete(vec![tag.clone()]),
-        ..act.clone()
-    });
     input.current.push(act.clone());
     input.current.push(Act {
         incidence: vec![leg.clone(), Incidence { position: 256, ..leg }],
         act_references: vec![tag.clone(), tag.clone()],
         ..act
     });
-    input.prior_amounts.push(PriorAmounts {
-        actor: tag.clone(),
-        gross: amount.clone(),
-        debit: amount.clone(),
-    });
+    // Equal positions in both lists, so only the names given below tell them apart (´tab:pnsecond:pieces´).
+    input.prior = input.current.clone();
+    // An amount carries its name as its vintage.
+    let named_amount = |name: &str| Value {
+        vintage: tagged(3, name),
+        ..amount.clone()
+    };
+    for i in 0..2 {
+        let own = |field: &str| format!("Entering.prior-amounts.{field} {i} 0");
+        input.prior_amounts.push(PriorAmounts {
+            actor: tagged(3, &own("actor")),
+            gross: named_amount(&own("gross")),
+            debit: named_amount(&own("debit")),
+        });
+    }
     input.completed.push(Completed {
         actor: tagged(3, "Entering.F actor"),
-        amount,
+        amount: named_amount("Entering.F amount"),
     });
     let settlement = Settlement {
         item: tag.clone(),
@@ -75,8 +80,6 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
     input.new_settlements.push(settlement);
     for (field, bytes) in [
         ("Frame.overrides", &mut c.frame.overrides[0].name.bytes),
-        ("Entering.prior", &mut input.prior[0].identity.bytes),
-        ("Entering.prior-amounts", &mut input.prior_amounts[0].actor.bytes),
         (
             "Entering.persistent-settlements",
             &mut input.persistent_settlements[0].item.bytes,
@@ -85,24 +88,28 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
     ] {
         *bytes = field.as_bytes().to_vec();
     }
-    for (i, a) in input.current.iter_mut().enumerate() {
-        let own = |field: &str, offset: usize| tagged(3, &format!("Entering.current.{field} {i} {offset}"));
-        a.identity = own("identity", 0);
-        a.author = own("author", 0);
-        a.family = own("family", 0);
-        a.source = own("source", 0);
-        a.target = own("target", 0);
-        a.completion = Completion::Complete(own("completion", 0));
-        for (j, leg) in a.incidence.iter_mut().enumerate() {
-            leg.role = own("incidence.role", j);
-            leg.endpoint = own("incidence.endpoint", j);
+    for (list, rows) in [("prior", &mut input.prior), ("current", &mut input.current)] {
+        for (i, a) in rows.iter_mut().enumerate() {
+            let own = |field: &str, offset: usize| tagged(3, &format!("Entering.{list}.{field} {i} {offset}"));
+            a.identity = own("identity", 0);
+            a.author = own("author", 0);
+            a.family = own("family", 0);
+            a.source = own("source", 0);
+            a.target = own("target", 0);
+            a.completion = Completion::Complete(own("completion", 0));
+            for (j, leg) in a.incidence.iter_mut().enumerate() {
+                leg.role = own("incidence.role", j);
+                leg.endpoint = own("incidence.endpoint", j);
+            }
+            for (coordinates, name) in [(&mut a.mandatory, "mandatory"), (&mut a.contextual, "contextual")] {
+                coordinates[0].name = own(name, 0);
+                coordinates[0].value.vintage = own(name, 0);
+            }
+            for (j, name) in a.act_references.iter_mut().enumerate() {
+                *name = own("act-references", j);
+            }
+            a.profile_references[0] = own("profile-references", 0);
         }
-        a.mandatory[0].name = own("mandatory", 0);
-        a.contextual[0].name = own("contextual", 0);
-        for (j, name) in a.act_references.iter_mut().enumerate() {
-            *name = own("act-references", j);
-        }
-        a.profile_references[0] = own("profile-references", 0);
     }
 }
 
@@ -110,8 +117,6 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
 fn check_name(leaf: &super::Leaf<'_>) {
     let opaque = match leaf.field {
         Field::Override(row) => Some(&row.name),
-        Field::Prior(row) => Some(&row.identity),
-        Field::PriorAmount(row) => Some(&row.actor),
         Field::Persistent(row) | Field::New(row) => Some(&row.item),
         _ => None,
     };
@@ -121,31 +126,23 @@ fn check_name(leaf: &super::Leaf<'_>) {
         assert_eq!(name.bytes, leaf.place.field.as_bytes());
         return;
     }
-    // An amount holds no Key of its own, so only its place can be wrong.
-    let list = match leaf.field {
-        Field::CompletedAmount(_) => Some("Entering.F"),
-        Field::MandatoryValue(_) => Some("Entering.current.mandatory"),
-        Field::ContextualValue(_) => Some("Entering.current.contextual"),
-        _ => None,
-    };
-    if let Some(list) = list {
-        assert_eq!(leaf.place.field, list);
-        return;
-    }
     let (word, key) = match leaf.field {
-        Field::AnchorActor(k) | Field::CompletedActor(k) => ("actor", k),
+        Field::AnchorActor(k) | Field::CompletedActor(k) | Field::PriorActor(k) => ("actor", k),
         Field::AnchorProfile(k) => ("profile", k),
         Field::AnchorRegistration(k) => ("registration", k),
-        Field::ActIdentity(x) => ("identity", x),
-        Field::ActAuthor(x) => ("author", x),
-        Field::ActFamily(x) => ("family", x),
-        Field::ActSource(x) => ("source", x),
-        Field::ActTarget(x) => ("target", x),
-        Field::ActCompletion(Completion::Complete(x)) => ("completion", x),
+        Field::CompletedAmount(x) => ("amount", &x.vintage),
+        Field::PriorGross(x) => ("gross", &x.vintage),
+        Field::PriorDebit(x) => ("debit", &x.vintage),
+        Field::ActIdentity(x) | Field::PriorIdentity(x) => ("identity", x),
+        Field::ActAuthor(x) | Field::PriorAuthor(x) => ("author", x),
+        Field::ActFamily(x) | Field::PriorFamily(x) => ("family", x),
+        Field::ActSource(x) | Field::PriorSource(x) => ("source", x),
+        Field::ActTarget(x) | Field::PriorTarget(x) => ("target", x),
+        Field::ActCompletion(Completion::Complete(x)) | Field::PriorCompletion(Completion::Complete(x)) => ("completion", x),
         Field::LegRole(x) => ("incidence.role", x),
         Field::LegEndpoint(x) => ("incidence.endpoint", x),
-        Field::MandatoryName(x) => ("mandatory", x),
-        Field::ContextualName(x) => ("contextual", x),
+        Field::MandatoryName(x) | Field::MandatoryValue(Value { vintage: x, .. }) => ("mandatory", x),
+        Field::ContextualName(x) | Field::ContextualValue(Value { vintage: x, .. }) => ("contextual", x),
         Field::ActReference(x) => ("act-references", x),
         Field::ProfileReference(x) => ("profile-references", x),
         _ => return,
@@ -155,7 +152,9 @@ fn check_name(leaf: &super::Leaf<'_>) {
         assert_eq!(key.bytes, format!("{} {word}", leaf.place.field).as_bytes());
         return;
     }
-    let expected = format!("Entering.current.{word}");
+    // The name on the data repeats the list, so a place in the wrong one shows.
+    let list = leaf.place.field.split('.').nth(1).unwrap();
+    let expected = format!("Entering.{list}.{word}");
     assert_eq!(leaf.place.field, expected);
     let row = leaf.place.row.unwrap();
     let offset = leaf.inner.unwrap_or_default();
@@ -166,6 +165,8 @@ fn check_name(leaf: &super::Leaf<'_>) {
 /// Evidence: Dropping a leaf changes Work. Substituting another of equal cost, or a
 /// part of another, repeats bytes. Swapping the limits, losing row one or renaming the
 /// granularity, which no case names, breaks the witnesses. A free row changes the visits.
+/// Both lists of acts have the same positions, and each amount has a name of its own. So a field lent from the
+/// other list, another row or the other amount of its row shows (´tab:pnsecond:pieces´).
 /// The second round declares a grid. If its fields stood under the alternative too, they would be paid twice.
 /// ´claim:pnfirst:leaves-cover-import´
 /// ´test:unit:leaves-cover-import´
@@ -189,7 +190,7 @@ fn leaves_cover_import() {
         let mut parts = Account::new(Operation::Check, AMPLE);
         let mut visits = Account::new(Operation::Check, AMPLE);
         let mut seen: Vec<Range<usize>> = Vec::new();
-        let mut legs = Vec::new();
+        let mut legs = [Vec::new(), Vec::new()];
         let mut witnessed = [false; 4];
         walk(&mut visits, &c, |_, leaf| {
             check_name(&leaf);
@@ -210,8 +211,9 @@ fn leaves_cover_import() {
             assert_eq!(leaf.copy.field.strip_prefix("Record.causes."), Some(leaf.place.field));
             assert_eq!(leaf.copy.row, leaf.place.row);
             if let Field::LegPosition(number) = leaf.field {
-                assert_eq!(leaf.copy.field, "Record.causes.Entering.current.incidence.position");
-                legs.push((leaf.place.row, leaf.inner, *number));
+                let names = ["Entering.prior.incidence.position", "Entering.current.incidence.position"];
+                let list = names.iter().position(|name| *name == leaf.place.field).unwrap();
+                legs[list].push((leaf.place.row, leaf.inner, *number));
             }
             match leaf.field {
                 Field::RepresentationLimit(x) => {
@@ -244,17 +246,17 @@ fn leaves_cover_import() {
             Ok(())
         })
         .unwrap();
-        assert_eq!(legs, [(Some(0), Some(0), 0), (Some(1), Some(0), 0), (Some(1), Some(1), 256)]);
+        let positions = [(Some(0), Some(0), 0), (Some(1), Some(0), 0), (Some(1), Some(1), 256)];
+        assert_eq!(legs, [positions, positions]);
         assert_eq!(witnessed, [true; 4]);
-        // The prior act is opaque. Only the two current acts lend children. A declared grid is one row more.
         let grids = u64::from(announced);
-        assert_eq!(visits.usage().work, 52 + grids);
+        assert_eq!(visits.usage().work, 66 + grids);
         let mut headers = Account::new(Operation::Check, AMPLE);
         assert_eq!(count(&mut headers, &c), Ok(seen.len()));
-        assert_eq!(headers.usage().work, 30 + grids);
-        // Count visits two current acts and the eighteen outer and ten inner headers.
-        assert_eq!(parts.usage().work + 28, whole.usage().work);
-        assert_eq!(parts.usage().read + 448, whole.usage().read);
+        assert_eq!(headers.usage().work, 42 + grids);
+        // Count visits four acts and the eighteen outer and twenty inner headers.
+        assert_eq!(parts.usage().work + 38, whole.usage().work);
+        assert_eq!(parts.usage().read + 608, whole.usage().read);
     }
 }
 
@@ -305,7 +307,7 @@ fn paired_rules_retain_their_positions() {
 /// ´test:unit:paired-acts-keep-inner-offsets´
 #[test]
 fn paired_acts_keep_inner_offsets() {
-    use super::act_references;
+    use super::{act_references, prior_act_references};
     let mut c = empty_causes();
     populated(&mut c);
     c.entering.current[1].act_references[1] = c.frame.successor.clone();
@@ -313,6 +315,9 @@ fn paired_acts_keep_inner_offsets() {
     other.entering.current.reverse();
     other.entering.current[0].act_references.reverse();
     let mut account = Account::new(Operation::Check, AMPLE);
+    let [old] = prior_act_references(&mut account, (1, &c.entering.prior[1]), 1).unwrap();
+    assert_eq!(old.place, at(place(Projection::Causes, "Entering.prior.act-references"), 1));
+    assert_eq!(old.inner, Some(1));
     let one = (1, &c.entering.current[1]);
     let [left] = act_references(&mut account, one, 1).unwrap();
     let zero = (0, &other.entering.current[0]);
@@ -348,4 +353,30 @@ fn incidence_charges_position_once() {
     };
     assert_eq!(account.same(&leg, &next), Ok(false));
     assert_eq!(account.usage().work, 6);
+}
+
+/// Claim: A row of P imports eleven fields (´verif:pnsecond:cost´).
+/// Evidence: The row is counted by hand, one key and twice an amount with its tag, unit, both dates and number.
+/// ´claim:pnsecond:history-reading´
+/// ´test:unit:history-reading´
+#[test]
+fn history_reading() {
+    use crate::epoch::{account::Usage, fixtures::value, values::Quantity};
+
+    let c = empty_causes();
+    let boundary = &c.frame.current;
+    let amount = value(Quantity::Amount(tagged(7, "U")), "3/37", boundary, boundary);
+    let row = PriorAmounts {
+        actor: tagged(1, "A"),
+        gross: amount.clone(),
+        debit: amount,
+    };
+    let mut account = Account::new(Operation::Check, AMPLE);
+    account.import(&row).unwrap();
+    let cost = Usage {
+        read: 191,
+        storage: size_of::<PriorAmounts>() as u64 + 15,
+        work: 11,
+    };
+    assert_eq!(account.usage(), cost);
 }

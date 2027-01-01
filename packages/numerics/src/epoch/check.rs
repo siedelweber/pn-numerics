@@ -515,10 +515,16 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Metric::Price => Price(&frame.unit),
         Metric::Wall => Ratio,
     };
+    // Only the two row keys supply evidence until history is admitted (´tab:pnsecond:pieces´).
+    if leaf.prior_child() {
+        return Held::Bare;
+    }
     match leaf.field {
         Field::Override(row) => Held::Excluded(&row.name),
-        Field::Prior(row) => Held::Excluded(&row.identity),
-        Field::PriorAmount(row) => Held::Excluded(&row.actor),
+        Field::PriorIdentity(key) | Field::PriorActor(key) => Held::Excluded(key),
+        Field::PriorAuthor(_key) | Field::PriorFamily(_key) | Field::PriorSource(_key) | Field::PriorTarget(_key) => Held::Bare,
+        Field::PriorCompletion(_completion) => Held::Bare,
+        Field::PriorGross(_amount) | Field::PriorDebit(_amount) => Held::Bare,
         Field::Persistent(row) | Field::New(row) => Held::Excluded(&row.item),
         Field::AnchorActor(x) | Field::CompletedActor(x) | Field::ActAuthor(x) => K(x, Key::ACTOR, Free),
         Field::AnchorProfile(x) | Field::ProfileReference(x) => K(x, Key::PROFILE, Free),
@@ -612,7 +618,17 @@ fn fields<'a>(account: &mut Account, causes: &'a Causes) -> Checked<Vec<Entry<'a
     leaves::walk(account, causes, |_, leaf| {
         let held = answer(causes, &leaf);
         entries.push(Entry {
-            place: leaf.place,
+            place: match leaf.field {
+                Field::PriorIdentity(_) => Place {
+                    field: "Entering.prior",
+                    ..leaf.place
+                },
+                Field::PriorActor(_) => Place {
+                    field: "Entering.prior-amounts",
+                    ..leaf.place
+                },
+                _ => leaf.place,
+            },
             held,
             leaf,
         });

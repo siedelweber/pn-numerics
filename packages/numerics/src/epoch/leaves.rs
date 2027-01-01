@@ -8,7 +8,10 @@
 //! of the delivery comes before them and stands for the alternative alone. A function for a
 //! list inside an act takes the act with its position and borrows the row by its offset, so
 //! act and row cannot come apart. An outer row comes from the caller. Lists of one type,
-//! such as rules and thresholds, are not told apart there.
+//! such as rules and thresholds, are not told apart there. So an earlier act needs the
+//! functions that begin with `prior`. Its direct fields are variants of their own, but its
+//! inner rows share theirs with those of a current act. There a call asks `prior_child`
+//! first, since its match compiles without that question (´alg:pnsecond:dates´).
 
 use super::{
     account::Account,
@@ -47,6 +50,14 @@ pub(super) struct Leaf<'a> {
     pub copy: Place,
 }
 
+impl Leaf<'_> {
+    /// Whether this is a field of an inner row of an earlier act. The place tells it, because one more field here would
+    /// enlarge what Check stores for every leaf and so charge first epochs more (´tab:pnfirst:charges´).
+    pub(super) fn prior_child(&self) -> bool {
+        self.inner.is_some() && self.place.field.starts_with("Entering.prior.")
+    }
+}
+
 // The payload type travels with its name, so neither route needs a second
 // match to recover it. The caller supplies its own expectations for each arm.
 macro_rules! leaves {
@@ -56,8 +67,8 @@ macro_rules! leaves {
      })+
      $(for $group:ident.$list:ident: $row:ident as ($pattern_row:pat) {
         $($name:ident $label:literal => $ty:ident($value:ident);)+
-     } $(with $children:ident($($nested:ident),+))?)+
-     $(inside $sub:ident: $child:ident as ($child_pattern:pat) {
+     } $(with ($($nested:ident => $lend:ident),+))?)+
+     $(inside $sub:ident, $old:ident: $child:ident as ($child_pattern:pat) {
         $($inner:ident $suffix:literal => $payload:ident($borrow:ident);)+
      })+) => {
         #[derive(Debug)]
@@ -95,7 +106,7 @@ macro_rules! leaves {
                 // Each leaf except the one granularity tag owns distinct bytes in live storage, so the count fits usize.
                 total += causes.$group.$list.len() * width;
             )+
-            for act in &causes.entering.current {
+            for act in causes.entering.prior.iter().chain(&causes.entering.current) {
                 account.visit()?;
                 $(
                     account.visit()?;
@@ -180,22 +191,22 @@ macro_rules! leaves {
                     }
                 }),+])
             }
-        )+
 
-        pub(super) fn inner<'a>(
-            account: &mut Account,
-            act: (usize, &'a Act),
-            mut visit: impl FnMut(&mut Account, Leaf<'a>) -> Result<(), Fault>,
-        ) -> Result<(), Fault> {
-            $(
-                for offset in 0..act.1.$sub.len() {
-                    for leaf in self::$sub(account, act, offset)? {
-                        visit(account, leaf)?;
-                    }
+            pub(super) fn $old<'a>(
+                account: &mut Account,
+                row: (usize, &'a Act),
+                offset: usize,
+            ) -> Result<[Leaf<'a>; [$(stringify!($inner)),+].len()], Fault> {
+                let mut fields = self::$sub(account, row, offset)?;
+                for (leaf, (input, copy)) in fields.iter_mut().zip([$(
+                    (concat!("Entering.prior.", $suffix), concat!("Record.causes.Entering.prior.", $suffix)),
+                )+]) {
+                    leaf.place.field = input;
+                    leaf.copy.field = copy;
                 }
-            )+
-            Ok(())
-        }
+                Ok(fields)
+            }
+        )+
 
         pub(super) fn walk<'a>(
             account: &mut Account,
@@ -218,7 +229,13 @@ macro_rules! leaves {
                     for leaf in fields {
                         visit(account, leaf)?;
                     }
-                    $(self::$children(account, row, &mut visit)?;)?
+                    $($(
+                        for offset in 0..row.1.$nested.len() {
+                            for leaf in self::$lend(account, row, offset)? {
+                                visit(account, leaf)?;
+                            }
+                        }
+                    )+)?
                 }
             )+
             Ok(())
@@ -322,8 +339,10 @@ leaves! {
         AnchorProfile "Frame.anchors" => Key(profile);
         AnchorRegistration "Frame.anchors" => Key(registration);
     }
-    for entering.prior_amounts: PriorAmounts as (row) {
-        PriorAmount "Entering.prior-amounts" => PriorAmounts(row);
+    for entering.prior_amounts: PriorAmounts as (PriorAmounts { actor, gross, debit }) {
+        PriorActor "Entering.prior-amounts.actor" => Key(actor);
+        PriorGross "Entering.prior-amounts.gross" => Value(gross);
+        PriorDebit "Entering.prior-amounts.debit" => Value(debit);
     }
     for entering.completed: Completed as (Completed { actor, amount }) {
         CompletedActor "Entering.F" => Key(actor);
@@ -335,9 +354,15 @@ leaves! {
     for entering.new_settlements: Settlement as (row) {
         New "Entering.new-settlements" => Settlement(row);
     }
-    for entering.prior: Act as (row) {
-        Prior "Entering.prior" => Act(row);
-    }
+    for entering.prior: Act as (Act { identity, author, family, source, target, completion, incidence, mandatory, contextual, act_references, profile_references }) {
+        PriorIdentity "Entering.prior.identity" => Key(identity);
+        PriorAuthor "Entering.prior.author" => Key(author);
+        PriorFamily "Entering.prior.family" => Key(family);
+        PriorSource "Entering.prior.source" => Key(source);
+        PriorTarget "Entering.prior.target" => Key(target);
+        PriorCompletion "Entering.prior.completion" => Completion(completion);
+    } with (incidence => prior_incidence, mandatory => prior_mandatory, contextual => prior_contextual,
+        act_references => prior_act_references, profile_references => prior_profile_references)
     for entering.current: Act as (Act { identity, author, family, source, target, completion, incidence, mandatory, contextual, act_references, profile_references }) {
         ActIdentity "Entering.current.identity" => Key(identity);
         ActAuthor "Entering.current.author" => Key(author);
@@ -345,7 +370,8 @@ leaves! {
         ActSource "Entering.current.source" => Key(source);
         ActTarget "Entering.current.target" => Key(target);
         ActCompletion "Entering.current.completion" => Completion(completion);
-    } with inner(incidence, mandatory, contextual, act_references, profile_references)
+    } with (incidence => incidence, mandatory => mandatory, contextual => contextual,
+        act_references => act_references, profile_references => profile_references)
     for controller.rules: Rule as (Rule { name, relation }) {
         RuleName "Controller.rules" => Key(name);
         RuleRelation "Controller.rules" => Relation(relation);
@@ -385,23 +411,23 @@ leaves! {
         ThresholdName "Profile.thresholds" => Key(name);
         ThresholdRelation "Profile.thresholds" => Relation(relation);
     }
-    inside incidence: Incidence as (Incidence { role, endpoint, position }) {
+    inside incidence, prior_incidence: Incidence as (Incidence { role, endpoint, position }) {
         LegRole "incidence.role" => Key(role);
         LegEndpoint "incidence.endpoint" => Key(endpoint);
         LegPosition "incidence.position" => u32(position);
     }
-    inside mandatory: Named as (Named { name, value }) {
+    inside mandatory, prior_mandatory: Named as (Named { name, value }) {
         MandatoryName "mandatory" => Key(name);
         MandatoryValue "mandatory" => Value(value);
     }
-    inside contextual: Named as (Named { name, value }) {
+    inside contextual, prior_contextual: Named as (Named { name, value }) {
         ContextualName "contextual" => Key(name);
         ContextualValue "contextual" => Value(value);
     }
-    inside act_references: Key as (reference) {
+    inside act_references, prior_act_references: Key as (reference) {
         ActReference "act-references" => Key(reference);
     }
-    inside profile_references: Key as (reference) {
+    inside profile_references, prior_profile_references: Key as (reference) {
         ProfileReference "profile-references" => Key(reference);
     }
 }

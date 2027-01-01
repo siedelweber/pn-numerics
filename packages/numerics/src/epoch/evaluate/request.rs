@@ -144,18 +144,28 @@ enum Expect<'a> {
     Elsewhere,
 }
 
+// Only the two ends have one supported number (´alg:pnwidth:fixed´).
+fn fixed_rung(leaf: &Leaf<'_>, causes: &Causes) -> Option<&'static str> {
+    match leaf.place.row {
+        Some(0) => Some("1"),
+        Some(i) if i as usize + 1 == causes.standing.rungs.len() => Some("0"),
+        _ => None,
+    }
+}
+
 // What each leaf may hold (´def:pnfirst:subjects´), including the sole admitted settings (´dec:pnfirst:settings´).
 fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -> Expect<'a> {
     use Expect::{Elsewhere, Magnitude};
     use Field as F;
     let per_act = &quantities.per_act;
-    let now = &causes.frame.current;
-    let next = &causes.frame.successor;
+    let (now, next) = (&causes.frame.current, &causes.frame.successor);
     let limit = |metric: &Metric| match metric {
         Metric::Price => per_act,
         Metric::Wall => &Quantity::Ratio,
     };
     match leaf.field {
+        // The form pass still refuses history before these fields are interpreted (´tab:pnsecond:pieces´).
+        _ if leaf.prior_child() => Elsewhere,
         F::AnchorActor(k) | F::CompletedActor(k) | F::ActAuthor(k) => Expect::Key(k, Key::ACTOR),
         F::AnchorProfile(k) | F::ProfileReference(k) => Expect::Key(k, Key::PROFILE),
         F::ActIdentity(k) | F::AnchorRegistration(k) | F::ActReference(k) => Expect::Key(k, Key::ACT),
@@ -196,10 +206,17 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::ThresholdName(k) => Expect::Key(k, Key::DECLARATION),
         F::WeightName(k) | F::MassDomain(k) => Expect::Key(k, Key::DOMAIN),
         F::Override(_)
-        | F::PriorAmount(_)
+        | F::PriorActor(_)
+        | F::PriorGross(_)
+        | F::PriorDebit(_)
         | F::Persistent(_)
         | F::New(_)
-        | F::Prior(_)
+        | F::PriorIdentity(_)
+        | F::PriorAuthor(_)
+        | F::PriorFamily(_)
+        | F::PriorSource(_)
+        | F::PriorTarget(_)
+        | F::PriorCompletion(_)
         | F::LegPosition(_)
         | F::Price(PriceForm::RecoverFromProduct)
         | F::NextPolicy(NextPolicy::Carry)
@@ -236,15 +253,7 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         F::Lower(v) => Magnitude(v, &Quantity::Ratio, now, Some("-1")),
         F::Parameter(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/400")),
         F::Depth(v) => Magnitude(v, &Quantity::Count, now, Some("4")),
-        F::Rung(v) => {
-            // Only the two ends have one supported number (´alg:pnwidth:fixed´).
-            let fixed = match leaf.place.row {
-                Some(0) => Some("1"),
-                Some(i) if i as usize + 1 == causes.standing.rungs.len() => Some("0"),
-                _ => None,
-            };
-            Magnitude(v, &Quantity::Ratio, now, fixed)
-        }
+        F::Rung(v) => Magnitude(v, &Quantity::Ratio, now, fixed_rung(leaf, causes)),
         F::Margin(v) => Magnitude(v, &Quantity::Ratio, now, Some("5/4")),
     }
 }
