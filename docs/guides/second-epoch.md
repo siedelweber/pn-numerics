@@ -21,7 +21,7 @@
 
 **Procedure (Dates)** · `alg:pnsecond:dates` Require both current tags on P and F. In mandatory and contextual coordinates of a prior act require current use and a vintage that is neither the current boundary nor the successor. Keys have no order in time, so neither call can ask for more, and the caller warrants every other date. Check still compares each date with the copy, because equal numbers do not make equal declarations.
 
-**Procedure (Completion)** · `alg:pnsecond:completion` Apply (`alg:pnfirst:legs`) to both lists. A current act completes now. A prior act completed at an earlier boundary or completes now, because completion and charging answer different questions (`def:pniface:acts`), (`alg:pniface:ledger`). Only the successor is wrong there. Both families need their whole Binary leg, so Incomplete stays unsupported in both lists (`tab:pnfirst:places`). An Opinion to a Profile without an anchor is complete all the same.
+**Procedure (Completion)** · `alg:pnsecond:completion` Apply (`alg:pnfirst:legs`) to both lists. A current act completes now. A prior act completed at an earlier boundary or completes now, because completion and charging answer different questions (`def:pniface:acts`), (`alg:pniface:ledger`). Only the successor is wrong there. Both families need their whole Binary leg, so Incomplete stays unsupported in both lists (`tab:pnfirst:places`). An Opinion to a Profile without an anchor or to any other node is complete all the same.
 
 **Table (First failure)** · `tab:pnsecond:order` Keep (`tab:pnfirst:priority`), (`rule:pnfirst:competing`) and (`alg:pnfirst:finish`). Within one test take the prior acts before the current ones.
 
