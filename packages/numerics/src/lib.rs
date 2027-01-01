@@ -1,7 +1,102 @@
 //! Work out an epoch of the Peer Network, or check what somebody else worked out.
 //!
-//! [`evaluate`] takes the facts of an epoch and says how it comes out. [`check`] takes the facts and a [`Record`] and says
-//! whether the record is right.
+//! In the Peer Network people register, give opinions on each other and on things, and buy and sell. Each such act costs its
+//! author something and carries influence. The network moves in fixed steps, called **epochs**. For each epoch it has to be
+//! settled
+//!
+//! - what everybody has received, what they have paid for their acts and what is left,
+//! - what **standing** everybody has, a weighted average of what is left per act, their own and that of the people whose
+//!   influence reaches them,
+//! - whether the new acts may be written, and
+//! - what an act costs in the next epoch.
+//!
+//! This library answers two questions about one epoch:
+//!
+//! - [`evaluate`]: how does it come out? You give the facts and get the answer, with a [`Record`] for others to check.
+//! - [`check`]: is a given record right? You give the record and the facts as you know them yourself.
+//!
+//! If you write epochs, call both. If you want to check a published one, call `check` alone.
+//!
+//! # First steps
+//!
+//! 1. Add `pn-numerics` to your program as a Git dependency on one commit of its
+//!    [repository](https://github.com/siedelweber/pn-numerics). It is on no registry, and it is built
+//!    and tested with a nightly compiler.
+//! 2. Copy the example at [`evaluate`] and run it. It takes one person through two epochs.
+//! 3. Replace what its function `facts` holds by your own facts: who acted, what came in and what is in force. Both calls
+//!    work on Rust values, so reading a file or a message is up to you.
+//! 4. Say in [`Limits`] what you are willing to spend. If that is too little, the answer names the limit to raise.
+//!
+//! This is the whole way from the facts to a checked answer:
+//!
+//! ```
+//! use pn_numerics::*;
+//!
+//! /// The record to hand on, with the books and the terms that the next epoch starts from.
+//! fn settle(facts: &Causes, limits: Limits) -> Result<(Record, Ledger, Schedule), String> {
+//!     let record = match evaluate(facts, limits).result {
+//!         Evaluation::Delivered { record, .. } => record,
+//!         Evaluation::Stopped { fault, .. } => return Err(explain(&fault)),
+//!         other => return Err(format!("{other:?}")),
+//!     };
+//!     // Whoever gets the record does this with facts of their own, never with those inside it.
+//!     let judgment = check(facts, &record, limits).result;
+//!     match judgment.conclusion {
+//!         Conclusion::Valid { ledger, schedule, .. } => Ok((*record, *ledger, *schedule)),
+//!         other => Err(format!("{other:?} {:?}", judgment.findings.last())),
+//!     }
+//! }
+//!
+//! fn explain(fault: &Fault) -> String {
+//!     format!("{} {:?}: {}", fault.place.field, fault.place.row, fault.reason.sentence())
+//! }
+//! ```
+//!
+//! # What the answer means
+//!
+//! | `evaluate` says | Meaning | What to do |
+//! | --- | --- | --- |
+//! | [`Delivered`](Evaluation::Delivered) | The epoch may be written, and the next price is known. | Hand on the record. Go on with what `check` gives back for it. |
+//! | [`Rejected`](Evaluation::Rejected) | The facts are in order, but these acts may not be written. | Look in the [`Assessment`] for the comparison that did not pass. |
+//! | [`Undelivered`](Evaluation::Undelivered) | The epoch may be written, but no next price follows. | Read the [`Barrier`]. |
+//! | [`Stopped`](Evaluation::Stopped) | There is no answer. | Read the [`Fault`]. |
+//!
+//! | `check` says | Meaning | What to do |
+//! | --- | --- | --- |
+//! | [`Valid`](Conclusion::Valid) | The record follows from your facts. | Go on with the ledger, standings and schedule given here, and nothing else. |
+//! | [`Invalid`](Conclusion::Invalid) | A mistake is proved, in the record or in the facts, or these acts may not be written. | Go no further with this epoch. Read the last [`Finding`]. |
+//! | [`Undelivered`](Conclusion::Undelivered) | The epoch may be written, but no next price follows. | Read the [`Barrier`]. |
+//! | [`NotEstablished`](Conclusion::NotEstablished) | `check` could not decide. This says nothing against the record. | Read the last [`Finding`] and the [`Fault`], and ask again once the cause is gone. |
+//!
+//! More answers can join these. Treat one that you do not know like `Stopped` and go no further.
+//!
+//! # How to read a refusal
+//!
+//! A [`Fault`] says where, why and what to do. `place` follows the names of the fields from [`Causes`] on and gives the
+//! position in the list, counted from zero. `reason` has a short code for a program and a sentence for a person. `witness`
+//! shows what is wrong, and `kind` says who can do something about it.
+//!
+//! Suppose the second row of `prior_amounts` gives its debit as `01`. Then `evaluate` stops at
+//! `entering.prior_amounts.debit`, row 1, with the code `spelling`. The witness shows `01`, and the kind is
+//! [`InvalidRequest`](FaultKind::InvalidRequest), so it is for you to correct.
+//!
+//! In `check` the last finding says the same about the step that decided. Each call stops at the first refusal, so
+//! correcting it can uncover another.
+//!
+//! # Where to read on
+//!
+//! You write [`Causes`] and [`Limits`], and their fields lead to every other type that you fill in. You hand on a [`Record`]
+//! and take a [`Ledger`] and a [`Schedule`] into the next epoch. The other types explain an answer.
+//!
+//! - [Calling the library](https://github.com/siedelweber/pn-numerics/blob/main/docs/guides/facade.md) says which settings
+//!   are yours, how to go on to the next epoch, how to choose limits and which mistakes no answer shows.
+//! - [The nineteen families of acts](https://github.com/siedelweber/pn-numerics/blob/main/docs/guides/families.md) says what
+//!   each kind of act consists of, and
+//!   [buying and selling](https://github.com/siedelweber/pn-numerics/blob/main/docs/guides/settlement.md) what a completed
+//!   sale needs.
+//!
+//! This version knows one pair of editions, `FirstMath` for the calculation and `FirstRecord` for the record. Both go into
+//! [`Frame`].
 
 #![deny(unnameable_types, missing_docs)]
 
