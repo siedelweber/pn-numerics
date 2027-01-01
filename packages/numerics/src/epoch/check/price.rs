@@ -19,7 +19,7 @@ pub(in crate::epoch) fn compare(
     target: &Number,
     bits: u32,
 ) -> Checked<Option<Verdict>> {
-    let place = field("Present.w");
+    let place = field("present.wall");
     let Some((a, c)) = pair else {
         if bits < 144 {
             return Ok(None);
@@ -62,7 +62,7 @@ pub(super) fn distance(account: &mut Account, place: Place, w: &Number) -> Check
 /// One divided by the factor of the fence, which is formed again here because a size that is too large stops at the wall
 /// (´alg:pnwidth:four-factor´).
 pub(super) fn target(account: &mut Account, depth: usize, width: &Number) -> Checked<Number> {
-    let place = field("Present.w");
+    let place = field("present.wall");
     let scale = literal(account, place, if depth == 4 { "75/16" } else { "5/2" })?;
     let scaled = product(place, width, &scale, account)?;
     let one = literal(account, place, "1")?;
@@ -85,7 +85,7 @@ impl Check {
         relation: Relation,
         target: &Number,
     ) -> Checked<(Verdict, Box<GainComparison>)> {
-        let place = field("Present.w");
+        let place = field("present.wall");
         let account = &mut self.account;
         for (bits, step) in [
             (48, "1/281474976710656"),
@@ -135,7 +135,7 @@ impl Check {
 
     fn at_most(&mut self, now: &Key, a: &Number, b: &Number) -> Checked<bool> {
         let account = &mut self.account;
-        let passes = order(field("Present.w"), a, b, account)?.is_le();
+        let passes = order(field("present.wall"), a, b, account)?.is_le();
         account.text(a.text().len())?;
         let left = computed(account, now, a.clone())?;
         account.text(b.text().len())?;
@@ -154,7 +154,7 @@ impl Check {
     /// At zero width the floor is the target (´alg:pnwidth:price´).
     /// Keep the first paid test even if forming the second edge stops (´alg:pnwidth:show´).
     pub(super) fn zero_width(&mut self, wall: &Value, floor: &Value) -> Checked<Choice> {
-        let place = field("Present.w");
+        let place = field("present.wall");
         let now = &wall.boundary;
         let account = &mut self.account;
         let w = number(account, place, wall)?;
@@ -183,7 +183,7 @@ impl Check {
     /// Follow (´tab:pnwidth:probe´) from H. A supplied support can select zero although the fence holds, so nothing is
     /// known about the side of the target and each edge needs its own proof (´alg:pnwidth:probe´).
     pub(in crate::epoch) fn choose(&mut self, depth: usize, width: &Fraction, wall: &Value) -> Checked<Choice> {
-        let place = field("Present.w");
+        let place = field("present.wall");
         let now = &wall.boundary;
         let account = &mut self.account;
         let w = number(account, place, wall)?;
@@ -254,7 +254,7 @@ impl Check {
     }
 
     fn undecided(&mut self) -> Checked<Choice> {
-        Ok(Choice::Undecided(self.copy_last(field("Present.w"))?))
+        Ok(Choice::Undecided(self.copy_last(field("present.wall"))?))
     }
 
     pub(super) fn copy_last(&mut self, place: Place) -> Checked<Comparison> {
@@ -285,7 +285,7 @@ mod tests {
     }
 
     fn last_cell(check: &mut Check, now: &Key) -> Checked<Verdict> {
-        let place = field("Present.w");
+        let place = field("present.wall");
         let wall = literal(&mut check.account, place, "63/740")?;
         let target = literal(&mut check.account, place, MIDPOINT)?;
         check.probe(now, &wall, LessEqual, &target)

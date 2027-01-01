@@ -514,9 +514,9 @@ fn expected_cells(id: &str) -> Vec<Cell> {
 }
 fn negative(id: &str, j: &Judgment) {
     let (part, field, row, reason, who) = match id {
-        "Scaled" => (Part::Door, "Present.d", None, "door", None),
-        "Between" => (Part::Safety, "Present.w", None, "safety", Some(actor("B"))),
-        _ => (Part::Ledger, "Entering.F", Some(0), "solvency", Some(actor("A"))),
+        "Scaled" => (Part::Door, "present.policy", None, "door", None),
+        "Between" => (Part::Safety, "present.wall", None, "safety", Some(actor("B"))),
+        _ => (Part::Ledger, "entering.gross", Some(0), "solvency", Some(actor("A"))),
     };
     assert_eq!(j.conclusion, Conclusion::Invalid);
     assert_eq!(j.reached, part);
@@ -812,7 +812,7 @@ fn order(id: &str, findings: &[Finding], persons: usize, writers: usize) {
             } else {
                 u32::from(person == &actor("B") && persons == 2)
             };
-            assert_eq!(f.place, replay::place("Entering.F", Some(offset)));
+            assert_eq!(f.place, replay::place("entering.gross", Some(offset)));
         }
         if f.part != Part::Safety || writers > 0 {
             assert_eq!(f.state, FindingState::Established);
@@ -951,9 +951,9 @@ fn by_hand(id: &str, epoch: &str, range: &str, claim_a: &str, claim_b: &str) {
     if id == "NoFence" || id == "NoSilentRow" {
         assert_eq!(j.conclusion, Conclusion::Invalid);
         let want = if id == "NoFence" {
-            rows::finding(Part::Attempts, ("Record.attempts", Some(0), "", "missing", "rung 1"))
+            rows::finding(Part::Attempts, ("record.attempts", Some(0), "", "missing", "rung 1"))
         } else {
-            rows::finding(Part::Equilibrium, ("Record.image.actor", Some(1), "", "missing", "1 B"))
+            rows::finding(Part::Equilibrium, ("record.image.actor", Some(1), "", "missing", "1 B"))
         };
         assert_eq!(last, &want);
         assert!(j.findings.iter().all(|x| !matches!(x.detail, Some(Detail::Equilibrium(_)))));
@@ -976,7 +976,7 @@ fn by_hand(id: &str, epoch: &str, range: &str, claim_a: &str, claim_b: &str) {
             (f.state, f.reason, &f.subject),
             (FindingState::Contradicted, Some("support"), &Some(row.actor.clone()))
         );
-        assert_eq!(f.place, replay::place("Record.image", Some(u32::from(who == "B"))));
+        assert_eq!(f.place, replay::place("record.image", Some(u32::from(who == "B"))));
         assert_eq!(f.detail, None);
         return;
     }

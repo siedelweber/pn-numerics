@@ -224,13 +224,13 @@ impl Check {
         account.import(causes)?;
         account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
         account.phase(Phase::Verification);
-        edition(account, field("Frame.math"), &causes.frame.math, b"FirstMath")?;
-        edition(account, field("Frame.form"), &causes.frame.form, b"FirstRecord")?;
+        edition(account, field("frame.math"), &causes.frame.math, b"FirstMath")?;
+        edition(account, field("frame.form"), &causes.frame.form, b"FirstRecord")?;
         account.phase(Phase::Preparation);
         account.import(recorded)?;
         account.phase(Phase::Verification);
-        edition(account, record("Record.math"), &recorded.math, b"FirstMath")?;
-        edition(account, record("Record.form"), &recorded.form, b"FirstRecord")?;
+        edition(account, record("record.math"), &recorded.math, b"FirstMath")?;
+        edition(account, record("record.form"), &recorded.form, b"FirstRecord")?;
         // Keep the opening reserve free for explaining a refused row debit.
         account.row::<Finding>()?;
         let maps = Maps::index(account, causes)?;
@@ -244,11 +244,11 @@ impl Check {
             copy: &recorded.causes.0,
         }
         .associate(&maps)?;
-        self.establish(record("Record.causes"));
+        self.establish(record("record.causes"));
 
         self.begin(Part::Declarations, 1)?;
         declarations(&mut self.account, causes, &maps, &entries, &mut self.evidence)?;
-        self.establish(field("Present.price"));
+        self.establish(field("present.price"));
 
         Ok(maps)
     }
@@ -301,7 +301,7 @@ impl Check {
         };
         match choice {
             Choice::Undecided(evidence) => {
-                self.finding(field("Present.w"), FindingState::Unresolved, Some("branch"));
+                self.finding(field("present.wall"), FindingState::Unresolved, Some("branch"));
                 Ok(Conclusion::Undelivered {
                     barrier: Barrier {
                         predicate: "branch",
@@ -776,11 +776,11 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
     for (index, row) in recorded.attempts.iter().enumerate() {
         account.visit()?;
         let row_place = |name| at(record(name), index);
-        value_kinds(&mut pending, account, row_place("Record.attempts.rung"), subject(&row.rung))?;
+        value_kinds(&mut pending, account, row_place("record.attempts.rung"), subject(&row.rung))?;
         value_kinds(
             &mut pending,
             account,
-            row_place("Record.attempts.support"),
+            row_place("record.attempts.support"),
             support_subject(&row.support),
         )?;
     }
@@ -861,23 +861,23 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     let rule = rules(
         account,
         maps.rules.rows(),
-        "Controller.rules",
+        "controller.rules",
         [
-            ("deadband", LessEqual, "Controller.rules[deadband]"),
-            ("absolute-cap", LessEqual, "Controller.rules[absolute-cap]"),
-            ("relative-cap", LessEqual, "Controller.rules[relative-cap]"),
-            ("floor", GreaterEqual, "Controller.rules[floor]"),
-            ("policy", LessEqual, "Controller.rules[policy]"),
+            ("deadband", LessEqual, "controller.rules[deadband]"),
+            ("absolute-cap", LessEqual, "controller.rules[absolute-cap]"),
+            ("relative-cap", LessEqual, "controller.rules[relative-cap]"),
+            ("floor", GreaterEqual, "controller.rules[floor]"),
+            ("policy", LessEqual, "controller.rules[policy]"),
         ],
     )?;
     let threshold = rules(
         account,
         maps.thresholds.rows(),
-        "Profile.thresholds",
+        "standing.thresholds",
         [
-            ("fence", LessEqual, "Profile.thresholds[fence]"),
-            ("safety", GreaterEqual, "Profile.thresholds[safety]"),
-            ("door", GreaterEqual, "Profile.thresholds[door]"),
+            ("fence", LessEqual, "standing.thresholds[fence]"),
+            ("safety", GreaterEqual, "standing.thresholds[safety]"),
+            ("door", GreaterEqual, "standing.thresholds[door]"),
         ],
     )?;
     if let Some(place) = rule {
@@ -889,7 +889,7 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     acts::mandatory(account, maps)?;
     for (index, row) in maps.coordinates.rows() {
         account.visit()?;
-        let place = at(field("Profile.clips.coordinates"), *index);
+        let place = at(field("standing.coordinates"), *index);
         let names = acts::listed(account, &row.family, place)?.names;
         if !acts::has(account, names, &row.name)? {
             return acts::coordinate(account, place, "extra", &row.family, &row.name);
@@ -1042,7 +1042,7 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
     for (index, mass) in maps.masses.rows() {
         account.visit()?;
         if maps.weights.find(account, (&mass.domain, None))?.is_none() {
-            let place = at(field("Profile.masses"), *index);
+            let place = at(field("standing.masses"), *index);
             return one(account, place, "missing", FindingState::Contradicted, &mass.domain);
         }
     }
@@ -1054,7 +1054,7 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
         if !used {
             return one(
                 account,
-                at(field("Profile.weights"), *index),
+                at(field("standing.weights"), *index),
                 "extra",
                 FindingState::Contradicted,
                 &weight.name,
@@ -1065,7 +1065,7 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
     prove(
         account,
         !maps.parameters.rows().is_empty(),
-        field("Profile.parameters[e]"),
+        field("standing.parameters[e]"),
         "missing",
     )
 }
@@ -1190,7 +1190,7 @@ fn descent(account: &mut Account, rungs: &[Value], evidence: &mut Vec<Comparison
     let between = rungs.len().saturating_sub(2);
     for (index, pair) in rungs.windows(2).take(between).enumerate() {
         account.visit()?;
-        let place = at(field("Profile.rungs"), index + 1);
+        let place = at(field("standing.rungs"), index + 1);
         let zero = zero_like(account, place, &pair[1])?;
         for (left, right) in [(&zero, &pair[1]), (&pair[1], &pair[0])] {
             let (passes, test) = compare_values(account, place, left, Relation::Less, right)?;
@@ -1265,7 +1265,7 @@ fn bounds_and_identities(
     if !different {
         return key_pair(
             account,
-            field("Frame.successor"),
+            field("frame.successor"),
             "successor",
             FindingState::Contradicted,
             &frame.current,
@@ -1273,8 +1273,8 @@ fn bounds_and_identities(
         );
     }
     for (name, value) in [
-        ("Present.u", &present.numeraire),
-        ("Controller.next-u", &controller.next_numeraire),
+        ("present.numeraire", &present.numeraire),
+        ("controller.next_numeraire", &controller.next_numeraire),
     ] {
         let place = field(name);
         let base = zero_like(account, place, value)?;
@@ -1282,11 +1282,11 @@ fn bounds_and_identities(
         witness(account, evidence, comparison)?;
         prove(account, positive, place, "positive")?;
     }
-    let fixed = literal(account, field("Controller.floor"), "3/37")?;
+    let fixed = literal(account, field("controller.floor"), "3/37")?;
     identity(
         account,
         evidence,
-        field("Controller.floor"),
+        field("controller.floor"),
         &controller.floor,
         fixed,
         "floor",
@@ -1294,17 +1294,17 @@ fn bounds_and_identities(
     )?;
     let (enough, comparison) = compare_values(
         account,
-        field("Present.w"),
+        field("present.wall"),
         &controller.floor,
         Relation::LessEqual,
         &present.wall,
     )?;
     witness(account, evidence, comparison)?;
-    prove(account, enough, field("Present.w"), "below floor")?;
+    prove(account, enough, field("present.wall"), "below floor")?;
     acts::bindings(account, causes, maps, evidence)?;
-    let wall = number(account, field("Present.w"), &present.wall)?;
-    let place = field("Present.price");
-    let numeraire = number(account, field("Present.u"), &present.numeraire)?;
+    let wall = number(account, field("present.wall"), &present.wall)?;
+    let place = field("present.price");
+    let numeraire = number(account, field("present.numeraire"), &present.numeraire)?;
     let price = verifier::product(place, &wall, &numeraire, account)?;
     let delivered = match &present.price {
         PriceForm::Supplied(value) => identity(account, evidence, place, value, price, "price", FindingState::Contradicted)?,
@@ -1334,12 +1334,12 @@ fn bounds_and_identities(
     witness(account, evidence, comparison)
 }
 
-const PRESENT: &str = "Present.representation";
-const NEXT: &str = "Controller.next-representation";
-const PRESENT_STEP: &str = "Present.representation.quantum";
-const NEXT_STEP: &str = "Controller.next-representation.quantum";
-const PRESENT_LIMIT: &str = "Present.representation.limit";
-const NEXT_LIMIT: &str = "Controller.next-representation.limit";
+const PRESENT: &str = "present.representation";
+const NEXT: &str = "controller.next_representation";
+const PRESENT_STEP: &str = "present.representation.delivery.quantum";
+const NEXT_STEP: &str = "controller.next_representation.delivery.quantum";
+const PRESENT_LIMIT: &str = "present.representation.limit";
+const NEXT_LIMIT: &str = "controller.next_representation.limit";
 
 /// A Grid needs a positive quantum where Exact needs a zero limit. Return the passed test of a Grid, because only that
 /// of the present one is shown, and only after membership (´alg:pnwidth:declarations´).
@@ -1410,9 +1410,9 @@ fn settings(
     }
     let profile = &causes.standing;
     for (name, size, supported) in [
-        ("Profile.rungs", profile.rungs.len(), 2..=usize::MAX),
-        ("Profile.depth-masses", profile.depth_masses.len(), 4..=4),
-        ("Profile.shape", profile.hop_shape.len(), 4..=4),
+        ("standing.rungs", profile.rungs.len(), 2..=usize::MAX),
+        ("standing.depth_masses", profile.depth_masses.len(), 4..=4),
+        ("standing.hop_shape", profile.hop_shape.len(), 4..=4),
     ] {
         account.visit()?;
         if !supported.contains(&size) {
@@ -1441,7 +1441,7 @@ fn settings(
     let between = profile.rungs.len().saturating_sub(2);
     for (index, rung) in profile.rungs.iter().enumerate().skip(1).take(between) {
         account.visit()?;
-        let place = at(field("Profile.rungs"), index);
+        let place = at(field("standing.rungs"), index);
         if !supported_power(account, place, &rung.number)? {
             account.row::<Witness>()?;
             let shown = Shown::One(Operand::Number(account.keep(&rung.number)?));
@@ -1476,7 +1476,7 @@ fn empty_ledger(account: &mut Account, frame: &Frame) -> Checked<Ledger> {
 fn zero_columns(account: &mut Account, frame: &Frame) -> Checked<Columns> {
     let amount = Quantity::Amount(account.keep(&frame.unit)?);
     let mut zero = |quantity: &Quantity| {
-        let zero = literal(account, epoch("Epoch.Ledger"), "0")?;
+        let zero = literal(account, epoch("Epoch.ledger"), "0")?;
         account.value(quantity, &frame.current, &frame.current, zero.into_fraction())
     };
     Ok(Columns {
@@ -1524,7 +1524,7 @@ fn computed_range(account: &mut Account, at: &Key, lower: Number, upper: Number)
 fn wrong_count<T>(account: &mut Account, position: usize, why: &'static str, rung: &Value) -> Checked<T> {
     account.row::<Witness>()?;
     let shown = Shown::One(Operand::Value(account.keep(rung)?));
-    let place = at(record("Record.attempts"), position);
+    let place = at(record("record.attempts"), position);
     Err(refusal(account, place, why, FindingState::Defective, None, shown))
 }
 
@@ -1546,8 +1546,8 @@ fn read_support<'a>(
             (point.clone(), point, &value.number)
         }
         Support::Range(range) => (
-            parse(at(record("Record.attempts.support.low"), position), &range.lower)?,
-            parse(at(record("Record.attempts.support.high"), position), &range.upper)?,
+            parse(at(record("record.attempts.support.lower"), position), &range.lower)?,
+            parse(at(record("record.attempts.support.upper"), position), &range.upper)?,
             &range.upper,
         ),
     };
@@ -1598,8 +1598,8 @@ impl Check {
         position: usize,
     ) -> Checked<(Number, Number, &'a Fraction, Number)> {
         let account = &mut self.account;
-        let rung = at(record("Record.attempts.rung"), position);
-        let place = at(record("Record.attempts.support"), position);
+        let rung = at(record("record.attempts.rung"), position);
+        let place = at(record("record.attempts.support"), position);
         judge_subject(
             account,
             rung,
@@ -1657,7 +1657,7 @@ impl Check {
     fn attempts(&mut self, causes: &Causes, recorded: &Record, width: Option<&Number>) -> Checked<(Value, Fraction)> {
         let rungs = &causes.standing.rungs;
         let Some((zero, strengths)) = rungs.split_last() else {
-            return Err(mistake(&self.account, field("Profile.rungs")));
+            return Err(mistake(&self.account, field("standing.rungs")));
         };
         let positive = strengths.len();
         let rows = &recorded.attempts;
@@ -1670,7 +1670,7 @@ impl Check {
             let Some(row) = rows.get(position) else {
                 return wrong_count(&mut self.account, position, "missing", required);
             };
-            let place = at(record("Record.attempts.support"), position);
+            let place = at(record("record.attempts.support"), position);
             let (lower, upper, high, strength) = self.read_attempt(row, required, current, position)?;
             let account = &mut self.account;
             if verifier::order(place, &lower, &upper, account)?.is_gt() {
@@ -1690,7 +1690,7 @@ impl Check {
                 let cache = if let Some(cache) = &mut gains {
                     cache
                 } else {
-                    let wall = number(account, field("Present.w"), &causes.present.wall)?;
+                    let wall = number(account, field("present.wall"), &causes.present.wall)?;
                     let depth = causes.standing.depth_masses.len();
                     gains.insert(fence::Gains::new(account, depth, width, wall)?)
                 };
@@ -1716,7 +1716,7 @@ impl Check {
             }
             return Ok((selected, q));
         }
-        Err(mistake(&self.account, field("Profile.rungs")))
+        Err(mistake(&self.account, field("standing.rungs")))
     }
 
     // Width is zero and the declared gain cap is finite. Thus zero is an independent identity for mC, even when the
@@ -1866,8 +1866,14 @@ impl Check {
         // Capacity binds the new acts k, not the cumulative count H.
         let k = &ledger.total.new_count;
         for (part, place, left, right, reason) in [
-            (Part::Capacity, field("Present.K"), k, &present.capacity, "capacity"),
-            (Part::Policy, field("Present.d"), &present.wall, &present.policy, "policy"),
+            (Part::Capacity, field("present.capacity"), k, &present.capacity, "capacity"),
+            (
+                Part::Policy,
+                field("present.policy"),
+                &present.wall,
+                &present.policy,
+                "policy",
+            ),
         ] {
             self.begin(part, 1)?;
             self.gate(place, left, Relation::LessEqual, right, reason)?;
@@ -1913,7 +1919,7 @@ impl Check {
                     target,
                 }),
             ),
-            Choice::Undecided(_) => return Err(mistake(&self.account, field("Present.w"))),
+            Choice::Undecided(_) => return Err(mistake(&self.account, field("present.wall"))),
         };
         let (wall, price) = if let Some(grid) = form.delivery.grid() {
             let question = Selection {
@@ -1929,7 +1935,7 @@ impl Check {
                     // An empty interval ends with its test of indices, an open split with one of gain.
                     let (place, state, predicate) = match proof {
                         Comparison::Tested(_) => (field(NEXT), FindingState::Contradicted, "grid"),
-                        _ => (field("Present.w"), FindingState::Unresolved, "selection"),
+                        _ => (field("present.wall"), FindingState::Unresolved, "selection"),
                     };
                     self.retain(proof);
                     return self.barrier(place, state, predicate);
@@ -1943,10 +1949,10 @@ impl Check {
             }
         } else {
             let Branch::Rational { ideal } = branch else {
-                return self.barrier(field("Present.w"), FindingState::Unresolved, "target");
+                return self.barrier(field("present.wall"), FindingState::Unresolved, "target");
             };
             let account = &mut self.account;
-            let delivery = field("Controller.next-u");
+            let delivery = field("controller.next_numeraire");
             let wall = verifier::read(delivery, ideal, account)?;
             let numeraire = number(account, delivery, &controller.next_numeraire)?;
             let price = verifier::product(delivery, &numeraire, &wall, account)?;
@@ -1986,9 +1992,9 @@ impl Check {
         let (policy, gate) = match &controller.next_policy {
             NextPolicy::Carry => {
                 let number = account.keep(&causes.present.policy.number)?;
-                (account.value(&Quantity::Ratio, next, now, number)?, field("Present.d"))
+                (account.value(&Quantity::Ratio, next, now, number)?, field("present.policy"))
             }
-            NextPolicy::Announced(announcement) => (account.keep(announcement)?, field("Controller.policy")),
+            NextPolicy::Announced(announcement) => (account.keep(announcement)?, field("controller.next_policy")),
         };
         let (allowed, comparison) = compare_values(&mut self.account, gate, &scheduled, Relation::LessEqual, &policy)?;
         self.witness(comparison)?;
@@ -2016,7 +2022,7 @@ impl Check {
                 };
                 (branch, Ideal::Inverse(Box::new(inverse)))
             }
-            Choice::Undecided(_) => return Err(mistake(account, field("Present.w"))),
+            Choice::Undecided(_) => return Err(mistake(account, field("present.wall"))),
         };
         let floor_number = account.keep(&controller.floor.number)?;
         let floor = account.value(&Quantity::Ratio, next, vintage, floor_number)?;
@@ -2030,7 +2036,7 @@ impl Check {
             branch,
             ideal,
         };
-        self.establish(epoch("Epoch.Schedule"));
+        self.establish(epoch("Epoch.schedule"));
         Ok(Conclusion::Valid {
             ledger: Box::new(ledger),
             standing,

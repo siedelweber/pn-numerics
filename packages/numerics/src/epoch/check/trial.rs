@@ -12,15 +12,15 @@ use std::cmp::Ordering;
 const DEFECT: FindingState = FindingState::Defective;
 
 fn actor(i: usize) -> Place {
-    at(record("Record.image.actor"), i)
+    at(record("record.image.actor"), i)
 }
 
 fn point(i: usize) -> Place {
-    at(record("Record.image.point"), i)
+    at(record("record.image.point"), i)
 }
 
 fn range(i: usize) -> Place {
-    at(record("Record.image.range"), i)
+    at(record("record.image.range"), i)
 }
 
 /// The uniqueness of the causes comes between the kinds and a repeated Actor, so the call lends that test. The index
@@ -125,7 +125,7 @@ pub(super) fn read<'a>(
         expected: Some(Operand::Image(required)),
         actual: Some(Operand::Image(actual)),
     };
-    Err(refusal(account, record("Record.image"), why, state, None, shown))
+    Err(refusal(account, record("record.image"), why, state, None, shown))
 }
 
 fn read_rows<'a>(
@@ -174,8 +174,8 @@ fn values(account: &mut Account, person: &mut Option<Key>, rows: &[impl Row], no
             pending.parse(account, point(i), &value.number)?;
         }
         judge_subject(account, range(i), range_subject(image), Magnitude::Ratio, DEFECT, now)?;
-        pending.parse(account, at(record("Record.image.range.low"), i), &image.lower)?;
-        pending.parse(account, at(record("Record.image.range.high"), i), &image.upper)?;
+        pending.parse(account, at(record("record.image.range.lower"), i), &image.lower)?;
+        pending.parse(account, at(record("record.image.range.upper"), i), &image.upper)?;
         let own = person.take();
         if first.is_none() && pending.0.is_some() {
             first = own;

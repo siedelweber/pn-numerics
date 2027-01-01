@@ -296,7 +296,7 @@ fn guess_as_proof() {
     let [from, to] = ["89775882442914048", "89775882442914049"].map(|n| op(n, '/', "100000000000000000"));
     ascending(&[&from, low, high, &to]);
     assert!(less(high, v));
-    let mut last = rows::finding(Part::Equilibrium, ("Record.image", Some(0), "A", "support", ""));
+    let mut last = rows::finding(Part::Equilibrium, ("record.image", Some(0), "A", "support", ""));
     last.state = Contradicted;
     last.evidence = whole::within(&first, &own);
     assert_eq!(j.findings.last(), Some(&last));

@@ -56,7 +56,7 @@ fn by_product<'a>(
     permit: &Permit,
     products: &'a [(Number, &'a Key)],
 ) -> Checked<Vec<&'a (Number, &'a Key)>> {
-    let place = field("Entering.current");
+    let place = field("entering.current");
     let mut order: Vec<&(Number, &Key)> = keep_list(account, products.len())?;
     order.extend(products);
     let mut buffer = keep_list(account, products.len())?;
@@ -86,7 +86,7 @@ fn by_product<'a>(
 
 /// Only a completed size test on a reduced answer can discard the prefix (´tab:pnwidth:side´).
 fn first_pass(account: &mut Account, permit: &Permit, rows: &[Row<'_>], side: Side) -> Checked<Option<Number>> {
-    let place = field("Entering.current");
+    let place = field("entering.current");
     let mut products = keep_list(account, rows.len())?;
     let mut longest = 0;
     for &(actor, support, count) in rows {
@@ -115,7 +115,7 @@ fn first_pass(account: &mut Account, permit: &Permit, rows: &[Row<'_>], side: Si
 
 /// Start afresh in Actor order. Only the original ends bound the mean (´arg:pninside:door-grid´).
 fn restart(account: &mut Account, permit: &Permit, rows: &[Row<'_>], k: &Number, side: Side) -> Checked<Number> {
-    let place = field("Entering.current");
+    let place = field("entering.current");
     let mut total = literal(account, place, "0")?;
     let step = literal(account, place, "1/340282366920938463463374607431768211456")?;
     for &(_, support, count) in rows {
@@ -153,7 +153,7 @@ pub(in crate::epoch) fn sum_ends(
     rows: &[Row<'_>],
     k: &Value,
 ) -> Checked<(Number, Number)> {
-    let place = field("Entering.current");
+    let place = field("entering.current");
     let count = number(account, place, k)?;
     let zero = literal(account, place, "0")?;
     if wide_order(place, &count, &zero, permit, account)?.is_le() || rows.is_empty() {
@@ -187,7 +187,7 @@ impl Check {
     /// The upper end is asked only after the lower one misses. If both are one number, that miss is a failure already
     /// (´tab:pnwidth:door´). Whether they are one also gives the sum its form (´def:pnwidth:aggregates´).
     pub(super) fn door(&mut self, permit: &Permit, now: &Key, (low, high): (Number, Number), limit: Number) -> Checked {
-        let place = field("Present.d");
+        let place = field("present.policy");
         let account = &mut self.account;
         let single = account.equal(low.text().as_bytes(), high.text().as_bytes())?;
         let verdict = if wide_order(place, &low, &limit, permit, account)?.is_ge() {
@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn check_door_orders() {
         let now = key(Key::BOUNDARY, "now");
-        let place = field("Present.d");
+        let place = field("present.policy");
         let limits = Usage {
             storage: 2_000_000,
             work: 1_000_000,
@@ -294,7 +294,7 @@ mod tests {
             },
         );
         let permit = reserve_wide(&mut account).unwrap();
-        let place = field("Entering.current");
+        let place = field("entering.current");
         let actors = ["A", "B", "C"].map(|name| key(Key::ACTOR, name));
         let products = [("2", &actors[0]), ("1", &actors[1]), ("1", &actors[2])]
             .map(|(text, actor)| (literal(&mut account, place, text).unwrap(), actor));

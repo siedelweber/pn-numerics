@@ -12,7 +12,7 @@ use super::{
 
 /// Even a bad offset must leave no way to repeat a split (´alg:pnwidth:halve´).
 fn guarded(account: &mut Account, low: &Number, high: &Number, offset: &Number) -> Checked<Number> {
-    let place = field("Present.w");
+    let place = field("present.wall");
     if offset.text().contains('/') {
         return Err(mistake(account, place));
     }
@@ -25,7 +25,7 @@ fn guarded(account: &mut Account, low: &Number, high: &Number, offset: &Number) 
 
 /// Split the distance, which stays nonnegative even across the origin (´alg:pnwidth:halve´).
 fn split(account: &mut Account, low: &Number, high: &Number) -> Checked<(Number, Number, Number)> {
-    let place = field("Present.w");
+    let place = field("present.wall");
     account.visit()?;
     let gap = difference(place, high, low, account)?;
     let two = literal(account, place, "2")?;
@@ -46,7 +46,7 @@ fn split(account: &mut Account, low: &Number, high: &Number) -> Checked<(Number,
 impl Check {
     /// The search alone, on operands that are proved already (´cond:pnwidth:halve´).
     pub(in crate::epoch) fn halve(&mut self, question: &Halving<'_>) -> Checked<Search<(Fraction, Cuts)>> {
-        let place = field("Present.w");
+        let place = field("present.wall");
         let account = &mut self.account;
         let low = read(place, &question.indices.lower, account)?;
         let high = read(place, &question.indices.upper, account)?;
@@ -69,7 +69,7 @@ impl Check {
         mut low: Number,
         mut high: Number,
     ) -> Checked<Search<(Number, Cuts)>> {
-        let place = field("Present.w");
+        let place = field("present.wall");
         let account = &mut self.account;
         let mut cuts = Cuts::default();
         if order(place, &low, &high, account)?.is_eq() {
@@ -110,7 +110,7 @@ impl Check {
 /// Sign reverses the rounding direction (´alg:pnwidth:indices´). The fence accepts magnitudes alone.
 /// Its test against zero is an exact call, and so is this one, since no other payment covers it (´tab:pnfirst:charges´).
 fn inward(account: &mut Account, index: &Number, up: bool) -> Checked<Number> {
-    let place = field("Controller.next-representation");
+    let place = field("controller.next_representation");
     let one = literal(account, place, "1")?;
     let zero = literal(account, place, "0")?;
     if order(place, index, &zero, account)?.is_lt() {
@@ -131,7 +131,7 @@ struct Prices {
 
 impl Prices {
     fn new(account: &mut Account, question: &Selection<'_>) -> Checked<Self> {
-        let place = field("Controller.next-representation");
+        let place = field("controller.next_representation");
         let unit = number(account, place, question.numeraire)?;
         let mut price = |value| -> Checked<Number> {
             let n = read(place, value, account)?;
@@ -146,7 +146,7 @@ impl Prices {
     }
 
     fn index(&self, account: &mut Account, wall: &Number, up: bool) -> Checked<Number> {
-        let place = field("Controller.next-representation");
+        let place = field("controller.next_representation");
         let price = product(place, &self.unit, wall, account)?;
         let shift = difference(place, &price, &self.origin, account)?;
         let index = quotient(place, &shift, &self.quantum, account)?;
@@ -154,7 +154,7 @@ impl Prices {
     }
 
     fn winner(&self, account: &mut Account, index: Number) -> Checked<Winner> {
-        let place = field("Controller.next-representation");
+        let place = field("controller.next_representation");
         let shift = product(place, &self.quantum, &index, account)?;
         let price = sum(place, &self.origin, &shift, account)?;
         let wall = quotient(place, &price, &self.unit, account)?;
@@ -168,7 +168,7 @@ impl Prices {
 
 /// The rational ideal already includes the cap and floor. Rebuild the bounds only for an inverse (´alg:pnwidth:grid´).
 fn interval(account: &mut Account, question: &Selection<'_>, grid: &Prices) -> Checked<(Number, Number, bool)> {
-    let place = field("Controller.next-representation");
+    let place = field("controller.next_representation");
     let old = number(account, place, question.wall)?;
     let end = match question.branch {
         Branch::Rational { ideal } => read(place, ideal, account)?,
@@ -199,7 +199,7 @@ impl Check {
     /// An empty interval ends with its failed test, dated at the successor. On a hold, cap or floor the end itself wins
     /// without a cut (´alg:pnwidth:select´).
     pub(in crate::epoch) fn select(&mut self, question: &Selection<'_>) -> Checked<Search<(Winner, Cuts)>> {
-        let place = field("Controller.next-representation");
+        let place = field("controller.next_representation");
         let account = &mut self.account;
         let grid = Prices::new(account, question)?;
         let (lower, upper, ascending) = interval(account, question, &grid)?;
@@ -245,7 +245,7 @@ mod tests {
         });
         check.account.open().unwrap();
         let account = &mut check.account;
-        let place = field("Present.w");
+        let place = field("present.wall");
         let low = literal(account, place, "0").unwrap();
         let high = literal(account, place, "1").unwrap();
         assert_eq!(guarded(account, &low, &high, &low).ok(), Some(low.clone()));

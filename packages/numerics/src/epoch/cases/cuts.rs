@@ -20,8 +20,8 @@ use check::probe::Decision;
 use fence::{EXPRESSION, bill, charged, dated, exhausted, loan_spent, precisions, requested, too_large};
 use inputs::{name, s, t};
 
-const WALL: Place = place(Projection::Causes, "Present.w");
-const GRID: Place = place(Projection::Causes, "Controller.next-representation");
+const WALL: Place = place(Projection::Causes, "present.wall");
+const GRID: Place = place(Projection::Causes, "controller.next_representation");
 const F: &str = "3/37";
 /// T of (´ex:pncase:inverse´).
 const TARGET: &str = "40/27";

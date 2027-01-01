@@ -1,18 +1,18 @@
 //! First decisive part under competing changes (´alg:pnfirst:priority´).
 use super::*;
 
-const ENDPOINT: Expect = expect("Present.representation", None, Why::Relation);
+const ENDPOINT: Expect = expect("present.representation", None, Why::Relation);
 const NO_WEIGHT: Expect = verdict::alternatives(&[
-    ("Profile.masses", Some(0), Why::Uncovered),
-    ("Profile.masses", Some(1), Why::Uncovered),
+    ("standing.masses", Some(0), Why::Uncovered),
+    ("standing.masses", Some(1), Why::Uncovered),
 ]);
-const EDITION: Expect = expect("Frame.math", None, Why::Edition);
-const KIND: Expect = expect("Frame.current", None, Why::KnownKind);
-const FORM: Expect = expect("Record.form", None, Why::Edition);
-pub(super) const NAME: Expect = expect("Profile.activation", None, Why::Name);
-pub(super) const MISSING: Expect = expect("Profile.thresholds[door]", None, Why::Missing);
-const MARGIN: Expect = expect("Profile.margin", None, Why::Setting);
-const PRICE: Expect = expect("Present.price", None, Why::Price);
+const EDITION: Expect = expect("frame.math", None, Why::Edition);
+const KIND: Expect = expect("frame.current", None, Why::KnownKind);
+const FORM: Expect = expect("record.form", None, Why::Edition);
+pub(super) const NAME: Expect = expect("standing.activation", None, Why::Name);
+pub(super) const MISSING: Expect = expect("standing.thresholds[door]", None, Why::Missing);
+const MARGIN: Expect = expect("standing.margin", None, Why::Setting);
+const PRICE: Expect = expect("present.price", None, Why::Price);
 
 pub(super) fn combined(level: u8) -> Causes {
     let (mut c, _) = sound::variant("V6");
@@ -43,36 +43,36 @@ fn margin(c: &mut Causes) {
 fn tiny_u(c: &mut Causes) {
     c.present.numeraire.number = wide_denominator();
 }
-const LIMIT: Expect = expect("Present.representation.limit", None, Why::ZeroLimit);
-const DATE: Expect = expect("Controller.next-representation.boundary", None, Why::Boundary);
-const UNIT: Expect = expect("Controller.next-representation.unit", None, Why::Unit);
-const UNUSED: Expect = expect("Profile.weights", Some(1), Why::Surplus);
-const WORD: Expect = expect("Present.w", None, Why::Spelling);
-const LONG: Expect = expect("Present.w", None, Why::Size);
+const LIMIT: Expect = expect("present.representation.limit", None, Why::ZeroLimit);
+const DATE: Expect = expect("controller.next_representation.boundary", None, Why::Boundary);
+const UNIT: Expect = expect("controller.next_representation.unit", None, Why::Unit);
+const UNUSED: Expect = expect("standing.weights", Some(1), Why::Surplus);
+const WORD: Expect = expect("present.wall", None, Why::Spelling);
+const LONG: Expect = expect("present.wall", None, Why::Size);
 const TWICE: Expect = alternatives(&[
-    ("Profile.clips", Some(0), Why::Duplicate),
-    ("Profile.clips", Some(2), Why::Duplicate),
+    ("standing.families", Some(0), Why::Duplicate),
+    ("standing.families", Some(2), Why::Duplicate),
 ]);
 type Priority = (&'static str, fn(&mut Causes), fn(&mut Record), Expect, Expect);
 #[rustfmt::skip]
 const PRIORITY:&[Priority]=&[
-("Q6",|c|{*c=combined(2);c.frame.current.tag=9;},|_|{},expect("Frame.current",None,Why::UnknownKind),expect("Frame.current",None,Why::UnknownKind)),
+("Q6",|c|{*c=combined(2);c.frame.current.tag=9;},|_|{},expect("frame.current",None,Why::UnknownKind),expect("frame.current",None,Why::UnknownKind)),
 ("Q7",|c|c.frame.math=key(7,"Other"),|r|r.form=key(7,"Other"),EDITION,EDITION),
 ("Q8",|c|c.frame.current.tag=1,|r|r.form=key(7,"Other"),KIND,FORM),
 ("Q9",|c|*c=missing(),|r|r.causes.0.controller.rules.push(r.causes.0.controller.rules[4].clone()),MISSING,MISSING),
 ("Q10",margin,|r|r.form=key(7,"Other"),MARGIN,FORM),
-("Q11",|c|drop(c.standing.coordinates.remove(1)),|r|sound::range(r,"1","2"),expect("Profile.clips[Opinion].coordinates[reaction]",None,Why::Missing),expect("Profile.clips[Opinion].coordinates[reaction]",None,Why::Missing)),
+("Q11",|c|drop(c.standing.coordinates.remove(1)),|r|sound::range(r,"1","2"),expect("standing.coordinates[Opinion,reaction]",None,Why::Missing),expect("standing.coordinates[Opinion,reaction]",None,Why::Missing)),
 ("Q12",|c|supplied(c).number=fraction("4/37"),evidence::repeat,PRICE,PRICE),
-("Q14",|c|supplied(c).number=fraction("4/37"),|r|r.causes.0.controller.law=key(7,"Other"),PRICE,expect("Record.causes.Controller.law",None,Why::Copy)),
+("Q14",|c|supplied(c).number=fraction("4/37"),|r|r.causes.0.controller.law=key(7,"Other"),PRICE,expect("record.causes.controller.law",None,Why::Copy)),
 ("Q15",|c|{margin(c);c.present.policy.number=fraction("1/20");},|_|{},MARGIN,MARGIN),
-("Q16",|c|{margin(c);c.standing.hop_shape[0].number=fraction("2/2");},|_|{},expect("Profile.shape",Some(0),Why::Spelling),expect("Profile.shape",Some(0),Why::Spelling)),
-("Q17",|c|{margin(c);c.controller.deadband.vintage=key(0,"1");},|_|{},expect("Controller.deadband",None,Why::Vintage),expect("Controller.deadband",None,Why::Vintage)),
+("Q16",|c|{margin(c);c.standing.hop_shape[0].number=fraction("2/2");},|_|{},expect("standing.hop_shape",Some(0),Why::Spelling),expect("standing.hop_shape",Some(0),Why::Spelling)),
+("Q17",|c|{margin(c);c.controller.deadband.vintage=key(0,"1");},|_|{},expect("controller.deadband",None,Why::Vintage),expect("controller.deadband",None,Why::Vintage)),
 ("Q22",|c|{*c=sound::variant("V15").0;drop(c.standing.masses.pop());},|_|{},UNUSED,UNUSED),
 ("Q23",|c|{drop(c.standing.families.remove(0));c.present.wall.number=fraction("2/2");},|_|{},WORD,WORD),
 ("Q24",|c|{drop(c.standing.families.remove(0));c.present.wall.number=fraction(&"7".repeat(2471));},|_|{},LONG,LONG),
 ("Q25",|c|{supplied(c).number=fraction("4/37");c.standing.weights.clear();},|_|{},NO_WEIGHT,NO_WEIGHT),
 ("Q26",|c|{margin(c);supplied(c).number=fraction("4/37");},|_|{},PRICE,PRICE),
-("Q28",|c|{drop(c.standing.masses.remove(0));c.standing.weights.clear();},|_|{},expect("Profile.masses",Some(0),Why::Uncovered),expect("Profile.masses",Some(0),Why::Uncovered)),
+("Q28",|c|{drop(c.standing.masses.remove(0));c.standing.weights.clear();},|_|{},expect("standing.masses",Some(0),Why::Uncovered),expect("standing.masses",Some(0),Why::Uncovered)),
 ("Q29",|c|{tiny_u(c);c.present.representation.limit.number=fraction("1/100");},|_|{},LIMIT,LIMIT),
 ("Q30",|c|{tiny_u(c);c.controller.next_representation.boundary=key(0,"0");},|_|{},DATE,DATE),
 ("Q31",|c|{tiny_u(c);c.controller.next_representation.unit=key(7,"V");},|_|{},UNIT,UNIT),
@@ -94,7 +94,7 @@ fn cases_priority() {
         ("Q1", 1, EDITION),
         ("Q2", 2, KIND),
         ("Q3", 3, NAME),
-        ("Q4", 4, expect("Present.w", None, Why::Spelling)),
+        ("Q4", 4, expect("present.wall", None, Why::Spelling)),
         ("Q5", 5, delivered()),
     ] {
         matched(&mut runs, id, &combined(level), want);
@@ -109,9 +109,9 @@ fn cases_priority() {
     runs.finish();
 }
 
-pub(super) const BARRIER: Expect = expect("Controller.policy", None, Why::NextPolicy);
-const REJECT: Expect = expect("Present.d", None, Why::Gate);
-const EXTRA: Expect = expect("Record.attempts", Some(1), Why::Repeated);
+pub(super) const BARRIER: Expect = expect("controller.next_policy", None, Why::NextPolicy);
+const REJECT: Expect = expect("present.policy", None, Why::Gate);
+const EXTRA: Expect = expect("record.attempts", Some(1), Why::Repeated);
 
 pub(super) fn announcement() -> Causes {
     let mut c = base();

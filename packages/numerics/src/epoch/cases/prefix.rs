@@ -22,13 +22,13 @@ mod epochs;
 
 const GRID: &str = "1 2/3 1/3 0";
 const FLOOR: &str = "3/37";
-const RUNGS: &str = "Profile.rungs";
+const RUNGS: &str = "standing.rungs";
 const FENCE: Place = super::super::leaves::place(Projection::Epoch, "Epoch.fence");
-const ROW: &str = "Record.attempts";
-const STRENGTH: &str = "Record.attempts.rung";
-const CELL: &str = "Record.attempts.support";
-const LOWER: &str = "Record.attempts.support.low";
-const UPPER: &str = "Record.attempts.support.high";
+const ROW: &str = "record.attempts";
+const STRENGTH: &str = "record.attempts.rung";
+const CELL: &str = "record.attempts.support";
+const LOWER: &str = "record.attempts.support.lower";
+const UPPER: &str = "record.attempts.support.upper";
 
 type Text = &'static str;
 
@@ -136,8 +136,8 @@ fn prefix_lists() {
             change(&mut c);
             let price = |n: &str| base::value(Quantity::AmountPerAct(c.frame.unit.clone()), n, &t(), &t());
             let field = match (name, reason) {
-                ("FixedFirst", _) => "Controller.full",
-                (_, "price") => "Present.price",
+                ("FixedFirst", _) => "controller.full_strength",
+                (_, "price") => "present.price",
                 _ => RUNGS,
             };
             let shown = match reason {
@@ -161,7 +161,7 @@ fn prefix_lists() {
         runs.row(name, || {
             let [expected, actual] = values.map(|n| (!n.is_empty()).then(|| Given(q(n))));
             let shown = Shown::Both { expected, actual };
-            let want = (place("Record.causes.Profile.rungs", Some(at)), "binding", shown);
+            let want = (place("record.causes.standing.rungs", Some(at)), "binding", shown);
             depth::settings(&epoch(list), |profile| profile.rungs = rungs(copy), Some(want));
         });
     }

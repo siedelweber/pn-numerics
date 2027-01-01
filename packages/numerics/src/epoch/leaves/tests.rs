@@ -38,9 +38,9 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
     };
     c.frame.overrides.push(named);
     c.frame.anchors.push(Anchor {
-        actor: tagged(3, "Frame.anchors actor"),
-        profile: tagged(3, "Frame.anchors profile"),
-        registration: tagged(3, "Frame.anchors registration"),
+        actor: tagged(3, "frame.anchors actor"),
+        profile: tagged(3, "frame.anchors profile"),
+        registration: tagged(3, "frame.anchors registration"),
     });
     let input = &mut c.entering;
     input.current.push(act.clone());
@@ -57,7 +57,7 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
         ..amount.clone()
     };
     for i in 0..2 {
-        let own = |field: &str| format!("Entering.prior-amounts.{field} {i} 0");
+        let own = |field: &str| format!("entering.prior_amounts.{field} {i} 0");
         input.prior_amounts.push(PriorAmounts {
             actor: tagged(3, &own("actor")),
             gross: named_amount(&own("gross")),
@@ -65,8 +65,8 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
         });
     }
     input.gross.push(Gross {
-        actor: tagged(3, "Entering.F actor"),
-        amount: named_amount("Entering.F amount"),
+        actor: tagged(3, "entering.gross actor"),
+        amount: named_amount("entering.gross amount"),
     });
     let settlement = Settlement {
         accept: tagged(3, "a"),
@@ -78,10 +78,10 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
     };
     input.persistent_settlements.push(settlement.clone());
     input.new_settlements.push(settlement);
-    c.frame.overrides[0].name.bytes = b"Frame.overrides".to_vec();
+    c.frame.overrides[0].name.bytes = b"frame.overrides".to_vec();
     for (list, rows) in [("prior", &mut input.prior), ("current", &mut input.current)] {
         for (i, a) in rows.iter_mut().enumerate() {
-            let own = |field: &str, offset: usize| tagged(3, &format!("Entering.{list}.{field} {i} {offset}"));
+            let own = |field: &str, offset: usize| tagged(3, &format!("entering.{list}.{field} {i} {offset}"));
             a.identity = own("identity", 0);
             a.author = own("author", 0);
             a.family = own("family", 0);
@@ -97,9 +97,9 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
                 coordinates[0].value.vintage = own(name, 0);
             }
             for (j, name) in a.act_references.iter_mut().enumerate() {
-                *name = own("act-references", j);
+                *name = own("act_references", j);
             }
-            a.profile_references[0] = own("profile-references", 0);
+            a.profile_references[0] = own("profile_references", 0);
         }
     }
 }
@@ -129,18 +129,18 @@ fn check_name(leaf: &super::Leaf<'_>) {
         Field::LegEndpoint(x) => ("incidence.endpoint", x),
         Field::MandatoryName(x) | Field::MandatoryValue(Value { vintage: x, .. }) => ("mandatory", x),
         Field::ContextualName(x) | Field::ContextualValue(Value { vintage: x, .. }) => ("contextual", x),
-        Field::ActReference(x) => ("act-references", x),
-        Field::ProfileReference(x) => ("profile-references", x),
+        Field::ActReference(x) => ("act_references", x),
+        Field::ProfileReference(x) => ("profile_references", x),
         _ => return,
     };
-    if matches!(leaf.place.field, "Entering.F" | "Frame.anchors") {
+    if matches!(leaf.place.field, "entering.gross" | "frame.anchors") {
         assert_eq!(leaf.place.row, Some(0));
         assert_eq!(key.bytes, format!("{} {word}", leaf.place.field).as_bytes());
         return;
     }
     // The name on the data repeats the list, so a place in the wrong one shows.
     let list = leaf.place.field.split('.').nth(1).unwrap();
-    let expected = format!("Entering.{list}.{word}");
+    let expected = format!("entering.{list}.{word}");
     assert_eq!(leaf.place.field, expected);
     let row = leaf.place.row.unwrap();
     let offset = leaf.inner.unwrap_or_default();
@@ -194,10 +194,10 @@ fn leaves_cover_import() {
             seen.push(bytes);
             assert_eq!(leaf.place.projection, Projection::Causes);
             assert_eq!(leaf.copy.projection, Projection::Record);
-            assert_eq!(leaf.copy.field.strip_prefix("Record.causes."), Some(leaf.place.field));
+            assert_eq!(leaf.copy.field.strip_prefix("record.causes."), Some(leaf.place.field));
             assert_eq!(leaf.copy.row, leaf.place.row);
             if let Field::LegPosition(number) = leaf.field {
-                let names = ["Entering.prior.incidence.position", "Entering.current.incidence.position"];
+                let names = ["entering.prior.incidence.position", "entering.current.incidence.position"];
                 let list = names.iter().position(|name| *name == leaf.place.field).unwrap();
                 legs[list].push((leaf.place.row, leaf.inner, *number));
             }
@@ -207,7 +207,7 @@ fn leaves_cover_import() {
                         std::ptr::eq(x, &raw const c.present.representation.limit),
                         "wrong limit {x:?}"
                     );
-                    assert_eq!(leaf.place.field, "Present.representation.limit");
+                    assert_eq!(leaf.place.field, "present.representation.limit");
                     witnessed[0] = true;
                 }
                 Field::NextLimit(x) => {
@@ -215,16 +215,16 @@ fn leaves_cover_import() {
                         std::ptr::eq(x, &raw const c.controller.next_representation.limit),
                         "wrong next limit {x:?}"
                     );
-                    assert_eq!(leaf.place.field, "Controller.next-representation.limit");
+                    assert_eq!(leaf.place.field, "controller.next_representation.limit");
                     witnessed[1] = true;
                 }
                 Field::Upper(x) if std::ptr::eq(x, &raw const c.standing.coordinates[1].upper) => {
-                    assert_eq!(leaf.copy.field, "Record.causes.Profile.clips.coordinates.high");
+                    assert_eq!(leaf.copy.field, "record.causes.standing.coordinates.upper");
                     assert_eq!(leaf.copy.row, Some(1));
                     witnessed[2] = true;
                 }
                 Field::Granularity(_) => {
-                    assert_eq!(leaf.place.field, "Frame.granularity");
+                    assert_eq!(leaf.place.field, "frame.granularity");
                     witnessed[3] = true;
                 }
                 _ => {}
@@ -252,7 +252,7 @@ fn leaves_cover_import() {
 /// ´test:unit:place-retains-position´
 #[test]
 fn place_retains_position() {
-    let location = place(Projection::Causes, "Profile.rungs");
+    let location = place(Projection::Causes, "standing.rungs");
     let last = u32::MAX as usize;
     assert_eq!(at(location, last).row, Some(u32::MAX));
 }
@@ -302,7 +302,7 @@ fn paired_acts_keep_inner_offsets() {
     other.entering.current[0].act_references.reverse();
     let mut account = Account::new(Operation::Check, AMPLE);
     let [old] = prior_act_references(&mut account, (1, &c.entering.prior[1]), 1).unwrap();
-    assert_eq!(old.place, at(place(Projection::Causes, "Entering.prior.act-references"), 1));
+    assert_eq!(old.place, at(place(Projection::Causes, "entering.prior.act_references"), 1));
     assert_eq!(old.inner, Some(1));
     let one = (1, &c.entering.current[1]);
     let [left] = act_references(&mut account, one, 1).unwrap();
@@ -387,9 +387,9 @@ fn event_places() {
     let mut events = Vec::new();
     walk(&mut account, &c, |_, leaf| {
         let field = leaf.place.field;
-        if field.contains("-settlements") {
+        if field.contains("_settlements") {
             events.push(leaf);
-        } else if field.starts_with("Entering.prior.") || field.starts_with("Entering.current.") {
+        } else if field.starts_with("entering.prior.") || field.starts_with("entering.current.") {
             assert!(events.is_empty(), "{field} after an event");
         }
         Ok(())
@@ -397,8 +397,8 @@ fn event_places() {
     .unwrap();
     let mut leaves = events.iter();
     for (list, rows) in [
-        ("persistent-settlements", &c.entering.persistent_settlements),
-        ("new-settlements", &c.entering.new_settlements),
+        ("persistent_settlements", &c.entering.persistent_settlements),
+        ("new_settlements", &c.entering.new_settlements),
     ] {
         for (i, row) in rows.iter().enumerate() {
             for (field, key) in [
@@ -410,8 +410,8 @@ fn event_places() {
                 ("boundary", &row.boundary),
             ] {
                 let leaf = leaves.next().unwrap();
-                assert_eq!(leaf.place.field, format!("Entering.{list}.{field}"));
-                assert_eq!(leaf.copy.field, format!("Record.causes.Entering.{list}.{field}"));
+                assert_eq!(leaf.place.field, format!("entering.{list}.{field}"));
+                assert_eq!(leaf.copy.field, format!("record.causes.entering.{list}.{field}"));
                 assert_eq!(leaf.place.row, Some(u32::try_from(i).unwrap()));
                 assert_eq!(leaf.copy.row, leaf.place.row);
                 assert_eq!(leaf.inner, None);

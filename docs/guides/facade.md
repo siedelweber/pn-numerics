@@ -225,7 +225,7 @@ fn exact(at: &Key) -> Representation {
 
 ## Reading a refusal · `sec:pnapi:refusal`
 
-**Procedure (Find what was refused)** · `alg:pnapi:diagnosis` After Stopped read the `Fault`. It has the place, the reason as `predicate` and the witness. In Check always read the last finding, which has the same three. A fault in NotEstablished repeats place and reason and adds class and spending, but no witness (`conv:pnfirst:witness`). Only a call whose limits do not even cover the opening has no finding. Then look up the reason (`tab:pnapi:reasons`) and the field (`tab:pnapi:fields`). `row` is the position in your list, counted from zero, and `within` names the leg, coordinate or reference inside an act. Each call stops at the first refusal, so correcting it can uncover another. `reached` says how far Check came (`alg:pnfirst:findings`). The exact tests stand in (`tab:pnfirst:reasons`), (`tab:pnfirst:places`), (`tab:pnfirst:tests`), (`tab:pnfirst:stops`), (`tab:pnsecond:tests`), (`tab:pnacts:tests`), (`tab:pntrade:tests`) and (`tab:pnwidth:price`).
+**Procedure (Find what was refused)** · `alg:pnapi:diagnosis` After Stopped read the `Fault`. It has the place, the reason as `predicate` and the witness. In Check always read the last finding, which has the same three. A fault in NotEstablished repeats place and reason and adds class and spending, but no witness (`conv:pnfirst:witness`). Only a call whose limits do not even cover the opening has no finding. Then look up the reason (`tab:pnapi:reasons`). The place follows field names. A bracket holds the missing key, including both family and name for a coordinate. The record copy starts at `record.causes`. `row` is the position in your list, counted from zero, and `within` names the leg, coordinate or reference inside an act. Each call stops at the first refusal, so correcting it can uncover another. `reached` says how far Check came (`alg:pnfirst:findings`). The exact tests stand in (`tab:pnfirst:reasons`), (`tab:pnfirst:places`), (`tab:pnfirst:tests`), (`tab:pnfirst:stops`), (`tab:pnsecond:tests`), (`tab:pnacts:tests`), (`tab:pntrade:tests`) and (`tab:pnwidth:price`).
 
 **Explanation (Whose turn it is)** · `expl:pnapi:class` The kind of a fault says who can do something. InvalidRequest means that the facts are malformed or contradict each other. Correct them. Unsupported means that they may be right, but this release cannot calculate them. ResourceExhausted names the limit to raise. PrecisionExhausted names a bound inside the library, so more work alone need not help. Interrupted means that the arithmetic broke off. Ask again. PremiseNotEstablished is not in use yet. BackendFailure is a mistake of the library. Nothing in your facts cures it, so report it with the causes, the record and the receipt.
 
@@ -233,7 +233,7 @@ fn exact(at: &Key) -> Representation {
 
 |Reason|In plain words|
 |------|--------------|
-|`missing`, `extra`, `duplicate`|A row is absent, was not asked for or stands there twice. At `Record.attempts` or `Record.image` this concerns the evidence in the record.|
+|`missing`, `extra`, `duplicate`|A row is absent, was not asked for or stands there twice. At `record.attempts` or `record.image` this concerns the evidence in the record.|
 |`kind`|A Key has the tag of another kind of thing or a tag without a meaning.|
 |`quantity`, `unit`|The number counts something else or is in another unit.|
 |`use`, `vintage`, `boundary`, `successor`|A date is wrong: when the number is used, when it was declared, to which epoch a row belongs, or the next boundary equals the current one.|
@@ -241,7 +241,7 @@ fn exact(at: &Key) -> Representation {
 |`edition`, `name`, `relation`, `form`, `setting`|This release does not support what stands there. The witness shows your value and not the supported one, which is in (`listing:pnapi:example`) and (`tab:pnfirst:names`).|
 |`binding`|The record was made from other facts than yours. The witness shows yours first.|
 |`positive`, `nonnegative`, `order`, `range`, `floor`, `below floor`, `price`, `zero limit`|The comparison shown with the refusal has to hold and does not.|
-|`grid`|The present price is not one of the allowed points that you declared. At `Controller.next-representation` no allowed point is left for the next price.|
+|`grid`|The present price is not one of the allowed points that you declared. At `controller.next_representation` no allowed point is left for the next price.|
 |`anchor`, `source`, `target`, `endpoint`, `position`, `family`, `party`, `bid`|An act does not fit its author, its target, its anchor or the sale that names it. In a `Barrier` `target` means that no next price follows.|
 |`solvency`, `capacity`, `policy`, `safety`, `door`|The facts are in order, but a gate refuses the epoch (`alg:pniface:gates`). Somebody cannot pay, there are too many acts, the wall lies above the policy, a writer stands below the wall, or the writers stand too low on average.|
 |`rung`, `support`, `exact`, `hull`|The evidence in the record is wrong.|
@@ -249,39 +249,24 @@ fn exact(at: &Key) -> Representation {
 |`limit`, `precision`, `u64 overflow`, `row position`, `text length`|The call ran out of a limit, of precision or of room to count.|
 |`identity`, `nrz refusal`, `nonzero divisor`|The library contradicts itself or its arithmetic failed.|
 
-**Table (From a place to your field)** · `tab:pnapi:fields` Places use the short names of the mathematics. Where no row says otherwise, write the group in lowercase and a hyphen as an underscore, so `Controller.absolute-cap` is `causes.controller.absolute_cap`. A name in brackets, as in `Controller.rules[deadband]`, is the row that is missing.
-
-|Place|Field|
-|-----|-----|
-|`Entering.F`|`entering.gross`|
-|`Present.u`, `Present.w`, `Present.d`, `Present.K`|`numeraire`, `wall`, `policy` and `capacity` of `present`|
-|`Controller.full`, `Controller.next-u`, `Controller.policy`|`full_strength`, `next_numeraire` and `next_policy` of `controller`|
-|`Profile` with any field|`causes.standing` with that field|
-|`Profile.name`, `Profile.lemma`, `Profile.shape`|`identity`, `cap_lemma` and `hop_shape` of `standing`|
-|`Profile.clips`|`standing.families`|
-|`Profile.clips.coordinates`, with `.low` and `.high`|`standing.coordinates`, with `lower` and `upper`|
-|`Record.attempts.support`, with `.low` and `.high`|`mc` of that attempt in the record, with `lower` and `upper`|
-|`Record.causes` with any field|the same field in the record’s copy|
-|`account` or anything under `Epoch`|no field of yours, but something that the call calculates or spends|
-
-**Example (Ten changes to a history)** · `ex:pnapi:ten` Start from Return in the history cases and change causes and copy alike. Every field begins with `Entering.`, and P is `prior-amounts`. Evaluate stops in preparation with InvalidRequest and cause Input, or with Unsupported where the last column has U. Check ends Invalid after a finding that is Defective (D) or Contradicted (C), and NotEstablished with the same kind and cause after an Unresolved one (U). The first three fail at Association and the others at Declarations (`tab:pnsecond:order`).
+**Example (Ten changes to a history)** · `ex:pnapi:ten` Start from Return in the history cases and change causes and copy alike. The fields start at `entering`. Evaluate stops in preparation with InvalidRequest and cause Input, or with Unsupported where the last column has U. Check ends Invalid after a finding that is Defective (D) or Contradicted (C), and NotEstablished with the same kind and cause after an Unresolved one (U). The first three fail at Association and the others at Declarations (`tab:pnsecond:order`).
 
 **Table (Places, reasons and witnesses)** · `tab:pnapi:ten`
 
 |Case|Field|Row|Reason|Shown|Finding and cause|
 |----|-----|---|------|-----|-----------------|
 |Across|current|0|duplicate|positions 2 in prior and 0 in current|D Input|
-|PastKind|P.actor|1|kind|Profile PA|D Input|
-|Unknown|P.actor|1|kind|tag 9 on A|U Input|
-|NoPast|P|—|missing|Actor A|C Input|
-|ZeroDebit|P.debit|1|positive|A, 0 > 0 fails|C Input|
-|LowGross|P.gross|1|order|A, 0 ≥ 3/37 fails|C Input|
-|PastText|P.debit|1|spelling|`01`|D Input|
-|PastUnit|P.debit|1|unit|expected U, actual Z|C Input|
+|PastKind|prior_amounts.actor|1|kind|Profile PA|D Input|
+|Unknown|prior_amounts.actor|1|kind|tag 9 on A|U Input|
+|NoPast|prior_amounts|—|missing|Actor A|C Input|
+|ZeroDebit|prior_amounts.debit|1|positive|A, 0 > 0 fails|C Input|
+|LowGross|prior_amounts.gross|1|order|A, 0 ≥ 3/37 fails|C Input|
+|PastText|prior_amounts.debit|1|spelling|`01`|D Input|
+|PastUnit|prior_amounts.debit|1|unit|expected U, actual Z|C Input|
 |NewSign|prior.mandatory|2|vintage|Opinion polarity, current boundary `0`|C Input|
-|Big|P.gross|1|size|decimal digits of 2⁴⁰⁹⁶|U Backend|
+|Big|prior_amounts.gross|1|size|decimal digits of 2⁴⁰⁹⁶|U Backend|
 
-**Example (A difference before a wrong date)** · `ex:pnapi:copy` In AfterCopy both sides give the old polarity today’s vintage, and the copy alone has another debit. Check compares the copy first. The last finding is Contradicted at Association with `binding` at `Record.causes.Entering.prior-amounts.debit`, row 1. It shows the two whole Values, 3/37 as expected and 1/370 as actual, and that alone gives Invalid (`conv:pnfirst:prefix`).
+**Example (A difference before a wrong date)** · `ex:pnapi:copy` In AfterCopy both sides give the old polarity today’s vintage, and the copy alone has another debit. Check compares the copy first. The last finding is Contradicted at Association with `binding` at `record.causes.entering.prior_amounts.debit`, row 1. It shows the two whole Values, 3/37 as expected and 1/370 as actual, and that alone gives Invalid (`conv:pnfirst:prefix`).
 
 **Example (All limits zero)** · `ex:pnapi:opening` Opening asks for 131072 bytes of storage and one unit of work. Both calls refuse storage first, at Epoch `account` without a row, with `limit`, ResourceExhausted, cause Limit and phase Preparation. Limit and spending are zero and 131072 is requested. Evaluate answers Stopped and Check NotEstablished with Opening as the part reached, both without findings. The receipt names no subject yet (`alg:pnfirst:account`).
 

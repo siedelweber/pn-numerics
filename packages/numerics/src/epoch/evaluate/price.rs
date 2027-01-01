@@ -11,7 +11,7 @@ use super::{
     place,
 };
 
-const WALL: Place = place(Input, "Present.w");
+const WALL: Place = place(Input, "present.wall");
 
 /// One round of one test. For ≤ the upper end proves a pass and the lower one a failure, for ≥ the other way round.
 /// Equality passes at the end that proves a pass and shows nothing at the other (´alg:pnwidth:compare´).

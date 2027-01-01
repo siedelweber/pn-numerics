@@ -724,7 +724,7 @@ pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<
     width_precision(precision, account)?;
     let wall = Place {
         projection: Projection::Causes,
-        field: "Present.w",
+        field: "present.wall",
         row: None,
     };
     account.text(1)?;

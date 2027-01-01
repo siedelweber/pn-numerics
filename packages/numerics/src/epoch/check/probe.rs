@@ -136,7 +136,7 @@ pub(in crate::epoch) fn ask(account: Account, question: Question, row: &Attempt,
     }
     .and_then(|answer| {
         if let Some(passes) = answer {
-            let place = super::at(super::record("Record.attempts.support"), 0);
+            let place = super::at(super::record("record.attempts.support"), 0);
             let selected = if passes {
                 check.account.keep(&row.rung)?
             } else {

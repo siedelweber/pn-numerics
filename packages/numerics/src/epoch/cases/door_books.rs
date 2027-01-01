@@ -13,25 +13,25 @@ use std::sync::LazyLock;
 #[rustfmt::skip]
 pub(super) const ROWS: &[Row] = &[
     // V3 · acts + d D→PD; anchors + D→PD,d; F A = 40/37-1/q; F B = 40/37+1/q; F C = 40/37-1/t; F + D 40/37+1/t; d = 1
-    Row::new("One", "rejects O", "O", "Present.d", &[None], "–", "door"),
+    Row::new("One", "rejects O", "O", "present.policy", &[None], "–", "door"),
     // One · d = 1-1/q
     Row::new("Lower", "OK", "OK", "", &[None], "–", ""),
     // One · d = 1+1/q
-    Row::new("Upper", "rejects O", "O", "Present.d", &[None], "–", "door"),
+    Row::new("Upper", "rejects O", "O", "present.policy", &[None], "–", "door"),
     // One · d = 1+h/2
-    Row::new("Beyond", "rejects O", "O", "Present.d", &[None], "–", "door"),
+    Row::new("Beyond", "rejects O", "O", "present.policy", &[None], "–", "door"),
     // One · s-2 for q and s+2 for t
     Row::new("Fit", "OK", "OK", "", &[None], "–", ""),
     // One · acts + e C→PC of c; acts + f D→PD of d; F C = 43/37-1/t; F D = 43/37+1/t; K = 6; d = 2/3
-    Row::new("Halves", "rejects O", "O", "Present.d", &[None], "–", "door"),
+    Row::new("Halves", "rejects O", "O", "present.policy", &[None], "–", "door"),
     // R · u = 37; p = 3; F A = 49/4; F B = 43/2+1/2^4090; d = 3/8
     Row::new("LongMean", "OK", "OK", "", &[None], "–", ""),
     // One · K = 3
-    Row::new("Full", "rejects K, O", "K", "Present.K", &[None], "4 ≤ 3", "capacity"),
+    Row::new("Full", "rejects K, O", "K", "present.capacity", &[None], "4 ≤ 3", "capacity"),
     // S9 · d = 1/20
-    Row::new("Policy", "rejects P", "P", "Present.d", &[None], "3/37 ≤ 1/20", "policy"),
+    Row::new("Policy", "rejects P", "P", "present.policy", &[None], "3/37 ≤ 1/20", "policy"),
     // One · d′ = 1/20
-    Row::new("Announced", "rejects O", "O", "Present.d", &[None], "–", "door"),
+    Row::new("Announced", "rejects O", "O", "present.policy", &[None], "–", "door"),
 ];
 
 /// Claim: A sum that is too long is judged from both rounded and limited ends, and every exact one as before.

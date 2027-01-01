@@ -63,7 +63,7 @@ impl Row {
     pub(super) fn accepts(&self, p: Place) {
         let projection = if self.field.starts_with("Epoch.") {
             Projection::Epoch
-        } else if self.field.starts_with("Record.") {
+        } else if self.field.starts_with("record.") {
             Projection::Record
         } else {
             Projection::Causes
@@ -153,341 +153,341 @@ pub(super) const ROWS: &[Row] = &[
     // P1 · copy: order acts = c,b,a
     Row::new("P5", "OK", "OK", "", &[None], "–", ""),
     // P1 · K = 2
-    Row::new("P6", "rejects K", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
+    Row::new("P6", "rejects K", "K", "present.capacity", &[None], "3 ≤ 2", "capacity"),
     // P1 · F A = 4/37
-    Row::new("P7", "rejects L(A)", "L(A)", "Entering.F", &[Some(0)], "A: -2/37 ≥ 0", "solvency"),
+    Row::new("P7", "rejects L(A)", "L(A)", "entering.gross", &[Some(0)], "A: -2/37 ≥ 0", "solvency"),
     // P1 · c.target = PB; c.endpoint = PB
-    Row::new("P8", "C4", "C4", "Entering.current.target", &[Some(2)], "PA versus PB", "target"),
+    Row::new("P8", "C4", "C4", "entering.current.target", &[Some(2)], "PA versus PB", "target"),
     // P1 · copy: acts - c
-    Row::new("P9", "as P1", "Bind", "Record.causes.Entering.current", &[Some(2)], "c versus absent", "binding"),
+    Row::new("P9", "as P1", "Bind", "record.causes.entering.current", &[Some(2)], "c versus absent", "binding"),
     // P1 · c.acts = [a,b]; c.profiles = [PA,PB]; copy: c.acts = [b,a]; copy: c.profiles = [PB,PA]
     Row::new("A10", "OK", "OK", "", &[None], "–", ""),
     // P1 · F A = 43/37; d = 7/10
-    Row::new("J7", "rejects O", "O", "Present.d", &[None], "2 ≥ 21/10", "door"),
+    Row::new("J7", "rejects O", "O", "present.policy", &[None], "2 ≥ 21/10", "door"),
     // J7 · d = 2/3
     Row::new("J8", "OK", "OK", "", &[None], "–", ""),
     // P7 · order F = B,A
-    Row::new("J17", "rejects L(A)", "L(A)", "Entering.F", &[Some(1)], "A: -2/37 ≥ 0", "solvency"),
+    Row::new("J17", "rejects L(A)", "L(A)", "entering.gross", &[Some(1)], "A: -2/37 ≥ 0", "solvency"),
     // R · F A = 2/37
-    Row::new("N1", "rejects L(A)", "L(A)", "Entering.F", &[Some(0)], "A: -1/37 ≥ 0", "solvency"),
+    Row::new("N1", "rejects L(A)", "L(A)", "entering.gross", &[Some(0)], "A: -1/37 ≥ 0", "solvency"),
     // R · F B = 2/37
-    Row::new("N2", "rejects L(B)", "L(B)", "Entering.F", &[Some(1)], "B: -1/37 ≥ 0", "solvency"),
+    Row::new("N2", "rejects L(B)", "L(B)", "entering.gross", &[Some(1)], "B: -1/37 ≥ 0", "solvency"),
     // R · F A = 0
-    Row::new("N3", "rejects L(A)", "L(A)", "Entering.F", &[Some(0)], "A: -3/37 ≥ 0", "solvency"),
+    Row::new("N3", "rejects L(A)", "L(A)", "entering.gross", &[Some(0)], "A: -3/37 ≥ 0", "solvency"),
     // R · K = 1
-    Row::new("N4", "rejects K", "K", "Present.K", &[None], "2 ≤ 1", "capacity"),
+    Row::new("N4", "rejects K", "K", "present.capacity", &[None], "2 ≤ 1", "capacity"),
     // R · d = 1/20
-    Row::new("N5", "rejects P", "P", "Present.d", &[None], "3/37 ≤ 1/20", "policy"),
+    Row::new("N5", "rejects P", "P", "present.policy", &[None], "3/37 ≤ 1/20", "policy"),
     // R · F A = 3/37
-    Row::new("N6", "rejects S(A)", "S(A)", "Present.w", &[None], "A: 0 ≥ 3/37", "safety"),
+    Row::new("N6", "rejects S(A)", "S(A)", "present.wall", &[None], "A: 0 ≥ 3/37", "safety"),
     // R · F B = 4/37
-    Row::new("N7", "rejects S(B)", "S(B)", "Present.w", &[None], "B: 1/37 ≥ 3/37", "safety"),
+    Row::new("N7", "rejects S(B)", "S(B)", "present.wall", &[None], "B: 1/37 ≥ 3/37", "safety"),
     // R · F A = 4/37; F B = 4/37
-    Row::new("N8", "rejects S(A), S(B), O", "S(A)", "Present.w", &[None], "A: 1/37 ≥ 3/37", "safety"),
+    Row::new("N8", "rejects S(A), S(B), O", "S(A)", "present.wall", &[None], "A: 1/37 ≥ 3/37", "safety"),
     // R · F A = 6/37; F B = 6/37
-    Row::new("N9", "rejects O", "O", "Present.d", &[None], "6/37 ≥ 1", "door"),
+    Row::new("N9", "rejects O", "O", "present.policy", &[None], "6/37 ≥ 1", "door"),
     // R · d′ = 1/20
-    Row::new("N10", "Barrier", "Barrier", "Controller.policy", &[None], "3/37 ≤ 1/20", "next policy"),
+    Row::new("N10", "Barrier", "Barrier", "controller.next_policy", &[None], "3/37 ≤ 1/20", "next policy"),
     // R · F B = 3/37
-    Row::new("N11", "rejects S(B)", "S(B)", "Present.w", &[None], "B: 0 ≥ 3/37", "safety"),
+    Row::new("N11", "rejects S(B)", "S(B)", "present.wall", &[None], "B: 0 ≥ 3/37", "safety"),
     // N11 · F A = 3/37; F B = 80/37
-    Row::new("N12", "rejects S(A)", "S(A)", "Present.w", &[None], "A: 0 ≥ 3/37", "safety"),
+    Row::new("N12", "rejects S(A)", "S(A)", "present.wall", &[None], "A: 0 ≥ 3/37", "safety"),
     // N1 · K = 1; d = 1/20
-    Row::new("C6", "rejects L(A), K, P", "L(A)", "Entering.F", &[Some(0)], "A: -1/37 ≥ 0", "solvency"),
+    Row::new("C6", "rejects L(A), K, P", "L(A)", "entering.gross", &[Some(0)], "A: -1/37 ≥ 0", "solvency"),
     // N8 · K = 1; d = 1/20
-    Row::new("C7", "rejects K, P, S(A), S(B), O", "K", "Present.K", &[None], "2 ≤ 1", "capacity"),
+    Row::new("C7", "rejects K, P, S(A), S(B), O", "K", "present.capacity", &[None], "2 ≤ 1", "capacity"),
     // N8 · d = 1/20
-    Row::new("C8", "rejects P, S(A), S(B), O", "P", "Present.d", &[None], "3/37 ≤ 1/20", "policy"),
+    Row::new("C8", "rejects P, S(A), S(B), O", "P", "present.policy", &[None], "3/37 ≤ 1/20", "policy"),
     // R · rename actors A→B, B→AB; F B = 2/37; F AB = 1/37
-    Row::new("W6", "rejects L(AB), L(B)", "L(AB)", "Entering.F", &[Some(1)], "AB: -2/37 ≥ 0", "solvency"),
+    Row::new("W6", "rejects L(AB), L(B)", "L(AB)", "entering.gross", &[Some(1)], "AB: -2/37 ≥ 0", "solvency"),
     // R · a.endpoint = PB
-    Row::new("D01", "C4", "C4", "Entering.current.incidence.endpoint", &[Some(0)], "(Binary,PB,0) versus PA", "endpoint"),
+    Row::new("D01", "C4", "C4", "entering.current.incidence.endpoint", &[Some(0)], "(Binary,PB,0) versus PA", "endpoint"),
     // R · b.target = PA
-    Row::new("D02", "C4", "C4", "Frame.anchors", &[Some(1)], "b", "anchor"),
+    Row::new("D02", "C4", "C4", "frame.anchors", &[Some(1)], "b", "anchor"),
     // R · a.target = PB; a.endpoint = PB
-    Row::new("D03", "C4", "C4", "Frame.anchors", &[Some(0)], "a", "anchor"),
+    Row::new("D03", "C4", "C4", "frame.anchors", &[Some(0)], "a", "anchor"),
     // R · b.source = A
-    Row::new("D04", "C4", "C4", "Entering.current.source", &[Some(1)], "B versus A", "source"),
+    Row::new("D04", "C4", "C4", "entering.current.source", &[Some(1)], "B versus A", "source"),
     // R · a.author = B
-    Row::new("D05", "C4", "C4", "Frame.anchors", &[Some(0)], "A", "extra"),
+    Row::new("D05", "C4", "C4", "frame.anchors", &[Some(0)], "A", "extra"),
     // R · b.position = 1
-    Row::new("D06", "C4", "C4", "Entering.current.incidence.position", &[Some(1)], "(Binary,PB,1)", "position"),
+    Row::new("D06", "C4", "C4", "entering.current.incidence.position", &[Some(1)], "(Binary,PB,1)", "position"),
     // R · a.role = Other
-    Row::new("D07", "U3", "U3", "Entering.current.incidence.role", &[Some(0)], "(Other,PA,0)", "name"),
+    Row::new("D07", "U3", "U3", "entering.current.incidence.role", &[Some(0)], "(Other,PA,0)", "name"),
     // R · b.endpoint = (1,B)
-    Row::new("D08", "M2", "M2", "Entering.current.incidence.endpoint", &[Some(1)], "(1,B) in (Binary,(1,B),0)", "kind"),
+    Row::new("D08", "M2", "M2", "entering.current.incidence.endpoint", &[Some(1)], "(1,B) in (Binary,(1,B),0)", "kind"),
     // R · a.role = (7,Binary)
-    Row::new("D09", "M2", "M2", "Entering.current.incidence.role", &[Some(0)], "(7,Binary) in ((7,Binary),PA,0)", "kind"),
+    Row::new("D09", "M2", "M2", "entering.current.incidence.role", &[Some(0)], "(7,Binary) in ((7,Binary),PA,0)", "kind"),
     // R · b.role = (9,Binary)
-    Row::new("D10", "U2", "U2", "Entering.current.incidence.role", &[Some(1)], "(9,Binary) in ((9,Binary),PB,0)", "kind"),
+    Row::new("D10", "U2", "U2", "entering.current.incidence.role", &[Some(1)], "(9,Binary) in ((9,Binary),PB,0)", "kind"),
     // R · a.completion = Complete(s)
-    Row::new("D11", "C4", "C4", "Entering.current.completion", &[Some(0)], "t versus s", "boundary"),
+    Row::new("D11", "C4", "C4", "entering.current.completion", &[Some(0)], "t versus s", "boundary"),
     // R · b.completion = Incomplete[Binary]
-    Row::new("D12", "U3", "U3", "Entering.current.completion", &[Some(1)], "[Binary]", "form"),
+    Row::new("D12", "U3", "U3", "entering.current.completion", &[Some(1)], "[Binary]", "form"),
     // R · b.mandatory + polarity 1
-    Row::new("D13", "C3", "C3", "Entering.current.mandatory", &[Some(1)], "Registration polarity", "extra"),
+    Row::new("D13", "C3", "C3", "entering.current.mandatory", &[Some(1)], "Registration polarity", "extra"),
     // R · a.mandatory + Other 0
-    Row::new("D14", "C3", "C3", "Entering.current.mandatory", &[Some(0)], "Registration Other", "extra"),
+    Row::new("D14", "C3", "C3", "entering.current.mandatory", &[Some(0)], "Registration Other", "extra"),
     // R · a.family = Other
-    Row::new("D15", "U3", "U3", "Entering.current.family", &[Some(0)], "Other", "name"),
+    Row::new("D15", "U3", "U3", "entering.current.family", &[Some(0)], "Other", "name"),
     // R · b.target = (1,B)
-    Row::new("D16", "M2", "M2", "Entering.current.target", &[Some(1)], "(1,B)", "kind"),
+    Row::new("D16", "M2", "M2", "entering.current.target", &[Some(1)], "(1,B)", "kind"),
     // R · a.identity = (1,a)
-    Row::new("D17", "M2", "M2", "Entering.current.identity", &[Some(0)], "(1,a)", "kind"),
+    Row::new("D17", "M2", "M2", "entering.current.identity", &[Some(0)], "(1,a)", "kind"),
     // R · b.author = (2,B)
-    Row::new("D18", "M2", "M2", "Entering.current.author", &[Some(1)], "(2,B)", "kind"),
+    Row::new("D18", "M2", "M2", "entering.current.author", &[Some(1)], "(2,B)", "kind"),
     // R · a.legs + (Binary,PA,1)
-    Row::new("D19", "C4", "C4", "Entering.current.incidence", &[Some(0)], "(Binary,PA,1)", "extra"),
+    Row::new("D19", "C4", "C4", "entering.current.incidence", &[Some(0)], "(Binary,PA,1)", "extra"),
     // R · a.legs + (Binary,PA,0)
-    Row::new("D20", "M2", "M2", "Entering.current.incidence", &[Some(0)], "(Binary,PA,0) at offsets 0,1", "duplicate"),
+    Row::new("D20", "M2", "M2", "entering.current.incidence", &[Some(0)], "(Binary,PA,0) at offsets 0,1", "duplicate"),
     // R · anchor A.act = b; anchor B.act = a
-    Row::new("D21", "C4", "C4", "Frame.anchors", &[Some(0), Some(1)], "b or a", "anchor"),
+    Row::new("D21", "C4", "C4", "frame.anchors", &[Some(0), Some(1)], "b or a", "anchor"),
     // R · anchor A.profile = PB; anchor B.profile = PA
-    Row::new("D22", "C4", "C4", "Frame.anchors", &[Some(0), Some(1)], "a or b", "anchor"),
+    Row::new("D22", "C4", "C4", "frame.anchors", &[Some(0), Some(1)], "a or b", "anchor"),
     // R · anchor A.act = z
-    Row::new("D23", "C4", "C4", "Frame.anchors", &[Some(0)], "z", "missing"),
+    Row::new("D23", "C4", "C4", "frame.anchors", &[Some(0)], "z", "missing"),
     // R · b.acts = [z]
-    Row::new("D24", "C4", "C4", "Entering.current.act-references", &[Some(1)], "offset 0, z", "missing"),
+    Row::new("D24", "C4", "C4", "entering.current.act_references", &[Some(1)], "offset 0, z", "missing"),
     // R · anchor B.act = a
-    Row::new("D26", "C4", "C4", "Frame.anchors", &[Some(1)], "a", "anchor"),
+    Row::new("D26", "C4", "C4", "frame.anchors", &[Some(1)], "a", "anchor"),
     // R · anchor A.profile = PZ
-    Row::new("D27", "C4", "C4", "Frame.anchors", &[Some(0)], "a", "anchor"),
+    Row::new("D27", "C4", "C4", "frame.anchors", &[Some(0)], "a", "anchor"),
     // R · anchors - B
-    Row::new("D28", "C4", "C4", "Frame.anchors", &[None], "B", "missing"),
+    Row::new("D28", "C4", "C4", "frame.anchors", &[None], "B", "missing"),
     // R · anchors + A→PA,a
-    Row::new("D29", "M2", "M2", "Frame.anchors", &[Some(0), Some(2)], "A at 0,2", "duplicate"),
+    Row::new("D29", "M2", "M2", "frame.anchors", &[Some(0), Some(2)], "A at 0,2", "duplicate"),
     // R · anchor A.act = (2,a)
-    Row::new("D30", "M2", "M2", "Frame.anchors", &[Some(0)], "(2,a)", "kind"),
+    Row::new("D30", "M2", "M2", "frame.anchors", &[Some(0)], "(2,a)", "kind"),
     // R · anchor B.profile = (3,PB)
-    Row::new("D31", "M2", "M2", "Frame.anchors", &[Some(1)], "(3,PB)", "kind"),
+    Row::new("D31", "M2", "M2", "frame.anchors", &[Some(1)], "(3,PB)", "kind"),
     // R · acts + a
-    Row::new("D32", "M2", "M2", "Entering.current", &[Some(0), Some(2)], "a at 0,2", "duplicate"),
+    Row::new("D32", "M2", "M2", "entering.current", &[Some(0), Some(2)], "a at 0,2", "duplicate"),
     // R · acts - b
-    Row::new("D33", "C4", "C4", "Frame.anchors", &[Some(1)], "b", "missing"),
+    Row::new("D33", "C4", "C4", "frame.anchors", &[Some(1)], "b", "missing"),
     // R · F - A
-    Row::new("D34", "C4", "C4", "Entering.F", &[None], "A", "missing"),
+    Row::new("D34", "C4", "C4", "entering.gross", &[None], "A", "missing"),
     // R · F + C 0
-    Row::new("D35", "C4", "C4", "Entering.F", &[Some(2)], "C", "extra"),
+    Row::new("D35", "C4", "C4", "entering.gross", &[Some(2)], "C", "extra"),
     // R · F + B 40/37
-    Row::new("D36", "M2", "M2", "Entering.F", &[Some(1), Some(2)], "B at 1,2", "duplicate"),
+    Row::new("D36", "M2", "M2", "entering.gross", &[Some(1), Some(2)], "B at 1,2", "duplicate"),
     // R · F B = -1/37
-    Row::new("D37", "C4", "C4", "Entering.F", &[Some(1)], "B: -1/37 ≥ 0", "nonnegative"),
+    Row::new("D37", "C4", "C4", "entering.gross", &[Some(1)], "B: -1/37 ≥ 0", "nonnegative"),
     // R · F A = 160/74
-    Row::new("D38", "M4", "M4", "Entering.F", &[Some(0)], "160/74", "spelling"),
+    Row::new("D38", "M4", "M4", "entering.gross", &[Some(0)], "160/74", "spelling"),
     // V20 · F B.unit = U
-    Row::new("D39", "C4", "C4", "Entering.F", &[Some(1)], "V versus U", "unit"),
+    Row::new("D39", "C4", "C4", "entering.gross", &[Some(1)], "V versus U", "unit"),
     // R · F A.use = s
-    Row::new("D40", "C4", "C4", "Entering.F", &[Some(0)], "t versus s", "use"),
+    Row::new("D40", "C4", "C4", "entering.gross", &[Some(0)], "t versus s", "use"),
     // R · F B.vintage = s
-    Row::new("D41", "C4", "C4", "Entering.F", &[Some(1)], "t versus s", "vintage"),
+    Row::new("D41", "C4", "C4", "entering.gross", &[Some(1)], "t versus s", "vintage"),
     // R · F A.quantity = ratio
-    Row::new("D42", "C4", "C4", "Entering.F", &[Some(0)], "amount versus ratio", "quantity"),
+    Row::new("D42", "C4", "C4", "entering.gross", &[Some(0)], "amount versus ratio", "quantity"),
     // V20 · p = 3/37
-    Row::new("D43", "C4", "C4", "Present.price", &[None], "3/37 ≥ 3", "price"),
+    Row::new("D43", "C4", "C4", "present.price", &[None], "3/37 ≥ 3", "price"),
     // V20 · u′.unit = U
-    Row::new("D44", "C4", "C4", "Controller.next-u", &[None], "V versus U", "unit"),
+    Row::new("D44", "C4", "C4", "controller.next_numeraire", &[None], "V versus U", "unit"),
     // R · b.endpoint = PA
-    Row::new("D45", "C4", "C4", "Entering.current.incidence.endpoint", &[Some(1)], "(Binary,PA,0) versus PB", "endpoint"),
+    Row::new("D45", "C4", "C4", "entering.current.incidence.endpoint", &[Some(1)], "(Binary,PA,0) versus PB", "endpoint"),
     // R · a.endpoint = PB; a.legs + (Binary,PA,1)
-    Row::new("D46", "C4", "C4", "Entering.current.incidence", &[Some(0)], "(Binary,PB,0) or (Binary,PA,1)", "extra"),
+    Row::new("D46", "C4", "C4", "entering.current.incidence", &[Some(0)], "(Binary,PB,0) or (Binary,PA,1)", "extra"),
     // R · a.acts = [b]; b.acts = [z]
-    Row::new("J9", "C4", "C4", "Entering.current.act-references", &[Some(1)], "offset 0, z", "missing"),
+    Row::new("J9", "C4", "C4", "entering.current.act_references", &[Some(1)], "offset 0, z", "missing"),
     // R · a.acts = [z]; b.acts = [a]
-    Row::new("J10", "C4", "C4", "Entering.current.act-references", &[Some(0)], "offset 0, z", "missing"),
+    Row::new("J10", "C4", "C4", "entering.current.act_references", &[Some(0)], "offset 0, z", "missing"),
     // R · a.legs = []
-    Row::new("J12", "C4", "C4", "Entering.current.incidence", &[Some(0)], "(Binary,PA,0)", "missing"),
+    Row::new("J12", "C4", "C4", "entering.current.incidence", &[Some(0)], "(Binary,PA,0)", "missing"),
     // R · a.legs + (Binary,PB,0)
-    Row::new("J18", "C4", "C4", "Entering.current.incidence", &[Some(0)], "(Binary,PB,0)", "extra"),
+    Row::new("J18", "C4", "C4", "entering.current.incidence", &[Some(0)], "(Binary,PB,0)", "extra"),
     // Q1 · c.mandatory - reaction
-    Row::new("U2", "C3", "C3", "Entering.current.mandatory", &[Some(2)], "Opinion reaction", "missing"),
+    Row::new("U2", "C3", "C3", "entering.current.mandatory", &[Some(2)], "Opinion reaction", "missing"),
     // Q1 · c.target = (1,B)
-    Row::new("U9", "M2", "M2", "Entering.current.target", &[Some(2)], "(1,B)", "kind"),
+    Row::new("U9", "M2", "M2", "entering.current.target", &[Some(2)], "(1,B)", "kind"),
     // Q1 · c.endpoint = (1,A)
-    Row::new("U10", "M2", "M2", "Entering.current.incidence.endpoint", &[Some(2)], "(1,A) in (Binary,(1,A),0)", "kind"),
+    Row::new("U10", "M2", "M2", "entering.current.incidence.endpoint", &[Some(2)], "(1,A) in (Binary,(1,A),0)", "kind"),
     // R · a.family = Other; a.target = (4,i)
-    Row::new("U3", "U3", "U3", "Entering.current.family", &[Some(0)], "Other", "name"),
+    Row::new("U3", "U3", "U3", "entering.current.family", &[Some(0)], "Other", "name"),
     // R · prior + z A→PA
-    Row::new("U4", "C4", "C4", "Entering.prior-amounts", &[None], "A", "missing"),
-    // R · prior-amounts + A 1 1
-    Row::new("U5", "C4", "C4", "Entering.prior-amounts", &[Some(0)], "A", "extra"),
-    // R · persistent-settlements + x y i B A t
-    Row::new("U6", "C4", "C4", "Entering.persistent-settlements.accept", &[Some(0)], "x", "missing"),
-    // R · new-settlements + x y i B A t
-    Row::new("U7", "C4", "C4", "Entering.new-settlements.accept", &[Some(0)], "x", "missing"),
+    Row::new("U4", "C4", "C4", "entering.prior_amounts", &[None], "A", "missing"),
+    // R · prior_amounts + A 1 1
+    Row::new("U5", "C4", "C4", "entering.prior_amounts", &[Some(0)], "A", "extra"),
+    // R · persistent_settlements + x y i B A t
+    Row::new("U6", "C4", "C4", "entering.persistent_settlements.accept", &[Some(0)], "x", "missing"),
+    // R · new_settlements + x y i B A t
+    Row::new("U7", "C4", "C4", "entering.new_settlements.accept", &[Some(0)], "x", "missing"),
     // R · overrides + w 1
-    Row::new("U8", "U3", "U3", "Frame.overrides", &[Some(0)], "w", "form"),
+    Row::new("U8", "U3", "U3", "frame.overrides", &[Some(0)], "w", "form"),
     // R · anchors + C→PC,a
-    Row::new("A1", "C4", "C4", "Frame.anchors", &[Some(2)], "C", "extra"),
+    Row::new("A1", "C4", "C4", "frame.anchors", &[Some(2)], "C", "extra"),
     // A1 · F + C 0
-    Row::new("A2", "C4", "C4", "Frame.anchors", &[Some(2)], "C", "extra"),
+    Row::new("A2", "C4", "C4", "frame.anchors", &[Some(2)], "C", "extra"),
     // R · anchor B.profile = PA; b.target = PA; b.endpoint = PA
-    Row::new("A3", "C4", "C4", "Frame.anchors", &[Some(0), Some(1)], "PA at 0,1", "anchor"),
+    Row::new("A3", "C4", "C4", "frame.anchors", &[Some(0), Some(1)], "PA at 0,1", "anchor"),
     // B · F + A 0
-    Row::new("A4", "C4", "C4", "Entering.F", &[Some(0)], "A", "extra"),
+    Row::new("A4", "C4", "C4", "entering.gross", &[Some(0)], "A", "extra"),
     // B · anchors + A→PA,a
-    Row::new("A5", "C4", "C4", "Frame.anchors", &[Some(0)], "a", "missing"),
+    Row::new("A5", "C4", "C4", "frame.anchors", &[Some(0)], "a", "missing"),
     // P1 · c.acts = [a,b,a]
-    Row::new("A6", "M2", "M2", "Entering.current.act-references", &[Some(2)], "a at offsets 0,2", "duplicate"),
+    Row::new("A6", "M2", "M2", "entering.current.act_references", &[Some(2)], "a at offsets 0,2", "duplicate"),
     // R · a.contextual + note 1; a.contextual + memo 1; a.contextual + note 2
-    Row::new("A7", "M2", "M2", "Entering.current.contextual", &[Some(0)], "Registration note at offsets 0,2", "duplicate"),
+    Row::new("A7", "M2", "M2", "entering.current.contextual", &[Some(0)], "Registration note at offsets 0,2", "duplicate"),
     // R · a.contextual + polarity 1
     Row::new("A8", "OK", "OK", "", &[None], "–", ""),
     // R · a.contextual + note 2
     Row::new("A9", "OK", "OK", "", &[None], "–", ""),
     // R · a.profiles = [PA,PB,PA]
-    Row::new("A11", "M2", "M2", "Entering.current.profile-references", &[Some(0)], "PA at offsets 0,2", "duplicate"),
+    Row::new("A11", "M2", "M2", "entering.current.profile_references", &[Some(0)], "PA at offsets 0,2", "duplicate"),
     // R · a.contextual + note 02
-    Row::new("A13", "M4", "M4", "Entering.current.contextual", &[Some(0)], "Registration note, 02", "spelling"),
+    Row::new("A13", "M4", "M4", "entering.current.contextual", &[Some(0)], "Registration note, 02", "spelling"),
     // W1 · e.acts = [a,b,z]
-    Row::new("W3", "C4", "C4", "Entering.current.act-references", &[Some(0)], "offset 2, z", "missing"),
+    Row::new("W3", "C4", "C4", "entering.current.act_references", &[Some(0)], "offset 2, z", "missing"),
     // V3 · anchor C.profile = PA; c.target = PA; c.endpoint = PA
-    Row::new("W5", "C4", "C4", "Frame.anchors", &[Some(0), Some(2)], "PA at 0,2", "anchor"),
+    Row::new("W5", "C4", "C4", "frame.anchors", &[Some(0), Some(2)], "PA at 0,2", "anchor"),
     // R · copy: F A = 40/37; copy: F B = 80/37
-    Row::new("X1", "as R", "Bind", "Record.causes.Entering.F", &[Some(0), Some(1)], "A 80/37 versus 40/37 or B 40/37 versus 80/37", "binding"),
+    Row::new("X1", "as R", "Bind", "record.causes.entering.gross", &[Some(0), Some(1)], "A 80/37 versus 40/37 or B 40/37 versus 80/37", "binding"),
     // R · copy: anchor A.act = b; copy: anchor B.act = a
-    Row::new("X2", "as R", "Bind", "Record.causes.Frame.anchors", &[Some(0), Some(1)], "A→PA,a versus A→PA,b or B→PB,b versus B→PB,a", "binding"),
+    Row::new("X2", "as R", "Bind", "record.causes.frame.anchors", &[Some(0), Some(1)], "A→PA,a versus A→PA,b or B→PB,b versus B→PB,a", "binding"),
     // R · copy: anchor A.profile = PB; copy: anchor B.profile = PA
-    Row::new("X3", "as R", "Bind", "Record.causes.Frame.anchors", &[Some(0), Some(1)], "A→PA,a versus A→PB,a or B→PB,b versus B→PA,b", "binding"),
+    Row::new("X3", "as R", "Bind", "record.causes.frame.anchors", &[Some(0), Some(1)], "A→PA,a versus A→PB,a or B→PB,b versus B→PA,b", "binding"),
     // R · copy: a.author = B; copy: b.author = A
-    Row::new("X4", "as R", "Bind", "Record.causes.Entering.current.author", &[Some(0), Some(1)], "A versus B or B versus A", "binding"),
+    Row::new("X4", "as R", "Bind", "record.causes.entering.current.author", &[Some(0), Some(1)], "A versus B or B versus A", "binding"),
     // R · copy: a.source = B; copy: b.source = A
-    Row::new("X5", "as R", "Bind", "Record.causes.Entering.current.source", &[Some(0), Some(1)], "A versus B or B versus A", "binding"),
+    Row::new("X5", "as R", "Bind", "record.causes.entering.current.source", &[Some(0), Some(1)], "A versus B or B versus A", "binding"),
     // R · copy: a.target = PB; copy: b.target = PA
-    Row::new("X6", "as R", "Bind", "Record.causes.Entering.current.target", &[Some(0), Some(1)], "PA versus PB or PB versus PA", "binding"),
+    Row::new("X6", "as R", "Bind", "record.causes.entering.current.target", &[Some(0), Some(1)], "PA versus PB or PB versus PA", "binding"),
     // R · copy: a.endpoint = PB; copy: b.endpoint = PA
-    Row::new("X7", "as R", "Bind", "Record.causes.Entering.current.incidence", &[Some(0), Some(1)], "(Binary,PA,0) versus absent or absent versus (Binary,PB,0) or (Binary,PB,0) versus absent or absent versus (Binary,PA,0)", "binding"),
+    Row::new("X7", "as R", "Bind", "record.causes.entering.current.incidence", &[Some(0), Some(1)], "(Binary,PA,0) versus absent or absent versus (Binary,PB,0) or (Binary,PB,0) versus absent or absent versus (Binary,PA,0)", "binding"),
     // R · copy: a.role = Other
-    Row::new("X8", "as R", "Bind", "Record.causes.Entering.current.incidence", &[Some(0)], "(Binary,PA,0) versus absent or absent versus (Other,PA,0)", "binding"),
+    Row::new("X8", "as R", "Bind", "record.causes.entering.current.incidence", &[Some(0)], "(Binary,PA,0) versus absent or absent versus (Other,PA,0)", "binding"),
     // R · copy: b.position = 1
-    Row::new("X9", "as R", "Bind", "Record.causes.Entering.current.incidence", &[Some(1)], "(Binary,PB,0) versus absent or absent versus (Binary,PB,1)", "binding"),
+    Row::new("X9", "as R", "Bind", "record.causes.entering.current.incidence", &[Some(1)], "(Binary,PB,0) versus absent or absent versus (Binary,PB,1)", "binding"),
     // R · copy: b.acts = [z]
-    Row::new("X10", "as R", "Bind", "Record.causes.Entering.current.act-references", &[Some(1)], "absent versus z at offset 0", "binding"),
+    Row::new("X10", "as R", "Bind", "record.causes.entering.current.act_references", &[Some(1)], "absent versus z at offset 0", "binding"),
     // R · copy: a.profiles = [PB]
-    Row::new("X11", "as R", "Bind", "Record.causes.Entering.current.profile-references", &[Some(0)], "absent versus PB at offset 0", "binding"),
+    Row::new("X11", "as R", "Bind", "record.causes.entering.current.profile_references", &[Some(0)], "absent versus PB at offset 0", "binding"),
     // R · copy: a.completion = Complete(s)
-    Row::new("X12", "as R", "Bind", "Record.causes.Entering.current.completion", &[Some(0)], "Complete(t) versus Complete(s)", "binding"),
+    Row::new("X12", "as R", "Bind", "record.causes.entering.current.completion", &[Some(0)], "Complete(t) versus Complete(s)", "binding"),
     // R · copy: acts + a
-    Row::new("X13", "as R", "Bind", "Record.causes.Entering.current", &[Some(2)], "a repeated", "binding"),
+    Row::new("X13", "as R", "Bind", "record.causes.entering.current", &[Some(2)], "a repeated", "binding"),
     // R · copy: F - B
-    Row::new("X14", "as R", "Bind", "Record.causes.Entering.F", &[Some(1)], "B versus absent", "binding"),
+    Row::new("X14", "as R", "Bind", "record.causes.entering.gross", &[Some(1)], "B versus absent", "binding"),
     // R · copy: b.contextual + note 1
-    Row::new("X15", "as R", "Bind", "Record.causes.Entering.current.contextual", &[Some(1)], "absent versus Registration note V(1)", "binding"),
+    Row::new("X15", "as R", "Bind", "record.causes.entering.current.contextual", &[Some(1)], "absent versus Registration note V(1)", "binding"),
     // R · copy: a.mandatory + polarity 0
-    Row::new("X16", "as R", "Bind", "Record.causes.Entering.current.mandatory", &[Some(0)], "absent versus Registration polarity V(0)", "binding"),
+    Row::new("X16", "as R", "Bind", "record.causes.entering.current.mandatory", &[Some(0)], "absent versus Registration polarity V(0)", "binding"),
     // R · caller: F A = 40/37; caller: F B = 80/37
-    Row::new("X17", "as V4", "Bind", "Record.causes.Entering.F", &[Some(0), Some(1)], "A 40/37 versus 80/37 or B 80/37 versus 40/37", "binding"),
+    Row::new("X17", "as V4", "Bind", "record.causes.entering.gross", &[Some(0), Some(1)], "A 40/37 versus 80/37 or B 80/37 versus 40/37", "binding"),
     // R · caller: b.endpoint = PA
-    Row::new("X18", "as D45", "Bind", "Record.causes.Entering.current.incidence", &[Some(1)], "(Binary,PA,0) versus absent or absent versus (Binary,PB,0)", "binding"),
+    Row::new("X18", "as D45", "Bind", "record.causes.entering.current.incidence", &[Some(1)], "(Binary,PA,0) versus absent or absent versus (Binary,PB,0)", "binding"),
     // R · caller: acts + a
-    Row::new("X19", "M2", "M2", "Entering.current", &[Some(0), Some(2)], "a at 0,2", "duplicate"),
+    Row::new("X19", "M2", "M2", "entering.current", &[Some(0), Some(2)], "a at 0,2", "duplicate"),
     // V20 · copy: F B.unit = U
-    Row::new("X20", "as V20", "Bind", "Record.causes.Entering.F", &[Some(1)], "B unit V versus U", "binding"),
+    Row::new("X20", "as V20", "Bind", "record.causes.entering.gross", &[Some(1)], "B unit V versus U", "binding"),
     // V5 · copy: anchor A = PB,b; copy: anchor B = PA,a
-    Row::new("X21", "as V5", "Bind", "Record.causes.Frame.anchors", &[Some(0), Some(1)], "A→PA,a versus A→PB,b or B→PB,b versus B→PA,a", "binding"),
+    Row::new("X21", "as V5", "Bind", "record.causes.frame.anchors", &[Some(0), Some(1)], "A→PA,a versus A→PB,b or B→PB,b versus B→PA,a", "binding"),
     // R · a.acts = [b,z]; copy: a.acts = [z,b]
-    Row::new("X22", "C4", "C4", "Entering.current.act-references", &[Some(0)], "offset 1, z", "missing"),
+    Row::new("X22", "C4", "C4", "entering.current.act_references", &[Some(0)], "offset 1, z", "missing"),
     // N4 · record: attempts = []
-    Row::new("X23", "as N4", "MT", "Record.attempts", &[Some(0)], "1", "missing"),
+    Row::new("X23", "as N4", "MT", "record.attempts", &[Some(0)], "1", "missing"),
     // V6 · record: support = [1,2]
-    Row::new("X24", "as V6", "CT", "Record.attempts.support", &[Some(0)], "1 ≤ 0 fails, 0 ≤ 2 passes", "support"),
+    Row::new("X24", "as V6", "CT", "record.attempts.support", &[Some(0)], "1 ≤ 0 fails, 0 ≤ 2 passes", "support"),
     // N11 · copy: a.author = B; copy: b.author = A
-    Row::new("X25", "as N11", "Bind", "Record.causes.Entering.current.author", &[Some(0), Some(1)], "A versus B or B versus A", "binding"),
+    Row::new("X25", "as N11", "Bind", "record.causes.entering.current.author", &[Some(0), Some(1)], "A versus B or B versus A", "binding"),
     // A9 · copy: a.contextual note = 1
-    Row::new("A12", "as A9", "Bind", "Record.causes.Entering.current.contextual", &[Some(0)], "note 2 versus 1", "binding"),
+    Row::new("A12", "as A9", "Bind", "record.causes.entering.current.contextual", &[Some(0)], "note 2 versus 1", "binding"),
     // R · copy: a.author = B
-    Row::new("J1", "as R", "Bind", "Record.causes.Entering.current.author", &[Some(0)], "A versus B", "binding"),
+    Row::new("J1", "as R", "Bind", "record.causes.entering.current.author", &[Some(0)], "A versus B", "binding"),
     // R · copy: a.identity = z
-    Row::new("J2", "as R", "Bind", "Record.causes.Entering.current", &[Some(0)], "a versus absent or absent versus z", "binding"),
+    Row::new("J2", "as R", "Bind", "record.causes.entering.current", &[Some(0)], "a versus absent or absent versus z", "binding"),
     // R · copy: b.family = Opinion
-    Row::new("J3", "as R", "Bind", "Record.causes.Entering.current.family", &[Some(1)], "Registration versus Opinion", "binding"),
+    Row::new("J3", "as R", "Bind", "record.causes.entering.current.family", &[Some(1)], "Registration versus Opinion", "binding"),
     // A10 · copy: c.acts = [b]
-    Row::new("J4", "as A10", "Bind", "Record.causes.Entering.current.act-references", &[Some(2)], "a at offset 0 versus absent", "binding"),
+    Row::new("J4", "as A10", "Bind", "record.causes.entering.current.act_references", &[Some(2)], "a at offset 0 versus absent", "binding"),
     // A10 · copy: c.profiles = [PB,PZ]
-    Row::new("J5", "as A10", "Bind", "Record.causes.Entering.current.profile-references", &[Some(2)], "PA at offset 0 versus absent or absent versus PZ at offset 1", "binding"),
+    Row::new("J5", "as A10", "Bind", "record.causes.entering.current.profile_references", &[Some(2)], "PA at offset 0 versus absent or absent versus PZ at offset 1", "binding"),
     // A9 · b.contextual + note 2; copy: b.contextual note = 1
-    Row::new("J6", "as A9", "Bind", "Record.causes.Entering.current.contextual", &[Some(1)], "note 2 versus 1", "binding"),
+    Row::new("J6", "as A9", "Bind", "record.causes.entering.current.contextual", &[Some(1)], "note 2 versus 1", "binding"),
     // A10 · copy: c.acts = [b,a,b]
-    Row::new("J11", "as A10", "Bind", "Record.causes.Entering.current.act-references", &[Some(2)], "b repeated at offset 2", "binding"),
+    Row::new("J11", "as A10", "Bind", "record.causes.entering.current.act_references", &[Some(2)], "b repeated at offset 2", "binding"),
     // W1 · copy: e.profiles = [PA,PB,PD]
-    Row::new("W2", "as W1", "Bind", "Record.causes.Entering.current.profile-references", &[Some(0)], "PC at offset 2 versus absent or absent versus PD at offset 2", "binding"),
+    Row::new("W2", "as W1", "Bind", "record.causes.entering.current.profile_references", &[Some(0)], "PC at offset 2 versus absent or absent versus PD at offset 2", "binding"),
     // R · copy: order acts = b,a; copy: b.position = 1
-    Row::new("W7", "as R", "Bind", "Record.causes.Entering.current.incidence", &[Some(0)], "(Binary,PB,0) versus absent or absent versus (Binary,PB,1)", "binding"),
+    Row::new("W7", "as R", "Bind", "record.causes.entering.current.incidence", &[Some(0)], "(Binary,PB,0) versus absent or absent versus (Binary,PB,1)", "binding"),
     // R · copy: order F = B,A; copy: F B = 1
-    Row::new("W8", "as R", "Bind", "Record.causes.Entering.F", &[Some(0)], "B 40/37 versus 1", "binding"),
+    Row::new("W8", "as R", "Bind", "record.causes.entering.gross", &[Some(0)], "B 40/37 versus 1", "binding"),
     // R · a.role = (9,Binary); b.author = (2,B)
-    Row::new("C1", "M2", "M2", "Entering.current.author", &[Some(1)], "(2,B)", "kind"),
+    Row::new("C1", "M2", "M2", "entering.current.author", &[Some(1)], "(2,B)", "kind"),
     // R · a.role = (9,Binary)
-    Row::new("J13", "U2", "U2", "Entering.current.incidence.role", &[Some(0)], "(9,Binary) in ((9,Binary),PA,0)", "kind"),
+    Row::new("J13", "U2", "U2", "entering.current.incidence.role", &[Some(0)], "(9,Binary) in ((9,Binary),PA,0)", "kind"),
     // R · a.role = (9,Binary); acts + b
-    Row::new("C2", "M2", "M2", "Entering.current", &[Some(1), Some(2)], "b at 1,2", "duplicate"),
+    Row::new("C2", "M2", "M2", "entering.current", &[Some(1), Some(2)], "b at 1,2", "duplicate"),
     // R · F A = {10^2470}; F B.vintage = s
-    Row::new("C3", "C4", "C4", "Entering.F", &[Some(1)], "t versus s", "vintage"),
+    Row::new("C3", "C4", "C4", "entering.gross", &[Some(1)], "t versus s", "vintage"),
     // R · F A = {10^2470}
-    Row::new("J14", "U4", "U4", "Entering.F", &[Some(0)], "2471 bytes", "size"),
+    Row::new("J14", "U4", "U4", "entering.gross", &[Some(0)], "2471 bytes", "size"),
     // R · F A = {10^2470}; F A.vintage = s
-    Row::new("C4", "C4", "C4", "Entering.F", &[Some(0)], "t versus s", "vintage"),
+    Row::new("C4", "C4", "C4", "entering.gross", &[Some(0)], "t versus s", "vintage"),
     // R · F A = {10^2470}; anchors - B
-    Row::new("C5", "U4", "U4", "Entering.F", &[Some(0)], "2471 bytes", "size"),
+    Row::new("C5", "U4", "U4", "entering.gross", &[Some(0)], "2471 bytes", "size"),
     // R · u = {1/(10^1232+1)}; b.position = 1
-    Row::new("C9", "C4", "C4", "Entering.current.incidence.position", &[Some(1)], "(Binary,PB,1)", "position"),
+    Row::new("C9", "C4", "C4", "entering.current.incidence.position", &[Some(1)], "(Binary,PB,1)", "position"),
     // R · u = {1/(10^1232+1)}
-    Row::new("C11", "U4", "U4", "Present.price", &[None], "–", "size"),
+    Row::new("C11", "U4", "U4", "present.price", &[None], "–", "size"),
     // R · margin = 3/2; b.position = 1
-    Row::new("C10", "C4", "C4", "Entering.current.incidence.position", &[Some(1)], "(Binary,PB,1)", "position"),
+    Row::new("C10", "C4", "C4", "entering.current.incidence.position", &[Some(1)], "(Binary,PB,1)", "position"),
     // R · F A = 1; F B = {2+1/(10^1232+1)}
-    Row::new("S1", "Size", "Size L(B)", "Entering.F", &[Some(1)], "subtract balance", "size"),
+    Row::new("S1", "Size", "Size L(B)", "entering.gross", &[Some(1)], "subtract balance", "size"),
     // R · F A = {40/37+1/10^632}; F B = {40/37+1/(10^632+1)}
-    Row::new("S2", "Size", "Size L", "Entering.F", &[None], "add gross at B", "size"),
+    Row::new("S2", "Size", "Size L", "entering.gross", &[None], "add gross at B", "size"),
     // R · F A = {80/37+1/10^632}; d = {1/2+1/(10^632+1)}
     Row::new("S3", "OK", "OK", "", &[None], "–", ""),
     // V1 · u = {1+1/10^632}; p = {3/37+3/(37*10^632)}; F A = {80/37+80/(37*10^632)}; d = {1/2+1/(10^632+3)}
-    Row::new("S4", "Size", "OK", "Entering.F", &[Some(0)], "multiply benchmark door", "size"),
+    Row::new("S4", "Size", "OK", "entering.gross", &[Some(0)], "multiply benchmark door", "size"),
     // V1 · u = {4*10^1231+1}; p = {3*(4*10^1231+1)/37}; F A = {(4*10^1231+5)/5}; d = 3/37
-    Row::new("S5", "Size", "Size H(A)", "Entering.F", &[Some(0)], "divide rate", "size"),
+    Row::new("S5", "Size", "Size H(A)", "entering.gross", &[Some(0)], "divide rate", "size"),
     // R · u = {4*10^1231+2}; p = {3*(4*10^1231+2)/37}; F A = {8*10^1230+1}; F B = {8*10^1230+2}; d = 3/37
     Row::new("S6", "OK", "OK", "", &[None], "–", ""),
     // R · F A = {2+1/(10^1232+1)}; F B = 0
-    Row::new("S7", "Size", "Size L(A)", "Entering.F", &[Some(0)], "subtract balance", "size"),
+    Row::new("S7", "Size", "Size L(A)", "entering.gross", &[Some(0)], "subtract balance", "size"),
     // R · F A = 0; F B = {2+1/(10^1232+1)}
-    Row::new("S8", "as S1", "L(A)", "Entering.F", &[Some(0)], "A: -3/37 ≥ 0", "solvency"),
+    Row::new("S8", "as S1", "L(A)", "entering.gross", &[Some(0)], "A: -3/37 ≥ 0", "solvency"),
     // R · u = {37*⌊2^4096/(20*2^1365*(2^1365+1))⌋}; p = {3*⌊2^4096/(20*2^1365*(2^1365+1))⌋};
     // F A = {6*⌊2^4096/(20*2^1365*(2^1365+1))⌋+1/2^1365}; F B = {6*⌊2^4096/(20*2^1365*(2^1365+1))⌋+1/(2^1365+1)};
     // d = 3/37
     Row::new("S9", "OK", "OK", "", &[None], "–", ""),
     // R · F A = 40/37; d = {1-1/(10^1232+1)}
-    Row::new("S10", "Size", "OK", "Entering.F", &[Some(0), Some(1)], "add benchmark door", "size"),
+    Row::new("S10", "Size", "OK", "entering.gross", &[Some(0), Some(1)], "add benchmark door", "size"),
     // S1 · K = 1
-    Row::new("S11", "Size", "Size L(B)", "Entering.F", &[Some(1)], "subtract balance", "size"),
+    Row::new("S11", "Size", "Size L(B)", "entering.gross", &[Some(1)], "subtract balance", "size"),
     // S4 · u′ = {1/(10^1232+1)}
-    Row::new("S12", "as S4", "Size N", "Controller.next-u", &[None], "–", "size"),
+    Row::new("S12", "as S4", "Size N", "controller.next_numeraire", &[None], "–", "size"),
     // R · coordinates + Registration polarity; thresholds + zz ≥
-    Row::new("C12", "U3", "U3", "Profile.thresholds", &[Some(3)], "zz", "name"),
+    Row::new("C12", "U3", "U3", "standing.thresholds", &[Some(3)], "zz", "name"),
     // R · coordinates + Registration polarity; present relation = <
-    Row::new("C13", "U3", "U3", "Present.representation", &[None], "<", "relation"),
+    Row::new("C13", "U3", "U3", "present.representation", &[None], "<", "relation"),
     // R · F - A; anchors - B
-    Row::new("C14", "C4", "C4", "Frame.anchors", &[None], "B", "missing"),
+    Row::new("C14", "C4", "C4", "frame.anchors", &[None], "B", "missing"),
     // R · b.acts = [z]; F + C 0
-    Row::new("C15", "C4", "C4", "Entering.F", &[Some(2)], "C", "extra"),
+    Row::new("C15", "C4", "C4", "entering.gross", &[Some(2)], "C", "extra"),
     // R · anchors + C→PC,a; F - A
-    Row::new("C16", "C4", "C4", "Frame.anchors", &[Some(2)], "C", "extra"),
+    Row::new("C16", "C4", "C4", "frame.anchors", &[Some(2)], "C", "extra"),
     // R · anchor B.profile = PA
-    Row::new("D47", "C4", "C4", "Frame.anchors", &[Some(1)], "b", "anchor"),
+    Row::new("D47", "C4", "C4", "frame.anchors", &[Some(1)], "b", "anchor"),
     // R · masses - Registration
-    Row::new("D48", "U4", "U4", "Profile.masses[Registration]", &[None], "–", "setting"),
+    Row::new("D48", "U4", "U4", "standing.masses[Registration]", &[None], "–", "setting"),
     // R · b.completion = Incomplete[(1,Binary)]
-    Row::new("U11", "M2", "M2", "Entering.current.completion", &[Some(1)], "(1,Binary)", "kind"),
+    Row::new("U11", "M2", "M2", "entering.current.completion", &[Some(1)], "(1,Binary)", "kind"),
     // R · b.completion = Incomplete[(9,Binary)]
-    Row::new("U12", "U2", "U2", "Entering.current.completion", &[Some(1)], "(9,Binary)", "kind"),
+    Row::new("U12", "U2", "U2", "entering.current.completion", &[Some(1)], "(9,Binary)", "kind"),
     // R · a.family = (9,Registration); a.source = (2,PA)
-    Row::new("U13", "U2", "U2", "Entering.current.family", &[Some(0)], "(9,Registration)", "kind"),
+    Row::new("U13", "U2", "U2", "entering.current.family", &[Some(0)], "(9,Registration)", "kind"),
     // V3 · acts + d D→PD; acts + e E→PE; anchors + D→PD,d; anchors + E→PE,e; F A = 13/12; F B = 13/12; F C = 13/12;
     // F + D 13/12; F + E 13/12; K = 5; w = 1/12; p = 1/12; d = {(10^1233+3)/12}
-    Row::new("S13", "rejects O", "O", "Present.d", &[None], "–", "door"),
+    Row::new("S13", "rejects O", "O", "present.policy", &[None], "–", "door"),
     // V3 · rename acts a→b, b→d, c→e; acts + a A→PA; a.acts = [b]; F B = 43/37; F C = 9/37; u = 2; p = recover;
     // K = 5; order acts = e,b,d,a; order anchors = B,C,A; order F = C,A,B
-    Row::new("W9", "rejects S(C), O", "S(C)", "Present.w", &[None], "C: 3/74 ≥ 3/37", "safety"),
+    Row::new("W9", "rejects S(C), O", "S(C)", "present.wall", &[None], "C: 3/74 ≥ 3/37", "safety"),
     // W9 · F C = 5/37
-    Row::new("W10", "rejects L(C)", "L(C)", "Entering.F", &[Some(0)], "C: -1/37 ≥ 0", "solvency"),
+    Row::new("W10", "rejects L(C)", "L(C)", "entering.gross", &[Some(0)], "C: -1/37 ≥ 0", "solvency"),
     // W9 · F A = 160/37; F C = 80/37
     Row::new("W11", "OK", "OK", "", &[None], "–", ""),
     // V3 · rename acts a→m, c→e; acts + a A→PA; a.acts = [m]; a.contextual + note 2; F A = 2; F B = 1/2;
@@ -495,61 +495,61 @@ pub(super) const ROWS: &[Row] = &[
     // order F = B,C,A
     Row::new("W12", "OK", "OK", "", &[None], "–", ""),
     // R · copy: acts + z A→PA
-    Row::new("X26", "as R", "Bind", "Record.causes.Entering.current", &[Some(2)], "absent versus z", "binding"),
+    Row::new("X26", "as R", "Bind", "record.causes.entering.current", &[Some(2)], "absent versus z", "binding"),
     // W12 · copy: order acts = a,b,e,m; copy: a.contextual note = 1
-    Row::new("X27", "as W12", "Bind", "Record.causes.Entering.current.contextual", &[Some(0)], "note 2 versus 1", "binding"),
+    Row::new("X27", "as W12", "Bind", "record.causes.entering.current.contextual", &[Some(0)], "note 2 versus 1", "binding"),
     // W12 · copy: order acts = a,b,e,m
     Row::new("X28", "as W12", "OK", "", &[None], "–", ""),
     // R · u = {4*10^1231+1}; p = {3*(4*10^1231+1)/37}; F A = {3*(4*10^1231+1)/37}; F B = {(4*10^1231+5)/5}; d = 3/37
-    Row::new("S14", "Size", "Size H(B)", "Entering.F", &[Some(1)], "divide rate", "size"),
+    Row::new("S14", "Size", "Size H(B)", "entering.gross", &[Some(1)], "divide rate", "size"),
     // V1 · acts + c A→PA; c.acts = [a]; u = {37/(6*10^1232+1)}; p = {3/(6*10^1232+1)}; F A = {117/(6*10^1232+1)}; d = 3/37
-    Row::new("S15", "Size", "Size E(A)", "Entering.F", &[Some(0)], "multiply full", "size"),
+    Row::new("S15", "Size", "Size E(A)", "entering.gross", &[Some(0)], "multiply full", "size"),
     // R · u = 111/4; p = 9/4; F A = {(3375*10^1229+25)/(15*10^1231+7)}; F B = {(3375*10^1229+16)/(15*10^1231+7)}; order F = B,A
-    Row::new("S16", "Size", "Size H(A)", "Entering.F", &[Some(1)], "divide emission", "size"),
+    Row::new("S16", "Size", "Size H(A)", "entering.gross", &[Some(1)], "divide emission", "size"),
     // S16 · F A = {(3375*10^1229+17)/(15*10^1231+7)}
-    Row::new("S17", "Size", "Size H(A)", "Entering.F", &[Some(1)], "divide rate", "size"),
+    Row::new("S17", "Size", "Size H(A)", "entering.gross", &[Some(1)], "divide rate", "size"),
     // R · record: support = [0,1]
     Row::new("V29", "OK", "OK", "", &[None], "–", ""),
     // R · a.mandatory + polarity 1; a.mandatory + polarity 1
-    Row::new("A14", "M2", "M2", "Entering.current.mandatory", &[Some(0)], "Registration polarity at offsets 0,1", "duplicate"),
+    Row::new("A14", "M2", "M2", "entering.current.mandatory", &[Some(0)], "Registration polarity at offsets 0,1", "duplicate"),
     // R · copy: a.mandatory + polarity 1; copy: a.mandatory + polarity 1
-    Row::new("X29", "as R", "Bind", "Record.causes.Entering.current.mandatory", &[Some(0)], "absent versus Registration polarity V(1)", "binding"),
+    Row::new("X29", "as R", "Bind", "record.causes.entering.current.mandatory", &[Some(0)], "absent versus Registration polarity V(1)", "binding"),
 ];
 
 #[rustfmt::skip]
 pub(super) const FIELDS: &[(&str,&str,&str,&[Option<u32>])] = &[
-    ("I1", "Frame.anchors", "Record.causes.Frame.anchors", &[Some(1)]),
-    ("I2", "Frame.anchors", "Record.causes.Frame.anchors", &[Some(1)]),
-    ("I3", "Frame.anchors", "Record.causes.Frame.anchors", &[Some(1)]),
-    ("I4", "Entering.F", "Record.causes.Entering.F", &[Some(1)]),
-    ("I5", "Entering.F", "Record.causes.Entering.F", &[Some(1)]),
-    ("I6", "Entering.F", "Record.causes.Entering.F", &[Some(1)]),
-    ("I7", "Entering.F", "Record.causes.Entering.F", &[Some(1)]),
-    ("I8", "Entering.current.identity", "Record.causes.Entering.current", &[Some(1)]),
-    ("I9", "Entering.current.author", "Record.causes.Entering.current.author", &[Some(1)]),
-    ("I10", "Entering.current.family", "Record.causes.Entering.current.family", &[Some(1)]),
-    ("I11", "Entering.current.source", "Record.causes.Entering.current.source", &[Some(1)]),
-    ("I12", "Entering.current.target", "Record.causes.Entering.current.target", &[Some(1)]),
-    ("I13", "Entering.current.incidence.role", "Record.causes.Entering.current.incidence", &[Some(1)]),
-    ("I14", "Entering.current.incidence.endpoint", "Record.causes.Entering.current.incidence", &[Some(1)]),
-    ("I15", "Entering.current.completion", "Record.causes.Entering.current.completion", &[Some(1)]),
-    ("I16", "Entering.current.act-references", "Record.causes.Entering.current.act-references", &[Some(0)]),
-    ("I17", "Entering.current.profile-references", "Record.causes.Entering.current.profile-references", &[Some(0)]),
-    ("I18", "Entering.current.contextual", "Record.causes.Entering.current.contextual", &[Some(1)]),
-    ("I19", "Entering.current.contextual", "Record.causes.Entering.current.contextual", &[Some(1)]),
-    ("I20", "Entering.current.contextual", "Record.causes.Entering.current.contextual", &[Some(1)]),
-    ("I21", "Entering.current.mandatory", "Record.causes.Entering.current.mandatory", &[Some(1)]),
-    ("I22", "Entering.F", "Record.causes.Entering.F", &[Some(1)]),
-    ("I23", "Entering.current.contextual", "Record.causes.Entering.current.contextual", &[Some(1)]),
-    ("I24", "Frame.overrides", "Record.causes.Frame.overrides", &[Some(0)]),
-    ("I25", "Entering.prior", "Record.causes.Entering.prior", &[Some(0), Some(1)]),
-    ("I26", "Entering.prior-amounts", "Record.causes.Entering.prior-amounts", &[Some(0), Some(1)]),
-    ("I27", "Entering.persistent-settlements", "Record.causes.Entering.persistent-settlements", &[Some(0)]),
-    ("I28", "Entering.new-settlements", "Record.causes.Entering.new-settlements", &[Some(0)]),
-    ("I29", "Entering.current.mandatory", "Record.causes.Entering.current.mandatory", &[Some(3)]),
-    ("I30", "Entering.current.mandatory", "Record.causes.Entering.current.mandatory", &[Some(3)]),
-    ("I31", "Entering.current.mandatory", "Record.causes.Entering.current.mandatory", &[Some(3)]),
-    ("I32", "Entering.current.mandatory", "Record.causes.Entering.current.mandatory", &[Some(3)]),
+    ("I1", "frame.anchors", "record.causes.frame.anchors", &[Some(1)]),
+    ("I2", "frame.anchors", "record.causes.frame.anchors", &[Some(1)]),
+    ("I3", "frame.anchors", "record.causes.frame.anchors", &[Some(1)]),
+    ("I4", "entering.gross", "record.causes.entering.gross", &[Some(1)]),
+    ("I5", "entering.gross", "record.causes.entering.gross", &[Some(1)]),
+    ("I6", "entering.gross", "record.causes.entering.gross", &[Some(1)]),
+    ("I7", "entering.gross", "record.causes.entering.gross", &[Some(1)]),
+    ("I8", "entering.current.identity", "record.causes.entering.current", &[Some(1)]),
+    ("I9", "entering.current.author", "record.causes.entering.current.author", &[Some(1)]),
+    ("I10", "entering.current.family", "record.causes.entering.current.family", &[Some(1)]),
+    ("I11", "entering.current.source", "record.causes.entering.current.source", &[Some(1)]),
+    ("I12", "entering.current.target", "record.causes.entering.current.target", &[Some(1)]),
+    ("I13", "entering.current.incidence.role", "record.causes.entering.current.incidence", &[Some(1)]),
+    ("I14", "entering.current.incidence.endpoint", "record.causes.entering.current.incidence", &[Some(1)]),
+    ("I15", "entering.current.completion", "record.causes.entering.current.completion", &[Some(1)]),
+    ("I16", "entering.current.act_references", "record.causes.entering.current.act_references", &[Some(0)]),
+    ("I17", "entering.current.profile_references", "record.causes.entering.current.profile_references", &[Some(0)]),
+    ("I18", "entering.current.contextual", "record.causes.entering.current.contextual", &[Some(1)]),
+    ("I19", "entering.current.contextual", "record.causes.entering.current.contextual", &[Some(1)]),
+    ("I20", "entering.current.contextual", "record.causes.entering.current.contextual", &[Some(1)]),
+    ("I21", "entering.current.mandatory", "record.causes.entering.current.mandatory", &[Some(1)]),
+    ("I22", "entering.gross", "record.causes.entering.gross", &[Some(1)]),
+    ("I23", "entering.current.contextual", "record.causes.entering.current.contextual", &[Some(1)]),
+    ("I24", "frame.overrides", "record.causes.frame.overrides", &[Some(0)]),
+    ("I25", "entering.prior", "record.causes.entering.prior", &[Some(0), Some(1)]),
+    ("I26", "entering.prior_amounts", "record.causes.entering.prior_amounts", &[Some(0), Some(1)]),
+    ("I27", "entering.persistent_settlements", "record.causes.entering.persistent_settlements", &[Some(0)]),
+    ("I28", "entering.new_settlements", "record.causes.entering.new_settlements", &[Some(0)]),
+    ("I29", "entering.current.mandatory", "record.causes.entering.current.mandatory", &[Some(3)]),
+    ("I30", "entering.current.mandatory", "record.causes.entering.current.mandatory", &[Some(3)]),
+    ("I31", "entering.current.mandatory", "record.causes.entering.current.mandatory", &[Some(3)]),
+    ("I32", "entering.current.mandatory", "record.causes.entering.current.mandatory", &[Some(3)]),
 ];
 fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: Option<&Witness>) {
     let expected = match row.word {
@@ -1114,11 +1114,11 @@ fn field_variants(
                 eval,
                 class,
                 match (i, mode) {
-                    (25, "wrong" | "unknown") => "Entering.prior.identity",
-                    (26, "wrong" | "unknown") => "Entering.prior-amounts.actor",
+                    (25, "wrong" | "unknown") => "entering.prior.identity",
+                    (26, "wrong" | "unknown") => "entering.prior_amounts.actor",
                     _ if class == "Bind" => copy,
-                    (27, _) => "Entering.persistent-settlements.accept",
-                    (28, _) => "Entering.new-settlements.accept",
+                    (27, _) => "entering.persistent_settlements.accept",
+                    (28, _) => "entering.new_settlements.accept",
                     _ => field,
                 },
                 if matches!(i, 27 | 28) && mode == "duplicate" {

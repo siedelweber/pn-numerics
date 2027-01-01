@@ -148,13 +148,13 @@ pub(super) const fn alternatives(choices: &'static [(&'static str, Option<u32>, 
 
 fn location(e: Expect, p: Place, reason: &str) {
     let allowed = |field: &str, row, word| {
-        let copy = e.class == Class::Binding && !field.starts_with("Record.");
+        let copy = e.class == Class::Binding && !field.starts_with("record.");
         let name = if copy {
-            format!("Record.causes.{field}")
+            format!("record.causes.{field}")
         } else {
             field.to_owned()
         };
-        let projection = if name.starts_with("Record.") {
+        let projection = if name.starts_with("record.") {
             Projection::Record
         } else {
             Projection::Causes
@@ -212,7 +212,7 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
         }
     );
     location(e, f.place, f.predicate);
-    if e.field.starts_with("Profile.masses[") && e.reason == "setting" {
+    if e.field.starts_with("standing.masses[") && e.reason == "setting" {
         assert_eq!(f.witness, None, "{e:?}");
     }
     if e.part == Delivery {
@@ -326,7 +326,7 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
             fault(e, f, &answer.receipt);
             let deciding = judgment.findings.last().unwrap();
             assert_eq!(deciding.place, f.place);
-            if e.field.starts_with("Profile.masses[") && e.reason == "setting" {
+            if e.field.starts_with("standing.masses[") && e.reason == "setting" {
                 assert_eq!(deciding.detail, None);
             }
         }
@@ -392,18 +392,18 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
     use Part::{Allocation, Attempts, Capacity, Certificate, Door, Equilibrium, Ledger, Policy, Safety};
     // Where each part of an epoch without acts stands once it is established (´tab:pnfirst:findings´).
     let parts = [
-        (Association, "Record.causes"),
-        (Declarations, "Present.price"),
-        (Ledger, "Epoch.Ledger"),
+        (Association, "record.causes"),
+        (Declarations, "present.price"),
+        (Ledger, "Epoch.ledger"),
         (Allocation, "Epoch.width"),
-        (Attempts, "Record.attempts.support"),
-        (Equilibrium, "Record.image"),
-        (Capacity, "Present.K"),
-        (Policy, "Present.d"),
+        (Attempts, "record.attempts.support"),
+        (Equilibrium, "record.image"),
+        (Capacity, "present.capacity"),
+        (Policy, "present.policy"),
         (Certificate, "Epoch.certificate"),
         (Safety, "Epoch.safety"),
         (Door, "Epoch.door"),
-        (Delivery, "Epoch.Schedule"),
+        (Delivery, "Epoch.schedule"),
     ];
     let reached = &parts[..=parts.iter().position(|(part, _)| *part == e.part).unwrap()];
     // Check later evidence even if the answer supplied a spurious opening finding.
@@ -455,7 +455,7 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
                 Class::Unsupported => {
                     assert_eq!(last.state, FindingState::Unresolved);
                     // The next grid is asked for only once the branch stands (´alg:pnwidth:grid´).
-                    if e.part == Delivery && e.field == "Controller.next-representation" {
+                    if e.part == Delivery && e.field == "controller.next_representation" {
                         assert_eq!(evidence, branch(&input.causes.0));
                     }
                 }
@@ -681,7 +681,7 @@ pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
     let t = &c.frame.current;
     let next = &c.frame.successor;
     let price = |number: &str| amount_per_act(c, number, t);
-    let declared = if e.field.starts_with("Present.") {
+    let declared = if e.field.starts_with("present.") {
         &c.present.representation
     } else {
         &c.controller.next_representation
@@ -695,8 +695,8 @@ pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
         (_, "setting", Some(grid)) if e.field.ends_with("representation.limit") => {
             (exact(grid.quantum.clone()), LessEqual, exact(declared.limit.clone()))
         }
-        ("Present.u" | "Controller.next-u", "positive", _) => {
-            let (given, at) = if e.field == "Present.u" {
+        ("present.numeraire" | "controller.next_numeraire", "positive", _) => {
+            let (given, at) = if e.field == "present.numeraire" {
                 (&c.present.numeraire.number.0, t)
             } else {
                 (&c.controller.next_numeraire.number.0, next)
@@ -704,12 +704,12 @@ pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
             assert!(matches!(given.as_str(), "0" | "-1"));
             (amount_per_act(c, given, at), Relation::Greater, amount_per_act(c, "0", at))
         }
-        ("Present.w", "below floor", _) => (exact(ratio("3/37", t)), Relation::LessEqual, exact(ratio("2/37", t))),
-        ("Controller.floor", "floor", _) => (exact(ratio("2/37", t)), Relation::GreaterEqual, exact(ratio("3/37", t))),
+        ("present.wall", "below floor", _) => (exact(ratio("3/37", t)), Relation::LessEqual, exact(ratio("2/37", t))),
+        ("controller.floor", "floor", _) => (exact(ratio("2/37", t)), Relation::GreaterEqual, exact(ratio("3/37", t))),
         (_, "zero limit", _) => {
             let (representation, at) = match e.field {
-                "Present.representation.limit" => (&c.present.representation, t),
-                "Controller.next-representation.limit" => (&c.controller.next_representation, next),
+                "present.representation.limit" => (&c.present.representation, t),
+                "controller.next_representation.limit" => (&c.controller.next_representation, next),
                 field => panic!("unlisted limit {field}"),
             };
             let limit = |n: &str| match representation.metric {
@@ -723,8 +723,8 @@ pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
             };
             (limit(n), op, limit("0"))
         }
-        ("Present.price", "price", _) if c.present.wall.number.0 == "41/500" => (price("1/5"), LessEqual, price("41/250")),
-        ("Present.price", "price", _) => {
+        ("present.price", "price", _) if c.present.wall.number.0 == "41/500" => (price("1/5"), LessEqual, price("41/250")),
+        ("present.price", "price", _) => {
             let tiny = wide_denominator();
             if matches!(&c.present.price, PriceForm::Supplied(v) if v.number == tiny) {
                 (price(&tiny.0), Relation::GreaterEqual, price("3/37"))

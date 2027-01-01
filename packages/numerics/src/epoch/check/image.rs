@@ -120,7 +120,7 @@ impl Check {
             let high = Number::paid(&claim.image.upper.0, a)?;
             let left = Number::paid(&pair.lower.0, a)?;
             let right = Number::paid(&pair.upper.0, a)?;
-            let place = at(record("Record.image"), i);
+            let place = at(record("record.image"), i);
             // Both are due even if the first one refutes the claim (´alg:pnwidth:contain´).
             let verdicts = [
                 at_most(a, place, (&low, &low), (&left, &right))?,

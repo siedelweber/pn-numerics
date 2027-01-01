@@ -3,13 +3,13 @@ use super::*;
 use Shown::{Both, One, Positions};
 use Why::*;
 
-const UNKNOWN: Expect = expect("Frame.current", None, UnknownKind);
-const WALL: Expect = expect("Present.w", None, Size);
-const MARGIN: Expect = expect("Profile.margin", None, Vintage);
-const DATE: Expect = expect("Present.w", None, Vintage);
-const SHAPE: Expect = expect("Profile.shape", Some(0), Spelling);
-const RUNG: Expect = expect("Record.attempts.rung", Some(0), AttemptRung);
-const LOW: Expect = expect("Record.attempts.support.low", Some(0), AttemptSize);
+const UNKNOWN: Expect = expect("frame.current", None, UnknownKind);
+const WALL: Expect = expect("present.wall", None, Size);
+const MARGIN: Expect = expect("standing.margin", None, Vintage);
+const DATE: Expect = expect("present.wall", None, Vintage);
+const SHAPE: Expect = expect("standing.hop_shape", Some(0), Spelling);
+const RUNG: Expect = expect("record.attempts.rung", Some(0), AttemptRung);
+const LOW: Expect = expect("record.attempts.support.lower", Some(0), AttemptSize);
 
 fn unknown(c: &mut Causes) {
     c.frame.current.tag = 9;
@@ -31,22 +31,22 @@ type Edit = (&'static str, fn(&mut Causes), Expect);
 
 #[rustfmt::skip]
 const BOTH: &[Edit] = &[
-    ("E1", |c| { unknown(c); c.frame.successor.tag = 1; }, expect("Frame.successor", None, KnownKind)),
+    ("E1", |c| { unknown(c); c.frame.successor.tag = 1; }, expect("frame.successor", None, KnownKind)),
     ("J15", unknown, UNKNOWN),
     ("E2", |c| { huge(c); c.standing.margin.vintage = key(0, "1"); }, MARGIN),
     ("J16", huge, WALL),
     ("E3", |c| { unknown(c); c.controller.rules.push(c.controller.rules[4].clone()); },
-        alternatives(&[("Controller.rules", Some(4), Duplicate), ("Controller.rules", Some(5), Duplicate)])),
-    ("E4", |c| { c.present.wall.boundary.tag = 9; c.present.wall.vintage.tag = 1; }, expect("Present.w", None, KnownKind)),
-    ("E5", |c| c.present.wall.boundary.tag = 9, expect("Present.w", None, UnknownKind)),
+        alternatives(&[("controller.rules", Some(4), Duplicate), ("controller.rules", Some(5), Duplicate)])),
+    ("E4", |c| { c.present.wall.boundary.tag = 9; c.present.wall.vintage.tag = 1; }, expect("present.wall", None, KnownKind)),
+    ("E5", |c| c.present.wall.boundary.tag = 9, expect("present.wall", None, UnknownKind)),
     ("E6", |c| { huge(c); c.present.wall.vintage = key(0, "1"); }, DATE),
     ("E7", |c| { huge(c); c.standing.hop_shape[0].number = fraction("2/2"); }, SHAPE),
     ("E8", |c| { c.present.wall.number = fraction(&"1".repeat(1300)); c.present.wall.vintage = key(0, "1"); }, DATE),
     ("E9", |c| { c.present.wall.number = fraction(&"1".repeat(1300)); c.standing.hop_shape[0].number = fraction("2/2"); }, SHAPE),
     ("E10", |c| c.present.wall.number = fraction(&"1".repeat(1300)), WALL),
     ("E11", |c| { capacity(c); c.standing.margin.vintage = key(0, "1"); }, MARGIN),
-    ("E12", capacity, expect("Present.K", None, Size)),
-    ("E15", |c| c.present.wall.number = fraction(&format!("0{}", "1".repeat(2470))), expect("Present.w", None, Spelling)),
+    ("E12", capacity, expect("present.capacity", None, Size)),
+    ("E15", |c| c.present.wall.number = fraction(&format!("0{}", "1".repeat(2470))), expect("present.wall", None, Spelling)),
     ("E18", |c| c.present.wall.number = fraction(&format!("{}/4", "2".repeat(1300))), WALL),
 ];
 
@@ -55,8 +55,8 @@ type Replay = (&'static str, fn(&mut Record), Expect);
 #[rustfmt::skip]
 const COPY: &[Replay] = &[
     ("E14", |r| { r.attempts[0].rung.boundary.tag = 9; r.causes.0.controller.law = key(7, "Other"); },
-        expect("Record.attempts.rung", Some(0), UnknownKind)),
-    ("E16", |r| interval(r, "2/2"), expect("Record.attempts.support.high", Some(0), AttemptSpelling)),
+        expect("record.attempts.rung", Some(0), UnknownKind)),
+    ("E16", |r| interval(r, "2/2"), expect("record.attempts.support.upper", Some(0), AttemptSpelling)),
     ("E17", |r| interval(r, "0"), LOW),
     ("E19", |r| { r.attempts[0].rung.number = fraction("2"); interval(r, "0"); }, RUNG),
     // The pending size of the first row precedes the surplus (´alg:pnwidth:prefix´).
@@ -129,7 +129,7 @@ fn empty_competition() {
     unknown(&mut c);
     let mut r = hand(&c);
     r.attempts[0].rung.boundary.tag = 1;
-    let known = expect("Record.attempts.rung", Some(0), KnownKind);
+    let known = expect("record.attempts.rung", Some(0), KnownKind);
     case(&mut runs, "E13", &c, &r, UNKNOWN, known);
     for &(id, edit, want) in COPY {
         let c = base();

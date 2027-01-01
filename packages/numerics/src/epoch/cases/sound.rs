@@ -182,11 +182,11 @@ fn cases_sound() {
     }
     let mut c = base();
     set_price(&mut c, &wide_wall());
-    let stopped = expect("Present.w", None, Why::HoldSize);
+    let stopped = expect("present.wall", None, Why::HoldSize);
     pair(&mut trials, "N26", &c, &record(&c), stopped, delivered());
     let mut next = base();
     next.controller.next_numeraire.number = wide_denominator();
-    let fail = expect("Controller.next-u", None, Why::HoldSize);
+    let fail = expect("controller.next_numeraire", None, Why::HoldSize);
     matched(&mut trials, "N27", &next, fail);
     // At w = 125·2⁴⁰⁸⁹ the lower edge 475·2⁴⁰⁸⁷ has 4096 bits and the upper one 525·2⁴⁰⁸⁷ has 4097. The test of the lower
     // edge is paid before the upper one is formed (´alg:pnwidth:show´).

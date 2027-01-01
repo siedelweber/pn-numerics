@@ -67,8 +67,8 @@ fn current_zero(a: &mut Account, v: &Value) -> Result<Value, Fault> {
     zero(a, &v.quantity, &v.boundary, &v.vintage)
 }
 
-const CURRENT: &str = "Entering.current";
-const FUNDS: &str = "Entering.F";
+const CURRENT: &str = "entering.current";
+const FUNDS: &str = "entering.gross";
 
 fn integer(a: &mut Account, loc: Place, count: usize) -> Result<producer::Number, Fault> {
     let n = u64::try_from(count).map_err(|_| a.fault(FaultKind::Unsupported, loc, "u64 overflow"))?;
@@ -115,15 +115,15 @@ fn assess(
         frozen,
     } = accounts::account(a, s)?;
     let k = &ledger.total.new_count;
-    let loc = place(Input, "Present.K");
+    let loc = place(Input, "present.capacity");
     let count = producer::read(loc, &k.number, a)?;
     let capacity_number = producer::read(loc, &present.capacity.number, a)?;
     let (room, capacity) = at_most(a, loc, (k, &count), (&present.capacity, &capacity_number))?;
     let slack = producer::difference(loc, &capacity_number, &count, a)?;
-    let policy = producer::read(place(Input, "Present.d"), &present.policy.number, a)?;
+    let policy = producer::read(place(Input, "present.policy"), &present.policy.number, a)?;
     let (allowed, policy_test) = at_most(
         a,
-        place(Input, "Present.d"),
+        place(Input, "present.policy"),
         (&present.wall, &s.wall),
         (&present.policy, &policy),
     )?;
@@ -161,7 +161,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
         return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
     };
     let Support::Exact(width) = &answer.solution.width else {
-        return Err(account.fault(FaultKind::BackendFailure, place(Input, "Present.w"), "identity"));
+        return Err(account.fault(FaultKind::BackendFailure, place(Input, "present.wall"), "identity"));
     };
     let controller = &subject.causes.controller;
     let grid = controller.next_representation.delivery.grid();
@@ -191,7 +191,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
             });
         }
         Choice::Chosen { branch, ideal } => {
-            let loc = place(Input, "Present.w");
+            let loc = place(Input, "present.wall");
             let number = producer::read(loc, &ideal, account)?;
             let side = producer::order(loc, &number, &subject.wall, account)?;
             let vintage = if side.is_eq() { &frame.current } else { next };
@@ -227,7 +227,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
         } => {
             // Exact has ended at its last probe (´alg:pnwidth:show´).
             let Some(grid) = grid else {
-                return Err(account.fault(FaultKind::BackendFailure, place(Input, "Present.w"), "identity"));
+                return Err(account.fault(FaultKind::BackendFailure, place(Input, "present.wall"), "identity"));
             };
             let question = Branch::Inverse(Inverse {
                 direction,
@@ -285,7 +285,7 @@ fn equation(a: &mut Account, causes: &Causes, target: Fraction) -> Result<Ideal,
     let profile = &causes.standing;
     // Admission proves the single parameter e.
     let [bleed] = profile.parameters.as_slice() else {
-        return Err(a.fault(FaultKind::BackendFailure, place(Input, "Profile.parameters"), "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, place(Input, "standing.parameters"), "identity"));
     };
     a.row::<InverseIdeal>()?;
     Ok(Ideal::Inverse(Box::new(InverseIdeal {
@@ -324,7 +324,7 @@ fn schedule(account: &mut Account, subject: &Subject<'_>, proof: &Proof, selecte
     let next_price = if let Some(price) = selected {
         price
     } else {
-        let loc = place(Input, "Controller.next-u");
+        let loc = place(Input, "controller.next_numeraire");
         let wall = producer::read(loc, &proof.wall.number, account)?;
         producer::product(loc, &subject.next_u, &wall, account)?.into_fraction()
     };
@@ -385,9 +385,9 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
         NextPolicy::Carry => {
             let d = account.keep(&causes.present.policy.number)?;
             carried = account.value(&Quantity::Ratio, next, &frame.current, d)?;
-            (&carried, place(Input, "Present.d"))
+            (&carried, place(Input, "present.policy"))
         }
-        NextPolicy::Announced(d) => (d, place(Input, "Controller.policy")),
+        NextPolicy::Announced(d) => (d, place(Input, "controller.next_policy")),
     };
     field(account, expected_policy, &schedule.policy, Operand::Value, "identity")?;
     let amount = account.keep(&schedule.price.number)?;
@@ -428,7 +428,7 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
     }
     motion(account, subject, proof, &schedule.wall, &wall)?;
     // One quantum bounds the error even for an inverse (´arg:pnwidth:quantum´).
-    let loc = place(Input, "Controller.next-representation.limit");
+    let loc = place(Input, "controller.next_representation.limit");
     let rep = &controller.next_representation;
     let error = match rep.delivery.grid() {
         Some(grid) => producer::read(loc, &grid.quantum.number, account)?,

@@ -497,7 +497,7 @@ pub(crate) fn ask_width(question: &Question, precision: u32, account: &mut Accou
 pub(crate) fn gain(s: &Number, precision: u32, account: &mut Account) -> Result<Option<Pair>, Fault> {
     const WALL: Place = Place {
         projection: Projection::Causes,
-        field: "Present.w",
+        field: "present.wall",
         row: None,
     };
     check_precision(precision, account)?;

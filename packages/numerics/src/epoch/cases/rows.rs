@@ -16,12 +16,12 @@ use inputs::{actor, input, s, t};
 use operands::both;
 use replay::place;
 
-const T: &str = "Record.image";
-const K: &str = "Record.image.actor";
-const P: &str = "Record.image.point";
-const R: &str = "Record.image.range";
-const L: &str = "Record.image.range.low";
-const H: &str = "Record.image.range.high";
+const T: &str = "record.image";
+const K: &str = "record.image.actor";
+const P: &str = "record.image.point";
+const R: &str = "record.image.range";
+const L: &str = "record.image.range.lower";
+const H: &str = "record.image.range.upper";
 // The rows of the two Actors.
 const A: usize = 0;
 const B: usize = 1;
@@ -33,7 +33,7 @@ type Reading = (&'static str, fn(&mut Vec<TrialRow>), Last);
 type Edit = fn(&mut Record, &mut Vec<TrialRow>);
 
 const ACCEPTED: Last = ("", None, "", "", "");
-const NO_ATTEMPT: Last = ("Record.attempts", Some(0), "", "missing", "rung 1");
+const NO_ATTEMPT: Last = ("record.attempts", Some(0), "", "missing", "rung 1");
 
 #[rustfmt::skip]
 const READER: &[Reading] = &[
@@ -105,11 +105,11 @@ const KINDS: &[(&str, Edit, Last)] = &[
     ("UnknownThenRepeated", |_, v| { v[A].actor = key(9, "A"); v.push(v[B].clone()); }, (K, Some(2), "", "duplicate", "1, 2")),
     ("RepeatedNotLesser", |_, v| v[B].actor = actor("A"), (K, Some(1), "", "duplicate", "0, 1")),
     ("RepeatedBeforeAttempt", |r, v| { r.attempts.clear(); v.push(v[A].clone()); }, (K, Some(2), "", "duplicate", "0, 2")),
-    ("AttemptKindFirst", |r, v| { r.attempts[0].rung.boundary = key(2, "0"); v[A].actor = key(2, "A"); }, ("Record.attempts.rung", Some(0), "", "kind", "2 0")),
+    ("AttemptKindFirst", |r, v| { r.attempts[0].rung.boundary = key(2, "0"); v[A].actor = key(2, "A"); }, ("record.attempts.rung", Some(0), "", "kind", "2 0")),
     ("KindBeforeCausesRepeated", |r, v| { r.causes.0.entering.gross.extend_from_within(B..); v[A].actor = key(2, "A"); }, (K, Some(0), "", "kind", "2 A")),
-    ("CausesRepeatedFirst", |r, v| { r.causes.0.entering.gross.extend_from_within(B..); v.push(v[A].clone()); }, ("Entering.F", Some(2), "", "duplicate", "1, 2")),
+    ("CausesRepeatedFirst", |r, v| { r.causes.0.entering.gross.extend_from_within(B..); v.push(v[A].clone()); }, ("entering.gross", Some(2), "", "duplicate", "1, 2")),
     ("CausesUnknownWaits", |r, v| { r.causes.0.frame.successor = key(9, "1"); v.push(v[A].clone()); }, (K, Some(2), "", "duplicate", "0, 2")),
-    ("AttemptUnknown", |r, _| if let Support::Range(x) = &mut r.attempts[0].support { x.boundary = key(9, "0"); }, ("Record.attempts.support", Some(0), "", "kind", "9 0")),
+    ("AttemptUnknown", |r, _| if let Support::Range(x) = &mut r.attempts[0].support { x.boundary = key(9, "0"); }, ("record.attempts.support", Some(0), "", "kind", "9 0")),
 ];
 
 /// `AttemptSize` fixes the origin that an oversized number of a Trial has to share.
@@ -117,7 +117,7 @@ const KINDS: &[(&str, Edit, Last)] = &[
 const EPOCH: &[(&str, &str, Part, Edit, Last)] = &[
     ("SurplusTrial", "WideSupport", Equilibrium, |_, _| {}, (T, None, "", "extra", "ZeroAnchor, Trial")),
     ("AttemptFirst", "TrialFirst", Attempts, |r, v| { r.attempts.clear(); v[B].point.number = number("01"); }, NO_ATTEMPT),
-    ("AttemptSize", "TrialFirst", Attempts, |r, _| r.attempts[0].support = write::range(&BOUNDARY[1], "1"), ("Record.attempts.support.low", Some(0), "", "size", "Z")),
+    ("AttemptSize", "TrialFirst", Attempts, |r, _| r.attempts[0].support = write::range(&BOUNDARY[1], "1"), ("record.attempts.support.lower", Some(0), "", "size", "Z")),
     ("WidthZero", "Q1", Equilibrium, |_, v| v[B] = row("B", "1", "1 1"), (T, None, "", "extra", "Unique, Trial")),
     ("StorageShort", "TrialFirst", Equilibrium, |_, v| v[B].point = q("2"), (P, Some(1), "B", "hull", "2 ≤ 1")),
 ];

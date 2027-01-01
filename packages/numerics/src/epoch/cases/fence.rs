@@ -243,7 +243,7 @@ pub(super) fn finding(place: Place, state: FindingState, reason: Option<&'static
 
 /// The third comparison selects the rung. Without it one of the two others has failed.
 fn judged(s: &Support, h: &Pair, verdicts: &[Verdict]) -> Judged {
-    let position = at(place(Projection::Record, "Record.attempts.support"), 0);
+    let position = at(place(Projection::Record, "record.attempts.support"), 0);
     let evidence = comparisons(s, h, verdicts);
     let Some(third) = verdicts.get(2) else {
         let excluded = finding(position, FindingState::Contradicted, Some("support"), evidence);
@@ -443,7 +443,7 @@ fn contacts(runs: &mut Runs) {
 
 fn stops(runs: &mut Runs) {
     let high = power(2048);
-    let present = place(Projection::Causes, "Present.w");
+    let present = place(Projection::Causes, "present.wall");
     for (half, missing) in [(Evaluate, "NoPair"), (Check, "NoFreshPair")] {
         // Neither side can be handed a missing pair, so a wall without one goes through all three precisions. Less work
         // than the three gains cost alone would show that one of them was left out.

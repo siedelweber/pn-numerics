@@ -334,7 +334,7 @@ fn cases_import() {
         runs.row(&format!("L26a {op:?}"), || {
             let mut caller = base();
             caller.frame.math = key(7, "OtherMath");
-            complete(op, &caller, &record(&caller), limit, expect("Frame.math", None, Why::Edition));
+            complete(op, &caller, &record(&caller), limit, expect("frame.math", None, Why::Edition));
         });
         runs.row(&format!("L26b {op:?}"), || {
             let mut bad = record(&c);
@@ -370,7 +370,7 @@ fn cases_sixteenths() {
     let mut bad = record(&base());
     sound::range(&mut bad, "1", "2");
     let g = announcement();
-    let refusal = expect("Record.attempts.support", Some(0), Why::Support);
+    let refusal = expect("record.attempts.support", Some(0), Why::Support);
     for (id, c, r, want) in [
         ("B", base(), Box::new(record(&base())), delivered()),
         ("G1", g.clone(), Box::new(record(&g)), BARRIER),
@@ -412,7 +412,7 @@ fn remembered_kind_limit() {
     c.frame.current.tag = 9;
     for op in [Operation::Evaluate, Operation::Check] {
         runs.row(&format!("L18 {op:?}"), || {
-            let want = expect("Frame.current", None, Why::UnknownKind);
+            let want = expect("frame.current", None, Why::UnknownKind);
             let mut limits = complete(op, &c, &record(&c), AMPLE, want).usage;
             limits.work -= 1;
             let (receipt, fault) = stop(&c, op, limits, Work);
@@ -458,11 +458,11 @@ fn delivery_places() {
         spent = reply.receipt.usage.work;
     }
     let expected = [
-        ("Present.d", 3),
-        ("Controller.next-representation.limit", 2),
-        ("Controller.next-u", 2),
-        ("Present.w", 1),
-        ("Present.w", 0),
+        ("present.policy", 3),
+        ("controller.next_representation.limit", 2),
+        ("controller.next_numeraire", 2),
+        ("present.wall", 1),
+        ("present.wall", 0),
     ];
     assert_eq!(places, expected);
 }

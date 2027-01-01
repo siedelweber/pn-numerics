@@ -520,11 +520,13 @@ impl Epoch {
         };
         let mut want = replay::complete(self.id, &data, [&f.lower.0, &f.upper.0], &proofs);
         let stop = match (self.id, recovered) {
-            ("TrueEquality" | "ForeignWidth", false) => Some((Part::Door, None, "Present.d", "door", FindingState::Contradicted)),
+            ("TrueEquality" | "ForeignWidth", false) => {
+                Some((Part::Door, None, "present.policy", "door", FindingState::Contradicted))
+            }
             ("MiddleFails" | "LastFails", _) => Some((
                 Part::Safety,
                 Some(actor(if self.id == "MiddleFails" { "B" } else { "C" })),
-                "Present.w",
+                "present.wall",
                 "safety",
                 FindingState::Contradicted,
             )),
@@ -582,7 +584,7 @@ impl Epoch {
             prefix.retain(|f| f.part < Part::Equilibrium);
             prefix.push(rows::finding(
                 Part::Equilibrium,
-                ("Record.image", None, "", "extra", "Unique, ZeroAnchor"),
+                ("record.image", None, "", "extra", "Unique, ZeroAnchor"),
             ));
             assert_eq!(
                 (reply.result.reached, reply.result.conclusion),
@@ -739,8 +741,8 @@ fn old_request() {
             r.image = second.image(second.claims);
             let equal = assessment::test(None, q("1"), Relation::Less, q("1"), false);
             let (field, row, reason, shown) = match middle {
-                "" => ("Profile.depth-masses", None, "setting", Shown::One(Operand::Length(1))),
-                _ => ("Profile.rungs", Some(1), "order", Shown::Compared(vec![equal])),
+                "" => ("standing.depth_masses", None, "setting", Shown::One(Operand::Length(1))),
+                _ => ("standing.rungs", Some(1), "order", Shown::Compared(vec![equal])),
             };
             refused(&c, &r, (replay::place(field, row), reason, shown));
         });

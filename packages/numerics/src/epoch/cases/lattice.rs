@@ -32,57 +32,57 @@ type Row = (&'static str, fn(&mut Causes), &'static str, Why, &'static str);
 /// Each row has its own mistake and those of all rows below it.
 #[rustfmt::skip]
 const LADDER: &[Row] = &[
-    ("LadderKind", |c| now(c).selection.tag = 1, "Present.representation.selection", Why::KnownKind, "nearest"),
-    ("LadderRelation", |c| c.controller.next_representation.relation = Relation::Less, "Controller.next-representation", Why::Relation, "<"),
+    ("LadderKind", |c| now(c).selection.tag = 1, "present.representation.delivery.selection", Why::KnownKind, "nearest"),
+    ("LadderRelation", |c| c.controller.next_representation.relation = Relation::Less, "controller.next_representation", Why::Relation, "<"),
     // Only the copy has this mistake, and Evaluate answers like the next row.
-    ("LadderCopy", |_| {}, "Present.representation.origin", Why::Copy, "1/1000 3/1000"),
-    ("LadderSpelling", |c| next(c).origin.number = fraction("00"), "Controller.next-representation.origin", Why::Spelling, "00"),
-    ("LadderNow", |c| now(c).quantum.number = fraction("0"), "Present.representation.quantum", Why::Positive, ""),
-    ("LadderNext", |c| next(c).quantum.number = fraction("-1/500"), "Controller.next-representation.quantum", Why::Positive, ""),
-    ("LadderPrice", |c| supplied(c).number = fraction("1/5"), "Present.price", Why::Price, ""),
-    ("LadderGrid", |c| now(c).origin.number = fraction("1/1000"), "Present.representation", Why::Member, "163/2"),
-    ("LadderNowLimit", |c| c.present.representation.limit.number = fraction("1/1000"), "Present.representation.limit", Why::Setting, ""),
-    ("LadderNextLimit", |c| c.controller.next_representation.limit.number = fraction("0"), "Controller.next-representation.limit", Why::Setting, ""),
+    ("LadderCopy", |_| {}, "present.representation.delivery.origin", Why::Copy, "1/1000 3/1000"),
+    ("LadderSpelling", |c| next(c).origin.number = fraction("00"), "controller.next_representation.delivery.origin", Why::Spelling, "00"),
+    ("LadderNow", |c| now(c).quantum.number = fraction("0"), "present.representation.delivery.quantum", Why::Positive, ""),
+    ("LadderNext", |c| next(c).quantum.number = fraction("-1/500"), "controller.next_representation.delivery.quantum", Why::Positive, ""),
+    ("LadderPrice", |c| supplied(c).number = fraction("1/5"), "present.price", Why::Price, ""),
+    ("LadderGrid", |c| now(c).origin.number = fraction("1/1000"), "present.representation", Why::Member, "163/2"),
+    ("LadderNowLimit", |c| c.present.representation.limit.number = fraction("1/1000"), "present.representation.limit", Why::Setting, ""),
+    ("LadderNextLimit", |c| c.controller.next_representation.limit.number = fraction("0"), "controller.next_representation.limit", Why::Setting, ""),
 ];
 #[rustfmt::skip]
 const ALONE: &[Row] = &[
-    ("NowMinus", |c| now(c).quantum.number = fraction("-1/500"), "Present.representation.quantum", Why::Positive, ""),
-    ("NextZero", |c| next(c).quantum.number = fraction("0"), "Controller.next-representation.quantum", Why::Positive, ""),
-    ("NextHalf", |c| c.controller.next_representation.limit.number = fraction("1/1000"), "Controller.next-representation.limit", Why::Setting, ""),
-    ("NowStrict", |c| c.present.representation.relation = Relation::Less, "Present.representation", Why::Relation, "<"),
-    ("NowSelection", |c| now(c).selection = name("wall-then-lower"), "Present.representation.selection", Why::Name, "wall-then-lower"),
-    ("NowTie", |c| now(c).tie = name("nearest"), "Present.representation.tie", Why::Name, "nearest"),
-    ("NextSelection", |c| next(c).selection = name("wall-then-lower"), "Controller.next-representation.selection", Why::Name, "wall-then-lower"),
-    ("NextTie", |c| next(c).tie = name("nearest"), "Controller.next-representation.tie", Why::Name, "nearest"),
-    ("NowTieKind", |c| now(c).tie.tag = 9, "Present.representation.tie", Why::UnknownKind, "wall-then-lower"),
-    ("NextSelectionKind", |c| next(c).selection.tag = 9, "Controller.next-representation.selection", Why::UnknownKind, "nearest"),
-    ("NextTieKind", |c| next(c).tie.tag = 1, "Controller.next-representation.tie", Why::KnownKind, "wall-then-lower"),
-    ("NowBoundary", |c| c.present.representation.boundary = s(), "Present.representation.boundary", Why::Boundary, "0 1"),
-    ("NextUnit", |c| c.controller.next_representation.unit = name("V"), "Controller.next-representation.unit", Why::Unit, "U V"),
-    ("NowLimitDate", |c| c.present.representation.limit.vintage = s(), "Present.representation.limit", Why::Vintage, "0 1"),
-    ("NextLimitUnit", |c| c.controller.next_representation.limit.quantity = price_in("V"), "Controller.next-representation.limit", Why::Unit, "U V"),
-    ("NowOriginRatio", |c| now(c).origin.quantity = Quantity::Ratio, "Present.representation.origin", Why::Quantity, "amount ratio"),
-    ("NowOriginUse", |c| now(c).origin.boundary = s(), "Present.representation.origin", Why::Use, "0 1"),
-    ("NextOriginUnit", |c| next(c).origin.quantity = price_in("V"), "Controller.next-representation.origin", Why::Unit, "U V"),
-    ("NextOriginDate", |c| next(c).origin.vintage = t(), "Controller.next-representation.origin", Why::Vintage, "1 0"),
-    ("NowQuantumUnit", |c| now(c).quantum.quantity = price_in("V"), "Present.representation.quantum", Why::Unit, "U V"),
-    ("NowQuantumDate", |c| now(c).quantum.vintage = s(), "Present.representation.quantum", Why::Vintage, "0 1"),
-    ("NowQuantumText", |c| now(c).quantum.number = fraction("2/1000"), "Present.representation.quantum", Why::Spelling, "2/1000"),
-    ("NextQuantumUse", |c| next(c).quantum.boundary = t(), "Controller.next-representation.quantum", Why::Use, "1 0"),
+    ("NowMinus", |c| now(c).quantum.number = fraction("-1/500"), "present.representation.delivery.quantum", Why::Positive, ""),
+    ("NextZero", |c| next(c).quantum.number = fraction("0"), "controller.next_representation.delivery.quantum", Why::Positive, ""),
+    ("NextHalf", |c| c.controller.next_representation.limit.number = fraction("1/1000"), "controller.next_representation.limit", Why::Setting, ""),
+    ("NowStrict", |c| c.present.representation.relation = Relation::Less, "present.representation", Why::Relation, "<"),
+    ("NowSelection", |c| now(c).selection = name("wall-then-lower"), "present.representation.delivery.selection", Why::Name, "wall-then-lower"),
+    ("NowTie", |c| now(c).tie = name("nearest"), "present.representation.delivery.tie", Why::Name, "nearest"),
+    ("NextSelection", |c| next(c).selection = name("wall-then-lower"), "controller.next_representation.delivery.selection", Why::Name, "wall-then-lower"),
+    ("NextTie", |c| next(c).tie = name("nearest"), "controller.next_representation.delivery.tie", Why::Name, "nearest"),
+    ("NowTieKind", |c| now(c).tie.tag = 9, "present.representation.delivery.tie", Why::UnknownKind, "wall-then-lower"),
+    ("NextSelectionKind", |c| next(c).selection.tag = 9, "controller.next_representation.delivery.selection", Why::UnknownKind, "nearest"),
+    ("NextTieKind", |c| next(c).tie.tag = 1, "controller.next_representation.delivery.tie", Why::KnownKind, "wall-then-lower"),
+    ("NowBoundary", |c| c.present.representation.boundary = s(), "present.representation.boundary", Why::Boundary, "0 1"),
+    ("NextUnit", |c| c.controller.next_representation.unit = name("V"), "controller.next_representation.unit", Why::Unit, "U V"),
+    ("NowLimitDate", |c| c.present.representation.limit.vintage = s(), "present.representation.limit", Why::Vintage, "0 1"),
+    ("NextLimitUnit", |c| c.controller.next_representation.limit.quantity = price_in("V"), "controller.next_representation.limit", Why::Unit, "U V"),
+    ("NowOriginRatio", |c| now(c).origin.quantity = Quantity::Ratio, "present.representation.delivery.origin", Why::Quantity, "amount ratio"),
+    ("NowOriginUse", |c| now(c).origin.boundary = s(), "present.representation.delivery.origin", Why::Use, "0 1"),
+    ("NextOriginUnit", |c| next(c).origin.quantity = price_in("V"), "controller.next_representation.delivery.origin", Why::Unit, "U V"),
+    ("NextOriginDate", |c| next(c).origin.vintage = t(), "controller.next_representation.delivery.origin", Why::Vintage, "1 0"),
+    ("NowQuantumUnit", |c| now(c).quantum.quantity = price_in("V"), "present.representation.delivery.quantum", Why::Unit, "U V"),
+    ("NowQuantumDate", |c| now(c).quantum.vintage = s(), "present.representation.delivery.quantum", Why::Vintage, "0 1"),
+    ("NowQuantumText", |c| now(c).quantum.number = fraction("2/1000"), "present.representation.delivery.quantum", Why::Spelling, "2/1000"),
+    ("NextQuantumUse", |c| next(c).quantum.boundary = t(), "controller.next_representation.delivery.quantum", Why::Use, "1 0"),
     ("NextQuantumRatio", |c| {
         *c = epoch(HOLD, [&wall("1/500", "1/100", "1/100"), &wall("1/500", "1/100", "1/100")]);
         next(c).quantum.quantity = price_in("U");
-    }, "Controller.next-representation.quantum", Why::Quantity, "ratio amount"),
-    ("ExactLimit", |c| c.controller.next_representation.delivery = Delivery::Exact, "Controller.next-representation.limit", Why::ZeroLimit, ""),
+    }, "controller.next_representation.delivery.quantum", Why::Quantity, "ratio amount"),
+    ("ExactLimit", |c| c.controller.next_representation.delivery = Delivery::Exact, "controller.next_representation.limit", Why::ZeroLimit, ""),
     ("WallOffGrid", |c| {
         *c = epoch(HOLD, [&wall("0", "1/100", "1/200"), &EXACT]);
         c.present.price = PriceForm::RecoverFromProduct;
-    }, "Present.representation", Why::Member, "41/5"),
+    }, "present.representation", Why::Member, "41/5"),
     ("WallOffPrice", |c| {
         *c = epoch(HOLD, [&wall("0", "1/100", "1/200"), &EXACT]);
         supplied(c).number = fraction("1/5");
-    }, "Present.price", Why::Price, ""),
-    ("LongOffset", |c| now(c).origin.number = fraction(&BOUNDARY[0]), "Present.representation", Why::Size, ""),
+    }, "present.price", Why::Price, ""),
+    ("LongOffset", |c| now(c).origin.number = fraction(&BOUNDARY[0]), "present.representation", Why::Size, ""),
 ];
 
 /// The operands of a refusal without a comparison (´conv:pnfirst:witness´).
@@ -150,7 +150,7 @@ fn refusal(rows: &[Row]) {
     // What has passed before, in the order of the hold on two grids (´alg:pnwidth:declarations´).
     let before = match (why, field) {
         (Why::Price | Why::Member | Why::Size, _) => 3,
-        (Why::Setting, "Present.representation.limit") => 4,
+        (Why::Setting, "present.representation.limit") => 4,
         (Why::Setting, _) => 5,
         _ => 0,
     };
@@ -182,23 +182,23 @@ type Difference = (&'static str, fn(&mut Causes), &'static str, fn() -> [Operand
 /// In each row the copy also differs in all rows below it.
 #[rustfmt::skip]
 const FIELDS: &[Difference] = &[
-    ("Boundary", |c| c.present.representation.boundary = s(), "Present.representation.boundary", || [t(), s()].map(Operand::Key)),
-    ("Unit", |c| c.present.representation.unit = name("V"), "Present.representation.unit", || ["U", "V"].map(|n| Operand::Key(name(n)))),
-    ("Metric", |c| c.present.representation.metric = Metric::Wall, "Present.representation", || [Metric::Price, Metric::Wall].map(Operand::Metric)),
-    ("Limit", |c| c.present.representation.limit.number = fraction("1/250"), "Present.representation.limit", || ["1/500", "1/250"].map(amount)),
-    ("Relation", |c| c.present.representation.relation = Relation::Less, "Present.representation", || [Relation::LessEqual, Relation::Less].map(Operand::Relation)),
-    ("Origin", |c| now(c).origin.number = fraction("1/500"), "Present.representation.origin", || ["0", "1/500"].map(amount)),
-    ("Quantum", |c| now(c).quantum.number = fraction("1/1000"), "Present.representation.quantum", || ["1/500", "1/1000"].map(amount)),
-    ("Selection", |c| now(c).selection = name("wall-then-lower"), "Present.representation.selection", || ["nearest", "wall-then-lower"].map(|n| Operand::Key(name(n)))),
-    ("Tie", |c| now(c).tie = name("nearest"), "Present.representation.tie", || ["wall-then-lower", "nearest"].map(|n| Operand::Key(name(n)))),
+    ("Boundary", |c| c.present.representation.boundary = s(), "present.representation.boundary", || [t(), s()].map(Operand::Key)),
+    ("Unit", |c| c.present.representation.unit = name("V"), "present.representation.unit", || ["U", "V"].map(|n| Operand::Key(name(n)))),
+    ("Metric", |c| c.present.representation.metric = Metric::Wall, "present.representation", || [Metric::Price, Metric::Wall].map(Operand::Metric)),
+    ("Limit", |c| c.present.representation.limit.number = fraction("1/250"), "present.representation.limit", || ["1/500", "1/250"].map(amount)),
+    ("Relation", |c| c.present.representation.relation = Relation::Less, "present.representation", || [Relation::LessEqual, Relation::Less].map(Operand::Relation)),
+    ("Origin", |c| now(c).origin.number = fraction("1/500"), "present.representation.delivery.origin", || ["0", "1/500"].map(amount)),
+    ("Quantum", |c| now(c).quantum.number = fraction("1/1000"), "present.representation.delivery.quantum", || ["1/500", "1/1000"].map(amount)),
+    ("Selection", |c| now(c).selection = name("wall-then-lower"), "present.representation.delivery.selection", || ["nearest", "wall-then-lower"].map(|n| Operand::Key(name(n)))),
+    ("Tie", |c| now(c).tie = name("nearest"), "present.representation.delivery.tie", || ["wall-then-lower", "nearest"].map(|n| Operand::Key(name(n)))),
 ];
 #[rustfmt::skip]
 const SINGLE: &[Difference] = &[
-    ("Alternative", |c| c.present.representation = base().present.representation, "Present.representation", || [DeliveryTag::Grid, DeliveryTag::Exact].map(Operand::Delivery)),
-    ("NextAlternative", |c| declare(&mut c.controller.next_representation, &GRID), "Controller.next-representation", || [DeliveryTag::Exact, DeliveryTag::Grid].map(Operand::Delivery)),
-    ("NextOrigin", |c| next(c).origin.number = fraction("1/500"), "Controller.next-representation.origin",
+    ("Alternative", |c| c.present.representation = base().present.representation, "present.representation", || [DeliveryTag::Grid, DeliveryTag::Exact].map(Operand::Delivery)),
+    ("NextAlternative", |c| declare(&mut c.controller.next_representation, &GRID), "controller.next_representation", || [DeliveryTag::Exact, DeliveryTag::Grid].map(Operand::Delivery)),
+    ("NextOrigin", |c| next(c).origin.number = fraction("1/500"), "controller.next_representation.delivery.origin",
         || ["0", "1/500"].map(|n| Operand::Value(base::value(price_in("U"), n, &s(), &s())))),
-    ("NextDate", |c| next(c).quantum.vintage = t(), "Controller.next-representation.quantum",
+    ("NextDate", |c| next(c).quantum.vintage = t(), "controller.next_representation.delivery.quantum",
         || [s(), t()].map(|declared| Operand::Value(base::value(price_in("U"), "1/500", &s(), &declared)))),
 ];
 

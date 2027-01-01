@@ -54,7 +54,7 @@ impl Leaf<'_> {
     /// Whether this is a field of an inner row of an earlier act. The place tells it, because one more field here would
     /// enlarge what Check stores for every leaf and so charge first epochs more (´tab:pnfirst:charges´).
     pub(super) fn prior_child(&self) -> bool {
-        self.inner.is_some() && self.place.field.starts_with("Entering.prior.")
+        self.inner.is_some() && self.place.field.starts_with("entering.prior.")
     }
 }
 
@@ -127,7 +127,7 @@ macro_rules! leaves {
                 $(let _ = ($($nested,)+);)?
                 Ok([$({
                     let input = place(Projection::Causes, $label);
-                    let copy = place(Projection::Record, concat!("Record.causes.", $label));
+                    let copy = place(Projection::Record, concat!("record.causes.", $label));
                     Leaf {
                         inner: None,
                         field: Field::$name($value),
@@ -150,7 +150,7 @@ macro_rules! leaves {
                 inner: None,
                 field: Field::$single($part),
                 place: place(Projection::Causes, $path),
-                copy: place(Projection::Record, concat!("Record.causes.", $path)),
+                copy: place(Projection::Record, concat!("record.causes.", $path)),
             }),+])
         }
 
@@ -165,7 +165,7 @@ macro_rules! leaves {
                     inner: None,
                     field: Field::$term($lent),
                     place: place(Projection::Causes, $spot),
-                    copy: place(Projection::Record, concat!("Record.causes.", $spot)),
+                    copy: place(Projection::Record, concat!("record.causes.", $spot)),
                 }),+])
             }
         )+
@@ -181,8 +181,8 @@ macro_rules! leaves {
                 let $child_pattern = &act.$sub[offset];
                 let inner = Some(u32::try_from(offset).expect("imported inner row"));
                 Ok([$({
-                    let input = concat!("Entering.current.", $suffix);
-                    let copy = concat!("Record.causes.Entering.current.", $suffix);
+                    let input = concat!("entering.current.", $suffix);
+                    let copy = concat!("record.causes.entering.current.", $suffix);
                     Leaf {
                         field: Field::$inner($borrow),
                         inner,
@@ -199,7 +199,7 @@ macro_rules! leaves {
             ) -> Result<[Leaf<'a>; [$(stringify!($inner)),+].len()], Fault> {
                 let mut fields = self::$sub(account, row, offset)?;
                 for (leaf, (input, copy)) in fields.iter_mut().zip([$(
-                    (concat!("Entering.prior.", $suffix), concat!("Record.causes.Entering.prior.", $suffix)),
+                    (concat!("entering.prior.", $suffix), concat!("record.causes.entering.prior.", $suffix)),
                 )+]) {
                     leaf.place.field = input;
                     leaf.copy.field = copy;
@@ -277,150 +277,150 @@ leaves! {
         },
         entering: Entering { prior, current, prior_amounts, gross, persistent_settlements, new_settlements },
     } => {
-        Math "Frame.math" => Key(math);
-        Form "Frame.form" => Key(form);
-        Current "Frame.current" => Key(current_boundary);
-        Successor "Frame.successor" => Key(successor);
-        Interpretation "Frame.interpretation" => Key(interpretation);
-        Unit "Frame.unit" => Key(unit);
-        Granularity "Frame.granularity" => Granularity(granularity);
-        Boundary "Present.boundary" => Key(boundary);
-        Numeraire "Present.u" => Value(numeraire);
-        Wall "Present.w" => Value(wall);
-        Policy "Present.d" => Value(policy);
-        Capacity "Present.K" => Value(capacity);
-        Price "Present.price" => PriceForm(price);
-        RepresentationDelivery "Present.representation" => Delivery(representation_delivery);
-        RepresentationBoundary "Present.representation.boundary" => Key(representation_boundary);
-        RepresentationUnit "Present.representation.unit" => Key(representation_unit);
-        RepresentationMetric "Present.representation" => Metric(representation_metric);
-        RepresentationLimit "Present.representation.limit" => Value(representation_limit);
-        RepresentationRelation "Present.representation" => Relation(representation_relation);
-        Law "Controller.law" => Key(law);
-        Floor "Controller.floor" => Value(floor);
-        Full "Controller.full" => Value(full_strength);
-        Deadband "Controller.deadband" => Value(deadband);
-        AbsoluteCap "Controller.absolute-cap" => Value(absolute_cap);
-        RelativeCap "Controller.relative-cap" => Value(relative_cap);
-        NextBoundary "Controller.next-boundary" => Key(next_boundary);
-        NextNumeraire "Controller.next-u" => Value(next_numeraire);
-        NextPolicy "Controller.policy" => NextPolicy(next_policy);
-        NextDelivery "Controller.next-representation" => Delivery(next_representation_delivery);
-        NextRepresentationBoundary "Controller.next-representation.boundary" => Key(next_representation_boundary);
-        NextRepresentationUnit "Controller.next-representation.unit" => Key(next_representation_unit);
-        NextMetric "Controller.next-representation" => Metric(next_representation_metric);
-        NextLimit "Controller.next-representation.limit" => Value(next_representation_limit);
-        NextRelation "Controller.next-representation" => Relation(next_representation_relation);
-        Identity "Profile.name" => Key(identity);
-        SelfBase "Profile.self-base" => Value(self_base);
-        Activation "Profile.activation" => Key(activation);
-        Gain "Profile.gain" => Key(gain);
-        Lemma "Profile.lemma" => Key(cap_lemma);
-        Depth "Profile.depth" => Value(depth);
-        Margin "Profile.margin" => Value(margin);
+        Math "frame.math" => Key(math);
+        Form "frame.form" => Key(form);
+        Current "frame.current" => Key(current_boundary);
+        Successor "frame.successor" => Key(successor);
+        Interpretation "frame.interpretation" => Key(interpretation);
+        Unit "frame.unit" => Key(unit);
+        Granularity "frame.granularity" => Granularity(granularity);
+        Boundary "present.boundary" => Key(boundary);
+        Numeraire "present.numeraire" => Value(numeraire);
+        Wall "present.wall" => Value(wall);
+        Policy "present.policy" => Value(policy);
+        Capacity "present.capacity" => Value(capacity);
+        Price "present.price" => PriceForm(price);
+        RepresentationDelivery "present.representation" => Delivery(representation_delivery);
+        RepresentationBoundary "present.representation.boundary" => Key(representation_boundary);
+        RepresentationUnit "present.representation.unit" => Key(representation_unit);
+        RepresentationMetric "present.representation" => Metric(representation_metric);
+        RepresentationLimit "present.representation.limit" => Value(representation_limit);
+        RepresentationRelation "present.representation" => Relation(representation_relation);
+        Law "controller.law" => Key(law);
+        Floor "controller.floor" => Value(floor);
+        Full "controller.full_strength" => Value(full_strength);
+        Deadband "controller.deadband" => Value(deadband);
+        AbsoluteCap "controller.absolute_cap" => Value(absolute_cap);
+        RelativeCap "controller.relative_cap" => Value(relative_cap);
+        NextBoundary "controller.next_boundary" => Key(next_boundary);
+        NextNumeraire "controller.next_numeraire" => Value(next_numeraire);
+        NextPolicy "controller.next_policy" => NextPolicy(next_policy);
+        NextDelivery "controller.next_representation" => Delivery(next_representation_delivery);
+        NextRepresentationBoundary "controller.next_representation.boundary" => Key(next_representation_boundary);
+        NextRepresentationUnit "controller.next_representation.unit" => Key(next_representation_unit);
+        NextMetric "controller.next_representation" => Metric(next_representation_metric);
+        NextLimit "controller.next_representation.limit" => Value(next_representation_limit);
+        NextRelation "controller.next_representation" => Relation(next_representation_relation);
+        Identity "standing.identity" => Key(identity);
+        SelfBase "standing.self_base" => Value(self_base);
+        Activation "standing.activation" => Key(activation);
+        Gain "standing.gain" => Key(gain);
+        Lemma "standing.cap_lemma" => Key(cap_lemma);
+        Depth "standing.depth" => Value(depth);
+        Margin "standing.margin" => Value(margin);
     }
     if present.representation: Grid as (Grid { origin, quantum, selection, tie }) {
-        RepresentationOrigin "Present.representation.origin" => Value(origin);
-        RepresentationQuantum "Present.representation.quantum" => Value(quantum);
-        RepresentationSelection "Present.representation.selection" => Key(selection);
-        RepresentationTie "Present.representation.tie" => Key(tie);
+        RepresentationOrigin "present.representation.delivery.origin" => Value(origin);
+        RepresentationQuantum "present.representation.delivery.quantum" => Value(quantum);
+        RepresentationSelection "present.representation.delivery.selection" => Key(selection);
+        RepresentationTie "present.representation.delivery.tie" => Key(tie);
     }
     if controller.next_representation: Grid as (Grid { origin, quantum, selection, tie }) {
-        NextOrigin "Controller.next-representation.origin" => Value(origin);
-        NextQuantum "Controller.next-representation.quantum" => Value(quantum);
-        NextSelection "Controller.next-representation.selection" => Key(selection);
-        NextTie "Controller.next-representation.tie" => Key(tie);
+        NextOrigin "controller.next_representation.delivery.origin" => Value(origin);
+        NextQuantum "controller.next_representation.delivery.quantum" => Value(quantum);
+        NextSelection "controller.next_representation.delivery.selection" => Key(selection);
+        NextTie "controller.next_representation.delivery.tie" => Key(tie);
     }
     for frame.overrides: Named as (row) {
-        Override "Frame.overrides" => Named(row);
+        Override "frame.overrides" => Named(row);
     }
     for frame.anchors: Anchor as (Anchor { actor, profile, registration }) {
-        AnchorActor "Frame.anchors" => Key(actor);
-        AnchorProfile "Frame.anchors" => Key(profile);
-        AnchorRegistration "Frame.anchors" => Key(registration);
+        AnchorActor "frame.anchors" => Key(actor);
+        AnchorProfile "frame.anchors" => Key(profile);
+        AnchorRegistration "frame.anchors" => Key(registration);
     }
     for entering.prior_amounts: PriorAmounts as (PriorAmounts { actor, gross, debit }) {
-        PriorActor "Entering.prior-amounts.actor" => Key(actor);
-        PriorGross "Entering.prior-amounts.gross" => Value(gross);
-        PriorDebit "Entering.prior-amounts.debit" => Value(debit);
+        PriorActor "entering.prior_amounts.actor" => Key(actor);
+        PriorGross "entering.prior_amounts.gross" => Value(gross);
+        PriorDebit "entering.prior_amounts.debit" => Value(debit);
     }
     for entering.gross: Gross as (Gross { actor, amount }) {
-        GrossActor "Entering.F" => Key(actor);
-        GrossAmount "Entering.F" => Value(amount);
+        GrossActor "entering.gross" => Key(actor);
+        GrossAmount "entering.gross" => Value(amount);
     }
     for entering.prior: Act as (Act { identity, author, family, source, target, completion, incidence, mandatory, contextual, act_references, profile_references }) {
-        PriorIdentity "Entering.prior.identity" => Key(identity);
-        PriorAuthor "Entering.prior.author" => Key(author);
-        PriorFamily "Entering.prior.family" => Key(family);
-        PriorSource "Entering.prior.source" => Key(source);
-        PriorTarget "Entering.prior.target" => Key(target);
-        PriorCompletion "Entering.prior.completion" => Completion(completion);
+        PriorIdentity "entering.prior.identity" => Key(identity);
+        PriorAuthor "entering.prior.author" => Key(author);
+        PriorFamily "entering.prior.family" => Key(family);
+        PriorSource "entering.prior.source" => Key(source);
+        PriorTarget "entering.prior.target" => Key(target);
+        PriorCompletion "entering.prior.completion" => Completion(completion);
     } with (incidence => prior_incidence, mandatory => prior_mandatory, contextual => prior_contextual,
         act_references => prior_act_references, profile_references => prior_profile_references)
     for entering.current: Act as (Act { identity, author, family, source, target, completion, incidence, mandatory, contextual, act_references, profile_references }) {
-        ActIdentity "Entering.current.identity" => Key(identity);
-        ActAuthor "Entering.current.author" => Key(author);
-        ActFamily "Entering.current.family" => Key(family);
-        ActSource "Entering.current.source" => Key(source);
-        ActTarget "Entering.current.target" => Key(target);
-        ActCompletion "Entering.current.completion" => Completion(completion);
+        ActIdentity "entering.current.identity" => Key(identity);
+        ActAuthor "entering.current.author" => Key(author);
+        ActFamily "entering.current.family" => Key(family);
+        ActSource "entering.current.source" => Key(source);
+        ActTarget "entering.current.target" => Key(target);
+        ActCompletion "entering.current.completion" => Completion(completion);
     } with (incidence => incidence, mandatory => mandatory, contextual => contextual,
         act_references => act_references, profile_references => profile_references)
     // The kinds of an event are tested after those of both act lists (´tab:pntrade:tests´).
     for entering.persistent_settlements: Settlement as (Settlement { accept, ratify, item, seller, buyer, boundary }) {
-        PersistentAccept "Entering.persistent-settlements.accept" => Key(accept);
-        PersistentRatify "Entering.persistent-settlements.ratify" => Key(ratify);
-        PersistentItem "Entering.persistent-settlements.item" => Key(item);
-        PersistentSeller "Entering.persistent-settlements.seller" => Key(seller);
-        PersistentBuyer "Entering.persistent-settlements.buyer" => Key(buyer);
-        PersistentBoundary "Entering.persistent-settlements.boundary" => Key(boundary);
+        PersistentAccept "entering.persistent_settlements.accept" => Key(accept);
+        PersistentRatify "entering.persistent_settlements.ratify" => Key(ratify);
+        PersistentItem "entering.persistent_settlements.item" => Key(item);
+        PersistentSeller "entering.persistent_settlements.seller" => Key(seller);
+        PersistentBuyer "entering.persistent_settlements.buyer" => Key(buyer);
+        PersistentBoundary "entering.persistent_settlements.boundary" => Key(boundary);
     }
     for entering.new_settlements: Settlement as (Settlement { accept, ratify, item, seller, buyer, boundary }) {
-        NewAccept "Entering.new-settlements.accept" => Key(accept);
-        NewRatify "Entering.new-settlements.ratify" => Key(ratify);
-        NewItem "Entering.new-settlements.item" => Key(item);
-        NewSeller "Entering.new-settlements.seller" => Key(seller);
-        NewBuyer "Entering.new-settlements.buyer" => Key(buyer);
-        NewBoundary "Entering.new-settlements.boundary" => Key(boundary);
+        NewAccept "entering.new_settlements.accept" => Key(accept);
+        NewRatify "entering.new_settlements.ratify" => Key(ratify);
+        NewItem "entering.new_settlements.item" => Key(item);
+        NewSeller "entering.new_settlements.seller" => Key(seller);
+        NewBuyer "entering.new_settlements.buyer" => Key(buyer);
+        NewBoundary "entering.new_settlements.boundary" => Key(boundary);
     }
     for controller.rules: Rule as (Rule { name, relation }) {
-        RuleName "Controller.rules" => Key(name);
-        RuleRelation "Controller.rules" => Relation(relation);
+        RuleName "controller.rules" => Key(name);
+        RuleRelation "controller.rules" => Relation(relation);
     }
     for standing.families: Key as (family) {
-        Family "Profile.clips" => Key(family);
+        Family "standing.families" => Key(family);
     }
     for standing.coordinates: Coordinate as (Coordinate { family, name, lower, upper }) {
-        CoordinateFamily "Profile.clips.coordinates" => Key(family);
-        CoordinateName "Profile.clips.coordinates" => Key(name);
-        Lower "Profile.clips.coordinates.low" => Value(lower);
-        Upper "Profile.clips.coordinates.high" => Value(upper);
+        CoordinateFamily "standing.coordinates" => Key(family);
+        CoordinateName "standing.coordinates" => Key(name);
+        Lower "standing.coordinates.lower" => Value(lower);
+        Upper "standing.coordinates.upper" => Value(upper);
     }
     for standing.weights: Named as (Named { name, value }) {
-        WeightName "Profile.weights" => Key(name);
-        Weight "Profile.weights" => Value(value);
+        WeightName "standing.weights" => Key(name);
+        Weight "standing.weights" => Value(value);
     }
     for standing.masses: Mass as (Mass { family, domain, value }) {
-        MassFamily "Profile.masses" => Key(family);
-        MassDomain "Profile.masses" => Key(domain);
-        MassValue "Profile.masses" => Value(value);
+        MassFamily "standing.masses" => Key(family);
+        MassDomain "standing.masses" => Key(domain);
+        MassValue "standing.masses" => Value(value);
     }
     for standing.parameters: Named as (Named { name, value }) {
-        ParameterName "Profile.parameters" => Key(name);
-        Parameter "Profile.parameters" => Value(value);
+        ParameterName "standing.parameters" => Key(name);
+        Parameter "standing.parameters" => Value(value);
     }
     for standing.depth_masses: Value as (mass) {
-        DepthMass "Profile.depth-masses" => Value(mass);
+        DepthMass "standing.depth_masses" => Value(mass);
     }
     for standing.hop_shape: Value as (hop) {
-        Hop "Profile.shape" => Value(hop);
+        Hop "standing.hop_shape" => Value(hop);
     }
     for standing.rungs: Value as (rung) {
-        Rung "Profile.rungs" => Value(rung);
+        Rung "standing.rungs" => Value(rung);
     }
     for standing.thresholds: Rule as (Rule { name, relation }) {
-        ThresholdName "Profile.thresholds" => Key(name);
-        ThresholdRelation "Profile.thresholds" => Relation(relation);
+        ThresholdName "standing.thresholds" => Key(name);
+        ThresholdRelation "standing.thresholds" => Relation(relation);
     }
     inside incidence, prior_incidence: Incidence as (Incidence { role, endpoint, position }) {
         LegRole "incidence.role" => Key(role);
@@ -436,10 +436,10 @@ leaves! {
         ContextualValue "contextual" => Value(value);
     }
     inside act_references, prior_act_references: Key as (reference) {
-        ActReference "act-references" => Key(reference);
+        ActReference "act_references" => Key(reference);
     }
     inside profile_references, prior_profile_references: Key as (reference) {
-        ProfileReference "profile-references" => Key(reference);
+        ProfileReference "profile_references" => Key(reference);
     }
 }
 

@@ -9,9 +9,9 @@ use super::{Account, Comparison, Fault, FaultKind, Fraction, Input, Key, Place, 
 use super::{fence, price, price::ChoiceProbe, standing};
 
 /// Only a split and its question stand here (´tab:pnwidth:cut´).
-const WALL: Place = place(Input, "Present.w");
+const WALL: Place = place(Input, "present.wall");
 /// Everything else on the grid, a test of its ends included (´alg:pnwidth:grid´).
-const GRID: Place = place(Input, "Controller.next-representation");
+const GRID: Place = place(Input, "controller.next_representation");
 
 /// Origin and quantum in price units, with the numeraire of the same boundary (´alg:pnwidth:grid´).
 struct Grid {

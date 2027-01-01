@@ -36,7 +36,7 @@ fn evaluate_offsets() {
     c.entering.prior_amounts[0].debit.number = fraction("0");
     c.entering.prior[0].author.tag = u8::MAX;
     let stop = invalid(&c);
-    assert_eq!(stop.place.field, "Entering.current");
+    assert_eq!(stop.place.field, "entering.current");
     assert_eq!(stop.place.row, Some(0));
     assert_eq!(stop.witness.unwrap().shown, Shown::Positions(1, 0));
     c.entering.current.clear();
@@ -63,7 +63,7 @@ fn evaluate_people() {
     c.entering.prior_amounts.truncate(1);
     c.entering.prior_amounts[0].actor = key(Key::ACTOR, "C");
     let stop = invalid(&c);
-    assert_eq!(stop.place.field, "Entering.prior-amounts");
+    assert_eq!(stop.place.field, "entering.prior_amounts");
     assert_eq!(stop.place.row, None);
     assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACTOR, "A"))));
     c.entering.prior_amounts = history().entering.prior_amounts;
@@ -76,7 +76,7 @@ fn evaluate_people() {
     c.entering.current.push(newcomer);
     c.entering.prior_amounts.truncate(1);
     let stop = invalid(&c);
-    assert_eq!((stop.predicate, stop.place.field), ("missing", "Entering.F"));
+    assert_eq!((stop.predicate, stop.place.field), ("missing", "entering.gross"));
     assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACTOR, "A"))));
 }
 
@@ -596,7 +596,7 @@ fn evaluate_event_kinds() {
             let fault = invalid(&sample);
             assert_eq!(fault.predicate, "kind");
             let name = if old { "persistent" } else { "new" };
-            assert_eq!(fault.place.field, format!("Entering.{name}-settlements.{field}"));
+            assert_eq!(fault.place.field, format!("entering.{name}_settlements.{field}"));
         }
     }
 }
@@ -631,7 +631,7 @@ fn evaluate_event_duplicates() {
             assert_eq!(fault.predicate, "duplicate");
             let list = if new { "new" } else { "persistent" };
             let field = if accept { "accept" } else { "ratify" };
-            assert_eq!(fault.place.field, format!("Entering.{list}-settlements.{field}"));
+            assert_eq!(fault.place.field, format!("entering.{list}_settlements.{field}"));
         }
     }
     let e = &mut c.entering;
@@ -641,13 +641,13 @@ fn evaluate_event_duplicates() {
     other.ratify = key(Key::ACT, "y");
     e.persistent_settlements.extend([other, row.clone()]);
     let fault = invalid(&c);
-    assert_eq!(fault.place.field, "Entering.new-settlements.accept");
+    assert_eq!(fault.place.field, "entering.new_settlements.accept");
     assert_eq!(fault.witness.unwrap().shown, Shown::Positions(1, 0));
     let mut reply = row;
     reply.accept = key(Key::ACT, "z");
     c.entering.new_settlements.push(reply);
     let fault = invalid(&c);
-    assert_eq!(fault.place.field, "Entering.new-settlements.ratify");
+    assert_eq!(fault.place.field, "entering.new_settlements.ratify");
     assert_eq!(fault.witness.unwrap().shown, Shown::Positions(0, 1));
 }
 
@@ -729,11 +729,11 @@ fn evaluate_links() {
     c.entering.current[4].act_references.remove(0);
     let fault = checked_events(&c).unwrap_err();
     assert_eq!(fault.predicate, "bid");
-    assert_eq!(fault.place.field, "Entering.new-settlements.item");
+    assert_eq!(fault.place.field, "entering.new_settlements.item");
     c.entering.current[4].act_references.pop();
     let fault = checked_events(&c).unwrap_err();
     assert_eq!(fault.predicate, "missing");
-    assert_eq!(fault.place.field, "Entering.current.act-references");
+    assert_eq!(fault.place.field, "entering.current.act_references");
 }
 
 /// Claim: A new event can have a Ratify of an earlier epoch, which completes only now (´alg:pnsecond:completion´).
@@ -761,7 +761,7 @@ fn evaluate_late_ratify() {
     c.entering.prior[0].act_references.pop();
     let fault = checked_events(&c).unwrap_err();
     assert_eq!(fault.predicate, "missing");
-    assert_eq!(fault.place.field, "Entering.prior.act-references");
+    assert_eq!(fault.place.field, "entering.prior.act_references");
     assert_eq!(fault.place.row, Some(0));
     assert_eq!(fault.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACT, "e"))));
 }
@@ -779,7 +779,7 @@ fn evaluate_event_order() {
     c.entering.persistent_settlements.push(row);
     let fault = checked_events(&c).unwrap_err();
     assert_eq!(fault.predicate, "party");
-    assert_eq!(fault.place.field, "Entering.persistent-settlements.seller");
+    assert_eq!(fault.place.field, "entering.persistent_settlements.seller");
     let row = &mut c.entering.persistent_settlements[0];
     std::mem::swap(&mut row.seller, &mut row.buyer);
     let now = Operand::Key(c.frame.current.clone());
@@ -943,8 +943,8 @@ fn evaluate_sale_profile() {
     p.families.drain(..2);
     p.coordinates.drain(..4);
     missing.entering.current.pop();
-    assert_eq!(invalid(&missing).place.field, "Profile.clips[Accept]");
+    assert_eq!(invalid(&missing).place.field, "standing.families[Accept]");
     let mut unpriced = c;
     unpriced.standing.masses.truncate(17);
-    assert_eq!(invalid(&unpriced).place.field, "Profile.masses[Accept]");
+    assert_eq!(invalid(&unpriced).place.field, "standing.masses[Accept]");
 }

@@ -157,31 +157,31 @@ pub(super) fn success(c: &Causes, r: &Record, copy: bool) {
     assert_eq!(pair(c, r, copy), (None, want, Ok(())));
 }
 
-const P: &str = "Entering.prior-amounts";
-const G: &str = "Entering.prior-amounts.gross";
-const D: &str = "Entering.prior-amounts.debit";
-const ROOT: &str = "Frame.anchors";
-const F: &str = "Entering.F";
-const OLD: &str = "Entering.prior";
-const NEW: &str = "Entering.current";
-const SIGN: &str = "Entering.prior.mandatory";
-const NOTE: &str = "Entering.prior.contextual";
-const DONE: &str = "Entering.prior.completion";
-const LEGS: &str = "Entering.prior.incidence";
+const P: &str = "entering.prior_amounts";
+const G: &str = "entering.prior_amounts.gross";
+const D: &str = "entering.prior_amounts.debit";
+const ROOT: &str = "frame.anchors";
+const F: &str = "entering.gross";
+const OLD: &str = "entering.prior";
+const NEW: &str = "entering.current";
+const SIGN: &str = "entering.prior.mandatory";
+const NOTE: &str = "entering.prior.contextual";
+const DONE: &str = "entering.prior.completion";
+const LEGS: &str = "entering.prior.incidence";
 
 type Stop = (&'static str, Option<u32>, &'static str, Shown);
 
 // The inner row that the sheet names beside a field. Only these fields have one.
 fn location(field: &str, id: &str, copy: bool) -> Option<ActField> {
     let reference = |offset, key| Some(ActField::Reference { offset, key });
-    match field.rsplit_once("Entering.").map_or(field, |(_, tail)| tail) {
+    match field.rsplit_once("entering.").map_or(field, |(_, tail)| tail) {
         "prior.mandatory" | "current.mandatory" | "prior.contextual" => Some(opinion_evidence::coordinate(match id {
             "NewNote" | "NewNoteNext" | "OldNote" | "NoteDate" => "note",
             "NewReaction" | "OldAsNew" | "NoSign" => "reaction",
             _ => "polarity",
         })),
-        "prior.act-references" | "current.act-references" => reference(0, act(if copy { "a" } else { "z" })),
-        "prior.profile-references" => reference(u32::from(id == "ProfileTwice"), profile("PA")),
+        "prior.act_references" | "current.act_references" => reference(0, act(if copy { "a" } else { "z" })),
+        "prior.profile_references" => reference(u32::from(id == "ProfileTwice"), profile("PA")),
         tail if tail.starts_with("prior.incidence") => Some(ActField::Leg(match id {
             "Role" => Incidence {
                 role: key(6, "T"),
@@ -195,10 +195,10 @@ fn location(field: &str, id: &str, copy: bool) -> Option<ActField> {
     }
 }
 
-// A difference of the copy stands at the same field behind `Record.causes.` (´conv:pnfirst:prefix´).
+// A difference of the copy stands at the same field behind `record.causes.` (´conv:pnfirst:prefix´).
 fn stands(at: Place, copy: bool, field: &str, rows: &[Option<u32>]) {
     let found = if copy {
-        (at.projection, at.field.strip_prefix("Record.causes.").unwrap_or_default())
+        (at.projection, at.field.strip_prefix("record.causes.").unwrap_or_default())
     } else {
         (at.projection, at.field)
     };
@@ -332,7 +332,7 @@ fn edit(id:&str,input:&mut Causes)->Stop{
         "ZeroDebit"|"DebitFirst"=>{prior_funds[1].debit.number=zero();if id=="DebitFirst"{prior_funds[1].gross.number=fraction("-1/370");}(D,row,"positive",positive("A"))}
         "LowGross"|"PersonFirst"|"BeforeSettings"=>{prior_funds[1].gross.number=zero();if id=="PersonFirst"{prior_funds[0].debit.number=zero();}
             if id=="BeforeSettings"{input.standing.rungs[0]=q("2");}(G,row,"order",Shown::Compared(vec![test(Some(actor("A")),nil(),GreaterEqual,gross("A","3/37").amount,false)]))}
-        "PastKind"=>{prior_funds[1].actor=pa();("Entering.prior-amounts.actor",row,"kind",One(K(pa())))}
+        "PastKind"=>{prior_funds[1].actor=pa();("entering.prior_amounts.actor",row,"kind",One(K(pa())))}
         "PastTwice"=>{prior_funds.push(prior_funds[1].clone());(P,row,"duplicate",Shown::Positions(1,2))}
         "PastText"=>{prior_funds[1].debit.number=fraction("01");(D,row,"spelling",One(Operand::Number(fraction("01"))))}
         "PastUnit"=>{prior_funds[1].debit.quantity=Quantity::Amount(name("Z"));(D,row,"unit",keys(name("U"),name("Z")))}
@@ -347,29 +347,29 @@ fn edit(id:&str,input:&mut Causes)->Stop{
         "GrossDate"=>{prior_funds[1].gross.vintage=old();(G,row,"vintage",use_old())}
         "GrossUse"|"ValuesFirst"=>{prior_funds[0].gross.boundary=old();if id=="ValuesFirst"{prior_funds.pop();}(G,first,"use",use_old())}
         "OldFunds"=>{funds[0].amount.vintage=old();(F,first,"vintage",use_old())}
-        "OldWall"=>{input.present.wall.vintage=old();("Present.w",None,"vintage",use_old())}
-        "OldPolicy"=>{input.present.policy.vintage=old();("Present.d",None,"vintage",use_old())}
-        "OldAsNew"=>{current[0].mandatory[1].value.vintage=old();("Entering.current.mandatory",first,"vintage",use_old())}
-        "NewLate"=>{current[0].completion=Completion::Complete(old());("Entering.current.completion",first,"boundary",use_old())}
+        "OldWall"=>{input.present.wall.vintage=old();("present.wall",None,"vintage",use_old())}
+        "OldPolicy"=>{input.present.policy.vintage=old();("present.policy",None,"vintage",use_old())}
+        "OldAsNew"=>{current[0].mandatory[1].value.vintage=old();("entering.current.mandatory",first,"vintage",use_old())}
+        "NewLate"=>{current[0].completion=Completion::Complete(old());("entering.current.completion",first,"boundary",use_old())}
         "TooLate"=>{prior[2].completion=Completion::Complete(s());(DONE,at,"boundary",One(K(s())))}
-        "Name"=>{prior[2].family=name("j");("Entering.prior.family",at,"name",One(K(name("j"))))}
-        "Role"=>{prior[2].incidence[0].role=key(6,"T");("Entering.prior.incidence.role",at,"name",Row)}
+        "Name"=>{prior[2].family=name("j");("entering.prior.family",at,"name",One(K(name("j"))))}
+        "Role"=>{prior[2].incidence[0].role=key(6,"T");("entering.prior.incidence.role",at,"name",Row)}
         "Unfinished"=>{prior[0].completion=incomplete();(DONE,first,"form",One(Operand::Completion(incomplete())))}
         "SignTwice"=>{let x=&mut prior[2].mandatory;x.push(x[0].clone());(SIGN,at,"duplicate",Shown::Positions(0,2))}
-        "ProfileTwice"=>{prior[2].profile_references=vec![pa(),pa()];("Entering.prior.profile-references",at,"duplicate",Shown::Positions(0,1))}
+        "ProfileTwice"=>{prior[2].profile_references=vec![pa(),pa()];("entering.prior.profile_references",at,"duplicate",Shown::Positions(0,1))}
         "NoSign"=>{prior[2].mandatory.pop();(SIGN,at,"missing",Row)}
         "Outside"=>{let dated=|n|Value{vintage:old(),..q(n)};prior[2].mandatory[0].value.number=fraction("2");(SIGN,at,"range",Shown::Compared(vec![test(None,dated("2"),LessEqual,dated("1"),false)]))}
         "NoLeg"=>{prior[2].incidence.clear();(LEGS,at,"missing",Row)}
         "TwoLegs"=>{prior[2].incidence.push(leg("PA",1));(LEGS,at,"extra",Row)}
-        "Endpoint"=>{prior[2].incidence[0].endpoint=profile("PB");("Entering.prior.incidence.endpoint",at,"endpoint",One(K(pa())))}
-        "Position"=>{prior[2].incidence[0].position=1;("Entering.prior.incidence.position",at,"position",Row)}
-        "OtherProfile"=>{let mut key_a=registration("i","A","PB");key_a.completion=Completion::Complete(old());prior.push(key_a);("Entering.prior.target",Some(3),"target",keys(pa(),profile("PB")))}
-        "NoLink"=>{prior[2].act_references.push(act("z"));("Entering.prior.act-references",at,"missing",Row)}
-        "NoNewLink"=>{current[0].act_references.push(act("z"));("Entering.current.act-references",first,"missing",Row)}
-        "Unknown"=>{prior_funds[1].actor.tag=9;("Entering.prior-amounts.actor",row,"kind",One(K(key(9,"A"))))}
+        "Endpoint"=>{prior[2].incidence[0].endpoint=profile("PB");("entering.prior.incidence.endpoint",at,"endpoint",One(K(pa())))}
+        "Position"=>{prior[2].incidence[0].position=1;("entering.prior.incidence.position",at,"position",Row)}
+        "OtherProfile"=>{let mut key_a=registration("i","A","PB");key_a.completion=Completion::Complete(old());prior.push(key_a);("entering.prior.target",Some(3),"target",keys(pa(),profile("PB")))}
+        "NoLink"=>{prior[2].act_references.push(act("z"));("entering.prior.act_references",at,"missing",Row)}
+        "NoNewLink"=>{current[0].act_references.push(act("z"));("entering.current.act_references",first,"missing",Row)}
+        "Unknown"=>{prior_funds[1].actor.tag=9;("entering.prior_amounts.actor",row,"kind",One(K(key(9,"A"))))}
         "OwnListFirst"=>{across(current);prior.push(prior[1].clone());(OLD,row,"duplicate",Shown::Positions(1,3))}
-        "FormFirst"=>{prior[2].mandatory.pop();current[0].completion=incomplete();("Entering.current.completion",first,"form",One(Operand::Completion(incomplete())))}
-        "OldFirst"=>{prior[2].source=actor("A");current[0].source=actor("A");("Entering.prior.source",at,"source",keys(actor("B"),actor("A")))}
+        "FormFirst"=>{prior[2].mandatory.pop();current[0].completion=incomplete();("entering.current.completion",first,"form",One(Operand::Completion(incomplete())))}
+        "OldFirst"=>{prior[2].source=actor("A");current[0].source=actor("A");("entering.prior.source",at,"source",keys(actor("B"),actor("A")))}
         "GrossFirst"=>{prior_funds[1].debit.vintage=old();prior_funds[1].gross.boundary=old();(G,row,"use",use_old())}
         "Big"=>{let value=base::power(4096);prior_funds[1].gross.number=fraction(&value);(G,row,"size",One(Operand::Number(fraction(&value))))}
         "RootsFirst"=>{prior_funds.pop();anchors[0].registration=act("z");(ROOT,first,"missing",absent())}
@@ -437,14 +437,14 @@ fn copy_change(id:&str,input:&mut Causes)->Stop{
     let mut note_before=q("2");note_before.vintage=old();
     let debit=||gross("A","3/37").amount;
     let (field,pos,shown)=match id{
-        "Finish"=>{prior[2].completion=Completion::Complete(t());("Entering.prior.completion",third,operands::both(Operand::Completion(Completion::Complete(old())),Operand::Completion(Completion::Complete(t()))))}
+        "Finish"=>{prior[2].completion=Completion::Complete(t());("entering.prior.completion",third,operands::both(Operand::Completion(Completion::Complete(old())),Operand::Completion(Completion::Complete(t()))))}
         "SignDate"=>{prior[2].mandatory[0].value.vintage=t();(SIGN,third,operands::both(V(sign),V(q("1"))))}
         "SignUse"=>{prior.reverse();prior[0].mandatory[0].value.boundary=old();(SIGN,Some(0),operands::both(V(sign),V(ratio("1",&old()))))}
         "NoteDate"=>{prior[2].contextual[0].value.vintage=time_key();let mut number=q("2");number.vintage=time_key();(NOTE,third,operands::both(V(note_before),V(number)))}
-        "Link"=>{prior[2].act_references.clear();("Entering.prior.act-references",third,absent(act("a")))}
-        "ProfileLink"=>{prior[2].profile_references.clear();("Entering.prior.profile-references",third,absent(profile("PA")))}
+        "Link"=>{prior[2].act_references.clear();("entering.prior.act_references",third,absent(act("a")))}
+        "ProfileLink"=>{prior[2].profile_references.clear();("entering.prior.profile_references",third,absent(profile("PA")))}
         "Leg"=>{prior[2].incidence[0].position=1;(LEGS,third,Both{expected:Some(Operand::Position(0)),actual:None})}
-        "PolicyDate"=>{input.present.policy.vintage=old();("Present.d",None,date(q("1/2")))}
+        "PolicyDate"=>{input.present.policy.vintage=old();("present.policy",None,date(q("1/2")))}
         "DebitDate"=>{prior_funds[1].debit.vintage=old();(D,second,date(debit()))}
         "GrossDate"=>{prior_funds[1].gross.vintage=old();(G,second,date(debit()))}
         "RowTwice"=>{prior_funds.push(prior_funds[1].clone());(P,second,added(actor("A")))}
@@ -732,7 +732,7 @@ fn history_size() {
         ("Residual", F, 0, "subtract", "residual"),
         ("Increment", F, 0, "subtract", "increment"),
         ("OldSum", SIGN, 3, "add", "polarity"),
-        ("NewSum", "Entering.current.mandatory", 0, "add", "polarity"),
+        ("NewSum", "entering.current.mandatory", 0, "add", "polarity"),
     ] {
         let sums = operation == "add";
         let mut c = example(if sums { "Return" } else { "Rest" });

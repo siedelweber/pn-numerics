@@ -25,8 +25,8 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("PriceCap", "OK", "OK", "", &[None], "–", ""),
     Row::new("WallCap", "OK", "OK", "", &[None], "–", ""),
     Row::new("ShiftedWallCap", "OK", "OK", "", &[None], "–", ""),
-    Row::new("Refused", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
-    Row::new("SplitOpen", "Open", "Open", "Present.w", &[None], "–", "selection"),
+    Row::new("Refused", "Barrier", "Barrier", "controller.next_policy", &[None], "–", "next policy"),
+    Row::new("SplitOpen", "Open", "Open", "present.wall", &[None], "–", "selection"),
     // Evaluate selects rung one here and Check on the record by hand rung zero, with one winner (´verif:pnwidth:inverse´)
     Row::new("DownToGrid", "OK", "OK", "", &[None], "++ ++ +", ""),
     // WallFloor with A and B exchanged and every amount in a coin of 1/370
@@ -94,7 +94,7 @@ pub(super) fn epoch([wall, price, unit, next]: Nobody, [now, later]: [&Form; 2])
     c
 }
 
-const NEXT: &str = "Controller.next-representation";
+const NEXT: &str = "controller.next_representation";
 #[rustfmt::skip]
 const NOBODY: &[(&str, Nobody, [Form; 2], Expect)] = &[
     ("PriceFloor", FLOOR, [EXACT, GRID], delivered()),

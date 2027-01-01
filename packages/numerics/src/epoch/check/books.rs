@@ -70,7 +70,7 @@ fn price(account: &mut Account, causes: &Causes) -> Checked<Value> {
     if let PriceForm::Supplied(value) = &present.price {
         return Ok(account.keep(value)?);
     }
-    let place = field("Present.price");
+    let place = field("present.price");
     let numeraire = number(account, place, &present.numeraire)?;
     let wall = number(account, place, &present.wall)?;
     let price = verifier::product(place, &numeraire, &wall, account)?;
@@ -131,16 +131,16 @@ fn disagreement(account: &mut Account, place: Place, expected: Operand, actual: 
 }
 
 fn accumulate(account: &mut Account, total: &mut Columns, row: &AuthorColumns) -> Checked {
-    let place = field("Entering.F");
+    let place = field("entering.gross");
     macro_rules! add {
         ($($column:ident => $name:literal),+) => {$(
             total.$column=plus(account,place,&total.$column,&row.columns.$column,$name,&row.actor)?;
         )+};
     }
     add!(
-        prior_gross => "prior-gross",
-        prior_debit => "prior-debit",
-        prior_count => "prior-count",
+        prior_gross => "prior_gross",
+        prior_debit => "prior_debit",
+        prior_count => "prior_count",
         residual => "residual",
         increment => "increment",
         new_count => "new_count",
@@ -163,7 +163,7 @@ fn columns(
     carried: Option<&super::super::values::PriorAmounts>,
 ) -> Checked<Columns> {
     let (index, author) = supplied;
-    let place = at(field("Entering.F"), index);
+    let place = at(field("entering.gross"), index);
     let unit = Units {
         amount: Quantity::Amount(account.keep(&causes.frame.unit)?),
         boundary: &causes.frame.current,
@@ -241,9 +241,9 @@ impl Member<'_> {
     // Its numbers, in the list that holds it.
     fn numbers(&self) -> Place {
         let name = if self.prior {
-            "Entering.prior.mandatory"
+            "entering.prior.mandatory"
         } else {
-            "Entering.current.mandatory"
+            "entering.current.mandatory"
         };
         at(field(name), self.row)
     }
@@ -255,7 +255,7 @@ type Run<'a> = Vec<Member<'a>>;
 // Only acts of a shared family have parallel partners. The identity orders a run without splitting it
 // (´alg:pnfirst:cells´).
 pub(super) fn runs<'a>(account: &mut Account, prior: &'a [Act], current: &'a [Act]) -> Checked<Vec<Run<'a>>> {
-    let place = field("Entering.current");
+    let place = field("entering.current");
     let mut acts = keep_list(account, prior.len() + current.len())?;
     for (prior, list) in [(true, prior), (false, current)] {
         for (row, act) in list.iter().enumerate() {
@@ -294,7 +294,7 @@ pub(super) fn runs<'a>(account: &mut Account, prior: &'a [Act], current: &'a [Ac
 // Accumulate both signed sums before either clip. The position for a failed addition belongs to the supplied act,
 // even when its neighbours in the index came from the other list or the other end of its own (´alg:pnfirst:cells´).
 fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>], names: &[&'static str]) -> Checked<(Vec<Named>, bool)> {
-    let place = field("Entering.current.mandatory");
+    let place = field("entering.current.mandatory");
     let mut totals = [literal(account, place, "0")?, literal(account, place, "0")?];
     for member in members {
         account.visit()?;
@@ -347,7 +347,7 @@ fn own(account: &mut Account, units: &Units<'_>, act: &Act, names: &[&str]) -> C
                 break;
             }
         }
-        let row = found.ok_or_else(|| mistake(account, field("Entering.current.mandatory")))?;
+        let row = found.ok_or_else(|| mistake(account, field("entering.current.mandatory")))?;
         let number = account.keep(&row.value.number)?;
         coordinates.push(Named {
             name: account.keep(&row.name)?,
@@ -401,7 +401,7 @@ fn cell(
         account.visit()?;
         ids.push(account.keep(&act.identity)?);
     }
-    let row = acts::listed(account, &first.family, field("Entering.current.family"))?;
+    let row = acts::listed(account, &first.family, field("entering.current.family"))?;
     let mut recipient = &first.author;
     let coordinates = if row.shared {
         let (coordinates, positive) = fold(account, units, members, row.names)?;
@@ -574,7 +574,7 @@ impl Check {
     // The lower end alone can establish safety. If only the upper one reaches the wall, safety stays open, and that
     // defeats the write as well (´alg:pnwidth:write´), (´alg:pninside:gates´).
     fn safety(&mut self, rate: &Support, wall: &Value) -> Checked {
-        let place = field("Present.w");
+        let place = field("present.wall");
         let range = match rate {
             Support::Exact(value) => return self.gate(place, value, Relation::GreaterEqual, wall, "safety"),
             Support::Range(range) => range,
@@ -629,7 +629,7 @@ impl Check {
         let mut earlier = history.rows();
         let mut rest = grouped.rows();
         for &(index, author) in authors {
-            let place = at(field("Entering.F"), index);
+            let place = at(field("entering.gross"), index);
             self.person(&author.actor)?;
             let account = &mut self.account;
             account.visit()?;
@@ -683,10 +683,10 @@ impl Check {
         }
         // An act that met no author would stop the count for everybody after it (´alg:pnsecond:books´).
         if !earlier.is_empty() {
-            return Err(mistake(&self.account, field("Entering.prior")));
+            return Err(mistake(&self.account, field("entering.prior")));
         }
         if authors.is_empty() {
-            self.vacuous(epoch("Epoch.Ledger"), "no authors")?;
+            self.vacuous(epoch("Epoch.ledger"), "no authors")?;
         } else {
             self.totals(&mut ledger)?;
         }
@@ -705,7 +705,7 @@ impl Check {
             account.visit()?;
             accumulate(account, &mut ledger.total, row)?;
         }
-        let place = field("Entering.current");
+        let place = field("entering.current");
         let added = verifier::natural(place, &ledger.total.new_count, account)?;
         if usize::try_from(added).ok() != Some(ledger.acts.len()) {
             let expected = Operand::Length(ledger.acts.len());
@@ -713,7 +713,7 @@ impl Check {
             return Err(disagreement(account, place, expected, actual));
         }
         let total = account.copy(&ledger.total)?;
-        self.detail(epoch("Epoch.Ledger"), Detail::Totals(Box::new(total)));
+        self.detail(epoch("Epoch.ledger"), Detail::Totals(Box::new(total)));
         Ok(())
     }
 
@@ -743,7 +743,7 @@ impl Check {
                 }
                 current = rest.next();
             }
-            let column = current.as_mut().ok_or_else(|| mistake(account, field("Entering.current")))?;
+            let column = current.as_mut().ok_or_else(|| mistake(account, field("entering.current")))?;
             // While a cell is made, its author and their comparison wait for a stop (´conv:pnfirst:witness´).
             self.subject = Some(account.keep(&column.source.actor)?);
             std::mem::swap(&mut self.evidence, &mut column.evidence);
@@ -774,7 +774,7 @@ impl Check {
             self.person(&row.actor)?;
             let account = &mut self.account;
             account.visit()?;
-            let place = at(field("Entering.F"), offset);
+            let place = at(field("entering.gross"), offset);
             let count = number(account, place, &row.columns.count)?;
             let balance = number(account, place, &row.columns.balance)?;
             let u = number(account, place, &causes.present.numeraire)?;
@@ -905,7 +905,7 @@ impl Check {
         let mut result = keep_list(account, claims.len())?;
         for ((claim, rate), &index) in claims.iter().zip(&proof.ranges).zip(&books.offsets) {
             self.account.visit()?;
-            let place = at(field("Entering.F"), index);
+            let place = at(field("entering.gross"), index);
             let standing = expand(&mut self.account, &units, &u, place, claim.actor(), rate);
             // A stop at the row belongs to its person, one at the account to nobody.
             if standing.as_ref().is_err_and(|stop| stop.fault.place == place) {
@@ -934,7 +934,7 @@ impl Check {
                 }))?;
             }
             let detail = Detail::Equilibrium(self.account.keep(standing)?);
-            self.detail(at(field("Entering.F"), index), detail);
+            self.detail(at(field("entering.gross"), index), detail);
         }
         Ok(result)
     }
@@ -947,7 +947,7 @@ impl Check {
         }
         let mut result = keep_list(&mut self.account, authors.len())?;
         if authors.is_empty() {
-            self.vacuous(record("Record.image"), "no authors")?;
+            self.vacuous(record("record.image"), "no authors")?;
         }
         let units = Units {
             amount: Quantity::Amount(self.account.keep(&causes.frame.unit)?),
@@ -955,7 +955,7 @@ impl Check {
         };
         for ((row, &index), reduced) in authors.iter().zip(&books.offsets).zip(points) {
             self.person(&row.actor)?;
-            let place = at(field("Entering.F"), index);
+            let place = at(field("entering.gross"), index);
             let account = &mut self.account;
             account.visit()?;
             let rate = number(account, place, reduced)?;
@@ -1014,7 +1014,7 @@ impl Check {
                 continue;
             }
             self.person(&person.actor)?;
-            let place = at(field("Entering.F"), index);
+            let place = at(field("entering.gross"), index);
             let account = &mut self.account;
             account.visit()?;
             let mut stamps = keep_list(account, group.len())?;
@@ -1046,7 +1046,7 @@ impl Check {
         let total = &books.ledger.total.new_count;
         let ends = super::door::sum_ends(account, &permit, &rows, total)?;
         // Policy has proved w ≤ d, so f = d (´alg:pnwidth:door-test´).
-        let place = field("Entering.current");
+        let place = field("entering.current");
         let k = number(account, place, total)?;
         let policy = number(account, place, &causes.present.policy)?;
         let limit = verifier::wide_product(place, &k, &policy, &permit, account)?;

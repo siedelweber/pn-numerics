@@ -409,7 +409,7 @@ impl<'a> Sheet<'a> {
     // Check prints the prior funds in input order, while the findings follow the actor keys.
     fn personal(&self, part: Part, i: usize, detail: Detail, evidence: Vec<Comparison>) -> Finding {
         let who = self.book.authors[i].actor.clone();
-        let mut f = replay::closed(part, "Entering.F", Some(detail), evidence);
+        let mut f = replay::closed(part, "entering.gross", Some(detail), evidence);
         f.place.row = Some(u32::from(self.book.authors.len() == 2 && who == actor("B")));
         f.subject = Some(who);
         f
@@ -419,9 +419,9 @@ impl<'a> Sheet<'a> {
         f.state = FindingState::Contradicted;
         f.reason = Some(if negative { "solvency" } else { "safety" });
         f.place = if negative {
-            replay::place("Entering.F", Some(0))
+            replay::place("entering.gross", Some(0))
         } else {
-            replay::place("Present.w", None)
+            replay::place("present.wall", None)
         };
         f.detail = None;
         f
@@ -444,7 +444,7 @@ impl<'a> Sheet<'a> {
             list.push(f);
         }
         let total = Detail::Totals(Box::new(self.book.total.clone()));
-        list.push(replay::closed(Ledger, "Epoch.Ledger", Some(total), vec![]));
+        list.push(replay::closed(Ledger, "Epoch.ledger", Some(total), vec![]));
         for (i, x) in self.sources.iter().enumerate() {
             let authored = self.cells.iter().filter(|a| a.author == x.actor).cloned().collect();
             let detail = Detail::Allocation {
@@ -505,7 +505,7 @@ impl<'a> Sheet<'a> {
             assert_eq!(r.image, Image::Unique);
         }
         let detail = Detail::Selected(self.q(rung));
-        let mut f = replay::closed(Part::Attempts, "Record.attempts.support", Some(detail), self.dated(evidence));
+        let mut f = replay::closed(Part::Attempts, "record.attempts.support", Some(detail), self.dated(evidence));
         f.place.row = Some(0);
         f
     }
@@ -545,8 +545,8 @@ impl<'a> Sheet<'a> {
         }
         let limit = comparison(None, self.book.total.new_count.clone(), Le, self.n(self.gates[6]), true);
         let policy = comparison(None, self.q(self.wall()), Le, self.q("1/2"), true);
-        want.push(closed(Part::Capacity, "Present.K", None, vec![limit]));
-        want.push(closed(Part::Policy, "Present.d", None, vec![policy]));
+        want.push(closed(Part::Capacity, "present.capacity", None, vec![limit]));
+        want.push(closed(Part::Policy, "present.policy", None, vec![policy]));
         want.push(closed(Part::Certificate, "Epoch.certificate", None, vec![self.certificate()]));
         for (i, p) in persons.iter().enumerate() {
             let letters = lines(self.id)[i].1;
@@ -587,7 +587,7 @@ impl<'a> Sheet<'a> {
         }
         let door = self.check_at(None, &d.left, self.gates[7], true);
         want.push(closed(Part::Door, "Epoch.door", None, vec![door]));
-        want.push(closed(Part::Delivery, "Epoch.Schedule", None, self.delivery()));
+        want.push(closed(Part::Delivery, "Epoch.schedule", None, self.delivery()));
         finish(&want);
         let Conclusion::Valid {
             ledger: book,

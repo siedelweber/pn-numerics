@@ -5,21 +5,21 @@ use registrations::Row;
 #[rustfmt::skip]
 pub(super) const ROWS: &[Row] = &[
     // Q1 · F A = 252/185; F B = 67/370; d = 3/5; record: support = [0,4]
-    Row::new("Straddle", "rejects O", "O", "Present.d", &[None], "77/50:31/20 ≥ 9/5", "door"),
+    Row::new("Straddle", "rejects O", "O", "present.policy", &[None], "77/50:31/20 ≥ 9/5", "door"),
     // Q1 · F A = 9/37; record: support = [5/4,24]
-    Row::new("HalfEmission", "rejects S(A)", "S(A)", "Present.w", &[None], "A: 3/74 ≥ 3/37", "safety"),
+    Row::new("HalfEmission", "rejects S(A)", "S(A)", "present.wall", &[None], "A: 3/74 ≥ 3/37", "safety"),
     // Straddle · u = 37; p = 3; F A = 252/5; F B = 67/10
-    Row::new("LargeUnit", "rejects O", "O", "Present.d", &[None], "77/50:31/20 ≥ 9/5", "door"),
+    Row::new("LargeUnit", "rejects O", "O", "present.policy", &[None], "77/50:31/20 ≥ 9/5", "door"),
     // R · acts + c C→PC; anchors + C→PC,c; +d C→PB(1,1); +e C→PA(1,1); +f A→PC(1,1); F A = 80/37; F B = 151/37; F + C 231/37; K = 5; d = 1/20; order acts = f,e,d,c,b,a; order F = B,C,A; record: support = [5/4,24]
-    Row::new("ThreeHulls", "rejects K, P", "K", "Present.K", &[None], "6 ≤ 5", "capacity"),
+    Row::new("ThreeHulls", "rejects K, P", "K", "present.capacity", &[None], "6 ≤ 5", "capacity"),
     // Q1 · F B = 363/370; d = 39/40; K = 2; record: support = [0,1]
-    Row::new("TrialFirst", "rejects K", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
+    Row::new("TrialFirst", "rejects K", "K", "present.capacity", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · c.y = 1/100
-    Row::new("TrialRoot", "rejects K, O", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
+    Row::new("TrialRoot", "rejects K, O", "K", "present.capacity", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · record: support = [0,4]
-    Row::new("WideSupport", "as TrialFirst", "K", "Present.K", &[None], "3 ≤ 2", "capacity"),
+    Row::new("WideSupport", "as TrialFirst", "K", "present.capacity", &[None], "3 ≤ 2", "capacity"),
     // TrialFirst · record: attempts = []; the short storage limit
-    Row::new("NoAttempt", "as TrialFirst", "MT", "Record.attempts", &[Some(0)], "1", "missing"),
+    Row::new("NoAttempt", "as TrialFirst", "MT", "record.attempts", &[Some(0)], "1", "missing"),
     // Q1 · w = 1/10; p = 1/10; F A = 11/5; F B = 3/5; record: support = [5/4,24]
     Row::new("TargetFirst", "OK", "OK", "", &[None], "–", ""),
     // Q1 · from here to Twice with the numbers of `terms`, and F A, F B and d from `write_books`; record: support = [0,4], and
@@ -30,7 +30,7 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("HoldNew", "OK", "OK", "", &[None], "–", ""),
     Row::new("Edge", "OK", "OK", "", &[None], "–", ""),
     Row::new("EdgeEqual", "OK", "OK", "", &[None], "–", ""),
-    Row::new("EdgeLow", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
+    Row::new("EdgeLow", "Barrier", "Barrier", "controller.next_policy", &[None], "–", "next policy"),
     Row::new("Near", "OK", "OK", "", &[None], "–", ""),
     Row::new("Touch", "OK", "OK", "", &[None], "–", ""),
     Row::new("LowHold", "OK", "OK", "", &[None], "–", ""),
@@ -40,29 +40,29 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("Down", "OK", "OK", "", &[None], "–", ""),
     Row::new("Short", "OK", "OK", "", &[None], "–", ""),
     Row::new("Reach", "OK", "OK", "", &[None], "–", ""),
-    Row::new("Announce", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
-    Row::new("Carry", "Barrier", "Barrier", "Present.d", &[None], "–", "next policy"),
-    Row::new("HoldLow", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
-    Row::new("UpInverse", "Open", "Open", "Present.w", &[None], "–", "target"),
-    Row::new("DownInverse", "Open", "Open", "Present.w", &[None], "–", "target"),
-    Row::new("FloorInverse", "Open", "Open", "Present.w", &[None], "–", "target"),
+    Row::new("Announce", "Barrier", "Barrier", "controller.next_policy", &[None], "–", "next policy"),
+    Row::new("Carry", "Barrier", "Barrier", "present.policy", &[None], "–", "next policy"),
+    Row::new("HoldLow", "Barrier", "Barrier", "controller.next_policy", &[None], "–", "next policy"),
+    Row::new("UpInverse", "Open", "Open", "present.wall", &[None], "–", "target"),
+    Row::new("DownInverse", "Open", "Open", "present.wall", &[None], "–", "target"),
+    Row::new("FloorInverse", "Open", "Open", "present.wall", &[None], "–", "target"),
     Row::new("ZeroByTenth", "OK", "OK", "", &[None], "–", ""),
     Row::new("ZeroByHundredth", "OK", "OK", "", &[None], "–", ""),
     Row::new("Sharp", "Open", "OK", "", &[None], "–", ""),
-    Row::new("Open144", "Open", "Open", "Present.w", &[None], "–", "branch"),
+    Row::new("Open144", "Open", "Open", "present.wall", &[None], "–", "branch"),
     // The next Representation measures the wall
     Row::new("MetricLead", "OK", "OK", "", &[None], "–", ""),
     Row::new("MetricThree", "OK", "OK", "", &[None], "–", ""),
     Row::new("MetricEqual", "OK", "OK", "", &[None], "–", ""),
-    Row::new("MetricAnnounce", "Barrier", "Barrier", "Controller.policy", &[None], "–", "next policy"),
-    Row::new("MetricCarry", "Barrier", "Barrier", "Present.d", &[None], "–", "next policy"),
+    Row::new("MetricAnnounce", "Barrier", "Barrier", "controller.next_policy", &[None], "–", "next policy"),
+    Row::new("MetricCarry", "Barrier", "Barrier", "present.policy", &[None], "–", "next policy"),
     // record: the attempt twice. Check alone is asked
     // The first established attempt survives the extra row (´alg:pnwidth:prefix´).
-    Row::new("Twice", "–", "XT", "Record.attempts", &[Some(1)], "1", "extra"),
+    Row::new("Twice", "–", "XT", "record.attempts", &[Some(1)], "1", "extra"),
     // Q11 · K = 3
-    Row::new("RootFirst", "rejects K", "K", "Present.K", &[None], "4 ≤ 3", "capacity"),
+    Row::new("RootFirst", "rejects K", "K", "present.capacity", &[None], "4 ≤ 3", "capacity"),
     // Straddle · with z = 2^2048: w = z; p = z; d = z; F A = 2z+6/5; F B = z+1/10
-    Row::new("BigWall", "Size", "Size T", "Present.w", &[None], "–", "size"),
+    Row::new("BigWall", "Size", "Size T", "present.wall", &[None], "–", "size"),
 ];
 
 /// The row that has the books of this one.

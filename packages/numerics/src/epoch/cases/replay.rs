@@ -7,7 +7,7 @@ use assessment::{assessment, point, q, schedule, test};
 use inputs::actor;
 
 pub(super) fn place(field: &'static str, row: Option<u32>) -> Place {
-    let projection = if field.starts_with("Record.") {
+    let projection = if field.starts_with("record.") {
         Projection::Record
     } else if field.starts_with("Epoch.") {
         Projection::Epoch
@@ -31,8 +31,8 @@ pub(super) fn closed(part: Part, field: &'static str, detail: Option<Detail>, ev
 
 pub(super) fn opening() -> Vec<Finding> {
     vec![
-        closed(Association, "Record.causes", None, vec![]),
-        closed(Declarations, "Present.price", None, vec![]),
+        closed(Association, "record.causes", None, vec![]),
+        closed(Declarations, "present.price", None, vec![]),
     ]
 }
 
@@ -57,7 +57,7 @@ fn offset(id: &str, a: &Key) -> u32 {
     u32::try_from(order.iter().position(|k| actor(k) == *a).unwrap()).unwrap()
 }
 fn person(id: &str, part: Part, a: &Key, detail: Detail, evidence: Vec<Comparison>) -> Finding {
-    let mut f = closed(part, "Entering.F", Some(detail), evidence);
+    let mut f = closed(part, "entering.gross", Some(detail), evidence);
     f.place.row = Some(offset(id, a));
     f.subject = Some(a.clone());
     f
@@ -79,7 +79,7 @@ fn accounts(id: &str, a: &Assessment, findings: &mut Vec<Finding>) {
     }
     findings.push(closed(
         Ledger,
-        "Epoch.Ledger",
+        "Epoch.ledger",
         Some(Detail::Totals(Box::new(a.ledger.total.clone()))),
         vec![],
     ));
@@ -125,7 +125,7 @@ pub(super) fn attempt(id: &str, ends: [&str; 2]) -> Finding {
     } else {
         supported(id, ends, [except("X24"), except("Q10-Zero"), fence])
     };
-    let mut attempt = closed(Attempts, "Record.attempts.support", Some(Detail::Selected(q(rung))), evidence);
+    let mut attempt = closed(Attempts, "record.attempts.support", Some(Detail::Selected(q(rung))), evidence);
     attempt.place.row = Some(0);
     attempt
 }
@@ -159,8 +159,8 @@ fn published(id: &str) -> Vec<Comparison> {
 }
 
 fn gates(id: &str, data: &Numbers, a: &Assessment, b: &Admission, findings: &mut Vec<Finding>) {
-    findings.push(closed(Capacity, "Present.K", None, vec![a.capacity.clone()]));
-    findings.push(closed(Policy, "Present.d", None, vec![a.policy.clone()]));
+    findings.push(closed(Capacity, "present.capacity", None, vec![a.capacity.clone()]));
+    findings.push(closed(Policy, "present.policy", None, vec![a.policy.clone()]));
     let certificate = if id == "V29" {
         test(None, q("1"), Relation::LessEqual, q("1"), true)
     } else {
@@ -186,7 +186,7 @@ fn gates(id: &str, data: &Numbers, a: &Assessment, b: &Admission, findings: &mut
     } else {
         vec![]
     };
-    findings.push(closed(Delivery, "Epoch.Schedule", None, compared));
+    findings.push(closed(Delivery, "Epoch.schedule", None, compared));
 }
 
 /// What stands in the way of a price repeats the last comparison.

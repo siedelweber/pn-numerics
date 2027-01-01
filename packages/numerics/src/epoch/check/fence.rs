@@ -196,7 +196,7 @@ impl Check {
         bits: u32,
         position: usize,
     ) -> Checked<Option<bool>> {
-        let place = at(record("Record.attempts.support"), position);
+        let place = at(record("record.attempts.support"), position);
         let account = &mut self.account;
         let left = at_most(account, place, (low, low), (&a, &c))?;
         let right = at_most(account, place, (&a, &c), (high, high))?;

@@ -5,75 +5,75 @@ use super::*;
 type Slot<T> = (&'static str, Option<u32>, fn(&mut Causes) -> &mut T);
 #[rustfmt::skip]
 const MAGNITUDES:&[Slot<Value>]=&[
-("Present.u",None, |c| &mut c.present.numeraire),
-("Present.w",None, |c| &mut c.present.wall),
-("Present.d",None, |c| &mut c.present.policy),
-("Present.K",None, |c| &mut c.present.capacity),
-("Present.price",None, |c| supplied(c)),
-("Present.representation.limit",None, |c| &mut c.present.representation.limit),
-("Controller.floor",None, |c| &mut c.controller.floor),
-("Controller.full",None, |c| &mut c.controller.full_strength),
-("Controller.deadband",None, |c| &mut c.controller.deadband),
-("Controller.absolute-cap",None, |c| &mut c.controller.absolute_cap),
-("Controller.relative-cap",None, |c| &mut c.controller.relative_cap),
-("Controller.next-u",None, |c| &mut c.controller.next_numeraire),
-("Controller.next-representation.limit",None, |c| &mut c.controller.next_representation.limit),
-("Profile.clips.coordinates.low",Some(0), |c| &mut c.standing.coordinates[0].lower),
-("Profile.clips.coordinates.high",Some(0), |c| &mut c.standing.coordinates[0].upper),
-("Profile.clips.coordinates.low",Some(1), |c| &mut c.standing.coordinates[1].lower),
-("Profile.clips.coordinates.high",Some(1), |c| &mut c.standing.coordinates[1].upper),
-("Profile.masses",Some(0), |c| &mut c.standing.masses[0].value),
-("Profile.masses",Some(1), |c| &mut c.standing.masses[1].value),
-("Profile.weights",Some(0), |c| &mut c.standing.weights[0].value),
-("Profile.self-base",None, |c| &mut c.standing.self_base),
-("Profile.parameters",Some(0), |c| &mut c.standing.parameters[0].value),
-("Profile.depth",None, |c| &mut c.standing.depth),
-("Profile.depth-masses",Some(0), |c| &mut c.standing.depth_masses[0]),
-("Profile.shape",Some(0), |c| &mut c.standing.hop_shape[0]),
-("Profile.rungs",Some(0), |c| &mut c.standing.rungs[0]),
-("Profile.rungs",Some(1), |c| &mut c.standing.rungs[1]),
-("Profile.margin",None, |c| &mut c.standing.margin),
-("Controller.policy",None, |c| policy(c)),
+("present.numeraire",None, |c| &mut c.present.numeraire),
+("present.wall",None, |c| &mut c.present.wall),
+("present.policy",None, |c| &mut c.present.policy),
+("present.capacity",None, |c| &mut c.present.capacity),
+("present.price",None, |c| supplied(c)),
+("present.representation.limit",None, |c| &mut c.present.representation.limit),
+("controller.floor",None, |c| &mut c.controller.floor),
+("controller.full_strength",None, |c| &mut c.controller.full_strength),
+("controller.deadband",None, |c| &mut c.controller.deadband),
+("controller.absolute_cap",None, |c| &mut c.controller.absolute_cap),
+("controller.relative_cap",None, |c| &mut c.controller.relative_cap),
+("controller.next_numeraire",None, |c| &mut c.controller.next_numeraire),
+("controller.next_representation.limit",None, |c| &mut c.controller.next_representation.limit),
+("standing.coordinates.lower",Some(0), |c| &mut c.standing.coordinates[0].lower),
+("standing.coordinates.upper",Some(0), |c| &mut c.standing.coordinates[0].upper),
+("standing.coordinates.lower",Some(1), |c| &mut c.standing.coordinates[1].lower),
+("standing.coordinates.upper",Some(1), |c| &mut c.standing.coordinates[1].upper),
+("standing.masses",Some(0), |c| &mut c.standing.masses[0].value),
+("standing.masses",Some(1), |c| &mut c.standing.masses[1].value),
+("standing.weights",Some(0), |c| &mut c.standing.weights[0].value),
+("standing.self_base",None, |c| &mut c.standing.self_base),
+("standing.parameters",Some(0), |c| &mut c.standing.parameters[0].value),
+("standing.depth",None, |c| &mut c.standing.depth),
+("standing.depth_masses",Some(0), |c| &mut c.standing.depth_masses[0]),
+("standing.hop_shape",Some(0), |c| &mut c.standing.hop_shape[0]),
+("standing.rungs",Some(0), |c| &mut c.standing.rungs[0]),
+("standing.rungs",Some(1), |c| &mut c.standing.rungs[1]),
+("standing.margin",None, |c| &mut c.standing.margin),
+("controller.next_policy",None, |c| policy(c)),
 ];
 #[rustfmt::skip]
 const KEYS:&[Slot<Key>]=&[
-("Frame.math",None, |c| &mut c.frame.math),
-("Frame.form",None, |c| &mut c.frame.form),
-("Frame.current",None, |c| &mut c.frame.current),
-("Present.boundary",None, |c| &mut c.present.boundary),
-("Present.representation.boundary",None, |c| &mut c.present.representation.boundary),
-("Frame.successor",None, |c| &mut c.frame.successor),
-("Controller.next-boundary",None, |c| &mut c.controller.next_boundary),
-("Controller.next-representation.boundary",None, |c| &mut c.controller.next_representation.boundary),
-("Frame.interpretation",None, |c| &mut c.frame.interpretation),
-("Frame.unit",None, |c| &mut c.frame.unit),
-("Present.representation.unit",None, |c| &mut c.present.representation.unit),
-("Controller.next-representation.unit",None, |c| &mut c.controller.next_representation.unit),
-("Controller.law",None, |c| &mut c.controller.law),
-("Controller.rules",Some(0), |c| &mut c.controller.rules[0].name),
-("Controller.rules",Some(1), |c| &mut c.controller.rules[1].name),
-("Controller.rules",Some(2), |c| &mut c.controller.rules[2].name),
-("Controller.rules",Some(3), |c| &mut c.controller.rules[3].name),
-("Controller.rules",Some(4), |c| &mut c.controller.rules[4].name),
-("Profile.name",None, |c| &mut c.standing.identity),
-("Profile.clips",Some(0), |c| &mut c.standing.families[0]),
-("Profile.masses:family",Some(0), |c| &mut c.standing.masses[0].family),
-("Profile.clips",Some(1), |c| &mut c.standing.families[1]),
-("Profile.masses:family",Some(1), |c| &mut c.standing.masses[1].family),
-("Profile.clips.coordinates:family",Some(0), |c| &mut c.standing.coordinates[0].family),
-("Profile.clips.coordinates:family",Some(1), |c| &mut c.standing.coordinates[1].family),
-("Profile.clips.coordinates:name",Some(0), |c| &mut c.standing.coordinates[0].name),
-("Profile.clips.coordinates:name",Some(1), |c| &mut c.standing.coordinates[1].name),
-("Profile.masses:domain",Some(0), |c| &mut c.standing.masses[0].domain),
-("Profile.masses:domain",Some(1), |c| &mut c.standing.masses[1].domain),
-("Profile.weights",Some(0), |c| &mut c.standing.weights[0].name),
-("Profile.activation",None, |c| &mut c.standing.activation),
-("Profile.parameters",Some(0), |c| &mut c.standing.parameters[0].name),
-("Profile.gain",None, |c| &mut c.standing.gain),
-("Profile.lemma",None, |c| &mut c.standing.cap_lemma),
-("Profile.thresholds",Some(0), |c| &mut c.standing.thresholds[0].name),
-("Profile.thresholds",Some(1), |c| &mut c.standing.thresholds[1].name),
-("Profile.thresholds",Some(2), |c| &mut c.standing.thresholds[2].name),
+("frame.math",None, |c| &mut c.frame.math),
+("frame.form",None, |c| &mut c.frame.form),
+("frame.current",None, |c| &mut c.frame.current),
+("present.boundary",None, |c| &mut c.present.boundary),
+("present.representation.boundary",None, |c| &mut c.present.representation.boundary),
+("frame.successor",None, |c| &mut c.frame.successor),
+("controller.next_boundary",None, |c| &mut c.controller.next_boundary),
+("controller.next_representation.boundary",None, |c| &mut c.controller.next_representation.boundary),
+("frame.interpretation",None, |c| &mut c.frame.interpretation),
+("frame.unit",None, |c| &mut c.frame.unit),
+("present.representation.unit",None, |c| &mut c.present.representation.unit),
+("controller.next_representation.unit",None, |c| &mut c.controller.next_representation.unit),
+("controller.law",None, |c| &mut c.controller.law),
+("controller.rules",Some(0), |c| &mut c.controller.rules[0].name),
+("controller.rules",Some(1), |c| &mut c.controller.rules[1].name),
+("controller.rules",Some(2), |c| &mut c.controller.rules[2].name),
+("controller.rules",Some(3), |c| &mut c.controller.rules[3].name),
+("controller.rules",Some(4), |c| &mut c.controller.rules[4].name),
+("standing.identity",None, |c| &mut c.standing.identity),
+("standing.families",Some(0), |c| &mut c.standing.families[0]),
+("standing.masses:family",Some(0), |c| &mut c.standing.masses[0].family),
+("standing.families",Some(1), |c| &mut c.standing.families[1]),
+("standing.masses:family",Some(1), |c| &mut c.standing.masses[1].family),
+("standing.coordinates:family",Some(0), |c| &mut c.standing.coordinates[0].family),
+("standing.coordinates:family",Some(1), |c| &mut c.standing.coordinates[1].family),
+("standing.coordinates:name",Some(0), |c| &mut c.standing.coordinates[0].name),
+("standing.coordinates:name",Some(1), |c| &mut c.standing.coordinates[1].name),
+("standing.masses:domain",Some(0), |c| &mut c.standing.masses[0].domain),
+("standing.masses:domain",Some(1), |c| &mut c.standing.masses[1].domain),
+("standing.weights",Some(0), |c| &mut c.standing.weights[0].name),
+("standing.activation",None, |c| &mut c.standing.activation),
+("standing.parameters",Some(0), |c| &mut c.standing.parameters[0].name),
+("standing.gain",None, |c| &mut c.standing.gain),
+("standing.cap_lemma",None, |c| &mut c.standing.cap_lemma),
+("standing.thresholds",Some(0), |c| &mut c.standing.thresholds[0].name),
+("standing.thresholds",Some(1), |c| &mut c.standing.thresholds[1].name),
+("standing.thresholds",Some(2), |c| &mut c.standing.thresholds[2].name),
 ];
 
 fn flip(k: &mut Key) {
@@ -220,8 +220,8 @@ fn representation<'a>(c: &'a mut Causes, side: &str) -> &'a mut Representation {
 fn cases_fields() {
     let mut runs = Runs::default();
     for (id, field) in [
-        ("F6a", "Present.representation.unit"),
-        ("F6b", "Controller.next-representation.unit"),
+        ("F6a", "present.representation.unit"),
+        ("F6b", "controller.next_representation.unit"),
     ] {
         let mut c = base();
         if id == "F6a" {
@@ -232,8 +232,8 @@ fn cases_fields() {
         matched(&mut runs, id, &c, expect(field, None, Why::Unit));
     }
     for (side, path, unit) in [
-        ("V7", "Present.representation.limit", "Present.representation"),
-        ("V8", "Controller.next-representation.limit", "Controller.next-representation"),
+        ("V7", "present.representation.limit", "present.representation"),
+        ("V8", "controller.next_representation.limit", "controller.next_representation"),
     ] {
         let mut c = base();
         representation(&mut c, side).metric = Metric::Wall;
@@ -278,7 +278,7 @@ fn cases_fields() {
             get(&mut c).tag = tag;
             wrong_kind(
                 &mut runs,
-                if matches!(field, "Frame.math" | "Frame.form") {
+                if matches!(field, "frame.math" | "frame.form") {
                     "F4b"
                 } else if member == "family" {
                     "F4a family"
@@ -315,7 +315,7 @@ fn cases_fields() {
     ] {
         let mut c = base();
         c.present.capacity.number = fraction(literal);
-        matched(&mut runs, id, &c, expect("Present.K", None, reason));
+        matched(&mut runs, id, &c, expect("present.capacity", None, reason));
     }
     runs.finish();
 }
@@ -328,24 +328,24 @@ fn cases_fields() {
 fn cases_one_side() {
     let mut runs = Runs::default();
     for (id, field) in [
-        ("V1", "Record.causes.Controller.next-u"),
-        ("V2", "Record.causes.Present.K"),
-        ("V5", "Record.causes.Present.d"),
-        ("V11", "Record.causes.Present.u"),
-        ("V12", "Record.causes.Present.w"),
-        ("V13", "Record.causes.Frame.interpretation"),
-        ("V14", "Record.causes.Profile.name"),
+        ("V1", "record.causes.controller.next_numeraire"),
+        ("V2", "record.causes.present.capacity"),
+        ("V5", "record.causes.present.policy"),
+        ("V11", "record.causes.present.numeraire"),
+        ("V12", "record.causes.present.wall"),
+        ("V13", "record.causes.frame.interpretation"),
+        ("V14", "record.causes.standing.identity"),
     ] {
         let (changed, copy) = sound::variant(id);
         let original = base();
         let want = match id {
             "V11" => alternatives(&[
-                ("Record.causes.Present.u", None, Why::Copy),
-                ("Record.causes.Present.price", None, Why::Copy),
+                ("record.causes.present.numeraire", None, Why::Copy),
+                ("record.causes.present.price", None, Why::Copy),
             ]),
             "V12" => alternatives(&[
-                ("Record.causes.Present.w", None, Why::Copy),
-                ("Record.causes.Present.price", None, Why::Copy),
+                ("record.causes.present.wall", None, Why::Copy),
+                ("record.causes.present.price", None, Why::Copy),
             ]),
             _ => expect(field, None, Why::Copy),
         };

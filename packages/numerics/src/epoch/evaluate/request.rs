@@ -41,9 +41,9 @@ macro_rules! family {
             first: $first,
             last: $last,
             names: &[$($column),*],
-            clip: concat!("Profile.clips[", $name, "]"),
-            mass: concat!("Profile.masses[", $name, "]"),
-            gaps: &[$(concat!("Profile.clips[", $name, "].coordinates[", $column, "]")),*],
+            clip: concat!("standing.families[", $name, "]"),
+            mass: concat!("standing.masses[", $name, "]"),
+            gaps: &[$(concat!("standing.coordinates[", $name, ",", $column, "]")),*],
         }
     };
 }
@@ -136,32 +136,32 @@ fn representations(c: &Causes) -> [Declaration<'_>; 2] {
     [
         Declaration {
             rep: &c.present.representation,
-            root: "Present.representation",
-            selection: "Present.representation.selection",
-            tie: "Present.representation.tie",
-            quantum: "Present.representation.quantum",
-            limit: "Present.representation.limit",
+            root: "present.representation",
+            selection: "present.representation.delivery.selection",
+            tie: "present.representation.delivery.tie",
+            quantum: "present.representation.delivery.quantum",
+            limit: "present.representation.limit",
         },
         Declaration {
             rep: &c.controller.next_representation,
-            root: "Controller.next-representation",
-            selection: "Controller.next-representation.selection",
-            tie: "Controller.next-representation.tie",
-            quantum: "Controller.next-representation.quantum",
-            limit: "Controller.next-representation.limit",
+            root: "controller.next_representation",
+            selection: "controller.next_representation.delivery.selection",
+            tie: "controller.next_representation.delivery.tie",
+            quantum: "controller.next_representation.delivery.quantum",
+            limit: "controller.next_representation.limit",
         },
     ]
 }
 
-pub(super) const PRIOR: &str = "Entering.prior";
-const P: &str = "Entering.prior-amounts";
+pub(super) const PRIOR: &str = "entering.prior";
+const P: &str = "entering.prior_amounts";
 
 macro_rules! act_field {
     ($prior:expr, $suffix:literal) => {
         if $prior {
-            concat!("Entering.prior.", $suffix)
+            concat!("entering.prior.", $suffix)
         } else {
-            concat!("Entering.current.", $suffix)
+            concat!("entering.current.", $suffix)
         }
     };
 }
@@ -176,7 +176,7 @@ fn catalogue(c: &Causes) -> impl Iterator<Item = (bool, usize, &Act)> {
         .chain(c.entering.current.iter().enumerate().map(|(i, act)| (false, i, act)))
 }
 
-const ANCHORS: &str = "Frame.anchors";
+const ANCHORS: &str = "frame.anchors";
 
 // Siblings read the fields but cannot build a Subject, because only this module checks its premises (´tab:pnfirst:exports´).
 pub(super) struct Subject<'a> {
@@ -238,8 +238,8 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>
     account.import(causes)?;
     account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
     for (field, key, edition) in [
-        ("Frame.math", &causes.frame.math, b"FirstMath".as_slice()),
-        ("Frame.form", &causes.frame.form, b"FirstRecord".as_slice()),
+        ("frame.math", &causes.frame.math, b"FirstMath".as_slice()),
+        ("frame.form", &causes.frame.form, b"FirstRecord".as_slice()),
     ] {
         let known = account.equal(&[key.tag], &[Key::DECLARATION])? && account.equal(&key.bytes, edition)?;
         if !known {
@@ -428,13 +428,13 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
     })?;
     // The compiler does not notice a missing call. Every list that is a map needs one (´dec:pnfirst:order´).
     let p = &causes.standing;
-    let families = unique(account, "Profile.clips", &p.families, |k| (k, None))?;
-    unique(account, "Controller.rules", &causes.controller.rules, |r| (&r.name, None))?;
-    unique(account, "Profile.thresholds", &p.thresholds, |r| (&r.name, None))?;
-    unique(account, "Profile.parameters", &p.parameters, |r| (&r.name, None))?;
-    let weights = unique(account, "Profile.weights", &p.weights, |r| (&r.name, None))?;
-    let masses = unique(account, "Profile.masses", &p.masses, |r| (&r.family, Some(&r.domain)))?;
-    unique(account, "Profile.clips.coordinates", &p.coordinates, |r| {
+    let families = unique(account, "standing.families", &p.families, |k| (k, None))?;
+    unique(account, "controller.rules", &causes.controller.rules, |r| (&r.name, None))?;
+    unique(account, "standing.thresholds", &p.thresholds, |r| (&r.name, None))?;
+    unique(account, "standing.parameters", &p.parameters, |r| (&r.name, None))?;
+    let weights = unique(account, "standing.weights", &p.weights, |r| (&r.name, None))?;
+    let masses = unique(account, "standing.masses", &p.masses, |r| (&r.family, Some(&r.domain)))?;
+    unique(account, "standing.coordinates", &p.coordinates, |r| {
         (&r.family, Some(&r.name))
     })?;
     let entering = &causes.entering;
@@ -577,9 +577,9 @@ fn endpoint_kind(a: &mut Account, c: &Causes, leaf: &Leaf<'_>, tag: u8, key: &Ke
 macro_rules! event_field {
     ($old:expr, $field:literal) => {
         if $old {
-            concat!("Entering.persistent-settlements.", $field)
+            concat!("entering.persistent_settlements.", $field)
         } else {
-            concat!("Entering.new-settlements.", $field)
+            concat!("entering.new_settlements.", $field)
         }
     };
 }
@@ -682,8 +682,8 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
         }
     }
     for (field, rows) in [
-        (act_field!(prior, "act-references"), &act.act_references),
-        (act_field!(prior, "profile-references"), &act.profile_references),
+        (act_field!(prior, "act_references"), &act.act_references),
+        (act_field!(prior, "profile_references"), &act.profile_references),
     ] {
         let index = sorted(a, rows, |r| (r, None))?;
         for pair in index.rows().windows(2) {
@@ -708,7 +708,7 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
 fn forms(a: &mut Account, c: &Causes) -> Result<bool, Fault> {
     if let Some(row) = c.frame.overrides.first() {
         a.visit()?;
-        return Err(key_stop(a, at(place(Input, "Frame.overrides"), 0), "form", &row.name)?);
+        return Err(key_stop(a, at(place(Input, "frame.overrides"), 0), "form", &row.name)?);
     }
     let mut all = false;
     for (prior, i, act) in catalogue(c) {
@@ -743,31 +743,36 @@ fn forms(a: &mut Account, c: &Causes) -> Result<bool, Fault> {
 /// Resolve every name and relation before reporting the first gap.
 fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, &Key)], all: bool) -> Result<Listed, Fault> {
     const RULES: [(&[u8], Relation, &str); 5] = [
-        (b"deadband", Relation::LessEqual, "Controller.rules[deadband]"),
-        (b"absolute-cap", Relation::LessEqual, "Controller.rules[absolute-cap]"),
-        (b"relative-cap", Relation::LessEqual, "Controller.rules[relative-cap]"),
-        (b"floor", Relation::GreaterEqual, "Controller.rules[floor]"),
-        (b"policy", Relation::LessEqual, "Controller.rules[policy]"),
+        (b"deadband", Relation::LessEqual, "controller.rules[deadband]"),
+        (b"absolute-cap", Relation::LessEqual, "controller.rules[absolute-cap]"),
+        (b"relative-cap", Relation::LessEqual, "controller.rules[relative-cap]"),
+        (b"floor", Relation::GreaterEqual, "controller.rules[floor]"),
+        (b"policy", Relation::LessEqual, "controller.rules[policy]"),
     ];
     const THRESHOLDS: [(&[u8], Relation, &str); 3] = [
-        (b"fence", Relation::LessEqual, "Profile.thresholds[fence]"),
-        (b"safety", Relation::GreaterEqual, "Profile.thresholds[safety]"),
-        (b"door", Relation::GreaterEqual, "Profile.thresholds[door]"),
+        (b"fence", Relation::LessEqual, "standing.thresholds[fence]"),
+        (b"safety", Relation::GreaterEqual, "standing.thresholds[safety]"),
+        (b"door", Relation::GreaterEqual, "standing.thresholds[door]"),
     ];
     let frame = &causes.frame;
     let controller = &causes.controller;
     let profile = &causes.standing;
-    name(account, &controller.law, b"InterimWall", place(Input, "Controller.law"))?;
+    name(account, &controller.law, b"InterimWall", place(Input, "controller.law"))?;
     name(
         account,
         &profile.activation,
         b"ClampedModel",
-        place(Input, "Profile.activation"),
+        place(Input, "standing.activation"),
     )?;
-    name(account, &profile.gain, b"WallGain", place(Input, "Profile.gain"))?;
-    name(account, &profile.cap_lemma, b"ReferenceCap", place(Input, "Profile.lemma"))?;
+    name(account, &profile.gain, b"WallGain", place(Input, "standing.gain"))?;
+    name(
+        account,
+        &profile.cap_lemma,
+        b"ReferenceCap",
+        place(Input, "standing.cap_lemma"),
+    )?;
     if !account.same(&frame.granularity, &Granularity::Rational)? {
-        let fault = account.fault(FaultKind::Unsupported, place(Input, "Frame.granularity"), "form");
+        let fault = account.fault(FaultKind::Unsupported, place(Input, "frame.granularity"), "form");
         let operand = Operand::Granularity(account.keep(&frame.granularity)?);
         return Err(show(account, fault, None, Shown::One(operand))?);
     }
@@ -777,7 +782,7 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
     };
     for &(index, key) in family_order {
         account.visit()?;
-        let location = at(place(Input, "Profile.clips"), index);
+        let location = at(place(Input, "standing.families"), index);
         let row = declared(account, key, location)?;
         families.clips[row] = true;
         families.all |= row >= BASIC;
@@ -797,8 +802,8 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
             name(account, &grid.tie, b"wall-then-lower", place(Input, tie))?;
         }
     }
-    let controller_gap = ruled(account, "Controller.rules", &controller.rules, &RULES)?;
-    let threshold_gap = ruled(account, "Profile.thresholds", &profile.thresholds, &THRESHOLDS)?;
+    let controller_gap = ruled(account, "controller.rules", &controller.rules, &RULES)?;
+    let threshold_gap = ruled(account, "standing.thresholds", &profile.thresholds, &THRESHOLDS)?;
     if let Some((location, surplus)) = coordinate_gap {
         let Some(row) = surplus else {
             return Err(account.fault(FaultKind::InvalidRequest, location, "missing"));
@@ -837,19 +842,19 @@ type Gap<'a> = (Place, Option<&'a Coordinate>);
 fn profile_names<'a>(account: &mut Account, profile: &'a StandingRules, listed: &mut Listed) -> Result<Option<Gap<'a>>, Fault> {
     for (index, parameter) in profile.parameters.iter().enumerate() {
         account.visit()?;
-        let location = at(place(Input, "Profile.parameters"), index);
+        let location = at(place(Input, "standing.parameters"), index);
         name(account, &parameter.name, b"e", location)?;
     }
     for (index, mass) in profile.masses.iter().enumerate() {
         account.visit()?;
-        let location = at(place(Input, "Profile.masses"), index);
+        let location = at(place(Input, "standing.masses"), index);
         listed.all |= declared(account, &mass.family, location)? >= BASIC;
     }
     let mut seen = [[false; 2]; TABLE.len()];
     let mut extra = None;
     for (index, coordinate) in profile.coordinates.iter().enumerate() {
         account.visit()?;
-        let location = at(place(Input, "Profile.clips.coordinates"), index);
+        let location = at(place(Input, "standing.coordinates"), index);
         let i = declared(account, &coordinate.family, location)?;
         listed.all |= i >= BASIC;
         if let Some(column) = TABLE[i].column(account, &coordinate.name)? {
@@ -1030,7 +1035,7 @@ fn act_coverage(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
                 if m.lookup(a, key)?.is_none() {
                     let fault = a.fault(
                         FaultKind::InvalidRequest,
-                        at(place(Input, act_field!(prior, "act-references")), i),
+                        at(place(Input, act_field!(prior, "act_references")), i),
                         "missing",
                     );
                     let within = ActField::Reference {
@@ -1105,7 +1110,7 @@ fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &L
         }
     }
     if profile.parameters.is_empty() {
-        return Err(account.fault(FaultKind::InvalidRequest, place(Input, "Profile.parameters[e]"), "missing"));
+        return Err(account.fault(FaultKind::InvalidRequest, place(Input, "standing.parameters[e]"), "missing"));
     }
     for (index, mass) in profile.masses.iter().enumerate() {
         account.visit()?;
@@ -1113,7 +1118,7 @@ fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &L
         if !found {
             return Err(key_stop(
                 account,
-                at(place(Input, "Profile.masses"), index),
+                at(place(Input, "standing.masses"), index),
                 "missing",
                 &mass.domain,
             )?);
@@ -1132,7 +1137,7 @@ fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &L
         if !found {
             return Err(key_stop(
                 account,
-                at(place(Input, "Profile.weights"), index),
+                at(place(Input, "standing.weights"), index),
                 "extra",
                 &weight.name,
             )?);
@@ -1154,40 +1159,44 @@ fn bounds_and_identities<'a>(
     let here = &present.representation;
     let next = &controller.next_representation;
     for (field, actual, expected, reason) in [
-        ("Present.boundary", &present.boundary, &frame.current, "boundary"),
+        ("present.boundary", &present.boundary, &frame.current, "boundary"),
         (
-            "Controller.next-boundary",
+            "controller.next_boundary",
             &controller.next_boundary,
             &frame.successor,
             "boundary",
         ),
-        ("Present.representation.boundary", &here.boundary, &frame.current, "boundary"),
+        ("present.representation.boundary", &here.boundary, &frame.current, "boundary"),
         (
-            "Controller.next-representation.boundary",
+            "controller.next_representation.boundary",
             &next.boundary,
             &frame.successor,
             "boundary",
         ),
-        ("Present.representation.unit", &here.unit, &frame.unit, "unit"),
-        ("Controller.next-representation.unit", &next.unit, &frame.unit, "unit"),
+        ("present.representation.unit", &here.unit, &frame.unit, "unit"),
+        ("controller.next_representation.unit", &next.unit, &frame.unit, "unit"),
     ] {
         binding(account, place(Input, field), expected, actual, reason)?;
     }
     check_limits(account, causes)?;
     let repeated = account.same(&frame.current, &frame.successor)?;
     if repeated {
-        let fault = account.fault(FaultKind::InvalidRequest, place(Input, "Frame.successor"), "successor");
+        let fault = account.fault(FaultKind::InvalidRequest, place(Input, "frame.successor"), "successor");
         let left = Operand::Key(account.keep(&frame.current)?);
         let right = Operand::Key(account.keep(&frame.successor)?);
         return Err(both(account, fault, left, right)?);
     }
 
-    let u = producer::read(place(Input, "Present.u"), &present.numeraire.number, account)?;
-    let w = producer::read(place(Input, "Present.w"), &present.wall.number, account)?;
-    let next_u = producer::read(place(Input, "Controller.next-u"), &controller.next_numeraire.number, account)?;
+    let u = producer::read(place(Input, "present.numeraire"), &present.numeraire.number, account)?;
+    let w = producer::read(place(Input, "present.wall"), &present.wall.number, account)?;
+    let next_u = producer::read(
+        place(Input, "controller.next_numeraire"),
+        &controller.next_numeraire.number,
+        account,
+    )?;
     for (field, number, value) in [
-        ("Present.u", &u, &present.numeraire),
-        ("Controller.next-u", &next_u, &controller.next_numeraire),
+        ("present.numeraire", &u, &present.numeraire),
+        ("controller.next_numeraire", &next_u, &controller.next_numeraire),
     ] {
         let loc = place(Input, field);
         let nil = literal(account, loc, "0")?;
@@ -1197,12 +1206,12 @@ fn bounds_and_identities<'a>(
             return Err(compared(account, fault, None, value, Relation::Greater, &expected)?);
         }
     }
-    let loc = place(Input, "Controller.floor");
+    let loc = place(Input, "controller.floor");
     let fixed = literal(account, loc, "3/37")?;
     let floor = account.value(&Quantity::Ratio, &frame.current, &frame.current, fixed.into_fraction())?;
     unequal(account, loc, "floor", &controller.floor, &floor)?;
     let floor = producer::read(loc, &controller.floor.number, account)?;
-    let loc = place(Input, "Present.w");
+    let loc = place(Input, "present.wall");
     if producer::order(loc, &floor, &w, account)? == Ordering::Greater {
         let fault = account.fault(FaultKind::InvalidRequest, loc, "below floor");
         return Err(compared(
@@ -1220,10 +1229,10 @@ fn bounds_and_identities<'a>(
     let profiles = bindings(account, causes, &maps)?;
     events(account, causes, &maps)?;
     // The product comes last, so that a size that cannot be calculated hides no proved defect (´tab:pnfirst:priority´).
-    let expected = producer::product(place(Input, "Present.price"), &u, &w, account)?;
+    let expected = producer::product(place(Input, "present.price"), &u, &w, account)?;
 
     if let PriceForm::Supplied(value) = &present.price {
-        let loc = place(Input, "Present.price");
+        let loc = place(Input, "present.price");
         account.text(expected.text().len())?;
         let amount = account.value(
             &quantities.per_act,
@@ -1280,7 +1289,7 @@ fn membership(
     wall: &producer::Number,
 ) -> Result<(), Fault> {
     if let Some(grid) = here.delivery.grid() {
-        let loc = place(Input, "Present.representation");
+        let loc = place(Input, "present.representation");
         let value = match here.metric {
             Metric::Price => price,
             Metric::Wall => wall,
@@ -1313,7 +1322,7 @@ fn binding(a: &mut Account, loc: Place, left: &Key, right: &Key, reason: &'stati
 fn entering_bounds(account: &mut Account, maps: &Maps<'_>) -> Result<(), Fault> {
     for &(i, row) in maps.amounts.rows() {
         account.visit()?;
-        let loc = at(place(Input, "Entering.prior-amounts.debit"), i);
+        let loc = at(place(Input, "entering.prior_amounts.debit"), i);
         let debit = producer::read(loc, &row.debit.number, account)?;
         let nil = literal(account, loc, "0")?;
         if !producer::order(loc, &debit, &nil, account)?.is_gt() {
@@ -1328,7 +1337,7 @@ fn entering_bounds(account: &mut Account, maps: &Maps<'_>) -> Result<(), Fault> 
                 &zero,
             )?);
         }
-        let loc = at(place(Input, "Entering.prior-amounts.gross"), i);
+        let loc = at(place(Input, "entering.prior_amounts.gross"), i);
         let gross = producer::read(loc, &row.gross.number, account)?;
         if producer::order(loc, &gross, &debit, account)?.is_lt() {
             let fault = account.fault(FaultKind::InvalidRequest, loc, "order");
@@ -1533,7 +1542,7 @@ fn events(a: &mut Account, c: &Causes, m: &Maps<'_>) -> Result<(), Fault> {
             // list gives the place and not that of the event.
             let named = sorted(a, &ratify.act_references, |k| (k, None))?;
             if named.find(a, (&row.accept, None))?.is_none() {
-                let loc = at(place(Input, act_field!(prior, "act-references")), j);
+                let loc = at(place(Input, act_field!(prior, "act_references")), j);
                 return Err(key_stop(a, loc, "missing", &row.accept)?);
             }
             shared_bid(a, m, row, accept, &named, here(event_field!(old, "item")))?;
@@ -1670,7 +1679,7 @@ fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> 
         account.visit()?;
         let number = &triple[1].number;
         if !supported_power(account, &number.0)? {
-            let loc = at(place(Input, "Profile.rungs"), i + 1);
+            let loc = at(place(Input, "standing.rungs"), i + 1);
             let fault = account.fault(FaultKind::Unsupported, loc, "setting");
             let operand = Operand::Number(account.keep(number)?);
             return Err(show(account, fault, None, Shown::One(operand))?);
@@ -1723,9 +1732,9 @@ fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>, clips: us
 // Four hops ask for the rungs first. Only the header bounds their number (´alg:pnwidth:settings´), (´alg:pnwidth:rungs´).
 fn list_lengths(account: &mut Account, profile: &StandingRules) -> Result<(), Fault> {
     for (field, actual, supported) in [
-        ("Profile.rungs", profile.rungs.len(), 2..=usize::MAX),
-        ("Profile.depth-masses", profile.depth_masses.len(), DEPTH..=DEPTH),
-        ("Profile.shape", profile.hop_shape.len(), DEPTH..=DEPTH),
+        ("standing.rungs", profile.rungs.len(), 2..=usize::MAX),
+        ("standing.depth_masses", profile.depth_masses.len(), DEPTH..=DEPTH),
+        ("standing.hop_shape", profile.hop_shape.len(), DEPTH..=DEPTH),
     ] {
         if !supported.contains(&actual) {
             let fault = account.fault(FaultKind::Unsupported, place(Input, field), "setting");
@@ -1743,7 +1752,7 @@ fn interior(a: &mut Account, rungs: &[Value]) -> Result<(), Fault> {
         let before = &triple[0];
         let rung = &triple[1];
         a.visit()?;
-        let loc = at(place(Input, "Profile.rungs"), i + 1);
+        let loc = at(place(Input, "standing.rungs"), i + 1);
         let number = producer::read(loc, &rung.number, a)?;
         let zero = literal(a, loc, "0")?;
         if !producer::order(loc, &zero, &number, a)?.is_lt() {

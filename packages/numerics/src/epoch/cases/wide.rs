@@ -9,7 +9,7 @@ use Operation::{Check, Evaluate};
 use base::power;
 use fence::{ACCOUNT, bill, charged, opened, requested, short, too_large};
 
-pub(super) const CURRENT: Place = place(Projection::Causes, "Entering.current");
+pub(super) const CURRENT: Place = place(Projection::Causes, "entering.current");
 pub(super) const RESERVE: u64 = 1 << 20;
 
 /// Left operand, call, right operand. Besides the four signs there are `?` for the order, `s` for the size of the left
@@ -223,7 +223,7 @@ fn stops(runs: &mut Runs, half: &mut Half<'_>) {
     let side = half.side;
     for (name, at, call, work) in [
         ("PermitThenLoan", CURRENT, ("1", '+', "1"), 0),
-        ("GivenPlace", place(Projection::Causes, "Present.d"), ("1", '?', "2"), 0),
+        ("GivenPlace", place(Projection::Causes, "present.policy"), ("1", '?', "2"), 0),
         ("OtherFault", CURRENT, ("1", '/', "0"), ROOM),
     ] {
         runs.row(&format!("{side:?} {name}"), || {

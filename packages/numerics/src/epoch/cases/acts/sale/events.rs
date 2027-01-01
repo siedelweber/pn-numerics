@@ -10,7 +10,7 @@ pub(super) fn list(c: &mut Causes, old: bool) -> &mut Vec<Settlement> {
 }
 fn path(old: bool, tail: &str) -> String {
     let which = if old { "persistent" } else { "new" };
-    format!("Entering.{which}-settlements{tail}")
+    format!("entering.{which}_settlements{tail}")
 }
 fn wrong(c: &Causes, old: bool, tail: &str, why: &str, p: Proof) {
     stop(c, &record(c), &path(old, tail), Some(0), why, p);
@@ -87,12 +87,12 @@ fn settlement_tests() {
             for x in &mut b.mandatory{x.value.boundary=t.frame.current.clone();x.value.vintage=date("t");}bid(&t);});
         runs.row("NoLink",||for (a,r) in [("b","b"),("b",""),("br","b")]{
             let mut t=c.clone();links(&mut t.entering.prior[3],a);links(ca(&mut t,old,i),r);
-            refuse(&t,old,i,"act-references","missing",one(act("a")));
+            refuse(&t,old,i,"act_references","missing",one(act("a")));
         });
     }
     runs.row("NoLink",||for (id,old,i) in [("OldRatify",true,4),("Stored",false,1)]{
         let mut c=receive::changed(id,"Sale");links(ca(&mut c,old,i),"b");
-        refuse(&c,old,i,"act-references","missing",one(act("a")));
+        refuse(&c,old,i,"act_references","missing",one(act("a")));
     });
     let bad=|c:&Causes,old,p|wrong(c,old,".boundary","boundary",p);
     runs.row("NewDate",||for d in ["t","x"]{let mut c=epoch("Sale");list(&mut c,false)[0].boundary=date(d);bad(&c,false,one(date(d)));});
@@ -141,7 +141,7 @@ fn settlement_order() {
     });
     runs.row("ActTwiceFirst",||for (id,old,d,at) in [("Sale",false,"v",2),("Later",true,"x",1)]{
         let mut c=epoch(id);c.entering.current.push(letter("a",&date(d),&date(d),false));twice(&mut c,old);
-        stop(&c,&record(&c),"Entering.current",Some(at),"duplicate",(None,Positions(3,at)));
+        stop(&c,&record(&c),"entering.current",Some(at),"duplicate",(None,Positions(3,at)));
     });
     runs.row("OldTwiceFirst",||{let mut c=split();twice(&mut c,true);twice(&mut c,false);dup(&c,true,".accept",0,1);});
     runs.row("TestByTest",||{let mut c=split();list(&mut c,true).push(event("j","r","t"));list(&mut c,false).push(event("c","l","v"));dup(&c,false,".accept",0,1);});
@@ -155,7 +155,7 @@ fn settlement_order() {
         let mut c=split();list(&mut c,true)[0].accept=act("j");list(&mut c,false)[0].item=key(4,"J");wrong(&c,true,".accept","missing",one(act("j")));
     });
     runs.row("EventsByAccept",||for (id,old,last) in [("Pair",false,"t"),("Carried",true,"v")]{
-        let mut c=epoch(id);*list(&mut c,old)=vec![event("c","r","t"),event("a","s",last)];refuse(&c,old,6,"act-references","missing",one(act("a")));
+        let mut c=epoch(id);*list(&mut c,old)=vec![event("c","r","t"),event("a","s",last)];refuse(&c,old,6,"act_references","missing",one(act("a")));
     });
     runs.row("WholeEvent",||for at in [0,1]{
         let mut c=epoch("Pair");let v=list(&mut c,false);v[0].item=key(4,"J");v[1].ratify=act("l");if at==1{v.reverse();}
@@ -208,7 +208,7 @@ fn settlement_copy() {
     row("PlaceInCopy","Pair",false,".ratify",vec![two(act("s"),act("r"))],|c,o|{let v=list(c,o);v.reverse();v[0].ratify=act("r");});
     runs.row("Turned",||{let c=epoch("Pair");let mut r=record(&c);list(&mut r.causes.0,false).reverse();success(&c,&r,true);});
     runs.row("AmountsFirst",||{let c=epoch("Sale");let mut r=record(&c);r.causes.0.entering.prior_amounts.pop();list(&mut r.causes.0,false).clear();
-        stop(&c,&r,"Entering.prior-amounts",Some(1),"binding",absent(actor("S")));});
+        stop(&c,&r,"entering.prior_amounts",Some(1),"binding",absent(actor("S")));});
     runs.row("BeforeTests",||{let mut c=epoch("Sale");omit(&mut c,18);let mut r=record(&c);list(&mut r.causes.0,false).clear();stop(&c,&r,&path(false,""),Some(0),"binding",absent(act("a")));});
     runs.finish();
 }

@@ -18,7 +18,7 @@ use fence::{
     EXPRESSION, SCRATCH, alone, bill, charged, dated, exhausted, grid, loan_spent, opened, phase, precisions, too_large,
 };
 
-const WALL: Place = place(Projection::Causes, "Present.w");
+const WALL: Place = place(Projection::Causes, "present.wall");
 const F: &str = "3/37";
 /// 21/20 of F.
 const H: &str = "63/740";

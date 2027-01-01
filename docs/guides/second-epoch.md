@@ -11,7 +11,7 @@
 |Prior acts|the old prior and current acts together, with identities, legs, references and completion unchanged|coordinates used now, vintage unchanged|
 |Persistent settlements|the old persistent and new settlements together, every event unchanged (`dec:pniface:event`)|boundary unchanged|
 |New settlements|one event for each handshake that completes now, also with an Accept of an earlier epoch (`alg:pntrade:later`)|now|
-|P, short for `Entering.prior-amounts`|for every person of the recovered ledger the closing F as G and the closing D′ as D|both now|
+|P, short for `entering.prior_amounts`|for every person of the recovered ledger the closing F as G and the closing D′ as D|both now|
 |Anchors|the old rows, and one for each person whose founding Registration is new|—|
 |F|today’s cumulative gross of every participant, the silent included|both now|
 |u, price and present Representation|numeraire and price of the schedule, and the next Representation of the old causes|both now, as they already stand|
@@ -36,21 +36,21 @@
 |4, coverage|The act of each anchor in either list, then prior authors against P, participants against the anchors, participants against F, and last act references in either list|
 |4, identities|Directly before F ≥ 0 the rows of P in Actor order, each with D > 0 before G ≥ D. Directly after F ≥ 0 the range of the coordinates (`alg:pnfirst:subject`). Settings stay last|
 
-**Table (New failures)** · `tab:pnsecond:tests` These rows extend (`tab:pnfirst:places`) and replace its rows for the same test. A field that begins with a dot belongs to P. The fields of an act follow `Entering.prior` or `Entering.current`, whichever list holds the act, with its position in that list, also for a sum that is too large (`tab:pnfirst:stops`). A row of P that is missing, extra or repeated stands at `Entering.prior-amounts`, and `.actor` serves only the kind of its Key.
+**Table (New failures)** · `tab:pnsecond:tests` These rows extend (`tab:pnfirst:places`) and replace its rows for the same test. A field that begins with a dot belongs to P. The fields of an act follow `entering.prior` or `entering.current`, whichever list holds the act, with its position in that list, also for a sum that is too large (`tab:pnfirst:stops`). A row of P that is missing, extra or repeated stands at `entering.prior_amounts`, and `.actor` serves only the kind of its Key.
 
 |Failed test|Field|Position|Evidence|Reason|
 |-----------|-----|--------|--------|------|
-|Act identity in both lists, even with another content|`Entering.current`|the current row|the prior position first, even if it is the larger, then the current one|`duplicate`|
-|Prior author without a row of P|`Entering.prior-amounts`|none|the author|`missing`|
-|Row of P for somebody without a prior act|`Entering.prior-amounts`|the row|its actor|`extra`|
-|Participant without an anchor or without a row of F|`Frame.anchors` or `Entering.F`|none|the participant|`missing`|
-|Anchor or row of F for somebody without an act in either list|`Frame.anchors` or `Entering.F`|the row|its actor|`extra`|
+|Act identity in both lists, even with another content|`entering.current`|the current row|the prior position first, even if it is the larger, then the current one|`duplicate`|
+|Prior author without a row of P|`entering.prior_amounts`|none|the author|`missing`|
+|Row of P for somebody without a prior act|`entering.prior_amounts`|the row|its actor|`extra`|
+|Participant without an anchor or without a row of F|`frame.anchors` or `entering.gross`|none|the participant|`missing`|
+|Anchor or row of F for somebody without an act in either list|`frame.anchors` or `entering.gross`|the row|its actor|`extra`|
 |D not above zero|`.debit`|the row|D > 0|`positive`|
 |G below D|`.gross`|the row|G ≥ D|`order`|
-|Prior coordinate with the current or the successor boundary as vintage|`Entering.prior.mandatory` or `Entering.prior.contextual`|the act|family, name and the supplied vintage alone|`vintage`|
-|Prior act completed at the successor|`Entering.prior.completion`|the act|the supplied boundary alone|`boundary`|
+|Prior coordinate with the current or the successor boundary as vintage|`entering.prior.mandatory` or `entering.prior.contextual`|the act|family, name and the supplied vintage alone|`vintage`|
+|Prior act completed at the successor|`entering.prior.completion`|the act|the supplied boundary alone|`boundary`|
 
-**Convention (People in the new failures)** · `conv:pnsecond:defects` Of several missing people name the one with the least Key. If nobody is missing, name the surplus row with the least Key. The two comparisons of P (`def:pniface:entering`) name their person like F ≥ 0 (`conv:pnfirst:comparisons`), and Check lists those that pass directly before F ≥ 0 in Declarations and price (`tab:pnfirst:findings`). Together they leave no negative G. A difference G−D or F−G too large to calculate stands like every column at the person’s row of `Entering.F`. If several columns of a person are too large, each call names the one that it calculates first (`tab:pnfirst:stops`).
+**Convention (People in the new failures)** · `conv:pnsecond:defects` Of several missing people name the one with the least Key. If nobody is missing, name the surplus row with the least Key. The two comparisons of P (`def:pniface:entering`) name their person like F ≥ 0 (`conv:pnfirst:comparisons`), and Check lists those that pass directly before F ≥ 0 in Declarations and price (`tab:pnfirst:findings`). Together they leave no negative G. A difference G−D or F−G too large to calculate stands like every column at the person’s row of `entering.gross`. If several columns of a person are too large, each call names the one that it calculates first (`tab:pnfirst:stops`).
 
 ## Calculating with both lists · `sec:pnsecond:calculate`
 
@@ -109,10 +109,10 @@
 |Keep only b at t with F=40/37, then no act and the same gross|At v B still has H=1, D′=3/37 and standing 1. Both walls hold at 3/37, and the held one needs new tags.|
 |Delay a and A’s funding until v, omit d and carry policy 2/5 from t|At t c stays at B, with rate 1, W=0 and hold 3/37. At v A pays 3/37 and c reaches A, with the first map above. A’s sole stamp clears 2/5 even at 49/100, and the pair rises to 33/370. The old destination would give A zero. A row of P for A gives `extra`.|
 |Repeat c as d’s identity and set A’s D to zero|The duplicate wins. Restore d for `positive`. Then take G=0 and D=3/37 for `order`. Without A’s row of P expect `missing`, although A is silent.|
-|Give A’s D the vintage t|`vintage` at `Entering.prior-amounts.debit` with v expected|
-|Give c the vintage v on both sides, then in the copy alone|`vintage` at `Entering.prior.mandatory` with v alone, then `binding`. A reader who redates both sides misses both.|
-|Set c’s completion to x on both sides|`boundary` at `Entering.prior.completion` with x alone|
-|Let d refer to b, then on both sides to an absent act|The reference across the lists succeeds. Then `missing` at `Entering.current.act-references`.|
+|Give A’s D the vintage t|`vintage` at `entering.prior_amounts.debit` with v expected|
+|Give c the vintage v on both sides, then in the copy alone|`vintage` at `entering.prior.mandatory` with v alone, then `binding`. A reader who redates both sides misses both.|
+|Set c’s completion to x on both sides|`boundary` at `entering.prior.completion` with x alone|
+|Let d refer to b, then on both sides to an absent act|The reference across the lists succeeds. Then `missing` at `entering.current.act_references`.|
 |Give B gross 799/370 at v only|Increment −1/370 and rate 706/1110. No call can tell that this history is wrong (`arg:pniface:joins`).|
 
 ## Building in order · `sec:pnsecond:build`

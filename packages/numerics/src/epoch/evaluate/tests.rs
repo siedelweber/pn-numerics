@@ -40,12 +40,12 @@ fn evaluate_family_order() {
     causes.present.wall.number.0 = "2/2".into();
     let stopped = fault(&causes);
     assert!(matches!(stopped.kind, FaultKind::InvalidRequest));
-    assert_eq!((stopped.predicate, stopped.place.field), ("spelling", "Present.w"));
+    assert_eq!((stopped.predicate, stopped.place.field), ("spelling", "present.wall"));
 
     causes.present.wall.number.0 = "1".repeat(2471);
     let stopped = fault(&causes);
     assert_eq!(stopped.kind, FaultKind::Unsupported);
-    assert_eq!((stopped.predicate, stopped.place.field), ("size", "Present.w"));
+    assert_eq!((stopped.predicate, stopped.place.field), ("size", "present.wall"));
 
     causes.present.wall.number.0 = "3/37".into();
     causes.controller.rules.retain(|rule| rule.name.bytes != b"deadband");
@@ -53,7 +53,7 @@ fn evaluate_family_order() {
     assert!(matches!(stopped.kind, FaultKind::InvalidRequest));
     assert_eq!(
         (stopped.predicate, stopped.place.field),
-        ("missing", "Controller.rules[deadband]")
+        ("missing", "controller.rules[deadband]")
     );
 
     causes.controller.rules = empty_causes().controller.rules;
@@ -61,7 +61,7 @@ fn evaluate_family_order() {
     assert!(matches!(stopped.kind, FaultKind::InvalidRequest));
     assert_eq!(
         (stopped.predicate, stopped.place.field),
-        ("missing", "Profile.clips[Registration]")
+        ("missing", "standing.families[Registration]")
     );
 }
 
@@ -102,14 +102,17 @@ fn evaluate_size_places() {
     price.number.0 = wall;
     let stopped = fault_with_limits(&causes, budget);
     assert_eq!(stopped.kind, FaultKind::Unsupported);
-    assert_eq!((stopped.predicate, stopped.place.field), ("size", "Present.w"));
+    assert_eq!((stopped.predicate, stopped.place.field), ("size", "present.wall"));
     assert_eq!(stopped.phase, Phase::Production);
 
     let mut causes = empty_causes();
     causes.controller.next_numeraire.number.0 = format!("1/1{}1", "0".repeat(1232));
     let stopped = fault_with_limits(&causes, budget);
     assert!(matches!(stopped.kind, FaultKind::Unsupported));
-    assert_eq!((stopped.predicate, stopped.place.field), ("size", "Controller.next-u"));
+    assert_eq!(
+        (stopped.predicate, stopped.place.field),
+        ("size", "controller.next_numeraire")
+    );
     assert_eq!(stopped.phase, Phase::Production);
 }
 
@@ -128,7 +131,7 @@ fn evaluate_representation_priority() {
     assert_eq!(stopped.kind, FaultKind::InvalidRequest);
     assert_eq!(
         (stopped.predicate, stopped.place.field),
-        ("zero limit", "Present.representation.limit")
+        ("zero limit", "present.representation.limit")
     );
 
     causes.present.representation.limit.number.0 = "0".into();
@@ -137,7 +140,7 @@ fn evaluate_representation_priority() {
     assert_eq!(stopped.kind, FaultKind::InvalidRequest);
     assert_eq!(
         (stopped.predicate, stopped.place.field),
-        ("zero limit", "Controller.next-representation.limit")
+        ("zero limit", "controller.next_representation.limit")
     );
 }
 
@@ -722,7 +725,7 @@ fn evaluate_opinion_families() {
     let mut anchored = c.clone();
     anchored.frame.anchors[0].registration = key(Key::ACT, "c");
     let stop = fault(&anchored);
-    assert_eq!(stop.place, at(place(Input, "Frame.anchors"), 0));
+    assert_eq!(stop.place, at(place(Input, "frame.anchors"), 0));
     assert_eq!(stop.predicate, "anchor");
     assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACT, "c"))));
     for (i, name) in [(1, "polarity"), (2, "weight")] {
@@ -738,7 +741,7 @@ fn evaluate_opinion_families() {
         let stop = fault(&surplus);
         assert_eq!(
             (stop.place, stop.predicate),
-            (at(place(Input, "Entering.current.mandatory"), i), "extra")
+            (at(place(Input, "entering.current.mandatory"), i), "extra")
         );
         assert_eq!(stop.witness.unwrap().within, Some(within));
     }
@@ -1153,7 +1156,7 @@ fn evaluate_open_settings() {
     let mut c = empty_causes();
     c.standing.depth_masses.truncate(1);
     let stop = request::settings(&mut a, &c).unwrap_err();
-    assert_eq!((stop.place.field, stop.predicate), ("Profile.depth-masses", "setting"));
+    assert_eq!((stop.place.field, stop.predicate), ("standing.depth_masses", "setting"));
 }
 
 /// Claim: The entry uses the first passing strength for the trial and the full target for price (´alg:pnwidth:selected´).

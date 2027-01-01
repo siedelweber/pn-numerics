@@ -163,7 +163,7 @@ fn before_products(op: Operation) {
     };
     match op {
         Evaluate => assert_ne!(place, wide::CURRENT),
-        Check => assert_eq!(place, replay::place("Present.w", None)),
+        Check => assert_eq!(place, replay::place("present.wall", None)),
     }
 }
 
@@ -184,7 +184,7 @@ fn last_loans(whole: Usage) {
     // The row of the comparison is paid last. Its two operands cost one unit of work each after the loan.
     let (spent, more) = bytes(whole.storage - 1);
     assert_eq!(spent.storage + more, whole.storage);
-    loan(spent.work - 3, replay::place("Present.d", None));
+    loan(spent.work - 3, replay::place("present.policy", None));
     // Before these three rows with four dates comes the text of kf, and right before that the loan of the product.
     let rows = 2 * size_of::<Value>() + size_of::<Comparison>() + 4 * inputs::t().bytes.len();
     let text = amounts::numbers("S13").door[3].len() as u64;

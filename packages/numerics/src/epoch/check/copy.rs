@@ -30,7 +30,7 @@ impl<'a> Copied<'a> {
             };
             return Err(refusal(
                 self.account,
-                at(record("Record.causes.Frame.overrides"), 0),
+                at(record("record.causes.frame.overrides"), 0),
                 "binding",
                 FindingState::Contradicted,
                 None,
@@ -311,7 +311,7 @@ fn difference(
 ) -> Checked<Refusal> {
     account.row::<Witness>()?;
     let Some(leaf) = right.or(left) else {
-        return Err(mistake(account, record("Record.causes")));
+        return Err(mistake(account, record("record.causes")));
     };
     let within = within(account, if right.is_some() { copy } else { own }, leaf, leaf.copy)?;
     let expected = left.map(|l| operand(account, own, l)).transpose()?;
@@ -319,19 +319,19 @@ fn difference(
     let mut place = leaf.copy;
     if left.is_none() || right.is_none() {
         place.field = match leaf.field {
-            Field::PriorIdentity(_) => "Record.causes.Entering.prior",
-            Field::ActIdentity(_) => "Record.causes.Entering.current",
-            Field::PriorActor(_) => "Record.causes.Entering.prior-amounts",
-            Field::PersistentAccept(_) => "Record.causes.Entering.persistent-settlements",
-            Field::NewAccept(_) => "Record.causes.Entering.new-settlements",
+            Field::PriorIdentity(_) => "record.causes.entering.prior",
+            Field::ActIdentity(_) => "record.causes.entering.current",
+            Field::PriorActor(_) => "record.causes.entering.prior_amounts",
+            Field::PersistentAccept(_) => "record.causes.entering.persistent_settlements",
+            Field::NewAccept(_) => "record.causes.entering.new_settlements",
             _ => place.field,
         };
     }
     if matches!(within, Some(ActField::Leg(_))) {
         place.field = if leaf.prior_child() {
-            "Record.causes.Entering.prior.incidence"
+            "record.causes.entering.prior.incidence"
         } else {
-            "Record.causes.Entering.current.incidence"
+            "record.causes.entering.current.incidence"
         };
     }
     Ok(refusal(

@@ -10,7 +10,7 @@ pub(in crate::epoch) const OPENING: Usage = Usage {
     storage: 131_072,
     work: 1,
 };
-const WALL: Place = place(Projection::Causes, "Present.w");
+const WALL: Place = place(Projection::Causes, "present.wall");
 
 fn opened(half: Operation) -> Account {
     let room = Usage {

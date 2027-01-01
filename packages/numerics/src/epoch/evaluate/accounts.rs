@@ -146,10 +146,10 @@ pub(super) fn account(a: &mut Account, subject: &Subject<'_>) -> Result<Books, F
             previous += prior_count;
             let old = producer::read(location, &amounts.gross.number, a)?;
             let due = producer::read(location, &amounts.debit.number, a)?;
-            *g = calculate(a, "add", "prior-gross", Some(&row.actor), |a| {
+            *g = calculate(a, "add", "prior_gross", Some(&row.actor), |a| {
                 producer::sum(total, g, &old, a)
             })?;
-            *d = calculate(a, "add", "prior-debit", Some(&row.actor), |a| {
+            *d = calculate(a, "add", "prior_debit", Some(&row.actor), |a| {
                 producer::sum(total, d, &due, a)
             })?;
             let closing = calculate(a, "add", "debit", None, |a| producer::sum(location, &due, &payment, a))?;

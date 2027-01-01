@@ -27,7 +27,7 @@ fn extra_trial() {
     let answer = run(&causes, &record, AMPLE).result;
     let last = answer.findings.last().unwrap();
     assert_eq!(last.part, Part::Equilibrium);
-    assert_eq!(last.place, super::record("Record.image"));
+    assert_eq!(last.place, super::record("record.image"));
     assert_eq!(last.reason, Some("extra"));
     assert_eq!(last.state, FindingState::Defective);
     let Some(Detail::Refusal(proof)) = &last.detail else {
@@ -69,37 +69,37 @@ fn binding_covers_every_field() {
             let rows = &mut copy.causes.0.$group.$list;
             let index = rows.len();
             rows.push(rows.last().unwrap().clone());
-            check(&copy, concat!("Record.causes.", $name), Some(u32::try_from(index).unwrap()));
+            check(&copy, concat!("record.causes.", $name), Some(u32::try_from(index).unwrap()));
         }};
     }
-    repeated!(controller.rules, "Controller.rules");
-    repeated!(standing.families, "Profile.clips");
-    repeated!(standing.coordinates, "Profile.clips.coordinates");
-    repeated!(standing.weights, "Profile.weights");
-    repeated!(standing.masses, "Profile.masses");
-    repeated!(standing.parameters, "Profile.parameters");
-    repeated!(standing.thresholds, "Profile.thresholds");
-    repeated!(standing.depth_masses, "Profile.depth-masses");
-    repeated!(standing.hop_shape, "Profile.shape");
-    repeated!(standing.rungs, "Profile.rungs");
+    repeated!(controller.rules, "controller.rules");
+    repeated!(standing.families, "standing.families");
+    repeated!(standing.coordinates, "standing.coordinates");
+    repeated!(standing.weights, "standing.weights");
+    repeated!(standing.masses, "standing.masses");
+    repeated!(standing.parameters, "standing.parameters");
+    repeated!(standing.thresholds, "standing.thresholds");
+    repeated!(standing.depth_masses, "standing.depth_masses");
+    repeated!(standing.hop_shape, "standing.hop_shape");
+    repeated!(standing.rungs, "standing.rungs");
     let mut sample = empty_causes();
     crate::epoch::leaves::tests::populated(&mut sample);
     macro_rules! surplus {
         ($group:ident.$list:ident, $name:literal) => {{
             let mut copy = empty_record(&causes);
             copy.causes.0.$group.$list.push(sample.$group.$list[0].clone());
-            check(&copy, concat!("Record.causes.", $name), Some(0));
+            check(&copy, concat!("record.causes.", $name), Some(0));
             tried += 1;
         }};
     }
-    surplus!(frame.overrides, "Frame.overrides");
-    surplus!(frame.anchors, "Frame.anchors");
-    surplus!(entering.prior, "Entering.prior");
-    surplus!(entering.current, "Entering.current");
-    surplus!(entering.prior_amounts, "Entering.prior-amounts");
-    surplus!(entering.gross, "Entering.F");
-    surplus!(entering.persistent_settlements, "Entering.persistent-settlements");
-    surplus!(entering.new_settlements, "Entering.new-settlements");
+    surplus!(frame.overrides, "frame.overrides");
+    surplus!(frame.anchors, "frame.anchors");
+    surplus!(entering.prior, "entering.prior");
+    surplus!(entering.current, "entering.current");
+    surplus!(entering.prior_amounts, "entering.prior_amounts");
+    surplus!(entering.gross, "entering.gross");
+    surplus!(entering.persistent_settlements, "entering.persistent_settlements");
+    surplus!(entering.new_settlements, "entering.new_settlements");
     // Counting the leaves pays one visit for each list of the causes.
     let mut lists = super::Account::new(super::Operation::Check, AMPLE);
     super::leaves::count(&mut lists, &causes).unwrap();
@@ -107,7 +107,7 @@ fn binding_covers_every_field() {
 
     let mut copy = empty_record(&causes);
     with_grid(&mut copy.causes.0.present.representation);
-    check(&copy, "Record.causes.Present.representation", None);
+    check(&copy, "record.causes.present.representation", None);
     let shown = Shown::Both {
         expected: Some(Operand::Delivery(DeliveryTag::Exact)),
         actual: Some(Operand::Delivery(DeliveryTag::Grid)),
@@ -118,13 +118,13 @@ fn binding_covers_every_field() {
 
     let mut copy = empty_record(&causes);
     copy.causes.0.frame.unit.bytes.push(0);
-    check(&copy, "Record.causes.Frame.unit", None);
+    check(&copy, "record.causes.frame.unit", None);
 
     // Equal concatenations still have distinct list boundaries.
     let mut shifted = empty_record(&causes);
     let profile = &mut shifted.causes.0.standing;
     profile.hop_shape.insert(0, profile.depth_masses.remove(3));
-    check(&shifted, "Record.causes.Profile.depth-masses", Some(3));
+    check(&shifted, "record.causes.standing.depth_masses", Some(3));
 }
 
 /// B and A register, in this order (´tab:pnfirst:controls´).
@@ -226,16 +226,16 @@ fn registration_refusal_order() {
     };
     let mut uncovered = registrations();
     uncovered.entering.gross.remove(0);
-    last(&uncovered, FindingState::Contradicted, "missing", "Entering.F", None);
+    last(&uncovered, FindingState::Contradicted, "missing", "entering.gross", None);
     let mut nobody = uncovered.frame.anchors[0].clone();
     nobody.actor = key(Key::ACTOR, "C");
     uncovered.frame.anchors.push(nobody);
-    last(&uncovered, FindingState::Contradicted, "extra", "Frame.anchors", Some(2));
+    last(&uncovered, FindingState::Contradicted, "extra", "frame.anchors", Some(2));
 
     let mut unknown = registrations();
     unknown.entering.current[0].family.tag = 9;
     unknown.entering.current[0].source.tag = Key::PROFILE;
-    let family = "Entering.current.family";
+    let family = "entering.current.family";
     last(&unknown, FindingState::Unresolved, "kind", family, Some(0));
 }
 
@@ -262,10 +262,10 @@ fn lost_row_blames_nobody() {
     };
     let mut causes = registrations();
     causes.entering.current.remove(0);
-    assert_eq!(lost(&causes), ("Frame.anchors", Some(0)));
+    assert_eq!(lost(&causes), ("frame.anchors", Some(0)));
     let mut causes = registrations();
     causes.frame.anchors.remove(0);
-    assert_eq!(lost(&causes), ("Entering.current.target", Some(0)));
+    assert_eq!(lost(&causes), ("entering.current.target", Some(0)));
 }
 
 /// Claim: Neither an interruption nor the end of the precisions proves a defect (´dec:pninside:stop´).
@@ -446,13 +446,13 @@ fn grid_copy_order() {
         present.causes.0.controller.law.bytes.push(0);
         next.causes.0.standing.identity.bytes.push(0);
         for (record, place) in [
-            (present, "Record.causes.Present.representation"),
-            (next, "Record.causes.Controller.next-representation"),
+            (present, "record.causes.present.representation"),
+            (next, "record.causes.controller.next_representation"),
         ] {
             let result = run(&causes, &record, AMPLE).result;
             let finding = result.findings.last().unwrap();
             assert_eq!(finding.reason, Some("binding"));
-            assert_eq!(finding.place.field, format!("{place}.{name}"));
+            assert_eq!(finding.place.field, format!("{place}.delivery.{name}"));
         }
     }
 }
@@ -562,7 +562,7 @@ fn declaration_priority() {
     spare.name.bytes = b"Y".to_vec();
     split.standing.weights.push(spare);
     split.standing.masses.retain(|mass| mass.family.bytes != b"Opinion");
-    refusal(&split, "extra", "Profile.weights", Some(1));
+    refusal(&split, "extra", "standing.weights", Some(1));
 
     let mut missing = empty_causes();
     missing.standing.weights.clear();
@@ -570,14 +570,14 @@ fn declaration_priority() {
         unreachable!()
     };
     price.number.0 = "4/37".into();
-    refusal(&missing, "missing", "Profile.masses", Some(1));
+    refusal(&missing, "missing", "standing.masses", Some(1));
 
     let mut large = empty_causes();
     let super::PriceForm::Supplied(price) = &mut large.present.price else {
         unreachable!()
     };
     price.number.0 = format!("1/1{}1", "0".repeat(1231));
-    refusal(&large, "price", "Present.price", None);
+    refusal(&large, "price", "present.price", None);
 }
 
 /// Claim: A deferred size refusal includes subsequent work (´rule:pnfirst:competing´).
@@ -617,21 +617,21 @@ fn check_competing_refusals() {
     let mut unknown = empty_causes();
     unknown.frame.current.tag = 9;
     let mut record = empty_record(&unknown);
-    last(&unknown, &record, Unresolved, "kind", "Frame.current");
+    last(&unknown, &record, Unresolved, "kind", "frame.current");
     record.attempts[0].rung.vintage.tag = 1;
-    last(&unknown, &record, Defective, "kind", "Record.attempts.rung");
+    last(&unknown, &record, Defective, "kind", "record.attempts.rung");
     let rule = unknown.controller.rules[0].clone();
     unknown.controller.rules.push(rule);
     record = empty_record(&unknown);
-    last(&unknown, &record, Defective, "duplicate", "Controller.rules");
+    last(&unknown, &record, Defective, "duplicate", "controller.rules");
 
     let mut large = empty_causes();
     large.present.wall.number.0 = "9".repeat(2471);
     record = empty_record(&large);
-    last(&large, &record, Unresolved, "size", "Present.w");
+    last(&large, &record, Unresolved, "size", "present.wall");
     large.standing.margin.vintage = large.frame.successor.clone();
     record = empty_record(&large);
-    last(&large, &record, Contradicted, "vintage", "Profile.margin");
+    last(&large, &record, Contradicted, "vintage", "standing.margin");
 }
 
 /// Claim: A reference is content even when it is a key (´dec:pnfirst:order´).
@@ -701,7 +701,7 @@ fn authors_retained() {
     check.begin(Part::Ledger, 3).unwrap();
     let mut actor = causes.frame.current.clone();
     actor.tag = super::Key::ACTOR;
-    let place = field("Entering.F");
+    let place = field("entering.gross");
     let value = &causes.present.capacity;
     for byte in [1, 2] {
         actor.bytes = vec![byte];
@@ -712,7 +712,7 @@ fn authors_retained() {
         assert!(check.witness(test).is_ok());
         check.establish(place);
     }
-    check.establish(super::epoch("Epoch.Ledger"));
+    check.establish(super::epoch("Epoch.ledger"));
     assert_eq!(check.findings.len(), check.findings.capacity());
     let [first, second, total] = check.findings.as_slice() else {
         panic!("expected two authors followed by the total");
@@ -741,7 +741,7 @@ fn refusal_retains_both_positions() {
     check.begin(Part::Association, 1).unwrap();
     let mut refusal = invalid(
         &check.account,
-        super::at(field("Entering.current"), 2),
+        super::at(field("entering.current"), 2),
         "duplicate",
         FindingState::Defective,
     );
@@ -773,7 +773,7 @@ fn stop_names_its_person() {
         midway.subject = Some(midway.account.keep(&actor).unwrap());
         assert!(midway.witness(Comparison::Empty("test")).is_ok());
         if byte == 1 {
-            midway.establish(field("Present.w"));
+            midway.establish(field("present.wall"));
         }
     }
     let refused = midway.account.debit(0, u64::MAX, 0).unwrap_err();
@@ -822,7 +822,7 @@ fn reached_findings() {
     shifted.causes.0.standing.thresholds.push(extra);
     let association = run(&causes, &shifted, AMPLE).result;
     let refusal = association.findings.last().unwrap();
-    assert_eq!(refusal.place.field, "Record.causes.Controller.rules");
+    assert_eq!(refusal.place.field, "record.causes.controller.rules");
     assert_eq!(refusal.place.row, Some(2));
     assert_eq!(association.findings.capacity(), 1);
 }
@@ -1151,7 +1151,7 @@ fn own_coordinates() {
         let reply = run(&causes, &empty_record(&causes), AMPLE).result;
         let last = reply.findings.last().unwrap();
         assert_eq!(last.reason, Some(reason));
-        assert_eq!(last.place, at(field("Entering.current.mandatory"), 2));
+        assert_eq!(last.place, at(field("entering.current.mandatory"), 2));
         assert_eq!(last.evidence, expected);
         let within = Some(ActField::Coordinate {
             family: key(Key::DECLARATION, family),
@@ -1199,7 +1199,7 @@ fn fold_stop() {
         let Err(stop) = check.allocation(&causes, &books) else {
             panic!("lost the intermediate sum");
         };
-        assert_eq!(stop.fault.place, at(field("Entering.current.mandatory"), 0));
+        assert_eq!(stop.fault.place, at(field("entering.current.mandatory"), 0));
         assert_eq!(stop.fault.predicate, "size");
         let shown = stop.fault.witness.unwrap().shown;
         let Shown::Calculation { operation, column, term } = shown else {
@@ -1579,7 +1579,7 @@ fn prefix_payment() {
         assert_eq!((answer, rows, stop.usage.work), (None, 0, before.work + 2));
     }
     let mut check = Check::new(AMPLE);
-    let wall = super::number(&mut check.account, super::field("Present.w"), &causes.present.wall).unwrap();
+    let wall = super::number(&mut check.account, super::field("present.wall"), &causes.present.wall).unwrap();
     super::verifier::gain(&wall, 64, &mut check.account).unwrap().unwrap();
     let one = check.account.reply(()).receipt.child_work;
     assert!((one..2 * one).contains(&spent.child_work));
@@ -1903,7 +1903,7 @@ fn lost_history() {
     let Err(stop) = check.books(&causes, &maps) else {
         panic!("the earlier acts of B were lost");
     };
-    assert_eq!(stop.fault.place.field, "Entering.prior");
+    assert_eq!(stop.fault.place.field, "entering.prior");
     assert_eq!(stop.fault.predicate, "identity");
     assert_eq!(check.findings.last().unwrap().subject, Some(key(Key::ACTOR, "B")));
 }
@@ -2082,17 +2082,17 @@ fn event_links() {
     assert_eq!(judged(&c), None);
     let whole = c.entering.current[1].act_references.clone();
     c.entering.current[1].act_references.retain(|id| *id != key(Key::ACT, "a"));
-    assert_eq!(judged(&c), Some(("Entering.current.act-references", Some(1), "missing")));
+    assert_eq!(judged(&c), Some(("entering.current.act_references", Some(1), "missing")));
     let ratify = c.entering.current.pop().unwrap();
     c.entering.prior.push(ratify);
-    assert_eq!(judged(&c), Some(("Entering.prior.act-references", Some(4), "missing")));
+    assert_eq!(judged(&c), Some(("entering.prior.act_references", Some(4), "missing")));
     c.entering.prior[4].act_references = whole;
     assert_eq!(judged(&c), None);
     for index in [3, 4] {
         let mut changed = c.clone();
         let named = &mut changed.entering.prior[index].act_references;
         named.retain(|id| *id != key(Key::ACT, "b"));
-        assert_eq!(judged(&changed), Some(("Entering.new-settlements.item", Some(0), "bid")));
+        assert_eq!(judged(&changed), Some(("entering.new_settlements.item", Some(0), "bid")));
     }
 }
 
@@ -2118,7 +2118,7 @@ fn event_choices() {
         assert_eq!(judged(&c), None, "{item}");
     }
     c.entering.new_settlements[0].item = key(Key::ITEM, "K");
-    assert_eq!(judged(&c), Some(("Entering.new-settlements.item", Some(0), "bid")));
+    assert_eq!(judged(&c), Some(("entering.new_settlements.item", Some(0), "bid")));
 
     let mut c = sale(true);
     let alone = key(Key::ACTOR, "A");
@@ -2137,11 +2137,11 @@ fn event_choices() {
 fn event_parties() {
     type Party = fn(&mut crate::epoch::values::Entering) -> &mut Key;
     let changes: [(Party, &str, &str); 5] = [
-        (|e| &mut e.prior[3].author, "Entering.new-settlements.seller", "party"),
-        (|e| &mut e.current[1].target, "Entering.new-settlements.seller", "party"),
-        (|e| &mut e.current[1].author, "Entering.new-settlements.buyer", "party"),
-        (|e| &mut e.prior[3].target, "Entering.new-settlements.buyer", "party"),
-        (|e| &mut e.prior[2].author, "Entering.new-settlements.item", "bid"),
+        (|e| &mut e.prior[3].author, "entering.new_settlements.seller", "party"),
+        (|e| &mut e.current[1].target, "entering.new_settlements.seller", "party"),
+        (|e| &mut e.current[1].author, "entering.new_settlements.buyer", "party"),
+        (|e| &mut e.prior[3].target, "entering.new_settlements.buyer", "party"),
+        (|e| &mut e.prior[2].author, "entering.new_settlements.item", "bid"),
     ];
     for (actor, field, why) in changes {
         let mut c = sale(true);
@@ -2162,12 +2162,12 @@ fn event_order() {
     let mut absent = c.entering.new_settlements[0].clone();
     absent.accept = key(Key::ACT, "z");
     c.entering.new_settlements.insert(0, absent);
-    assert_eq!(judged(&c), Some(("Entering.new-settlements.accept", Some(0), "missing")));
+    assert_eq!(judged(&c), Some(("entering.new_settlements.accept", Some(0), "missing")));
     c.entering.new_settlements[1].seller = key(Key::ACTOR, "B");
-    assert_eq!(judged(&c), Some(("Entering.new-settlements.seller", Some(1), "party")));
+    assert_eq!(judged(&c), Some(("entering.new_settlements.seller", Some(1), "party")));
     let event = &mut c.entering.new_settlements[1];
     std::mem::swap(&mut event.accept, &mut event.ratify);
-    assert_eq!(judged(&c), Some(("Entering.new-settlements.accept", Some(1), "family")));
+    assert_eq!(judged(&c), Some(("entering.new_settlements.accept", Some(1), "family")));
 }
 
 /// Claim: The list dates the sale, and its completion dates each act (´tab:pntrade:tests´).
@@ -2181,10 +2181,10 @@ fn event_boundaries() {
     let past = key(Key::BOUNDARY, "t");
     let mut c = sale(true);
     c.entering.new_settlements[0].boundary = past.clone();
-    assert_eq!(judged(&c), Some(("Entering.new-settlements.boundary", Some(0), "boundary")));
+    assert_eq!(judged(&c), Some(("entering.new_settlements.boundary", Some(0), "boundary")));
     let mut c = sale(true);
     c.entering.persistent_settlements = std::mem::take(&mut c.entering.new_settlements);
-    let refused = Some(("Entering.persistent-settlements.boundary", Some(0), "boundary"));
+    let refused = Some(("entering.persistent_settlements.boundary", Some(0), "boundary"));
     assert_eq!(judged(&c), refused);
     c.entering.persistent_settlements[0].boundary = past.clone();
     assert_eq!(judged(&c), refused);
@@ -2222,7 +2222,7 @@ fn event_kinds() {
             } else {
                 c.entering.persistent_settlements.push(row);
             }
-            let place = format!("Entering.{list}-settlements.{name}");
+            let place = format!("entering.{list}_settlements.{name}");
             assert_eq!(reading(&c), Some((place.as_str(), "kind")));
         }
     }
@@ -2262,13 +2262,13 @@ fn event_keys() {
     for (same, old, new) in [
         (
             event("a", "0"),
-            "Entering.persistent-settlements.accept",
-            "Entering.new-settlements.accept",
+            "entering.persistent_settlements.accept",
+            "entering.new_settlements.accept",
         ),
         (
             event("0", "r"),
-            "Entering.persistent-settlements.ratify",
-            "Entering.new-settlements.ratify",
+            "entering.persistent_settlements.ratify",
+            "entering.new_settlements.ratify",
         ),
     ] {
         assert_eq!(check(&[&far, &first, &same], &[]), (old, Some(2), [1, 2]));
@@ -2276,9 +2276,9 @@ fn event_keys() {
         assert_eq!(check(&[&far, &same], &[&first]), (new, Some(0), [1, 0]));
     }
     let twice = check(&[&event("a", "0")], &[&first, &event("1", "r")]);
-    assert_eq!(twice, ("Entering.new-settlements.ratify", Some(1), [0, 1]));
+    assert_eq!(twice, ("entering.new_settlements.ratify", Some(1), [0, 1]));
     let moved = check(&[&first], &[&first]);
-    assert_eq!(moved, ("Entering.new-settlements.accept", Some(0), [0, 0]));
+    assert_eq!(moved, ("entering.new_settlements.accept", Some(0), [0, 0]));
 }
 
 /// Claim: The copy has the same events in the same lists, in any order, and they follow P (´alg:pntrade:order´).
@@ -2316,15 +2316,15 @@ fn event_copy() {
         Some((fault.place.field, fault.place.row))
     };
     assert_eq!(check(&|e| e.new_settlements.reverse()), None);
-    let old = "Record.causes.Entering.persistent-settlements";
+    let old = "record.causes.entering.persistent_settlements";
     let forth = check(&|e| e.persistent_settlements.push(e.new_settlements[1].clone()));
     assert_eq!(forth, Some((old, Some(1))));
     let back = check(&|e| e.new_settlements.append(&mut e.persistent_settlements));
     assert_eq!(back, Some((old, Some(0))));
     let gone = check(&|e| e.new_settlements.truncate(1));
-    assert_eq!(gone, Some(("Record.causes.Entering.new-settlements", Some(1))));
+    assert_eq!(gone, Some(("record.causes.entering.new_settlements", Some(1))));
     for (name, part) in &PARTS[1..] {
-        let place = |list| format!("Record.causes.Entering.{list}-settlements.{name}");
+        let place = |list| format!("record.causes.entering.{list}_settlements.{name}");
         let changed = check(&|e| part(&mut e.persistent_settlements[0]).bytes.push(b'x'));
         assert_eq!(changed, Some((place("persistent").as_str(), Some(0))));
         let changed = check(&|e| part(&mut e.new_settlements[1]).bytes.push(b'x'));
@@ -2334,7 +2334,7 @@ fn event_copy() {
         e.persistent_settlements.clear();
         e.prior_amounts[0].debit.number.0 = "0".into();
     });
-    assert_eq!(first, Some(("Record.causes.Entering.prior-amounts.debit", Some(0))));
+    assert_eq!(first, Some(("record.causes.entering.prior_amounts.debit", Some(0))));
 }
 
 /// Claim: Each half of a sale reaches the other party through its event alone and by its own signs
@@ -2394,12 +2394,12 @@ fn event_reached() {
     let mut c = sale(true);
     assert_eq!(reading(&c), None);
     c.entering.new_settlements[0].seller = key(Key::ACTOR, "B");
-    assert_eq!(reading(&c), Some(("Entering.new-settlements.seller", "party")));
+    assert_eq!(reading(&c), Some(("entering.new_settlements.seller", "party")));
     let mut record = empty_record(&c);
     record.causes.0.entering.new_settlements.clear();
     let result = run(&c, &record, AMPLE).result;
     let last = result.findings.last().unwrap();
-    assert_eq!(last.place.field, "Record.causes.Entering.new-settlements");
+    assert_eq!(last.place.field, "record.causes.entering.new_settlements");
     assert_eq!(last.reason, Some("binding"));
 }
 

@@ -35,9 +35,9 @@ macro_rules! families {
             last: $last,
             shared: $shared,
             names: &[$($column),*],
-            clip: concat!("Profile.clips[", $name, "]"),
-            mass: concat!("Profile.masses[", $name, "]"),
-            coordinates: &[$(concat!("Profile.clips[", $name, "].coordinates[", $column, "]")),*],
+            clip: concat!("standing.families[", $name, "]"),
+            mass: concat!("standing.masses[", $name, "]"),
+            coordinates: &[$(concat!("standing.coordinates[", $name, ",", $column, "]")),*],
         }),*];
 
         pub(super) const FAMILIES: &[&str] = &[$($name),*];
@@ -100,7 +100,7 @@ pub(super) fn listed(account: &mut Account, name: &Key, place: Place) -> Checked
     family(account, TABLE, name)?.ok_or_else(|| mistake(account, place))
 }
 
-const P: &str = "Entering.prior-amounts";
+const P: &str = "entering.prior_amounts";
 
 // The field of an act is named in the list that holds it (´tab:pnsecond:tests´).
 fn path(prior: bool, current: &'static str) -> &'static str {
@@ -108,19 +108,19 @@ fn path(prior: bool, current: &'static str) -> &'static str {
         return current;
     }
     match current {
-        "Entering.current.act-references" => "Entering.prior.act-references",
-        "Entering.current.completion" => "Entering.prior.completion",
-        "Entering.current.contextual" => "Entering.prior.contextual",
-        "Entering.current.family" => "Entering.prior.family",
-        "Entering.current.incidence" => "Entering.prior.incidence",
-        "Entering.current.incidence.endpoint" => "Entering.prior.incidence.endpoint",
-        "Entering.current.incidence.position" => "Entering.prior.incidence.position",
-        "Entering.current.incidence.role" => "Entering.prior.incidence.role",
-        "Entering.current.mandatory" => "Entering.prior.mandatory",
-        "Entering.current.profile-references" => "Entering.prior.profile-references",
-        "Entering.current.source" => "Entering.prior.source",
-        "Entering.current.target" => "Entering.prior.target",
-        _ => "Entering.prior",
+        "entering.current.act_references" => "entering.prior.act_references",
+        "entering.current.completion" => "entering.prior.completion",
+        "entering.current.contextual" => "entering.prior.contextual",
+        "entering.current.family" => "entering.prior.family",
+        "entering.current.incidence" => "entering.prior.incidence",
+        "entering.current.incidence.endpoint" => "entering.prior.incidence.endpoint",
+        "entering.current.incidence.position" => "entering.prior.incidence.position",
+        "entering.current.incidence.role" => "entering.prior.incidence.role",
+        "entering.current.mandatory" => "entering.prior.mandatory",
+        "entering.current.profile_references" => "entering.prior.profile_references",
+        "entering.current.source" => "entering.prior.source",
+        "entering.current.target" => "entering.prior.target",
+        _ => "entering.prior",
     }
 }
 
@@ -145,10 +145,10 @@ impl<'a> Maps<'a> {
     }
 }
 
-const ACTS: &str = "Entering.current";
-const BINDINGS: &str = "Frame.anchors";
-const MONEY: &str = "Entering.F";
-const LEGS: &str = "Entering.current.incidence";
+const ACTS: &str = "entering.current";
+const BINDINGS: &str = "frame.anchors";
+const MONEY: &str = "entering.gross";
+const LEGS: &str = "entering.current.incidence";
 
 fn both(account: &mut Account, place: Place, why: &'static str, expected: &Key, actual: &Key) -> Checked {
     if account.same(expected, actual)? {
@@ -186,8 +186,8 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             }
         }
         for (list, path) in [
-            (&act.mandatory, path(prior, "Entering.current.mandatory")),
-            (&act.contextual, path(prior, "Entering.current.contextual")),
+            (&act.mandatory, path(prior, "entering.current.mandatory")),
+            (&act.contextual, path(prior, "entering.current.contextual")),
         ] {
             let names = sorted(account, list, |r| (&r.name, None))?;
             for pair in names.rows().windows(2) {
@@ -203,8 +203,8 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             }
         }
         for (list, path) in [
-            (&act.act_references, path(prior, "Entering.current.act-references")),
-            (&act.profile_references, path(prior, "Entering.current.profile-references")),
+            (&act.act_references, path(prior, "entering.current.act_references")),
+            (&act.profile_references, path(prior, "entering.current.profile_references")),
         ] {
             let keys = sorted(account, list, |key| (key, None))?;
             for pair in keys.rows().windows(2) {
@@ -267,7 +267,7 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
         for (index, act) in list.iter().enumerate() {
             account.visit()?;
             let Some(row) = family(account, TABLE, &act.family)? else {
-                let place = at(field(path(prior, "Entering.current.family")), index);
+                let place = at(field(path(prior, "entering.current.family")), index);
                 return one(account, place, "name", FindingState::Unresolved, &act.family);
             };
             for leg in &act.incidence {
@@ -278,7 +278,7 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
                     account.equal(&leg.role.bytes, b"Binary")?
                 };
                 if !admitted {
-                    let role = at(field(path(prior, "Entering.current.incidence.role")), index);
+                    let role = at(field(path(prior, "entering.current.incidence.role")), index);
                     return leg_error(account, role, leg, "name", FindingState::Unresolved, None);
                 }
             }
@@ -287,7 +287,7 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
                 let shown = Shown::One(Operand::Completion(account.keep(&act.completion)?));
                 return Err(refusal(
                     account,
-                    at(field(path(prior, "Entering.current.completion")), index),
+                    at(field(path(prior, "entering.current.completion")), index),
                     "form",
                     FindingState::Unresolved,
                     None,
@@ -352,7 +352,7 @@ pub(super) fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) 
                 };
                 return Err(refusal(
                     account,
-                    at(field(path(prior, "Entering.current.act-references")), index),
+                    at(field(path(prior, "entering.current.act_references")), index),
                     "missing",
                     FindingState::Contradicted,
                     Some(row),
@@ -438,7 +438,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
                 if account.same(boundary, &causes.frame.successor)? {
                     return one(
                         account,
-                        location(path(prior, "Entering.current.completion")),
+                        location(path(prior, "entering.current.completion")),
                         "boundary",
                         FindingState::Contradicted,
                         boundary,
@@ -447,7 +447,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             } else {
                 both(
                     account,
-                    location(path(prior, "Entering.current.completion")),
+                    location(path(prior, "entering.current.completion")),
                     "boundary",
                     &causes.frame.current,
                     boundary,
@@ -456,14 +456,14 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
         }
         both(
             account,
-            location(path(prior, "Entering.current.source")),
+            location(path(prior, "entering.current.source")),
             "source",
             &act.author,
             &act.source,
         )?;
         if account.equal(&act.family.bytes, b"Registration")? {
             // Coverage has found the anchor of every author.
-            let target = location(path(prior, "Entering.current.target"));
+            let target = location(path(prior, "entering.current.target"));
             let Some((_, anchor)) = maps.anchors.find(account, (&act.author, None))? else {
                 return Err(mistake(account, target));
             };
@@ -510,7 +510,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             }
         }
         if !account.same(&first.endpoint, &act.target)? {
-            let place = location(path(prior, "Entering.current.incidence.endpoint"));
+            let place = location(path(prior, "entering.current.incidence.endpoint"));
             return leg_error(
                 account,
                 place,
@@ -521,7 +521,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             );
         }
         if first.position != 0 {
-            let place = location(path(prior, "Entering.current.incidence.position"));
+            let place = location(path(prior, "entering.current.incidence.position"));
             return leg_error(account, place, first, "position", FindingState::Contradicted, None);
         }
     }
@@ -558,13 +558,13 @@ fn paired_legs(account: &mut Account, prior: bool, index: usize, act: &Act) -> C
         return Err(mistake(account, place));
     };
     if !account.same(&t.endpoint, &act.target)? {
-        let here = location("Entering.current.incidence.endpoint");
+        let here = location("entering.current.incidence.endpoint");
         return leg_error(account, here, t, "endpoint", FindingState::Contradicted, Some(&act.target));
     }
     for (row, position) in [(a, 0), (t, 1)] {
         account.visit()?;
         if row.position != position {
-            let here = location("Entering.current.incidence.position");
+            let here = location("entering.current.incidence.position");
             return leg_error(account, here, row, "position", FindingState::Contradicted, None);
         }
     }
@@ -581,12 +581,12 @@ fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Compar
     evidence.reserve_exact(count);
     for &(i, row) in amounts {
         account.visit()?;
-        let debit = at(field("Entering.prior-amounts.debit"), i);
+        let debit = at(field("entering.prior_amounts.debit"), i);
         let zero = zero_like(account, debit, &row.debit)?;
         for (place, left, relation, right, reason) in [
             (debit, &row.debit, Relation::Greater, &zero, "positive"),
             (
-                at(field("Entering.prior-amounts.gross"), i),
+                at(field("entering.prior_amounts.gross"), i),
                 &row.gross,
                 Relation::GreaterEqual,
                 &row.debit,
@@ -615,7 +615,7 @@ fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Compar
     Ok(())
 }
 
-const REQUIRED: &str = "Entering.current.mandatory";
+const REQUIRED: &str = "entering.current.mandatory";
 
 pub(super) fn has(account: &mut Account, names: &[&str], name: &Key) -> Checked<bool> {
     for own in names {
@@ -693,21 +693,21 @@ fn ranges(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>
 fn places(old: bool, index: usize) -> [Place; 6] {
     let names = if old {
         [
-            "Entering.persistent-settlements.accept",
-            "Entering.persistent-settlements.ratify",
-            "Entering.persistent-settlements.item",
-            "Entering.persistent-settlements.seller",
-            "Entering.persistent-settlements.buyer",
-            "Entering.persistent-settlements.boundary",
+            "entering.persistent_settlements.accept",
+            "entering.persistent_settlements.ratify",
+            "entering.persistent_settlements.item",
+            "entering.persistent_settlements.seller",
+            "entering.persistent_settlements.buyer",
+            "entering.persistent_settlements.boundary",
         ]
     } else {
         [
-            "Entering.new-settlements.accept",
-            "Entering.new-settlements.ratify",
-            "Entering.new-settlements.item",
-            "Entering.new-settlements.seller",
-            "Entering.new-settlements.buyer",
-            "Entering.new-settlements.boundary",
+            "entering.new_settlements.accept",
+            "entering.new_settlements.ratify",
+            "entering.new_settlements.item",
+            "entering.new_settlements.seller",
+            "entering.new_settlements.buyer",
+            "entering.new_settlements.boundary",
         ]
     };
     names.map(|name| at(field(name), index))
@@ -781,7 +781,7 @@ pub(super) fn events(account: &mut Account, causes: &Causes, maps: &Maps<'_>) ->
             }
             let links = sorted(account, &ratify.act_references, |id| (id, None))?;
             if links.find(account, (&sale.accept, None))?.is_none() {
-                let place = at(field(path(prior, "Entering.current.act-references")), row);
+                let place = at(field(path(prior, "entering.current.act_references")), row);
                 return one(account, place, "missing", FindingState::Contradicted, &sale.accept);
             }
             if !common_bid(account, maps, sale, accept, &links)? {

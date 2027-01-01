@@ -42,7 +42,7 @@ pub(super) fn bounds(f: &str, n: &str, x: &str, value: impl Fn(&'static str) -> 
     (coord(f, n).0, Shown::Compared(vec![failed]))
 }
 fn field(old: bool, tail: &str) -> String {
-    format!("Entering.{}.{tail}", if old { "prior" } else { "current" })
+    format!("entering.{}.{tail}", if old { "prior" } else { "current" })
 }
 
 // Each side gives one of the answers. Check shows a failed comparison behind the passed ones and not in its detail.
@@ -64,7 +64,7 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     let early = names || matches!(why, "kind" | "duplicate" | "binding" | "name" | "form");
     let part = if early { Association } else { Declarations };
     let (projection, prefix) = if copy {
-        (Projection::Record, "Record.causes.")
+        (Projection::Record, "record.causes.")
     } else {
         (Projection::Causes, "")
     };
@@ -96,7 +96,7 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     let mut passed = verdict::declaration_evidence(c);
     passed.truncate(match why {
         "setting" => passed.len(),
-        _ if !early && (first.contains("settlements") || first.ends_with("act-references")) => passed.len() - 1,
+        _ if !early && (first.contains("settlements") || first.ends_with("act_references")) => passed.len() - 1,
         "range" | "boundary" | "source" | "anchor" | "endpoint" | "position" => passed.len() - 1,
         "missing" | "extra" if first.ends_with(".incidence") => passed.len() - 1,
         _ => 0,
@@ -217,22 +217,22 @@ type Gap = (
 fn gaps() -> [Gap; 12] {
     let none = || (None, Row);
     let number = |x| (None, One(Operand::Number(fraction(x))));
-    let (reference, enthusiasm) = ("Profile.clips[Reference]", "Profile.clips[Reference].coordinates[enthusiasm]");
+    let (reference, enthusiasm) = ("standing.families[Reference]", "standing.coordinates[Reference,enthusiasm]");
     [
-        ("Neither", |p| { small(p); p.families.clear(); }, "Profile.clips[Registration]", None, "missing", none()),
+        ("Neither", |p| { small(p); p.families.clear(); }, "standing.families[Registration]", None, "missing", none()),
         ("ByClips", |p| { small(p); p.families.push(name("Leave")); }, reference, None, "missing", none()),
         ("ByMass", |p| { let bid = p.masses.remove(11); small(p); p.masses.push(bid); }, reference, None, "missing", none()),
         ("ByCoordinate", |p| { let bid = p.coordinates.remove(18); small(p); p.coordinates.push(bid); }, reference, None, "missing", none()),
-        ("MassGap", |p| { p.families.reverse(); p.masses.remove(4); p.masses.remove(2); }, "Profile.masses[Reference]", None, "setting", none()),
-        ("WrongMass", |p| p.masses[12].value = q("1/2"), "Profile.masses", Some(12), "setting", number("1/2")),
-        ("NarrowClip low", |p| p.coordinates[13].lower = q("0"), "Profile.clips.coordinates.low", Some(13), "setting", number("0")),
+        ("MassGap", |p| { p.families.reverse(); p.masses.remove(4); p.masses.remove(2); }, "standing.masses[Reference]", None, "setting", none()),
+        ("WrongMass", |p| p.masses[12].value = q("1/2"), "standing.masses", Some(12), "setting", number("1/2")),
+        ("NarrowClip low", |p| p.coordinates[13].lower = q("0"), "standing.coordinates.lower", Some(13), "setting", number("0")),
         ("NarrowClip high", |p| { publish_first(p); p.coordinates[5].upper = q("1/2"); },
-            "Profile.clips.coordinates.high", Some(5), "setting", number("1/2")),
+            "standing.coordinates.upper", Some(5), "setting", number("1/2")),
         ("NoNames", |p| drop(p.coordinates.drain(2..4)), enthusiasm, None, "missing", none()),
         ("NoNames later", |p| { p.coordinates.drain(2..4); p.families.remove(16); p.masses.remove(16); }, enthusiasm, None, "missing", none()),
         ("ForeignName", |p| { publish_first(p); p.coordinates[5].name = name("relevance"); },
-            "Profile.clips.coordinates", Some(5), "extra", coord("Invitation", "relevance")),
-        ("Later", |p| { p.families.truncate(17); p.coordinates.truncate(21); }, "Profile.clips[Accept]", None, "missing", none()),
+            "standing.coordinates", Some(5), "extra", coord("Invitation", "relevance")),
+        ("Later", |p| { p.families.truncate(17); p.coordinates.truncate(21); }, "standing.families[Accept]", None, "missing", none()),
     ]
 }
 fn publish_first(p: &mut StandingRules) {
@@ -279,7 +279,7 @@ fn act_declarations() {
     }
     for old in [false, true] {
         runs.row(&format!("ByAct {old}"), || {
-            let field = "Profile.clips[Reference]";
+            let field = "standing.families[Reference]";
             fails(either(old, now()), &small, field, None, "missing", (None, Row));
         });
     }
@@ -299,12 +299,12 @@ fn act_declarations() {
     for (i, &(f, _, names, _)) in FAMILIES.iter().enumerate().skip(2) {
         runs.row(&format!("Last {f}"), || {
             let lacks = |edit: &dyn Fn(&mut StandingRules), field: &str, why| fails(empty(), edit, field, None, why, (None, Row));
-            let clips = format!("Profile.clips[{f}]");
+            let clips = format!("standing.families[{f}]");
             lacks(&|p| drop(p.families.remove(i)), &clips, "missing");
-            lacks(&|p| drop(p.masses.remove(i)), &format!("Profile.masses[{f}]"), "setting");
+            lacks(&|p| drop(p.masses.remove(i)), &format!("standing.masses[{f}]"), "setting");
             for n in names.split_whitespace() {
                 let edit = |p: &mut StandingRules| p.coordinates.retain(|x| x.family != name(f) || x.name != name(n));
-                lacks(&edit, &format!("{clips}.coordinates[{n}]"), "missing");
+                lacks(&edit, &format!("standing.coordinates[{f},{n}]"), "missing");
             }
         });
     }
@@ -358,7 +358,7 @@ fn defect(c: &mut Causes, old: bool, id: &str) -> (&'static str, Answer) {
             let done = a.completion.clone();
             *a = Act { author: actor("A"), source: actor("A"), completion: done, ..row("c", "Leave", "PA", "") };
             c.frame.anchors[0].registration = act("c");
-            return ("anchor", ("Frame.anchors".to_owned(), Some(0), one(act("c"))));
+            return ("anchor", ("frame.anchors".to_owned(), Some(0), one(act("c"))));
         }
         "RangeFirst" => {
             a.mandatory[0].value.number = fraction("2"); a.source = actor("A"); a.incidence.pop();

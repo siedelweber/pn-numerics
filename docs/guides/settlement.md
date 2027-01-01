@@ -27,7 +27,7 @@
 
 ## Which defect comes first · `sec:pntrade:tests`
 
-**Table (Tests of an event)** · `tab:pntrade:tests` These rows extend (`tab:pnsecond:order`) and stand in order. A field that begins with a dot belongs to an event and follows `Entering.persistent-settlements` or `Entering.new-settlements`, with the position of the event in that list. The fields are `.accept`, `.ratify`, `.item`, `.seller`, `.buyer` and `.boundary`. In step 2 finish each row for both lists, the persistent one first, before the next row begins. Test the kinds of the events in one pass with those of the acts, after both act lists and before any repeated key. Their own repeated keys come after the test for an identity in both act lists. In step 4 go through the persistent events and then the new ones, each list in the order of the Accept keys, and finish all rows for one event before the next. Only a missing link shows at an act and not at the event. The Ratify of a new event can be a prior act that completes only now (`alg:pnsecond:completion`), so the list of the event does not say in which act list its Ratify stands. Evidence with two parts shows first what has to stand there and then what was supplied (`conv:pnfirst:evidence`).
+**Table (Tests of an event)** · `tab:pntrade:tests` These rows extend (`tab:pnsecond:order`) and stand in order. A field that begins with a dot belongs to an event and follows `entering.persistent_settlements` or `entering.new_settlements`, with the position of the event in that list. The fields are `.accept`, `.ratify`, `.item`, `.seller`, `.buyer` and `.boundary`. In step 2 finish each row for both lists, the persistent one first, before the next row begins. Test the kinds of the events in one pass with those of the acts, after both act lists and before any repeated key. Their own repeated keys come after the test for an identity in both act lists. In step 4 go through the persistent events and then the new ones, each list in the order of the Accept keys, and finish all rows for one event before the next. Only a missing link shows at an act and not at the event. The Ratify of a new event can be a prior act that completes only now (`alg:pnsecond:completion`), so the list of the event does not say in which act list its Ratify stands. Evidence with two parts shows first what has to stand there and then what was supplied (`conv:pnfirst:evidence`).
 
 |Step|Failed test|Field|Evidence|Reason|
 |----|-----------|-----|--------|------|
@@ -46,7 +46,7 @@
 |4|Persistent event at the current boundary or the successor|`.boundary`|the supplied boundary alone|`boundary`|
 |4|Boundary other than the completion of the Ratify|`.boundary`|both boundaries|`boundary`|
 |4|Persistent event whose Accept completes now|`.boundary`|the completion of the Accept, then the boundary|`boundary`|
-|4|Ratify that does not name the Accept|`Entering.prior.act-references` or `Entering.current.act-references`, whichever list holds the Ratify, at its position there|the Accept|`missing`|
+|4|Ratify that does not name the Accept|`entering.prior.act_references` or `entering.current.act_references`, whichever list holds the Ratify, at its position there|the Accept|`missing`|
 |4|No Bid that both acts name, that the buyer wrote and whose leg A ends at the Item|`.item`|the Item|`bid`|
 
 **Procedure (Around these tests)** · `alg:pntrade:order` Step 3 no longer gives `form` for an event. After the comparison of P, Check compares the persistent and then the new events with the copy, each list as a map by Accept like P (`conv:pnfirst:prefix`). An event that only one side has stands at its list and shows its Accept. An event moved to the other list therefore shows at the persistent one. In an event that both sides have, a changed field stands at its own place. Class and part of a refusal follow (`tab:pnfirst:priority`) and (`alg:pnfirst:finish`), and no person is named. The price product comes after the last event. An event that passes adds nothing to a finding. It shows only in the recipient of a cell.
@@ -114,13 +114,13 @@
 |Change|Answer|
 |------|------|
 |Give the event an Offer as Item|`kind` at `.item`|
-|Do the same, and let target and leg of r end at the Profile of S|`kind` at `Entering.current.target`, because the acts come before the events|
-|Put the event with boundary t into the persistent list as well|`duplicate` at `Entering.new-settlements.accept`|
+|Do the same, and let target and leg of r end at the Profile of S|`kind` at `entering.current.target`, because the acts come before the events|
+|Put the event with boundary t into the persistent list as well|`duplicate` at `entering.new_settlements.accept`|
 |Add a new event with r and an absent Accept|`duplicate` at `.ratify`, before the absent act shows|
 |Give the new event twice|`duplicate` at `.accept` of either, before the repeated Ratify|
-|Put an event with r, an absent Accept and the boundary t into the persistent list|`duplicate` at `Entering.new-settlements.ratify`|
-|Declare every family but Accept and Ratify, here or in (`ex:pnacts:two`), where nobody sells anything|`missing` at `Profile.clips[Accept]`|
-|Omit only the masses of these two, here or there|`setting` at `Profile.masses[Accept]`|
+|Put an event with r, an absent Accept and the boundary t into the persistent list|`duplicate` at `entering.new_settlements.ratify`|
+|Declare every family but Accept and Ratify, here or in (`ex:pnacts:two`), where nobody sells anything|`missing` at `standing.families[Accept]`|
+|Omit only the masses of these two, here or there|`setting` at `standing.masses[Accept]`|
 |Name an absent act as Accept|`missing` at `.accept`|
 |Name r as Accept and a as Ratify|`family` at `.accept` with Accept and Ratify|
 |Name an absent act as Ratify|`missing` at `.ratify`|
@@ -134,11 +134,11 @@
 |Move it there with boundary t|`boundary` with v and t|
 |At x of (`tab:pntrade:variants`) give the persistent event the successor of x|`boundary` with this successor alone|
 |At x of (`tab:pntrade:variants`) let S write the Accept c of b to B, and give the persistent event c in place of a|`boundary` with x and v|
-|Remove a from the references of r|`missing` at `Entering.current.act-references` of r with a|
-|Do the same where r is a prior act and completes now (`tab:pntrade:variants`)|`missing` at `Entering.prior.act-references` of r with a, although the event is new|
+|Remove a from the references of r|`missing` at `entering.current.act_references` of r with a|
+|Do the same where r is a prior act and completes now (`tab:pntrade:variants`)|`missing` at `entering.prior.act_references` of r with a, although the event is new|
 |Remove b from the references of r|`bid` at `.item` with I|
 |Give the event another Item|`bid` at `.item` with this Item|
-|In the two sales of (`tab:pntrade:variants`) exchange r and s in the events|`missing` at `Entering.current.act-references` of s with a|
+|In the two sales of (`tab:pntrade:variants`) exchange r and s in the events|`missing` at `entering.current.act_references` of s with a|
 |Omit the event in the copy alone|`binding` at the new list with a expected|
 |Move the event to the persistent list in the copy alone|`binding` at the persistent list with a supplied|
 |In the two sales reverse the events in the copy alone|The answer stays.|

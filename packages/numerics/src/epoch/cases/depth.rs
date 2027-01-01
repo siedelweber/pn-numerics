@@ -125,7 +125,7 @@ fn four_scales() {
     let mut runs = Runs::default();
     for half in [Evaluate, Check] {
         for (name, depth, width, factor, target) in rows {
-            for (field, want) in [("Epoch.fence", factor), ("Present.w", target)] {
+            for (field, want) in [("Epoch.fence", factor), ("present.wall", target)] {
                 runs.row(&format!("{name} {field} {half:?}"), || {
                     let at = place(field, None);
                     let mut a = opened(half, if want == "limit" { 0 } else { 1 << 20 }, WORK);
@@ -250,10 +250,10 @@ pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut StandingRules), want
 fn four_settings() {
     type Row = (&'static str, fn(&mut Causes), &'static str, Option<u32>, &'static str, Shown);
     type Copied = (&'static str, fn(&mut StandingRules), &'static str, u32, [Option<Operand>; 2]);
-    const DEPTH: &str = "Profile.depth";
-    const MASSES: &str = "Profile.depth-masses";
-    const SHAPE: &str = "Profile.shape";
-    const RUNGS: &str = "Profile.rungs";
+    const DEPTH: &str = "standing.depth";
+    const MASSES: &str = "standing.depth_masses";
+    const SHAPE: &str = "standing.hop_shape";
+    const RUNGS: &str = "standing.rungs";
     fn old(c: &mut Causes) {
         c.standing.depth.number = fraction("1");
     }
@@ -282,10 +282,10 @@ fn four_settings() {
         ("EachNumberFixed", |c| c.standing.rungs[0] = q("2"), RUNGS, Some(0), "setting", number("2")),
         ("EachNumberFixed", |c| c.standing.rungs[1] = q("2"), RUNGS, Some(1), "setting", number("2")),
         ("EachNumberFixed", |c| c.controller.full_strength.number = fraction("2"),
-            "Controller.full", None, "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.self_base.number = fraction("2"), "Profile.self-base", None, "setting", number("2")),
+            "controller.full_strength", None, "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing.self_base.number = fraction("2"), "standing.self_base", None, "setting", number("2")),
         ("EachNumberFixed", |c| c.standing.weights[0].value.number = fraction("2"),
-            "Profile.weights", Some(0), "setting", number("2")),
+            "standing.weights", Some(0), "setting", number("2")),
         ("SameNumbersExchanged", |c| c.standing.depth_masses.swap(0, 1), MASSES, Some(0), "setting", number("1/4")),
         ("SameNumbersExchanged", |c| c.standing.hop_shape.swap(2, 3), SHAPE, Some(2), "setting", number("1/8")),
         ("LadderFirst", |c| { cut(c); c.standing.rungs.insert(1, q("2/3")); }, MASSES, None, "setting", len(3)),
@@ -304,9 +304,9 @@ fn four_settings() {
     ];
     #[rustfmt::skip]
     let copies: [Copied; 3] = [
-        ("MissingInTheCopy", |p| p.depth_masses.truncate(3), "Record.causes.Profile.depth-masses", 3, [eighth(), None]),
-        ("ExtraInTheCopy", |p| p.depth_masses.push(q("1/8")), "Record.causes.Profile.depth-masses", 4, [None, eighth()]),
-        ("DateInTheCopy", |p| p.hop_shape[3].vintage = s(), "Record.causes.Profile.shape", 3, [eighth(), Some(Given(later))]),
+        ("MissingInTheCopy", |p| p.depth_masses.truncate(3), "record.causes.standing.depth_masses", 3, [eighth(), None]),
+        ("ExtraInTheCopy", |p| p.depth_masses.push(q("1/8")), "record.causes.standing.depth_masses", 4, [None, eighth()]),
+        ("DateInTheCopy", |p| p.hop_shape[3].vintage = s(), "record.causes.standing.hop_shape", 3, [eighth(), Some(Given(later))]),
     ];
     let mut runs = Runs::default();
     runs.row("FourAccepted", || settings(&causes(), |_| (), None));

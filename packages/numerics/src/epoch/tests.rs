@@ -56,12 +56,12 @@ macro_rules! halves {
 
 const WALL: Place = Place {
     projection: Projection::Causes,
-    field: "Present.w",
+    field: "present.wall",
     row: None,
 };
 const RUNG: Place = Place {
     projection: Projection::Record,
-    field: "Record.attempts.rung",
+    field: "record.attempts.rung",
     row: Some(0),
 };
 

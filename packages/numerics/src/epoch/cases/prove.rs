@@ -18,7 +18,7 @@ use rows::row;
 use trial::{interval, number};
 
 const AT: Place = place(Projection::Epoch, "Epoch.trial");
-const IMAGE: Place = place(Projection::Record, "Record.image");
+const IMAGE: Place = place(Projection::Record, "record.image");
 /// Less than one activation costs (´alg:pnwidth:one-activation´).
 const LITTLE: u64 = 10_000_000;
 

@@ -518,12 +518,12 @@ pub(crate) enum Projection {
 }
 
 /// The field follows the shared place names without brackets; a present row has its supplied
-/// position separately. A copied cause begins `Record.causes.`. A missing named row has no
-/// position. Its text keeps every key, as in `Controller.rules[deadband]`,
-/// `Profile.clips[Opinion].coordinates[reaction]` or, without a domain, `Profile.masses[Opinion]`.
+/// position separately. A copied cause begins `record.causes.`. A missing named row has no
+/// position. Its text keeps every key, as in `controller.rules[deadband]`,
+/// `standing.coordinates[Opinion,reaction]` or, without a domain, `standing.masses[Opinion]`.
 /// A row that the copy lacks stands at its position in the caller's list.
 /// A missing weight stands at the mass row that requires it; a missing attempt stands at its own position in
-/// `Record.attempts` (´conv:pnwidth:attempt´). Support ends are `Record.attempts.support.low` and `.high`.
+/// `record.attempts` (´conv:pnwidth:attempt´). Support ends are `record.attempts.support.lower` and `.upper`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Place {
     pub projection: Projection,
