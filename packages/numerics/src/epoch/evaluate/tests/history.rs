@@ -6,7 +6,7 @@ use crate::epoch::values::PriorAmounts;
 fn history() -> Causes {
     let mut c = writers();
     c.entering.prior = std::mem::take(&mut c.entering.current);
-    for row in &c.entering.completed {
+    for row in &c.entering.gross {
         let mut debit = row.amount.clone();
         debit.number = fraction("3/37");
         c.entering.prior_amounts.push(PriorAmounts {
@@ -67,7 +67,7 @@ fn evaluate_people() {
     assert_eq!(stop.place.row, None);
     assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACTOR, "A"))));
     c.entering.prior_amounts = history().entering.prior_amounts;
-    c.entering.completed.clear();
+    c.entering.gross.clear();
     assert_eq!(
         invalid(&c).witness.unwrap().shown,
         Shown::One(Operand::Key(key(Key::ACTOR, "A")))
@@ -95,7 +95,7 @@ fn books(c: &Causes) -> Result<accounts::Books, Fault> {
 #[test]
 fn evaluate_residual() -> Result<(), Fault> {
     let mut c = history();
-    c.entering.completed[0].amount.number = fraction("2/37");
+    c.entering.gross[0].amount.number = fraction("2/37");
     let result = books(&c)?;
     assert!(result.frozen.is_none());
     assert_eq!(result.solvency.len(), 2);
@@ -105,11 +105,11 @@ fn evaluate_residual() -> Result<(), Fault> {
     assert_eq!(row.increment.number, fraction("-38/37"));
     assert_eq!(row.residual.number, fraction("1"));
     assert_eq!(row.count.number, fraction("1"));
-    assert_eq!(row.added.number, fraction("0"));
+    assert_eq!(row.new_count.number, fraction("0"));
     assert_eq!(result.ledger.total.prior_gross.number, fraction("120/37"));
     assert_eq!(result.ledger.total.debit.number, fraction("6/37"));
     assert_eq!(result.ledger.total.balance.number, fraction("76/37"));
-    c.entering.completed[0].amount.number = fraction("3/37");
+    c.entering.gross[0].amount.number = fraction("3/37");
     let frozen = books(&c)?.frozen.unwrap();
     assert_eq!(frozen.sources[1].emission.number, fraction("0"));
     Ok(())
@@ -172,7 +172,7 @@ fn judged(c: &Causes) -> Result<(Assessment, bool), Fault> {
 
 // The balance against the price, then the standing against wall and door, of the person in this row.
 fn shown(answer: &Assessment, row: usize) -> [Verdict; 3] {
-    let AfterSolvency::Judged(result) = &answer.after else {
+    let AfterSolvency::Judged(result) = &answer.admission else {
         panic!("without solvency there is no standing")
     };
     let balance = &answer.balances[row];
@@ -203,7 +203,7 @@ fn evaluate_silence() -> Result<(), Fault> {
     }
     assert_eq!(answer.benchmarks.len(), 0);
     assert_eq!(answer.slack.number, fraction("4"));
-    let AfterSolvency::Judged(result) = answer.after else {
+    let AfterSolvency::Judged(result) = answer.admission else {
         panic!("both opening balances are solvent")
     };
     assert_eq!(result.solution.standing.len(), 2);
@@ -229,7 +229,7 @@ fn evaluate_silence() -> Result<(), Fault> {
 #[test]
 fn evaluate_writer() -> Result<(), Fault> {
     let mut c = history();
-    c.entering.completed[0].amount.number = fraction("3/37");
+    c.entering.gross[0].amount.number = fraction("3/37");
     let mut update = c.entering.prior[1].clone();
     update.identity = key(Key::ACT, "c");
     c.entering.current.push(update);
@@ -243,7 +243,7 @@ fn evaluate_writer() -> Result<(), Fault> {
     assert_eq!(answer.benchmarks[0].payment.number, fraction("6/37"));
     assert_eq!(answer.benchmarks[0].wall.number, fraction("12/37"));
     assert_eq!(answer.benchmarks[0].door.number, fraction("43/37"));
-    let AfterSolvency::Judged(result) = answer.after else {
+    let AfterSolvency::Judged(result) = answer.admission else {
         panic!("both balances are nonnegative")
     };
     assert_eq!(result.solution.standing[1].reduced, aggregate(&c, "0"));
@@ -263,8 +263,8 @@ fn first() -> Causes {
     c.entering.current[1].identity = key(Key::ACT, "a");
     c.frame.anchors[0].registration = key(Key::ACT, "a");
     c.frame.anchors[1].registration = key(Key::ACT, "b");
-    c.entering.completed[0].amount.number = fraction("80/37");
-    c.entering.completed[1].amount.number = fraction("3/37");
+    c.entering.gross[0].amount.number = fraction("80/37");
+    c.entering.gross[1].amount.number = fraction("3/37");
     let mut act = opinion(&c, "c", "PA", "1", "1");
     act.author = key(Key::ACTOR, "B");
     act.source.clone_from(&act.author);
@@ -338,7 +338,7 @@ fn second(c: &Causes) -> Causes {
     for row in &mut next.entering.prior[2].mandatory {
         row.value.boundary.clone_from(now);
     }
-    for (row, old) in next.entering.completed.iter_mut().zip(["6/37", "3/37"]) {
+    for (row, old) in next.entering.gross.iter_mut().zip(["6/37", "3/37"]) {
         row.amount.boundary.clone_from(now);
         row.amount.vintage.clone_from(now);
         let mut debit = row.amount.clone();
@@ -365,7 +365,12 @@ fn evaluate_carry() {
     let v = second(&t);
     let initial = run(&t, wide());
     let following = run(&v, wide());
-    let Evaluation::Delivered(open, up, old) = initial.result else {
+    let Evaluation::Delivered {
+        assessment: open,
+        schedule: up,
+        record: old,
+    } = initial.result
+    else {
         panic!("first delivery: {:?}", initial.result)
     };
     assert_eq!(up.branch.bytes, b"cap");
@@ -377,19 +382,24 @@ fn evaluate_carry() {
     assert_eq!(open.ledger.total.charge.number, fraction("9/37"));
     assert_eq!(open.ledger.total.balance.number, fraction("2"));
     assert_eq!(open.slack.number, fraction("1"));
-    let AfterSolvency::Judged(one) = open.after else {
+    let AfterSolvency::Judged(one) = open.admission else {
         panic!("both funded")
     };
     assert_eq!(one.solution.width, aggregate(&t, "1"));
     assert_eq!(one.solution.rung.number, fraction("0"));
     assert_eq!(old.attempts.len(), 1);
-    let Evaluation::Delivered(answer, down, record) = following.result else {
+    let Evaluation::Delivered {
+        assessment: answer,
+        schedule: down,
+        record,
+    } = following.result
+    else {
         panic!("second delivery: {:?}", following.result)
     };
     assert_eq!(down.branch.bytes, b"floor");
     assert_eq!(down.wall.number, fraction("3/37"));
     assert_eq!(down.price.number, fraction("3/37"));
-    assert_eq!(record.causes, v);
+    assert_eq!(record.causes.0, v);
     assert_eq!(record.attempts.len(), 1);
     assert_eq!(record.image, Image::Unique);
     assert_eq!(answer.ledger.acts.len(), 1);
@@ -406,7 +416,7 @@ fn evaluate_carry() {
     assert_eq!(answer.benchmarks[0].door.number, fraction("324/185"));
     assert_eq!(shown(&answer, 0), [Verdict::Fail, Verdict::Fail, Verdict::Fail]);
     assert_eq!(shown(&answer, 1), [Verdict::Pass, Verdict::Pass, Verdict::Pass]);
-    let AfterSolvency::Judged(two) = answer.after else {
+    let AfterSolvency::Judged(two) = answer.admission else {
         panic!("the withdrawal is funded")
     };
     let cell = &two.solution.cells[2];
@@ -423,12 +433,17 @@ fn evaluate_carry() {
     assert_eq!(two.headroom, aggregate(&v, "76/555"));
     let mut reversed = v.clone();
     reversed.entering.prior.reverse();
-    let Evaluation::Delivered(same, schedule, _) = run(&reversed, wide()).result else {
+    let Evaluation::Delivered {
+        assessment: same,
+        schedule,
+        ..
+    } = run(&reversed, wide()).result
+    else {
         panic!("reversal must deliver")
     };
     assert_eq!(schedule, down);
     assert_eq!(same.ledger, answer.ledger);
-    assert_eq!(same.after, AfterSolvency::Judged(two));
+    assert_eq!(same.admission, AfterSolvency::Judged(two));
 }
 
 // Declare one domain for every row, including those absent from both lists (´dec:pnacts:declared´).
@@ -734,7 +749,7 @@ fn evaluate_late_ratify() {
         row.value.vintage = key(Key::BOUNDARY, "past");
     }
     c.entering.prior.push(ratify);
-    let funds = &c.entering.completed[0];
+    let funds = &c.entering.gross[0];
     let mut debit = funds.amount.clone();
     debit.number = fraction("3/37");
     c.entering.prior_amounts.push(PriorAmounts {
@@ -791,12 +806,12 @@ fn pending() -> Causes {
     let mut c = handshake();
     c.entering.new_settlements.clear();
     c.entering.current.pop();
-    c.entering.completed[1].amount.number = fraction("43/37");
+    c.entering.gross[1].amount.number = fraction("43/37");
     c
 }
 
 // The second epoch of (´ex:pntrade:reply´). B writes the Ratifies f and g, and the event names f.
-fn completed(t: &Causes) -> Causes {
+fn gross(t: &Causes) -> Causes {
     let mut v = second(t);
     let now = &v.frame.current;
     let present = &mut v.present;
@@ -825,7 +840,7 @@ fn completed(t: &Causes) -> Causes {
         v.entering.current.push(reply);
     }
     v.entering.prior_amounts[1].debit.number = fraction("6/37");
-    for (row, gross) in v.entering.completed.iter_mut().zip(["160/37", "43/37"]) {
+    for (row, gross) in v.entering.gross.iter_mut().zip(["160/37", "43/37"]) {
         row.amount.number = fraction(gross);
     }
     v
@@ -839,19 +854,24 @@ fn completed(t: &Causes) -> Causes {
 #[test]
 fn evaluate_sale() -> Result<(), Fault> {
     let t = pending();
-    let v = completed(&t);
+    let v = gross(&t);
     for (input, charge, price, recipients, standings) in [
         (&t, "12/37", "3/37", "ABBA", ["1/2", "1"]),
         (&v, "6/37", "33/370", "ABBBAB", ["523/726", "173/183"]),
     ] {
         let reply = run(input, wide());
-        let Evaluation::Delivered(answer, next, record) = reply.result else {
+        let Evaluation::Delivered {
+            assessment: answer,
+            schedule: next,
+            record,
+        } = reply.result
+        else {
             panic!("sale: {:?}", reply.result)
         };
-        assert_eq!(&record.causes, input);
+        assert_eq!(&record.causes.0, input);
         assert_eq!(answer.ledger.total.charge.number, fraction(charge));
         assert_eq!(next.price.number, fraction(price));
-        let AfterSolvency::Judged(judged) = answer.after else {
+        let AfterSolvency::Judged(judged) = answer.admission else {
             panic!("funded")
         };
         let solution = judged.solution;
@@ -873,7 +893,7 @@ fn evaluate_sale() -> Result<(), Fault> {
 /// ´test:unit:evaluate-sale-signs´
 #[test]
 fn evaluate_sale_signs() -> Result<(), Fault> {
-    let v = completed(&pending());
+    let v = gross(&pending());
     for (side, expected) in [(0, "AAB"), (1, "BBB"), (2, "BBA")] {
         for column in 0..2 {
             let mut c = v.clone();

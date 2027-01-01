@@ -51,7 +51,11 @@ fn halted(id: &str, op: Operation, limits: Limits) -> (Receipt, Fault, Vec<Findi
     let (receipt, fault, findings) = match op {
         Evaluate => {
             let reply = evaluate::run(&c, limits);
-            let Evaluation::Stopped(fault, diagnostics) = reply.result else {
+            let Evaluation::Stopped {
+                fault,
+                findings: diagnostics,
+            } = reply.result
+            else {
                 panic!("{id} pays with {limits:?}")
             };
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -116,7 +120,7 @@ fn refused(id: &str, op: Operation, limits: Limits, category: Category, part: Pa
         _ => vec![],
     };
     let (receipt, fault) = stopped(id, op, limits, part, &paid);
-    assert_eq!((fault.place, fault.cause, fault.phase), (ACCOUNT, Cause::Limit, phase(op)));
+    assert_eq!((fault.place, fault.origin, fault.phase), (ACCOUNT, Origin::Limit, phase(op)));
     assert_eq!(fault.witness, None);
     asked(&receipt, &fault, category, limits)
 }
@@ -151,7 +155,7 @@ fn before_products(op: Operation) {
         let (receipt, fault, _) = halted("S9", op, limits);
         let (spent, more) = asked(&receipt, &fault, Work, limits);
         assert_eq!((spent.work + more, fault.phase), (work, phase(op)));
-        if fault.cause == Cause::Nrz {
+        if fault.origin == Origin::Backend {
             break fault.place;
         }
         assert_eq!(fault.place, ACCOUNT);
@@ -172,7 +176,10 @@ fn last_loans(whole: Usage) {
         let (receipt, fault) = stopped("S13", Check, limits, Part::Door, &[]);
         let (spent, more) = asked(&receipt, &fault, Work, limits);
         assert_eq!(spent.work + more, work + 1);
-        assert_eq!((fault.place, fault.cause, fault.phase), (place, Cause::Nrz, phase(Check)));
+        assert_eq!(
+            (fault.place, fault.origin, fault.phase),
+            (place, Origin::Backend, phase(Check))
+        );
     };
     // The row of the comparison is paid last. Its two operands cost one unit of work each after the loan.
     let (spent, more) = bytes(whole.storage - 1);
@@ -204,7 +211,10 @@ fn inside_gain(id: &str, tests: usize, op: Operation, whole: Usage) {
     let limits = Usage { work, ..AMPLE };
     let (receipt, fault) = stopped(id, op, limits, Part::Delivery, &replay::evidence(id)[..tests]);
     assert_eq!(fault.place, replay::place("Epoch.expression", None));
-    assert_eq!((fault.predicate, fault.cause, fault.phase), ("limit", Cause::Nrz, phase(op)));
+    assert_eq!(
+        (fault.predicate, fault.origin, fault.phase),
+        ("limit", Origin::Backend, phase(op))
+    );
     assert_eq!(fault.spent, receipt.usage);
     let FaultKind::ResourceExhausted(event) = fault.kind else {
         panic!("{fault:?}")

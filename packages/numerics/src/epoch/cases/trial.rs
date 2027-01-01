@@ -95,7 +95,7 @@ fn activation_rows() {
         for g in [16, 80] {
             runs.row(&format!("{half:?} Guard at {g}"), || {
                 let Reply { result, receipt } = activation(half, large, g, ROOM, 0);
-                let wrong = stop(&receipt, FaultKind::BackendFailure, EXPRESSION, "identity", Cause::Nrz);
+                let wrong = stop(&receipt, FaultKind::BackendFailure, EXPRESSION, "identity", Origin::Backend);
                 assert_eq!(result, Err(wrong));
                 assert_eq!(receipt.usage, OPENING);
             });
@@ -215,7 +215,7 @@ fn radius_rows() {
         for (name, q, people) in apart {
             runs.row(&format!("{half:?} {name}"), || {
                 let Reply { result, receipt } = recover(half, q, people, ROOM, ROOM);
-                let empty = stop(&receipt, FaultKind::BackendFailure, TRIAL, "identity", Cause::Nrz);
+                let empty = stop(&receipt, FaultKind::BackendFailure, TRIAL, "identity", Origin::Backend);
                 assert_eq!(result, Err(empty));
             });
         }

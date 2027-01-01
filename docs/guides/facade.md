@@ -47,17 +47,17 @@ fn main() {
 fn epoch(last: Option<(&Ledger, &Schedule)>) -> (Ledger, Schedule) {
     let made = evaluate(&facts(last), limits());
     let (assessment, proposed, record) = match made.result {
-        Evaluation::Delivered(a, b, c) => (a, b, c),
+        Evaluation::Delivered { assessment: a, schedule: b, record: c } => (a, b, c),
         other => panic!("{other:?}"),
     };
-    // Never pass `&record.causes` here. That would compare the record with itself.
+    // Never pass `&record.causes.0` here. That would compare the record with itself.
     let checked = check(&facts(last), &record, limits());
     let (books, people, next) = match checked.result.conclusion {
-        Conclusion::Valid(a, b, c) => (a, b, c),
+        Conclusion::Valid { ledger: a, standing: b, schedule: c } => (a, b, c),
         other => panic!("{other:?} {:?}", checked.result.findings.last()),
     };
     // Compare what came from Evaluate with what Check recovered, and drop it.
-    let AfterSolvency::Judged(gates) = &assessment.after else { panic!("no standings") };
+    let AfterSolvency::Judged(gates) = &assessment.admission else { panic!("no standings") };
     assert_eq!(assessment.ledger, *books);
     assert_eq!(gates.solution.standing, people);
     assert_eq!(proposed, next);
@@ -88,7 +88,7 @@ fn facts(last: Option<(&Ledger, &Schedule)>) -> Causes {
     };
     let mut entering = Entering {
         prior: vec![], current: vec![registration], prior_amounts: vec![],
-        completed: vec![Completed { actor: person.clone(), amount: amount("40/37") }],
+        gross: vec![Gross { actor: person.clone(), amount: amount("40/37") }],
         persistent_settlements: vec![], new_settlements: vec![],
     };
     let mut present = Present {
@@ -135,10 +135,10 @@ fn controller(now: &Key, then: &Key) -> Controller {
 }
 
 // To copy: how standings are calculated. Only the names P and X and the inner rungs are yours.
-fn standing(now: &Key) -> Profile {
+fn standing(now: &Key) -> StandingRules {
     let ratio = |n: &str| value(now, Quantity::Ratio, n);
     let families = vec![d("Registration"), d("Opinion")];
-    Profile {
+    StandingRules {
         identity: d("P"),
         masses: families.iter().map(|family| Mass {
             family: family.clone(), domain: k(Key::DOMAIN, "X"), value: ratio("1"),
@@ -169,7 +169,7 @@ fn price(at: &Key, n: &str) -> Value { value(at, Quantity::AmountPerAct(d("U")),
 fn exact(at: &Key) -> Representation {
     Representation {
         delivery: Delivery::Exact, boundary: at.clone(), unit: d("U"),
-        metric: Metric::Price, limit: price(at, "0"), endpoint: Le,
+        metric: Metric::Price, limit: price(at, "0"), relation: Le,
     }
 }
 ```
@@ -200,7 +200,7 @@ fn exact(at: &Key) -> Representation {
 
 |Mistake|Why nobody notices|Do this instead|
 |-------|------------------|---------------|
-|Check called with `record.causes`, or with causes copied from the record|The copy is compared with itself.|Build the causes from your own records.|
+|Check called with `record.causes.0`, or with causes copied from the record|The copy is compared with itself.|Build the causes from your own records.|
 |Ledger or schedule taken from Evaluate or from a page beside the record|Check sees only the causes and the record.|Carry what Valid returned. Compare every copy with it, report a difference and discard the copy (`dec:pniface:verification`).|
 |An act or a completed sale missing on both sides|Unless something refers to it, the rest is a history of its own (`tab:pntrade:refusals`).|Supply everything that the network admitted.|
 |A wrong gross or a wrong earlier date on both sides|It fits another possible history (`tab:pnsecond:variants`), (`alg:pnsecond:dates`).|Keep amounts and dates with their source.|
@@ -253,7 +253,7 @@ fn exact(at: &Key) -> Representation {
 
 |Place|Field|
 |-----|-----|
-|`Entering.F`|`entering.completed`|
+|`Entering.F`|`entering.gross`|
 |`Present.u`, `Present.w`, `Present.d`, `Present.K`|`numeraire`, `wall`, `policy` and `capacity` of `present`|
 |`Controller.full`, `Controller.next-u`, `Controller.policy`|`full_strength`, `next_numeraire` and `next_policy` of `controller`|
 |`Profile` with any field|`causes.standing` with that field|
@@ -287,7 +287,7 @@ fn exact(at: &Key) -> Representation {
 
 ## Reference · `sec:pnapi:reference`
 
-**Convention (Reading the names)** · `conv:pnapi:names` Causes, Frame, Entering and Record keep their names from (`def:pniface:subject`), (`def:pniface:record`). Frame holds the boundaries and the interpretation, Entering what comes in, history and new facts together, Present what is in force and Controller how it moves. The Profile under `standing` says how standings are calculated. It is not the Profile of a person, which is a Key with its own tag. `after` in the assessment holds what can be judged only once everybody can pay. Aids are hints that neither call reads. The Subject of a receipt names the interpretation, the settings and the boundary of the question.
+**Convention (Reading the names)** · `conv:pnapi:names` Causes, Frame, Entering and Record keep their names from (`def:pniface:subject`), (`def:pniface:record`). Frame holds the boundaries and the interpretation, Entering what comes in, history and new facts together, Present what is in force and Controller how it moves. The StandingRules under `standing` says how standings are calculated. It is not the Profile of a person, which is a Key with its own tag. `admission` in the assessment holds what can be judged only once everybody can pay. Aids are hints that neither call reads. The Subject of a receipt names the interpretation, the settings and the boundary of the question.
 
 **Convention (Construction)** · `conv:pnapi:make` All fields of the types in (`tab:pnapi:surface`) are public, and everything that Causes, Record and Limits contain can be written by hand. So Check can read a record of another implementation. Equality compares what is written and replaces no check. The fields are not listed here. (`listing:pnapi:example`) shows nearly all that a caller writes, and the code holds every one, where the compiler keeps it true. A second list would go stale with the next kind of act.
 
@@ -295,11 +295,11 @@ fn exact(at: &Key) -> Representation {
 
 |You|Types|
 |---|-----|
-|write|`Causes`, `Frame`, `Anchor`, `Named`, `Granularity`, `Entering`, `Act`, `Incidence`, `Completion`, `PriorAmounts`, `Completed`, `Settlement`, `Present`, `PriceForm`, `Controller`, `Rule`, `Relation`, `NextPolicy`, `Representation`, `Delivery`, `Grid`, `Metric`, `Profile`, `Coordinate`, `Mass`, `Value`, `Quantity`, `Fraction`, `Key`, `Limits`|
-|hand on|`Record`, `Attempt`, `Support`, `RangeSupport`, `Image`, `TrialRow`, `ZeroRow`, `Aids`|
+|write|`Causes`, `Frame`, `Anchor`, `Named`, `Granularity`, `Entering`, `Act`, `Incidence`, `Completion`, `PriorAmounts`, `Gross`, `Settlement`, `Present`, `PriceForm`, `Controller`, `Rule`, `Relation`, `NextPolicy`, `Representation`, `Delivery`, `Grid`, `Metric`, `StandingRules`, `Coordinate`, `Mass`, `Value`, `Quantity`, `Fraction`, `Key`, `Limits`|
+|hand on|`Record`, `Claimed`, `Attempt`, `Support`, `RangeSupport`, `Image`, `TrialRow`, `ZeroRow`, `Aids`|
 |decide by|`Reply`, `Evaluation`, `Judgment`, `Conclusion`, `Barrier`, `Fault`, `FaultKind`, `Exhausted`, `Category`|
 |carry on|`Ledger`, `Charge`, `AuthorColumns`, `Columns`, `Standing`, `Schedule`, `Ideal`, `InverseIdeal`|
-|look into|`Assessment`, `AfterSolvency`, `Admission`, `Solution`, `Cell`, `Source`, `Hull`, `Stamp`, `Personal`, `Thresholds`, `Benchmarks`, `Comparison`, `Tested`, `GainComparison`, `Verdict`, `Finding`, `FindingState`, `Part`, `Place`, `Projection`, `Detail`, `Witness`, `ActField`, `Evidence`, `Operand`, `DeliveryTag`, `ImageTag`, `Cause`, `Operation`, `Phase`, `Subject`, `Receipt`, `Usage`|
+|look into|`Assessment`, `AfterSolvency`, `Admission`, `Solution`, `Cell`, `Source`, `Hull`, `Stamp`, `Personal`, `Thresholds`, `Benchmarks`, `Comparison`, `Tested`, `GainComparison`, `Verdict`, `Finding`, `FindingState`, `Part`, `Place`, `Projection`, `Detail`, `Witness`, `ActField`, `Shown`, `Operand`, `DeliveryTag`, `ImageTag`, `Origin`, `Operation`, `Phase`, `Subject`, `Receipt`, `Usage`|
 
 **Convention (Room for change)** · `conv:pnapi:extend` Mark Reply `must_use` and all enums and output-only structs `non_exhaustive`. Then a new family, reason, variant or output field breaks no caller who stops at an unknown outcome and reads output fields by name. Removing or renaming a field or variant, changing its type or adding a required input field breaks callers. For an input that is intended. Whoever builds Causes learns from the compiler that another fact is needed, where a silent default would answer for them (`def:pniface:subject`). Treat an unfamiliar reason as information and never as proof. Changes of meaning and of the record’s grammar are a separate matter and need an edition of their own. Neither the version of the package nor the compiler nor the arithmetic revision selects one (`dec:pniface:versions`).
 
@@ -307,7 +307,7 @@ fn exact(at: &Key) -> Representation {
 
 **Procedure (One path in)** · `alg:pnapi:entry` Re-export the listed types one by one from private modules, without a glob. Each public function hands its arguments to `run` of its module and transfers Limits field by field. Do no work on the inputs outside the account. In particular do not sort, filter acts, cap references or test the settings in a common constructor. That could lose a lawful second reference or make both routes accept the same wrong rule (`arg:pniface:independence`). Leave checked values, field walkers, Key tests, accounts, arithmetic questions, choices and probes private (`tab:pnfirst:exports`). On the crate page show the two functions, the outcomes, the example and the supported pair of editions (`dec:pniface:versions`).
 
-**Convention (What changes on the way out)** · `conv:pnapi:changes` Publish the types of (`tab:pnapi:surface`) with the fields, derived traits and tag constants that they have in `epoch/values.rs` and `epoch/account.rs`, and change only this. Within becomes ActField, because it points into an act. Shown becomes Evidence, because it gives the grounds of a refusal. The cause Nrz becomes Backend, so that nobody takes it for the revision named in the receipt. Limits becomes a type of its own with the three fields of Usage. Receipt gains `cause`, which is absent without a fault, and the texts `package` and `tariff`, and its `implementation` becomes optional (`alg:pnapi:stamp`). Give every type and field a sentence of documentation.
+**Convention (What changes on the way out)** · `conv:pnapi:changes` Publish the types of (`tab:pnapi:surface`) with the fields, derived traits and tag constants that they have in `epoch/values.rs` and `epoch/account.rs`, and change only this. Within becomes ActField because it points into an act. Shown keeps its name because the Evidence tag and the evidence in a finding already carry distinct meanings. Origin names the source of a fault and Backend distinguishes an arithmetic failure from the revision on the receipt. Limits becomes a type of its own with the three fields of Usage. Receipt gains `origin`, which is absent without a fault, and the texts `package` and `tariff`, and its `implementation` becomes optional (`alg:pnapi:stamp`). Give every type and field a sentence of documentation.
 
 **Procedure (Take the fault codes along)** · `alg:pnapi:private` Producer and verifier take `fault_class` and `FaultClass` from `crate::backend`, which belongs to the old calculation. Move both into `epoch/arithmetic` beside the two halves, and let `backend` take them from there as long as it exists. Do not simply drop them, although all three arms in each half continue in the same way. They name every fault code of the dependency. Without them one arm would answer for every Invalid and every Exhausted, and a code added by another pin would get the same answer unseen. That does not meet (`inv:dependency:admitted-pin`), (`arg:pnextract:remainder`). Each half keeps its own translation (`dec:pninside:fault`), and the old calculation and its comparisons stay as they are (`dec:pniface:facade`).
 
@@ -317,15 +317,15 @@ fn exact(at: &Key) -> Representation {
 
 **Verification (Before use)** · `verif:pnapi:settings` The declarations above are rational and have one domain. Before anybody relies on the input types, write the network’s own domain weights, integral quantum, rounding and price grid into them and see what does not fit (`def:pniface:declarations`), (`open:pnfirst:later`). A declaration that can be written need not be supported. Repeat the example with the network’s declarations and measure its bills anew. This admits no reader for documents (`req:pniface:document`), (`req:pniface:decoder`).
 
-**Proposal (Before anybody depends on the names)** · `proposal:pnapi:surface` Three changes are cheap before the first release and break every caller afterwards. First, give the record’s copy of the causes a type of its own, `Claimed`, with one public field and no dereference. Then `check(&record.causes, …)` no longer compiles. Today it does, because the copy and the facts have the same type. This costs about fifteen lines and a step at each place that reads the copy, and somebody can still unwrap it on purpose. Second, give Valid, Delivered, Stopped, Undelivered and Allocation named fields and mark these variants `non_exhaustive`, because one more part in a tuple breaks every match. Third, let places use the names of the fields, so that (`tab:pnapi:fields`) becomes unnecessary, and keep the plain words of (`tab:pnapi:reasons`) in the code as the text of each reason. Until this is decided the types above hold as they are.
+**Convention (Independent facts and extensible answers)** · `conv:pnapi:copy` The copy is a Claimed tuple struct with one field and no dereference. This makes a caller select the copy deliberately to compare a record with itself. Valid, Delivered, Stopped, Undelivered and Allocation have named fields so that callers can match the parts they need. Places follow field names so that a reader can locate the refusal directly. Each reason has its own sentence in the code.
 
 **Table (Building the calls)** · `tab:pnapi:pieces` The sizes estimate changed Rust lines with documentation and tests. The first four rows need nothing from the network and can go beside the last kinds of acts. The first touches the files of both routes, so do it in one go. Publish the two functions together (`dec:pniface:facade`).
 
 |Piece|Where|Lines|Needs|
 |-----|-----|-----|-----|
-|Visibility, names and a sentence for every field|`epoch/values.rs`, `epoch/account.rs`, places in `epoch/leaves.rs`|350–500|a decision on (`proposal:pnapi:surface`)|
+|Names and a sentence for every field|`epoch/values.rs`, `epoch/account.rs`, places in `epoch/leaves.rs`|350–500|(`conv:pnapi:copy`)|
 |Limits of their own type, receipt with stamps, opening|`Limits`, `Receipt` and `open` in `epoch/account.rs`|180–260|—|
 |Fault codes of the dependency|`fault_class`, `FaultClass` and their two imports|20–60|—|
 |Records written by hand, refusals and every class of fault|cases under `epoch/cases` against both `run`|350–500|—|
-|`evaluate` and `check`, re-exports, crate page, boundary|`lib.rs` and doctests|250–400|the rows above|
+|Visibility, `non_exhaustive`, `evaluate` and `check`, re-exports, crate page, boundary|`lib.rs` and doctests|250–400|the rows above|
 |Rehearsal with the network’s declarations|the example with other settings, and its bills|100–180|the network’s settings and both calls|

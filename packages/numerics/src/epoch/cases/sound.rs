@@ -66,15 +66,15 @@ pub(super) fn change(c: &mut Causes, id: &str) {
 pub(super) fn change_record(r: &mut Record, id: &str) {
     match id {
         "V27" => {
-            r.causes.standing.families.reverse();
-            r.causes.standing.coordinates.reverse();
+            r.causes.0.standing.families.reverse();
+            r.causes.0.standing.coordinates.reverse();
         }
-        "V29" => r.causes.standing.weights.reverse(),
-        "V16" => r.causes.controller.rules.reverse(),
-        "V17" => r.causes.standing.thresholds.reverse(),
-        "V18" => r.causes.standing.masses.reverse(),
+        "V29" => r.causes.0.standing.weights.reverse(),
+        "V16" => r.causes.0.controller.rules.reverse(),
+        "V17" => r.causes.0.standing.thresholds.reverse(),
+        "V18" => r.causes.0.standing.masses.reverse(),
         "V19" => r.aids = Aids(Some(vec![vec![255, 0]])),
-        "V20" => r.attempts[0].mc = exact(ratio("0", &r.causes.frame.current)),
+        "V20" => r.attempts[0].support = exact(ratio("0", &r.causes.0.frame.current)),
         "V21" => range(r, "0", "2"),
         "V22" => range(r, "-1", "1"),
         "V23" => range(r, "0", "3/2"),
@@ -82,7 +82,7 @@ pub(super) fn change_record(r: &mut Record, id: &str) {
     }
 }
 pub(super) fn range(r: &mut Record, low: &str, high: &str) {
-    let Support::Range(b) = &mut r.attempts[0].mc else {
+    let Support::Range(b) = &mut r.attempts[0].support else {
         panic!("range required")
     };
     b.lower = fraction(low);
@@ -144,11 +144,21 @@ fn cases_handoff() {
         trials.row(&format!("{id} replay"), || {
             let (c, _) = variant(id);
             let answer = evaluate::run(&c, AMPLE);
-            let Evaluation::Delivered(assessment, schedule, output) = answer.result else {
+            let Evaluation::Delivered {
+                assessment,
+                schedule,
+                record: output,
+            } = answer.result
+            else {
                 panic!("expected delivery for replay")
             };
             let checked = check::run(&c, &output, AMPLE);
-            let Conclusion::Valid(ledger, standing, recovered) = checked.result.conclusion else {
+            let Conclusion::Valid {
+                ledger,
+                standing,
+                schedule: recovered,
+            } = checked.result.conclusion
+            else {
                 panic!("delivered record did not verify")
             };
             assert!(standing.is_empty(), "unexpected standing");
@@ -210,11 +220,21 @@ fn cases_display() {
         runs.row(&format!("{id} Check {field}"), || {
             let answer = check::run(&c, &r, AMPLE);
             verify_check(&c, &r, delivered(), &answer);
-            let Conclusion::Valid(ledger, standing, schedule) = answer.result.conclusion else {
+            let Conclusion::Valid {
+                ledger,
+                standing,
+                schedule,
+            } = answer.result.conclusion
+            else {
                 panic!("expected valid B")
             };
             assert!(standing.is_empty(), "unexpected standing");
-            let Evaluation::Delivered(mut assessment, mut advertised, emitted) = evaluate::run(&c, AMPLE).result else {
+            let Evaluation::Delivered {
+                mut assessment,
+                schedule: mut advertised,
+                record: emitted,
+            } = evaluate::run(&c, AMPLE).result
+            else {
                 panic!("expected delivery")
             };
             assert_eq!(*emitted, r);

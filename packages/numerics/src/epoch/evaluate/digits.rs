@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 use std::cmp::Ordering::{Equal, Greater, Less};
 
-use super::super::values::{Cause, Pair};
+use super::super::values::{Origin, Pair};
 use super::producer::{self, Number, order};
 use super::{Account, Epoch, Fault, FaultKind, Place, place};
 
@@ -226,7 +226,7 @@ fn round(a: &mut Account, p: &mut Powers, bits: i32, x: &Number, upper: bool) ->
     let least = p.get(a, -4095)?;
     if order(AT, x, &least, a)? == Less {
         return Err(Fault {
-            cause: Cause::Nrz,
+            origin: Origin::Backend,
             ..a.fault(FaultKind::Unsupported, AT, "size")
         });
     }
@@ -405,8 +405,8 @@ mod tests {
         assert_eq!(most.upper.0, multiple(9, 4092));
         let refused = enclose(&mut a, &mut p, 4, (&zero, &below)).err().unwrap();
         assert_eq!(
-            (refused.kind, refused.cause, refused.predicate),
-            (FaultKind::Unsupported, Cause::Nrz, "size")
+            (refused.kind, refused.origin, refused.predicate),
+            (FaultKind::Unsupported, Origin::Backend, "size")
         );
     }
 }

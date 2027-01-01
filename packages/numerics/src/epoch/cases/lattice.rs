@@ -33,7 +33,7 @@ type Row = (&'static str, fn(&mut Causes), &'static str, Why, &'static str);
 #[rustfmt::skip]
 const LADDER: &[Row] = &[
     ("LadderKind", |c| now(c).selection.tag = 1, "Present.representation.selection", Why::KnownKind, "nearest"),
-    ("LadderRelation", |c| c.controller.next_representation.endpoint = Relation::Less, "Controller.next-representation", Why::Relation, "<"),
+    ("LadderRelation", |c| c.controller.next_representation.relation = Relation::Less, "Controller.next-representation", Why::Relation, "<"),
     // Only the copy has this mistake, and Evaluate answers like the next row.
     ("LadderCopy", |_| {}, "Present.representation.origin", Why::Copy, "1/1000 3/1000"),
     ("LadderSpelling", |c| next(c).origin.number = fraction("00"), "Controller.next-representation.origin", Why::Spelling, "00"),
@@ -49,7 +49,7 @@ const ALONE: &[Row] = &[
     ("NowMinus", |c| now(c).quantum.number = fraction("-1/500"), "Present.representation.quantum", Why::Positive, ""),
     ("NextZero", |c| next(c).quantum.number = fraction("0"), "Controller.next-representation.quantum", Why::Positive, ""),
     ("NextHalf", |c| c.controller.next_representation.limit.number = fraction("1/1000"), "Controller.next-representation.limit", Why::Setting, ""),
-    ("NowStrict", |c| c.present.representation.endpoint = Relation::Less, "Present.representation", Why::Relation, "<"),
+    ("NowStrict", |c| c.present.representation.relation = Relation::Less, "Present.representation", Why::Relation, "<"),
     ("NowSelection", |c| now(c).selection = name("wall-then-lower"), "Present.representation.selection", Why::Name, "wall-then-lower"),
     ("NowTie", |c| now(c).tie = name("nearest"), "Present.representation.tie", Why::Name, "nearest"),
     ("NextSelection", |c| next(c).selection = name("wall-then-lower"), "Controller.next-representation.selection", Why::Name, "wall-then-lower"),
@@ -118,27 +118,31 @@ fn refusal(rows: &[Row]) {
     }
     let mut r = record(&c);
     if rows.iter().any(|row| row.0 == "LadderCopy") {
-        now(&mut r.causes).origin.number = fraction("3/1000");
+        now(&mut r.causes.0).origin.number = fraction("3/1000");
     }
     let (_, _, field, why, text) = rows[0];
-    let cause = if matches!(why, Why::Size) { Cause::Nrz } else { Cause::Input };
+    let origin = if matches!(why, Why::Size) {
+        Origin::Backend
+    } else {
+        Origin::Input
+    };
 
     let (_, _, seen, reason, shown) = if matches!(why, Why::Copy) { rows[1] } else { rows[0] };
     let e = expect(seen, None, reason);
     let reply = evaluate::run(&c, AMPLE);
     verify_eval(&c, e, &reply);
-    let Evaluation::Stopped(fault, _) = reply.result else {
+    let Evaluation::Stopped { fault, .. } = reply.result else {
         unreachable!()
     };
     let compared = verdict::rejected_test(&c, e).map(|failed| Shown::Compared(vec![failed]));
     let shown = operands(reason, shown).or(compared).map(witness);
-    assert_eq!((fault.cause, fault.witness), (cause, shown));
+    assert_eq!((fault.origin, fault.witness), (origin, shown));
 
     let e = expect(field, None, why);
     let reply = check::run(&c, &r, AMPLE);
     verify_check(&c, &r, e, &reply);
     if let Conclusion::NotEstablished(fault) = reply.result.conclusion {
-        assert_eq!((fault.cause, fault.witness), (cause, None));
+        assert_eq!((fault.origin, fault.witness), (origin, None));
     }
     let last = reply.result.findings.last().expect("the refusal");
     let detail = operands(why, text).map(|shown| Detail::Refusal(witness(shown)));
@@ -182,7 +186,7 @@ const FIELDS: &[Difference] = &[
     ("Unit", |c| c.present.representation.unit = name("V"), "Present.representation.unit", || ["U", "V"].map(|n| Operand::Key(name(n)))),
     ("Metric", |c| c.present.representation.metric = Metric::Wall, "Present.representation", || [Metric::Price, Metric::Wall].map(Operand::Metric)),
     ("Limit", |c| c.present.representation.limit.number = fraction("1/250"), "Present.representation.limit", || ["1/500", "1/250"].map(amount)),
-    ("Relation", |c| c.present.representation.endpoint = Relation::Less, "Present.representation", || [Relation::LessEqual, Relation::Less].map(Operand::Relation)),
+    ("Relation", |c| c.present.representation.relation = Relation::Less, "Present.representation", || [Relation::LessEqual, Relation::Less].map(Operand::Relation)),
     ("Origin", |c| now(c).origin.number = fraction("1/500"), "Present.representation.origin", || ["0", "1/500"].map(amount)),
     ("Quantum", |c| now(c).quantum.number = fraction("1/1000"), "Present.representation.quantum", || ["1/500", "1/1000"].map(amount)),
     ("Selection", |c| now(c).selection = name("wall-then-lower"), "Present.representation.selection", || ["nearest", "wall-then-lower"].map(|n| Operand::Key(name(n)))),
@@ -205,7 +209,7 @@ fn binding(rows: &[Difference]) {
     let c = epoch(HOLD, [&GRID, &later]);
     let mut r = record(&c);
     for (_, change, ..) in rows {
-        change(&mut r.causes);
+        change(&mut r.causes.0);
     }
     let reply = check::run(&c, &r, AMPLE);
     verify_check(&c, &r, expect(field, None, Why::Copy), &reply);

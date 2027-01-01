@@ -57,7 +57,7 @@ pub(super) fn numbers(id: &str) -> Option<Numbers> {
 /// What a row changes in its parent. Amounts, capacity and policy stand in its books.
 pub(super) fn edit(id: &str, c: &mut Causes) {
     let Some(data) = numbers(id) else { return };
-    c.entering.completed = data.people.iter().map(|p| gross(p.who, p.books[0])).collect();
+    c.entering.gross = data.people.iter().map(|p| gross(p.who, p.books[0])).collect();
     c.present.capacity.number = fraction(data.capacity);
     c.present.policy.number = fraction(data.policy);
     match id {

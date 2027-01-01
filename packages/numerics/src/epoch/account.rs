@@ -4,7 +4,7 @@
 use std::mem::{size_of, size_of_val};
 
 use super::values::{
-    Category, Cause, Exhausted, Fault, FaultKind, Fraction, Key, Operation, Place, Projection, Quantity, Subject, Value,
+    Category, Exhausted, Fault, FaultKind, Fraction, Key, Operation, Origin, Place, Projection, Quantity, Subject, Value,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -199,11 +199,11 @@ impl Account {
 
     /// Name the question once the caller's causes are imported and before any of them is tested.
     /// Every later refusal then carries it, and an earlier stop has none (´alg:pnfirst:account´).
-    pub fn subject(&mut self, interpretation: &Key, profile: &Key, current: &Key) -> Result<(), Fault> {
+    pub fn subject(&mut self, interpretation: &Key, standing_rules: &Key, current: &Key) -> Result<(), Fault> {
         self.row::<Subject>()?;
         self.subject = Some(Subject {
             interpretation: self.keep(interpretation)?,
-            profile: self.keep(profile)?,
+            standing_rules: self.keep(standing_rules)?,
             current: self.keep(current)?,
         });
         Ok(())
@@ -244,10 +244,10 @@ impl Account {
     }
 
     pub fn fault(&self, kind: FaultKind, place: Place, predicate: &'static str) -> Fault {
-        let cause = match kind {
-            FaultKind::ResourceExhausted(_) | FaultKind::PrecisionExhausted(_) => Cause::Limit,
-            FaultKind::Interrupted | FaultKind::BackendFailure => Cause::Nrz,
-            FaultKind::InvalidRequest | FaultKind::Unsupported | FaultKind::PremiseNotEstablished => Cause::Input,
+        let origin = match kind {
+            FaultKind::ResourceExhausted(_) | FaultKind::PrecisionExhausted(_) => Origin::Limit,
+            FaultKind::Interrupted | FaultKind::BackendFailure => Origin::Backend,
+            FaultKind::InvalidRequest | FaultKind::Unsupported | FaultKind::PremiseNotEstablished => Origin::Input,
         };
         Fault {
             witness: None,
@@ -256,13 +256,13 @@ impl Account {
             place,
             predicate,
             phase: self.phase,
-            cause,
+            origin,
             spent: self.total,
             child_work: self.child_work,
         }
     }
 
-    /// A deferred fault keeps its cause and reports the spend when the pass stops (´rule:pnfirst:competing´).
+    /// A deferred fault keeps its origin and reports the spend when the pass stops (´rule:pnfirst:competing´).
     pub(super) fn at_stop(&self, fault: Fault) -> Fault {
         Fault {
             spent: self.total,
@@ -362,7 +362,7 @@ impl Account {
             requested: needed.saturating_sub(child_used),
         });
         Fault {
-            cause: Cause::Nrz,
+            origin: Origin::Backend,
             ..self.fault(kind, place, "limit")
         }
     }

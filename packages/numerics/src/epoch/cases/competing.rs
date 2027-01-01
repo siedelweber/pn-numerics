@@ -54,7 +54,7 @@ type Replay = (&'static str, fn(&mut Record), Expect);
 
 #[rustfmt::skip]
 const COPY: &[Replay] = &[
-    ("E14", |r| { r.attempts[0].rung.boundary.tag = 9; r.causes.controller.law = key(7, "Other"); },
+    ("E14", |r| { r.attempts[0].rung.boundary.tag = 9; r.causes.0.controller.law = key(7, "Other"); },
         expect("Record.attempts.rung", Some(0), UnknownKind)),
     ("E16", |r| interval(r, "2/2"), expect("Record.attempts.support.high", Some(0), AttemptSpelling)),
     ("E17", |r| interval(r, "0"), LOW),
@@ -68,7 +68,7 @@ const COPY: &[Replay] = &[
 // The attempt keeps the dates of B, also where the caller's boundary has another kind.
 fn hand(c: &Causes) -> Record {
     Record {
-        causes: c.clone(),
+        causes: crate::epoch::values::Claimed(c.clone()),
         ..record(&base())
     }
 }
@@ -104,7 +104,7 @@ fn case(runs: &mut Runs, id: &str, c: &Causes, r: &Record, eval: Expect, check: 
     let caller = if id == "E13" { "J15" } else { id };
     let witness = |id: &str| shown(id).map(|shown| Witness { within: None, shown });
     runs.row(&format!("{id} evidence"), || {
-        if let Evaluation::Stopped(fault, _) = evaluate::run(c, AMPLE).result {
+        if let Evaluation::Stopped { fault, .. } = evaluate::run(c, AMPLE).result {
             assert_eq!(fault.witness.map(|w| *w), witness(caller));
         }
         if let Some(w) = witness(id) {

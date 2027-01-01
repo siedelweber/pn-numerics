@@ -24,7 +24,7 @@ pub(super) fn groups(c: &Causes, want: &[Cell]) {
 fn second(acts: Vec<Act>) -> Causes {
     let mut c = now();
     c.present.capacity = count("4");
-    c.entering.completed[1] = gross("B", "80/37");
+    c.entering.gross[1] = gross("B", "80/37");
     c.entering.current.truncate(2);
     c.entering.current.extend(acts);
     let d = c.entering.current.remove(3);
@@ -89,7 +89,7 @@ fn act_folds() {
             let (three, by_b) = (acts.len() == 3, acts[1].author == actor("B"));
             let mut c = second(acts);
             if !by_b {
-                c.entering.completed[0] = gross("A", "40/37");
+                c.entering.gross[0] = gross("A", "40/37");
             }
             let mut want = roots();
             want.extend(cells);

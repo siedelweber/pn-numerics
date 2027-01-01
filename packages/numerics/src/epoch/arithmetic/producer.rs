@@ -11,7 +11,7 @@ use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
     leaves::place,
-    values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Pair, Place, Projection, Quantity, Question, Value},
+    values::{Fault, FaultKind, Fraction, Goal, Node, Origin, Pair, Place, Projection, Quantity, Question, Value},
 };
 use nrz_cas::{
     Cas, Fault as NrzFault, FaultKind as NrzCause, Handle, Location, Rational, Reference,
@@ -102,7 +102,7 @@ pub(crate) fn nrz_fault(place: Place, account: &Account, fault: NrzFault, used: 
             }
         },
     };
-    result.cause = Cause::Nrz;
+    result.origin = Origin::Backend;
     result
 }
 
@@ -331,7 +331,7 @@ impl Stop {
             Self::Identity => account.fault(FaultKind::BackendFailure, EXPRESSION, "identity"),
             Self::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, "nrz refusal"),
             Self::Unsupported => Fault {
-                cause: Cause::Nrz,
+                origin: Origin::Backend,
                 ..account.fault(FaultKind::Unsupported, EXPRESSION, "nrz refusal")
             },
             Self::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, "precision"),
@@ -981,8 +981,8 @@ mod tests {
         assert_eq!(receipt.usage.work - receipt.child_work, 28 + 27);
         let fault = gain(&wall, 48, &mut ample(bytes - 1)).unwrap_err();
         assert_eq!(
-            (fault.place.field, fault.predicate, fault.cause),
-            ("account", "limit", Cause::Limit)
+            (fault.place.field, fault.predicate, fault.origin),
+            ("account", "limit", Origin::Limit)
         );
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 1, 28));
     }
@@ -1006,8 +1006,8 @@ mod tests {
         assert_eq!(receipt.usage.work - receipt.child_work, 25 + 24);
         let fault = activation(&one, 48, &mut ample(bytes - 1)).unwrap_err();
         assert_eq!(
-            (fault.place.field, fault.predicate, fault.cause),
-            ("account", "limit", Cause::Limit)
+            (fault.place.field, fault.predicate, fault.origin),
+            ("account", "limit", Origin::Limit)
         );
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 3, 25));
     }
@@ -1024,8 +1024,8 @@ mod tests {
         assert_eq!(fault, a.fault(FaultKind::BackendFailure, EXPRESSION, "identity"));
         let fault = activation(&one, 48, &mut a).unwrap_err();
         assert_eq!(
-            (fault.place.field, fault.cause, fault.spent),
-            ("account", Cause::Limit, Usage::default())
+            (fault.place.field, fault.origin, fault.spent),
+            ("account", Origin::Limit, Usage::default())
         );
     }
 
@@ -1043,8 +1043,8 @@ mod tests {
         assert_eq!(account.usage(), Usage::default());
         let paid = gain(&one, 48, &mut account).unwrap_err();
         assert_eq!(
-            (paid.place.field, paid.cause, paid.predicate),
-            ("account", Cause::Limit, "limit")
+            (paid.place.field, paid.origin, paid.predicate),
+            ("account", Origin::Limit, "limit")
         );
         assert!(paid.child_work > 0);
         assert_eq!(paid.spent.work, paid.child_work);

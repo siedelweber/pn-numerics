@@ -33,7 +33,7 @@ pub(super) fn parent(id: &str) -> &'static str {
 
 fn gross_of(c: &mut Causes, who: &str, n: &str) {
     c.entering
-        .completed
+        .gross
         .iter_mut()
         .find(|f| f.actor == actor(who))
         .unwrap()
@@ -44,7 +44,7 @@ fn gross_of(c: &mut Causes, who: &str, n: &str) {
 fn extra(c: &mut Causes, id: &str, who: &str, p: &str, n: &str) {
     c.entering.current.push(registration(id, who, p));
     c.frame.anchors.push(anchor(who, p, id));
-    c.entering.completed.push(gross(who, n));
+    c.entering.gross.push(gross(who, n));
 }
 
 fn first_and_second(c: &mut Causes, a: &str, b: &str) {
@@ -55,7 +55,7 @@ fn first_and_second(c: &mut Causes, a: &str, b: &str) {
 fn reverse_maps(c: &mut Causes) {
     c.entering.current.reverse();
     c.frame.anchors.reverse();
-    c.entering.completed.reverse();
+    c.entering.gross.reverse();
     let row = member(c, "c");
     row.mandatory.reverse();
     row.act_references.reverse();
@@ -66,9 +66,9 @@ pub(super) fn sides(id: &str, r: &mut Record) {
     let [lower, upper] = write::support(id);
     sound::range(r, lower, upper);
     r.image = whole::image(id);
-    let c = &mut r.causes;
+    let c = &mut r.causes.0;
     match id {
-        _ if declared::own(id) => r.attempts[0].mc = write::fresh(id, Operation::Evaluate).expect("an open hull"),
+        _ if declared::own(id) => r.attempts[0].support = write::fresh(id, Operation::Evaluate).expect("an open hull"),
         "Twice" => evidence::repeat(r),
         "Q8" => reverse_maps(c),
         "Q22" => {
@@ -79,7 +79,7 @@ pub(super) fn sides(id: &str, r: &mut Record) {
         "H-P10" | "Q30" | "NoAttempt" => r.attempts.clear(),
         "Q31" => {
             order(c, &["a", "b", "c"]);
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
             c.frame.anchors.reverse();
             member(c, "c").mandatory.reverse();
         }
@@ -90,7 +90,7 @@ pub(super) fn sides(id: &str, r: &mut Record) {
 /// A row with the numbers of `write::terms`, whose Representations may be declared anew.
 fn delivery(id: &str, [wall, price, u, next, policy, _]: [&str; 6], c: &mut Causes) {
     if id == "DownToGrid" {
-        c.entering.completed.reverse();
+        c.entering.gross.reverse();
     }
     if id == "WallFloorCoin" {
         // Everything is exchanged, but A still stands first in F.
@@ -98,7 +98,7 @@ fn delivery(id: &str, [wall, price, u, next, policy, _]: [&str; 6], c: &mut Caus
         profiles(c, &["PB", "PA"]);
         writer(c, "c", "B");
         target(c, "c", "PA");
-        c.entering.completed.reverse();
+        c.entering.gross.reverse();
     }
     let data = write_books::numbers(id);
     first_and_second(c, data.people[0].books[0], data.people[1].books[0]);
@@ -142,7 +142,7 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
             first_and_second(c, "160/37", "80/37");
             c.present.capacity.number = fraction("8");
             c.entering.current.reverse();
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
             c.frame.anchors.swap(0, 1);
             c.frame.anchors.swap(2, 3);
         }
@@ -155,14 +155,14 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
             gross_of(c, "A", "160/37");
             c.present.capacity.number = fraction("5");
             order(c, &["e", "d", "b", "a", "c"]);
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
         }
         "Q5" => gross_of(c, "A", "6/37"),
         "Q6" | "Q13" | "HalfEmission" => gross_of(c, "A", "9/37"),
         "Q7" => {
             opinion(c, "c", "B", "PA", "1/2", "1/3");
             gross_of(c, "B", "6/37");
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
         }
         "Q8" => first_and_second(c, "9/37", "9/74"),
         "Q9" => gross_of(c, "B", "3/37"),
@@ -187,7 +187,7 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
             supplied(c).number = fraction("6/37");
             first_and_second(c, "160/37", "80/37");
             order(c, &["b", "c", "a"]);
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
         }
         _ => network(id, c),
     }
@@ -212,7 +212,7 @@ fn network(id: &str, c: &mut Causes) {
             first_and_second(c, "80/37", "77/37");
             gross_of(c, "C", "228/37");
             c.entering.current.reverse();
-            c.entering.completed.rotate_left(1);
+            c.entering.gross.rotate_left(1);
             c.frame.anchors.rotate_right(1);
         }
         "Q16" => {
@@ -220,11 +220,11 @@ fn network(id: &str, c: &mut Causes) {
             first_and_second(c, "120/37", "77/37");
             gross_of(c, "C", "114/37");
             c.entering.current.reverse();
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
             c.frame.anchors.rotate_left(1);
         }
         "Q17" => {
-            for x in &mut c.entering.completed {
+            for x in &mut c.entering.gross {
                 exchange(&mut x.actor);
             }
             for a in &mut c.frame.anchors {
@@ -241,7 +241,7 @@ fn network(id: &str, c: &mut Causes) {
             gross_of(c, "C", "228/37");
             c.present.capacity.number = fraction("6");
             c.entering.current.reverse();
-            c.entering.completed.swap(0, 1);
+            c.entering.gross.swap(0, 1);
             c.frame.anchors.reverse();
         }
         "Q33" => {
@@ -287,7 +287,7 @@ fn competing(id: &str, c: &mut Causes) {
             opinion(c, "f", "B", "PA", NEIGHBOR, "0");
             c.present.capacity.number = fraction("6");
             order(c, &["f", "d", "e", "b", "a", "c"]);
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
             c.frame.anchors.reverse();
         }
         "Q24" => {
@@ -303,7 +303,7 @@ fn competing(id: &str, c: &mut Causes) {
                 target(c, "d", "PC");
                 c.present.capacity.number = fraction("6");
             } else {
-                c.entering.completed.reverse();
+                c.entering.gross.reverse();
             }
             opinion(c, "e", "A", "PB", SMALL, "0");
             opinion(c, "f", "A", "PB", NEIGHBOR, "0");
@@ -338,7 +338,7 @@ fn verdicts(id: &str, c: &mut Causes) {
             c.present.capacity.number = fraction("5");
             c.present.policy.number = fraction("1/20");
             c.entering.current.reverse();
-            c.entering.completed.rotate_left(1);
+            c.entering.gross.rotate_left(1);
         }
         "TrialFirst" => {
             gross_of(c, "B", "363/370");

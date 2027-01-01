@@ -4,8 +4,9 @@ use super::{
     account::{Account, Limits, Measure, Phase, Usage, Walk},
     arithmetic::{producer, verifier},
     values::{
-        Attempt, Category, Cause, Comparison, Difference, Exhausted, Fault, FaultKind, Fraction, GainComparison, Goal, Key, Node,
-        Operation, Pair, Place, Power, Projection, Quantity, Question, RangeSupport, Relation, Support, Value, Verdict, rows,
+        Attempt, Category, Comparison, Difference, Exhausted, Fault, FaultKind, Fraction, GainComparison, Goal, Key, Node,
+        Operation, Origin, Pair, Place, Power, Projection, Quantity, Question, RangeSupport, Relation, Support, Value, Verdict,
+        rows,
     },
 };
 use std::{cmp::Ordering, mem::size_of};
@@ -255,7 +256,7 @@ fn ground_attempt_tariff() {
     let bound = byte_key(Key::BOUNDARY, b'b');
     let attempt = Attempt {
         rung: count("1"),
-        mc: Support::Range(Box::new(RangeSupport {
+        support: Support::Range(Box::new(RangeSupport {
             quantity: Quantity::Ratio,
             boundary: bound.clone(),
             vintage: bound,
@@ -367,7 +368,7 @@ fn ground_loan() {
         assert!(
             matches!(fault.kind, FaultKind::ResourceExhausted(Exhausted { category: Category::Work, limit: found, .. }) if found == limit)
         );
-        assert_eq!(fault.cause, Cause::Nrz);
+        assert_eq!(fault.origin, Origin::Backend);
         assert_eq!(fault.operation, operation);
         assert_eq!(fault.place, WALL);
         assert!(fault.child_work > 0);
@@ -663,7 +664,7 @@ fn ground_cumulative_child_work() {
             ..
         })
     ));
-    assert_eq!(fault.cause, Cause::Nrz);
+    assert_eq!(fault.origin, Origin::Backend);
     assert_eq!(fault.child_work, fault.spent.work - 1);
     assert_eq!(fault.child_work, short.usage().work - 1);
 }
@@ -676,21 +677,21 @@ fn ground_cumulative_child_work() {
 fn ground_empty_fixture() {
     let causes = super::fixtures::empty_causes();
     let record = super::fixtures::empty_record(&causes);
-    assert_eq!(record.causes, causes);
+    assert_eq!(record.causes.0, causes);
     assert_eq!(causes.standing.families.len(), 2);
     assert_eq!(causes.standing.coordinates.len(), 2);
     assert_eq!(record.attempts.len(), 1);
     let mut account = ample(Operation::Check);
     account.import(&causes).unwrap();
     account.import(&record).unwrap();
-    assert!(account.same(&record.causes, &causes).unwrap());
+    assert!(account.same(&record.causes.0, &causes).unwrap());
     let subject = super::values::Subject {
         interpretation: causes.frame.interpretation.clone(),
-        profile: causes.standing.identity.clone(),
+        standing_rules: causes.standing.identity.clone(),
         current: causes.frame.current.clone(),
     };
     account
-        .subject(&subject.interpretation, &subject.profile, &subject.current)
+        .subject(&subject.interpretation, &subject.standing_rules, &subject.current)
         .unwrap();
     assert_eq!(account.reply(()).receipt.subject, Some(subject));
 }
@@ -715,7 +716,7 @@ fn node_tags_keep_gap() {
         };
         let mut c = base();
         c.frame.successor.tag = tag;
-        let Evaluation::Stopped(fault, _) = evaluate::run(&c, AMPLE).result else {
+        let Evaluation::Stopped { fault, .. } = evaluate::run(&c, AMPLE).result else {
             panic!("Evaluate accepted a successor with tag {tag}");
         };
         assert_eq!((fault.kind, fault.predicate), (kind, "kind"), "tag {tag}");
@@ -1232,31 +1233,34 @@ fn ground_scratch() {
 fn empty_answers_preserve_empty_associations() {
     use super::{check, evaluate, values::Evaluation};
     let c = base();
-    let Evaluation::Delivered(answer, _, _) = evaluate::run(&c, AMPLE).result else {
+    let Evaluation::Delivered { assessment: answer, .. } = evaluate::run(&c, AMPLE).result else {
         panic!("no assessment");
     };
-    let super::values::AfterSolvency::Judged(after) = &answer.after else {
+    let super::values::AfterSolvency::Judged(admission) = &answer.admission else {
         panic!("empty assessment missing admission");
     };
     assert!(answer.ledger.acts.is_empty(), "unexpected charges");
     assert!(answer.ledger.authors.is_empty(), "unexpected accounts");
     assert!(answer.solvency.is_empty(), "unexpected solvency");
     assert!(answer.balances.is_empty(), "unexpected balances");
-    assert!(after.thresholds.is_empty(), "unexpected thresholds");
-    assert!(after.solution.sources.is_empty(), "unexpected sources");
-    assert!(after.solution.cells.is_empty(), "unexpected cells");
-    assert!(after.solution.hulls.is_empty(), "unexpected hulls");
-    assert!(after.solution.standing.is_empty(), "unexpected standing");
-    assert!(after.stamps.is_empty(), "unexpected stamps");
-    assert!(after.safety.is_empty(), "unexpected writers");
+    assert!(admission.thresholds.is_empty(), "unexpected thresholds");
+    assert!(admission.solution.sources.is_empty(), "unexpected sources");
+    assert!(admission.solution.cells.is_empty(), "unexpected cells");
+    assert!(admission.solution.hulls.is_empty(), "unexpected hulls");
+    assert!(admission.solution.standing.is_empty(), "unexpected standing");
+    assert!(admission.stamps.is_empty(), "unexpected stamps");
+    assert!(admission.safety.is_empty(), "unexpected writers");
     assert!(answer.benchmarks.is_empty(), "unexpected requirements");
     let mut supplied = record(&c);
     let valid = check::run(&c, &supplied, AMPLE).result;
-    let super::values::Conclusion::Valid(books, standing, _) = &valid.conclusion else {
+    let super::values::Conclusion::Valid {
+        ledger: books, standing, ..
+    } = &valid.conclusion
+    else {
         panic!("expected valid delivery");
     };
     assert_eq!(**books, answer.ledger);
-    assert_eq!(standing, &after.solution.standing);
+    assert_eq!(standing, &admission.solution.standing);
     let selected = |judgment: &super::values::Judgment, rung: &str| {
         let attempts = judgment
             .findings
@@ -1272,7 +1276,7 @@ fn empty_answers_preserve_empty_associations() {
 
     // The range [0,2] contains the true zero but leaves the fence open (´alg:pnfirst:attempt´).
     let mut wide = record(&c);
-    let Support::Range(range) = &mut wide.attempts[0].mc else {
+    let Support::Range(range) = &mut wide.attempts[0].support else {
         panic!("the fixture has a range");
     };
     range.upper = fraction("2");
@@ -1286,7 +1290,7 @@ fn empty_answers_preserve_empty_associations() {
     assert_eq!(stopped.conclusion, super::values::Conclusion::Invalid);
     selected(&stopped, "1");
 
-    supplied.causes.frame.unit.bytes.push(0);
+    supplied.causes.0.frame.unit.bytes.push(0);
     let invalid = check::run(&c, &supplied, AMPLE).result;
     assert_eq!(invalid.conclusion, super::values::Conclusion::Invalid);
 }

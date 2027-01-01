@@ -9,7 +9,7 @@ fn writer(i: usize) -> Key {
 fn every() -> Causes {
     let mut c = now();
     c.present.capacity = count("18");
-    c.entering.completed = vec![gross("A", "387/74"), gross("B", "360/37")];
+    c.entering.gross = vec![gross("A", "387/74"), gross("B", "360/37")];
     c.entering.current.truncate(2);
     for (i, id) in ('c'..='r').enumerate() {
         let (f, ends, names, _) = FAMILIES[i + 1];
@@ -57,7 +57,7 @@ pub(in crate::epoch::cases) fn expected(id: &str) -> Vec<Cell> {
 fn act_epochs() {
     let mut first = now();
     first.present.capacity = count("4");
-    first.entering.completed[1] = gross("B", "80/37");
+    first.entering.gross[1] = gross("B", "80/37");
     let mut runs = Runs::default();
     for (id, c, left) in [
         ("First", first, "49/100 1/2"),
@@ -69,7 +69,7 @@ fn act_epochs() {
             epoch_input(id, &c);
             let mut hand = record(&c);
             if !left.is_empty() {
-                hand.attempts[0].mc = write::range("7", "8");
+                hand.attempts[0].support = write::range("7", "8");
                 hand.image = Image::ZeroAnchor(vec![rows::zero_row("A", left), rows::zero_row("B", "1")]);
             }
             verify_record(id, &c, &hand, !left.is_empty());
@@ -85,7 +85,7 @@ fn use_at(c: Causes, op: Operation) -> Usage {
         let original = if c.entering.prior.is_empty() { now() } else { carried(now()) };
         let mut r = record(&original);
         r.math.bytes.push(b'?');
-        r.causes = c;
+        r.causes = crate::epoch::values::Claimed(c);
         let reply = check::run(&original, &r, AMPLE);
         assert!(matches!(reply.result.conclusion,Conclusion::NotEstablished(ref f) if f.predicate=="edition"));
         reply.receipt.usage

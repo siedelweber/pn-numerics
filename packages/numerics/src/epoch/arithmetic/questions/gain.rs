@@ -84,7 +84,7 @@ fn gain_rows() {
         });
         runs.row(&format!("{half:?} SquareCeiling"), || {
             let (answer, receipt) = gain(half, &big, 48);
-            let expected = stop(&receipt, FaultKind::Unsupported, WALL, "size", Cause::Nrz);
+            let expected = stop(&receipt, FaultKind::Unsupported, WALL, "size", Origin::Backend);
             assert_eq!(answer, Err(expected));
             assert!(receipt.usage.storage >= OPENING.storage + 617 + 1235);
             assert!(receipt.child_work > 0);
@@ -92,7 +92,7 @@ fn gain_rows() {
         runs.row(&format!("{half:?} GuardBeforeSquare"), || {
             let (answer, receipt) = gain(half, &big, 16);
             let expression = place(Projection::Epoch, "Epoch.expression");
-            let expected = stop(&receipt, FaultKind::BackendFailure, expression, "identity", Cause::Nrz);
+            let expected = stop(&receipt, FaultKind::BackendFailure, expression, "identity", Origin::Backend);
             assert_eq!(answer, Err(expected));
             assert_eq!(receipt.usage, OPENING);
         });

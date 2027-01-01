@@ -198,7 +198,7 @@ pub(super) fn receipt(c: &Causes, r: &Receipt, op: Operation) {
     let subject = r.subject.as_ref().expect("after full import");
     assert_eq!(subject.interpretation, c.frame.interpretation);
     assert_eq!(subject.current, c.frame.current);
-    assert_eq!(subject.profile, c.standing.identity);
+    assert_eq!(subject.standing_rules, c.standing.identity);
 }
 
 fn fault(e: Expect, f: &Fault, r: &Receipt) {
@@ -216,7 +216,7 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
         assert_eq!(f.witness, None, "{e:?}");
     }
     if e.part == Delivery {
-        assert_eq!(f.cause, Cause::Nrz, "{e:?}");
+        assert_eq!(f.origin, Origin::Backend, "{e:?}");
     }
     if f.operation == Operation::Check {
         assert_eq!(f.phase, super::super::account::Phase::Verification);
@@ -269,17 +269,30 @@ fn request_state(reason: &str) -> FindingState {
 pub(super) fn verify_eval(c: &Causes, e: Expect, answer: &Reply<Evaluation>) {
     receipt(c, &answer.receipt, Operation::Evaluate);
     match (&answer.result, e.class) {
-        (Evaluation::Stopped(f, diagnostics), Class::Malformed | Class::Unsupported) => {
+        (
+            Evaluation::Stopped {
+                fault: f,
+                findings: diagnostics,
+            },
+            Class::Malformed | Class::Unsupported,
+        ) => {
             fault(e, f, &answer.receipt);
             diagnostics_at_stop(e, f, diagnostics);
         }
-        (Evaluation::Delivered(assessment, schedule, output), Class::Success) => {
+        (
+            Evaluation::Delivered {
+                assessment,
+                schedule,
+                record: output,
+            },
+            Class::Success,
+        ) => {
             compare_output(c, output);
             compare_delivery(c, &assessment.ledger, schedule);
             verify_assessment(c, assessment, true);
         }
         (Evaluation::Rejected(assessment), Class::Policy) => verify_assessment(c, assessment, false),
-        (Evaluation::Undelivered(assessment, b), Class::Impossible) => {
+        (Evaluation::Undelivered { assessment, barrier: b }, Class::Impossible) => {
             verify_assessment(c, assessment, true);
             barrier(c, e, b);
         }
@@ -293,12 +306,19 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
     // Opening precedes import. Refusals through binding reach Association (´alg:pnfirst:finish´).
     assert_eq!(judgment.reached, e.part, "{e:?}, {:?}", judgment.conclusion);
     match (&judgment.conclusion, e.class) {
-        (Conclusion::Valid(ledger, standing, schedule), Class::Success) => {
+        (
+            Conclusion::Valid {
+                ledger,
+                standing,
+                schedule,
+            },
+            Class::Success,
+        ) => {
             assert!(standing.is_empty(), "unexpected standing");
             compare_delivery(c, ledger, schedule);
             assert!(answer.receipt.phases[2].work > 0);
         }
-        (Conclusion::Undelivered(b), Class::Impossible) => {
+        (Conclusion::Undelivered { barrier: b }, Class::Impossible) => {
             barrier(c, e, b);
             location(e, judgment.findings.last().unwrap().place, b.predicate);
         }
@@ -338,7 +358,7 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
 
 fn rung_evidence(input: &Record, last: &Finding) {
     let supplied = &input.attempts[0].rung;
-    let one = ratio("1", &input.causes.frame.current);
+    let one = ratio("1", &input.causes.0.frame.current);
     let relation = match supplied.number.0.as_str() {
         "2" => Relation::LessEqual,
         "0" | "1/2" => Relation::GreaterEqual,
@@ -436,18 +456,18 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
                     assert_eq!(last.state, FindingState::Unresolved);
                     // The next grid is asked for only once the branch stands (´alg:pnwidth:grid´).
                     if e.part == Delivery && e.field == "Controller.next-representation" {
-                        assert_eq!(evidence, branch(&input.causes));
+                        assert_eq!(evidence, branch(&input.causes.0));
                     }
                 }
-                Class::Policy => assert!(evidence.contains(&policy_test(&input.causes, false))),
+                Class::Policy => assert!(evidence.contains(&policy_test(&input.causes.0, false))),
                 Class::Impossible => {
-                    let Conclusion::Undelivered(b) = &judgment.conclusion else {
+                    let Conclusion::Undelivered { barrier: b } = &judgment.conclusion else {
                         unreachable!()
                     };
                     assert_eq!(last.reason, Some(e.reason));
                     assert_eq!(last.state, FindingState::Contradicted);
                     assert_eq!(last.evidence.last(), Some(&b.evidence));
-                    delivery_evidence(&input.causes, false, &evidence);
+                    delivery_evidence(&input.causes.0, false, &evidence);
                 }
                 Class::Excluded => exclusion(input, &evidence),
                 _ => {}
@@ -455,7 +475,7 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
         } else {
             witnesses(input, part, &evidence);
             // Even a later gate failure retains this decision (´alg:pnfirst:attempt´).
-            if part == Attempts && !evidence.iter().any(|entry| selection(entry, &input.attempts[0].mc)) {
+            if part == Attempts && !evidence.iter().any(|entry| selection(entry, &input.attempts[0].support)) {
                 differences.push("missing selection on Attempts");
             }
         }
@@ -503,7 +523,7 @@ pub(super) fn declaration_evidence(c: &Causes) -> Vec<Comparison> {
         expected.push(holds(Some(actor), &p.debit, Relation::Greater, &zero_like(&p.debit)));
         expected.push(holds(Some(actor), &p.gross, Relation::GreaterEqual, &p.debit));
     }
-    let people: std::collections::BTreeMap<_, _> = c.entering.completed.iter().map(|row| (&row.actor, &row.amount)).collect();
+    let people: std::collections::BTreeMap<_, _> = c.entering.gross.iter().map(|row| (&row.actor, &row.amount)).collect();
     for (person, amount) in people {
         expected.push(holds(Some(person), amount, Relation::GreaterEqual, &zero_like(amount)));
     }
@@ -521,7 +541,7 @@ pub(super) fn error(r: &Representation) -> Comparison {
 }
 
 fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {
-    let c = &input.causes;
+    let c = &input.causes.0;
     let t = &c.frame.current;
     let count = |n: &str| exact(base::value(Quantity::Count, n, t, t));
     match part {
@@ -537,8 +557,8 @@ fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {
 }
 
 fn exclusion(input: &Record, evidence: &[Comparison]) {
-    let t = &input.causes.frame.current;
-    let (low, high) = bounds(&input.attempts[0].mc);
+    let t = &input.causes.0.frame.current;
+    let (low, high) = bounds(&input.attempts[0].support);
     let mut counter = match (low.0.as_str(), high.0.as_str()) {
         ("1", "2" | "1") => passed(exact(ratio("1", t)), exact(ratio("0", t))),
         ("-2", "-1") => passed(exact(ratio("0", t)), exact(ratio("-1", t))),
@@ -551,8 +571,8 @@ fn exclusion(input: &Record, evidence: &[Comparison]) {
     assert!(evidence.contains(&counter));
 }
 
-pub(super) fn bounds(mc: &Support) -> (&Fraction, &Fraction) {
-    match mc {
+pub(super) fn bounds(support: &Support) -> (&Fraction, &Fraction) {
+    match support {
         Support::Range(b) => (&b.lower, &b.upper),
         Support::Exact(v) => (&v.number, &v.number),
     }
@@ -560,9 +580,9 @@ pub(super) fn bounds(mc: &Support) -> (&Fraction, &Fraction) {
 
 // One selected attempt, independent of the grouping of its two endpoints.
 fn attempt_evidence(input: &Record, evidence: &[Comparison]) {
-    let t = &input.causes.frame.current;
-    let mc = &input.attempts[0].mc;
-    let (low, high) = bounds(mc);
+    let t = &input.causes.0.frame.current;
+    let support = &input.attempts[0].support;
+    let (low, high) = bounds(support);
     let q = |x: &str| exact(ratio(x, t));
     assert!(evidence.contains(&passed(q(&low.0), q("0"))));
     assert!(evidence.contains(&passed(q("0"), q(&high.0))));
@@ -632,9 +652,9 @@ fn passed(left: Support, right: Support) -> Comparison {
     })
 }
 
-fn selection(comparison: &Comparison, mc: &Support) -> bool {
+fn selection(comparison: &Comparison, support: &Support) -> bool {
     let Comparison::Tested(test) = comparison else { return false };
-    let (upper, t) = match mc {
+    let (upper, t) = match support {
         Support::Range(b) => (&b.upper, &b.boundary),
         Support::Exact(v) => (&v.number, &v.boundary),
     };
@@ -645,7 +665,7 @@ fn selection(comparison: &Comparison, mc: &Support) -> bool {
     };
     test.relation == Relation::LessEqual
         && test.right == exact(ratio("1", t))
-        && (test.left == *mc || (zero(mc, t) && zero(&test.left, t)))
+        && (test.left == *support || (zero(support, t) && zero(&test.left, t)))
         && test.verdict == verdict
 }
 
@@ -748,7 +768,7 @@ fn compare_attempts(c: &Causes, attempts: &[Attempt]) {
     assert_eq!(attempts.len(), 1);
     assert_eq!(attempts[0].rung, ratio("1", t));
 
-    assert!(zero(&attempts[0].mc, t));
+    assert!(zero(&attempts[0].support, t));
 }
 fn compare_output(c: &Causes, output: &Record) {
     compare_attempts(c, &output.attempts);
@@ -776,7 +796,7 @@ fn empty_ledger(c: &Causes) -> Ledger {
             prior_count: none.clone(),
             residual: zero.clone(),
             increment: zero.clone(),
-            added: none.clone(),
+            new_count: none.clone(),
             charge: zero.clone(),
             gross: zero.clone(),
             debit: zero.clone(),
@@ -857,22 +877,22 @@ fn verify_assessment(c: &Causes, assessment: &Assessment, allowed: bool) {
         n => panic!("unlisted empty slack {n}"),
     };
     assert_eq!(assessment.slack, k(slack));
-    let crate::epoch::values::AfterSolvency::Judged(after) = &assessment.after else {
+    let crate::epoch::values::AfterSolvency::Judged(admission) = &assessment.admission else {
         panic!("no solvency for the empty epoch");
     };
-    assert_eq!(after.mean, None);
-    assert_eq!(after.certificate, Comparison::Empty("no acts"));
-    assert_eq!(after.headroom, exact(ratio("0", t)));
-    assert_eq!(after.stamp_sum, exact(ratio("0", t)));
-    assert_eq!(after.door, Comparison::Empty("no acts"));
-    assert_eq!(after.solution.rung, ratio("1", t));
-    compare_attempts(c, &after.solution.attempts);
-    assert_eq!(after.solution.image, Image::Unique);
-    assert!(zero(&after.solution.width, t));
+    assert_eq!(admission.mean, None);
+    assert_eq!(admission.certificate, Comparison::Empty("no acts"));
+    assert_eq!(admission.headroom, exact(ratio("0", t)));
+    assert_eq!(admission.stamp_sum, exact(ratio("0", t)));
+    assert_eq!(admission.door, Comparison::Empty("no acts"));
+    assert_eq!(admission.solution.rung, ratio("1", t));
+    compare_attempts(c, &admission.solution.attempts);
+    assert_eq!(admission.solution.image, Image::Unique);
+    assert!(zero(&admission.solution.width, t));
     assert_eq!(assessment.ledger, empty_ledger(c));
     assert!(assessment.solvency.is_empty() && assessment.balances.is_empty() && assessment.benchmarks.is_empty());
-    assert!(after.stamps.is_empty() && after.safety.is_empty() && after.thresholds.is_empty());
-    let solution = &after.solution;
+    assert!(admission.stamps.is_empty() && admission.safety.is_empty() && admission.thresholds.is_empty());
+    let solution = &admission.solution;
     assert!(solution.cells.is_empty() && solution.sources.is_empty());
     assert!(solution.hulls.is_empty() && solution.standing.is_empty());
 }

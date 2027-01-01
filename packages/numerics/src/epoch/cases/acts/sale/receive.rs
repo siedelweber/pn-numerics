@@ -39,7 +39,7 @@ fn ledger(c: &Causes, rows: &[(&str, [i32; 3])]) {
         for author in [&book.authors[i], account.as_ref()] {
             let x = &author.columns;
             assert_eq!(author.actor, actor(who));
-            assert_eq!(x.added, number(n));
+            assert_eq!(x.new_count, number(n));
             assert_eq!(x.count, number(total));
             let expected = Value {
                 boundary: day.clone(),

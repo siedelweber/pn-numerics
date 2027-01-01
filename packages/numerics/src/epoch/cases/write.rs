@@ -291,10 +291,10 @@ fn altered(name: &str, id: &str, field: &'static str, reason: &'static str) {
     let fault = evaluate::tests::certify_copy(&inputs::input(id).0, &original, &changed);
     assert_eq!(fault.operation, Operation::Evaluate);
     assert_eq!(
-        (fault.kind, fault.cause, fault.phase),
+        (fault.kind, fault.origin, fault.phase),
         (
             FaultKind::BackendFailure,
-            Cause::Nrz,
+            Origin::Backend,
             super::super::account::Phase::Verification
         )
     );

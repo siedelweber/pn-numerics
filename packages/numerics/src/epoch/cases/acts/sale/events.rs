@@ -187,7 +187,7 @@ fn surplus(x:Key)->Proof { (None,Both{expected:None,actual:Some(K(x))}) }
 fn settlement_copy() {
     let mut runs=Runs::default();
     let mut row=|id,base,old,tail,proofs:Vec<Proof>,edit:fn(&mut Causes,bool)|runs.row(id,||{
-        let c=epoch(base);let mut r=record(&c);edit(&mut r.causes,old);
+        let c=epoch(base);let mut r=record(&c);edit(&mut r.causes.0,old);
         let at:&[_]=if id=="Twice"{&[Some(0),Some(1)]}else{&[Some(0)]};
         defects::stop(&c,&r,"binding",&at.iter().flat_map(|&i|proofs.iter().map(move |p|(path(old,tail),i,p.clone()))).collect::<Vec<_>>());
     });
@@ -206,9 +206,9 @@ fn settlement_copy() {
     row("OtherTag","Sale",false,".item",vec![two(node("I"),key(14,"I"))],|c,o|list(c,o)[0].item=key(14,"I"));
     row("Twice","Sale",false,"",vec![surplus(act("a"))],twice);
     row("PlaceInCopy","Pair",false,".ratify",vec![two(act("s"),act("r"))],|c,o|{let v=list(c,o);v.reverse();v[0].ratify=act("r");});
-    runs.row("Turned",||{let c=epoch("Pair");let mut r=record(&c);list(&mut r.causes,false).reverse();success(&c,&r,true);});
-    runs.row("AmountsFirst",||{let c=epoch("Sale");let mut r=record(&c);r.causes.entering.prior_amounts.pop();list(&mut r.causes,false).clear();
+    runs.row("Turned",||{let c=epoch("Pair");let mut r=record(&c);list(&mut r.causes.0,false).reverse();success(&c,&r,true);});
+    runs.row("AmountsFirst",||{let c=epoch("Sale");let mut r=record(&c);r.causes.0.entering.prior_amounts.pop();list(&mut r.causes.0,false).clear();
         stop(&c,&r,"Entering.prior-amounts",Some(1),"binding",absent(actor("S")));});
-    runs.row("BeforeTests",||{let mut c=epoch("Sale");omit(&mut c,18);let mut r=record(&c);list(&mut r.causes,false).clear();stop(&c,&r,&path(false,""),Some(0),"binding",absent(act("a")));});
+    runs.row("BeforeTests",||{let mut c=epoch("Sale");omit(&mut c,18);let mut r=record(&c);list(&mut r.causes.0,false).clear();stop(&c,&r,&path(false,""),Some(0),"binding",absent(act("a")));});
     runs.finish();
 }

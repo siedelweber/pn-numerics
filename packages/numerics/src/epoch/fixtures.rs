@@ -97,14 +97,14 @@ pub(crate) fn empty_causes() -> Causes {
         unit: unit.clone(),
         metric: Metric::Price,
         limit: price("0", b),
-        endpoint: Le,
+        relation: Le,
     };
     Causes {
         entering: Entering {
             prior: vec![],
             current: vec![],
             prior_amounts: vec![],
-            completed: vec![],
+            gross: vec![],
             persistent_settlements: vec![],
             new_settlements: vec![],
         },
@@ -151,7 +151,7 @@ pub(crate) fn empty_causes() -> Causes {
     }
 }
 
-fn profile(t: &Key) -> Profile {
+fn profile(t: &Key) -> StandingRules {
     let one = ratio("1", t);
     let families = vec![key(7, "Registration"), key(7, "Opinion")];
     let coordinates = ["polarity", "reaction"]
@@ -170,7 +170,7 @@ fn profile(t: &Key) -> Profile {
             value: one.clone(),
         })
         .collect();
-    Profile {
+    StandingRules {
         identity: key(7, "P"),
         families,
         coordinates,
@@ -201,10 +201,10 @@ pub(crate) fn empty_record(c: &Causes) -> Record {
     Record {
         form: key(7, "FirstRecord"),
         math: key(7, "FirstMath"),
-        causes: c.clone(),
+        causes: crate::epoch::values::Claimed(c.clone()),
         attempts: vec![Attempt {
             rung: ratio("1", t),
-            mc: Support::Range(Box::new(RangeSupport {
+            support: Support::Range(Box::new(RangeSupport {
                 quantity: Quantity::Ratio,
                 boundary: t.clone(),
                 vintage: t.clone(),

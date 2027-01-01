@@ -17,7 +17,7 @@ fn stop(c: &Causes, r: &Record, work: u64) -> Stop {
         unreachable!()
     };
     let (spent, debit) = (f.spent.work, event.requested);
-    if f.cause == Cause::Limit {
+    if f.origin == Origin::Limit {
         assert_eq!((f.place.field, f.place.row), ("account", None), "{work}");
     }
     assert_eq!(f.phase, super::super::account::Phase::Verification);

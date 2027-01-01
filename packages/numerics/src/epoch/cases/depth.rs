@@ -156,7 +156,7 @@ fn four_scales() {
 }
 
 /// The four hops of (´def:pniface:charter´).
-pub(super) fn charter(p: &mut Profile) {
+pub(super) fn charter(p: &mut StandingRules) {
     p.depth.number = fraction("4");
     p.depth_masses = ["1/2", "1/4", "1/8", "1/8"].map(q).to_vec();
     p.hop_shape = ["1", "1/2", "1/4", "1/8"].map(q).to_vec();
@@ -185,8 +185,8 @@ pub(super) fn refusal(
         _ => (FaultKind::InvalidRequest, Contradicted),
     };
     // A number that is too long is refused in the name of nrz (´alg:pnfirst:arithmetic´).
-    let cause = if reason == "size" { Cause::Nrz } else { Cause::Input };
-    let fault = |receipt| stop(receipt, kind, at, reason, cause);
+    let origin = if reason == "size" { Origin::Backend } else { Origin::Input };
+    let fault = |receipt| stop(receipt, kind, at, reason, origin);
     let witness = Box::new(Witness { within: None, shown });
     let mut stopped = fault(made);
     stopped.witness = Some(witness.clone());
@@ -217,10 +217,10 @@ pub(super) fn refusal(
 }
 
 /// Nothing wanted means success. Evaluate sees no copy, so a difference there is asked of Check alone.
-pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut Profile), want: Option<(Place, &'static str, Shown)>) {
+pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut StandingRules), want: Option<(Place, &'static str, Shown)>) {
     let mut r = record(c);
     sound::range(&mut r, "0", "4");
-    change(&mut r.causes.standing);
+    change(&mut r.causes.0.standing);
     let mut a = opened(Evaluate, SPACE, WORK);
     a.phase(Phase::Preparation);
     let answer = evaluate::request::settings(&mut a, c);
@@ -249,7 +249,7 @@ pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut Profile), want: Opti
 #[test]
 fn four_settings() {
     type Row = (&'static str, fn(&mut Causes), &'static str, Option<u32>, &'static str, Shown);
-    type Copied = (&'static str, fn(&mut Profile), &'static str, u32, [Option<Operand>; 2]);
+    type Copied = (&'static str, fn(&mut StandingRules), &'static str, u32, [Option<Operand>; 2]);
     const DEPTH: &str = "Profile.depth";
     const MASSES: &str = "Profile.depth-masses";
     const SHAPE: &str = "Profile.shape";

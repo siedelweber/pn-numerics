@@ -107,7 +107,7 @@ fn imports(runs: &mut Runs, op: Operation) {
         one(op, &c.frame.anchors[0], usage(52, size_of::<Anchor>() as u64 + 4, 3));
     });
     runs.row(&format!("L2 {op:?}"), || {
-        one(op, &c.entering.completed[0], usage(105, size_of::<Completed>() as u64 + 9, 6));
+        one(op, &c.entering.gross[0], usage(105, size_of::<Gross>() as u64 + 9, 6));
     });
     runs.row(&format!("L4 {op:?}"), || {
         one(op, &parent_only, parent);
@@ -123,8 +123,8 @@ fn imports(runs: &mut Runs, op: Operation) {
     });
     runs.row(&format!("L11 {op:?}"), || {
         let (scaled, _) = inputs::input("V20");
-        for x in &scaled.entering.completed {
-            one(op, x, usage(102, size_of::<Completed>() as u64 + 6, 6));
+        for x in &scaled.entering.gross {
+            one(op, x, usage(102, size_of::<Gross>() as u64 + 6, 6));
         }
     });
     runs.row(&format!("L19 {op:?}"), || {
@@ -141,7 +141,7 @@ fn projections(c: &Causes, a: &mut Account) {
     for row in &c.frame.anchors {
         a.import(row).unwrap();
     }
-    for row in &c.entering.completed {
+    for row in &c.entering.gross {
         a.import(row).unwrap();
     }
     for row in &c.entering.current {
@@ -154,7 +154,7 @@ fn tariff(runs: &mut Runs, op: Operation) {
     runs.row(&format!("L5 {op:?}"), || {
         let mut a = fresh(op);
         projections(&c, &mut a);
-        let storage = 2 * (size_of::<Anchor>() + size_of::<Completed>() + size_of::<Act>() + size_of::<Incidence>()) as u64 + 78;
+        let storage = 2 * (size_of::<Anchor>() + size_of::<Gross>() + size_of::<Act>() + size_of::<Incidence>()) as u64 + 78;
         assert_eq!(a.usage(), usage(846, storage, 48));
         if op == Operation::Check {
             projections(&c, &mut a);
@@ -223,7 +223,7 @@ fn registration_charges() {
             let mut account = fresh(op);
             projections(&c, &mut account);
             let bytes = 2 * size_of::<Anchor>()
-                + 2 * size_of::<Completed>()
+                + 2 * size_of::<Gross>()
                 + 3 * size_of::<Act>()
                 + 3 * size_of::<Incidence>()
                 + 2 * size_of::<Named>()
@@ -237,10 +237,10 @@ fn registration_charges() {
         let (mut c, _) = inputs::input("P1");
         c.entering.current[2].act_references = vec![inputs::act("a"), inputs::act("b")];
         let mut r = record(&c);
-        r.causes.entering.current[2].act_references.reverse();
+        r.causes.0.entering.current[2].act_references.reverse();
         let mut account = fresh(Operation::Check);
         let mut left = c.entering.current[2].act_references.clone();
-        let mut right = r.causes.entering.current[2].act_references.clone();
+        let mut right = r.causes.0.entering.current[2].act_references.clone();
         for list in [&mut left, &mut right] {
             account.order(list.len(), 1).unwrap();
             list.sort_unstable();
@@ -262,7 +262,7 @@ fn reference_order() {
     let (mut c, _) = inputs::input("P1");
     c.entering.current[2].act_references = vec![inputs::act("a"), inputs::act("b")];
     let mut r = record(&c);
-    r.causes.entering.current[2].act_references.reverse();
+    r.causes.0.entering.current[2].act_references.reverse();
     let mut runs = Runs::default();
     let row = registrations::Row::new("L17", "as P1", "OK", "", &[None], "–", "");
     registrations::pair_row(&mut runs, &row, &c, &r);

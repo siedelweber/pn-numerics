@@ -262,7 +262,7 @@ fn cases_fields() {
             );
         }
         let (mut c, _) = sound::variant("V9");
-        representation(&mut c, side).endpoint = Relation::Less;
+        representation(&mut c, side).relation = Relation::Less;
         matched(&mut runs, &format!("F12 {side}"), &c, expect(unit, None, Why::Relation));
     }
     for i in 0..MAGNITUDES.len() {

@@ -6,8 +6,8 @@ use crate::epoch::{
     fixtures::{empty_causes, key as tagged, with_grid},
     tests::AMPLE,
     values::{
-        Act, Anchor, Completed, Completion, Incidence, Named, NextPolicy, Operation, PriceForm, PriorAmounts, Projection,
-        Settlement, Value,
+        Act, Anchor, Completion, Gross, Incidence, Named, NextPolicy, Operation, PriceForm, PriorAmounts, Projection, Settlement,
+        Value,
     },
 };
 
@@ -64,7 +64,7 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
             debit: named_amount(&own("debit")),
         });
     }
-    input.completed.push(Completed {
+    input.gross.push(Gross {
         actor: tagged(3, "Entering.F actor"),
         amount: named_amount("Entering.F amount"),
     });
@@ -113,10 +113,10 @@ fn check_name(leaf: &super::Leaf<'_>) {
         return;
     }
     let (word, key) = match leaf.field {
-        Field::AnchorActor(k) | Field::CompletedActor(k) | Field::PriorActor(k) => ("actor", k),
+        Field::AnchorActor(k) | Field::GrossActor(k) | Field::PriorActor(k) => ("actor", k),
         Field::AnchorProfile(k) => ("profile", k),
         Field::AnchorRegistration(k) => ("registration", k),
-        Field::CompletedAmount(x) => ("amount", &x.vintage),
+        Field::GrossAmount(x) => ("amount", &x.vintage),
         Field::PriorGross(x) => ("gross", &x.vintage),
         Field::PriorDebit(x) => ("debit", &x.vintage),
         Field::ActIdentity(x) | Field::PriorIdentity(x) => ("identity", x),

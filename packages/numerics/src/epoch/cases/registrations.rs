@@ -589,26 +589,26 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
     }
 }
 
-/// What a fault repeats from its receipt. At an open hull and at a benchmark its cause and its phase are fixed as well.
+/// What a fault repeats from its receipt. At an open hull and at a benchmark its origin and its phase are fixed as well.
 fn repeats(row: &Row, f: &Fault, r: &Receipt) {
     assert_eq!(
         (f.operation, f.phase, f.spent, f.child_work),
         (r.operation, r.phase, r.usage, r.child_work)
     );
     if write::open(row.id) || matches!(row.id, "S4" | "S10") {
-        let cause = if row.word == "size" { Cause::Nrz } else { Cause::Input };
+        let origin = if row.word == "size" { Origin::Backend } else { Origin::Input };
         let phase = match f.operation {
             Operation::Evaluate => Phase::Production,
             Operation::Check => Phase::Verification,
         };
-        assert_eq!((f.cause, f.phase), (cause, phase), "{}", row.id);
+        assert_eq!((f.origin, f.phase), (origin, phase), "{}", row.id);
     }
 }
 
 fn fault(row: &Row, f: &Fault, r: &Receipt) {
     repeats(row, f, r);
     if row.word != "size" {
-        assert_eq!(f.cause, Cause::Input);
+        assert_eq!(f.origin, Origin::Input);
     }
     let kind = if matches!(row.eval, "M2" | "C3" | "M4" | "C4") {
         FaultKind::InvalidRequest
@@ -775,18 +775,28 @@ fn compare_answer(id: &str, c: &Causes, result: &Evaluation) {
 pub(super) fn answer(id: &str, c: &Causes, assessment: Assessment) -> Evaluation {
     let a = Box::new(assessment);
     match named(if id == "L17" { "P1" } else { id }).eval {
-        "Barrier" => Evaluation::Undelivered(a, replay::barrier(id)),
-        "Open" => Evaluation::Undelivered(a, replay::undecided(id)),
+        "Barrier" => Evaluation::Undelivered {
+            assessment: a,
+            barrier: replay::barrier(id),
+        },
+        "Open" => Evaluation::Undelivered {
+            assessment: a,
+            barrier: replay::undecided(id),
+        },
         refused if refused.starts_with("rejects") => Evaluation::Rejected(a),
         _ => {
             let mut proof = record(c);
             if let Some(s) = write::fresh(id, Operation::Evaluate) {
-                proof.attempts[0].mc = s;
+                proof.attempts[0].support = s;
             }
-            if let AfterSolvency::Judged(b) = &a.after {
+            if let AfterSolvency::Judged(b) = &a.admission {
                 proof.image = b.solution.image.clone();
             }
-            Evaluation::Delivered(a, Box::new(assessment::schedule(id)), Box::new(proof))
+            Evaluation::Delivered {
+                assessment: a,
+                schedule: Box::new(assessment::schedule(id)),
+                record: Box::new(proof),
+            }
         }
     }
 }
@@ -819,7 +829,11 @@ pub(super) fn caller(row: &Row, c: &Causes, reply: &Reply<Evaluation>) {
     if matches!(expected.eval, "OK" | "Barrier" | "Open") || expected.eval.starts_with("rejects") {
         compare_answer(expected.id, c, &reply.result);
     } else {
-        let Evaluation::Stopped(f, diagnostics) = &reply.result else {
+        let Evaluation::Stopped {
+            fault: f,
+            findings: diagnostics,
+        } = &reply.result
+        else {
             panic!("expected {} {}, got {:?}", expected.eval, expected.word, reply.result)
         };
         fault(expected, f, &reply.receipt);
@@ -856,7 +870,7 @@ pub(super) fn pair_row(runs: &mut Runs, row: &Row, c: &Causes, r: &Record) {
     let e = evaluate::run(c, write_limits::room(id, Operation::Evaluate));
     runs.row(&format!("{id} Evaluate"), || caller(row, c, &e));
     // An equal record would only repeat the run above.
-    if let Evaluation::Delivered(_, _, out) = &e.result
+    if let Evaluation::Delivered { record: out, .. } = &e.result
         && !write::open(id)
         && **out != *r
     {
@@ -944,7 +958,7 @@ fn registration_fields() {
 type Change<T> = (&'static str, &'static str, fn(&mut T));
 
 fn judged(a: &mut Assessment) -> &mut Admission {
-    let AfterSolvency::Judged(admission) = &mut a.after else {
+    let AfterSolvency::Judged(admission) = &mut a.admission else {
         panic!("no solvency")
     };
     admission
@@ -970,8 +984,8 @@ const DISPLAYS: &[Change<Assessment>] = &[
     }),
     ("Y7", "R", |a| judged(a).stamp_sum = assessment::point("2")),
     ("Y8", "V3", |a| {
-        a.ledger.authors[0].columns.added.number = fraction("0");
-        a.ledger.authors[2].columns.added.number = fraction("2");
+        a.ledger.authors[0].columns.new_count.number = fraction("0");
+        a.ledger.authors[2].columns.new_count.number = fraction("2");
     }),
     ("Y9", "V6", |a| {
         let (first, second) = judged(a).thresholds.split_at_mut(1);
@@ -1004,14 +1018,14 @@ const FINDINGS: &[Change<Judgment>] = &[
     }),
     ("Y6", "R", |j| j.findings.swap(14, 15)),
     ("H11 recipient", "H11", |j| {
-        let Some(Detail::Allocation(cells, ..)) = &mut j.findings[5].detail else {
+        let Some(Detail::Allocation { cells, .. }) = &mut j.findings[5].detail else {
             panic!("no cells of A")
         };
         cells[1].recipient = inputs::actor("B");
     }),
     // Changing the upper end for C leaves the width of B and the schedule intact. Check must still bind the hull of C.
     ("Q12 hull", "Q12", |j| {
-        let Some(Detail::Allocation(_, _, hull)) = &mut j.findings[8].detail else {
+        let Some(Detail::Allocation { hull, .. }) = &mut j.findings[8].detail else {
             panic!("no hull of C")
         };
         hull.greatest = assessment::q("3/2");
@@ -1029,7 +1043,7 @@ fn answer_comparisons() {
             let c = input(id).0;
             let mut shown = evaluate::run(&c, AMPLE).result;
             compare_answer(id, &c, &shown);
-            let Evaluation::Delivered(a, ..) = &mut shown else {
+            let Evaluation::Delivered { assessment: a, .. } = &mut shown else {
                 panic!("no delivery")
             };
             change(a);

@@ -343,7 +343,7 @@ fn spread_pass() {
             row(name, &|| {
                 let people = [["1"; 3]; 2];
                 let Reply { result, receipt } = ask(half, 4, Pass("1", &people[..count], &edges(scores)), SPACE, WORK);
-                let want = stop(&receipt, FaultKind::BackendFailure, AT, "identity", Cause::Nrz);
+                let want = stop(&receipt, FaultKind::BackendFailure, AT, "identity", Origin::Backend);
                 assert_eq!(result.unwrap_err(), want);
             });
         }

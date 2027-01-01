@@ -101,7 +101,11 @@ pub(super) fn emission(id: &str, p: &amounts::Person, pass: bool) -> Comparison 
 fn allocation(id: &str, sol: &Solution, findings: &mut Vec<Finding>, data: &Numbers) {
     for ((source, hull), p) in sol.sources.iter().zip(&sol.hulls).zip(&data.people) {
         let cells = sol.cells.iter().filter(|x| x.author == source.actor).cloned().collect();
-        let d = Detail::Allocation(cells, Box::new(source.clone()), Box::new(hull.clone()));
+        let d = Detail::Allocation {
+            cells,
+            source: Box::new(source.clone()),
+            hull: Box::new(hull.clone()),
+        };
         // The emission is full where the balance reaches pH, and nowhere else.
         let proof = emission(id, p, p.standing[2] == "1");
         findings.push(person(id, Allocation, &source.actor, d, vec![proof]));
@@ -225,7 +229,7 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
     }
     row.accepts(last.place);
     if part == Delivery {
-        j.conclusion = Conclusion::Undelivered(barrier(id));
+        j.conclusion = Conclusion::Undelivered { barrier: barrier(id) };
     } else if row.operand != "–" {
         // An image has two comparisons, and the row states the one that refuses it.
         let passes = |x: &Comparison| matches!(x, Comparison::Tested(test) if test.verdict == Verdict::Pass);
@@ -253,7 +257,7 @@ pub(super) fn complete(id: &str, data: &Numbers, support: [&str; 2], proofs: &[V
     let mut findings = opening();
     accounts(id, &a, &mut findings);
     let mut conclusion = Conclusion::Invalid;
-    if let AfterSolvency::Judged(b) = &a.after {
+    if let AfterSolvency::Judged(b) = &a.admission {
         allocation(id, &b.solution, &mut findings, data);
         findings.push(attempt(id, support));
         for (i, row) in b.solution.standing.iter().enumerate() {
@@ -261,7 +265,11 @@ pub(super) fn complete(id: &str, data: &Numbers, support: [&str; 2], proofs: &[V
             findings.push(person(id, Equilibrium, &row.actor, Detail::Equilibrium(row.clone()), proof));
         }
         gates(id, data, &a, b, &mut findings);
-        conclusion = Conclusion::Valid(Box::new(a.ledger), b.solution.standing.clone(), Box::new(schedule(id)));
+        conclusion = Conclusion::Valid {
+            ledger: Box::new(a.ledger),
+            standing: b.solution.standing.clone(),
+            schedule: Box::new(schedule(id)),
+        };
     }
     Judgment {
         reached: Delivery,
@@ -280,7 +288,7 @@ pub(super) fn books(id: &str) -> Vec<Finding> {
 /// S15 stops after the attempt.
 pub(super) fn before_stop(id: &str) -> Vec<Finding> {
     let a = assessment(id);
-    let AfterSolvency::Judged(b) = &a.after else {
+    let AfterSolvency::Judged(b) = &a.admission else {
         panic!("{id} does not reach allocation")
     };
     let mut findings = books(id);

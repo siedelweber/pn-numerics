@@ -52,7 +52,10 @@ use request::{Subject, prepare};
 pub(super) fn run(causes: &Causes, limits: Limits) -> Reply<Evaluation> {
     let mut account = Account::new(Operation::Evaluate, limits);
     let result = prepare(&mut account, causes).and_then(|subject| produced(&mut account, &subject));
-    account.reply(result.unwrap_or_else(|fault| Evaluation::Stopped(fault, Vec::new())))
+    account.reply(result.unwrap_or_else(|fault| Evaluation::Stopped {
+        fault,
+        findings: Vec::new(),
+    }))
 }
 
 fn literal(account: &mut Account, location: Place, text: &'static str) -> Result<producer::Number, Fault> {
@@ -111,7 +114,7 @@ fn assess(
         solvency,
         frozen,
     } = accounts::account(a, s)?;
-    let k = &ledger.total.added;
+    let k = &ledger.total.new_count;
     let loc = place(Input, "Present.K");
     let count = producer::read(loc, &k.number, a)?;
     let capacity_number = producer::read(loc, &present.capacity.number, a)?;
@@ -127,13 +130,13 @@ fn assess(
     // f = max(w,d), and the gate has just decided w ≤ d.
     let threshold = if allowed { &present.policy } else { &present.wall };
     let (balances, benchmarks) = displays(a, s, &ledger, threshold)?;
-    let (after, pass) = if let Some(rows) = frozen {
+    let (admission, pass) = if let Some(rows) = frozen {
         let solution = solve(a, s, rows, &ledger)?;
         a.row::<Admission>()?;
         let (answer, pass) = gates(a, s, solution, threshold, &count, &ledger)?;
         (AfterSolvency::Judged(Box::new(answer)), pass)
     } else {
-        (AfterSolvency::Inapplicable, false)
+        (AfterSolvency::Insolvent, false)
     };
     let assessment = Assessment {
         ledger,
@@ -143,7 +146,7 @@ fn assess(
         policy: policy_test,
         balances,
         benchmarks,
-        after,
+        admission,
     };
     Ok((assessment, room && allowed && pass))
 }
@@ -154,7 +157,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     if !gates_pass {
         return Ok(Evaluation::Rejected(Box::new(assessment)));
     }
-    let AfterSolvency::Judged(answer) = &assessment.after else {
+    let AfterSolvency::Judged(answer) = &assessment.admission else {
         return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
     };
     let Support::Exact(width) = &answer.solution.width else {
@@ -182,7 +185,10 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
                 _ => "branch",
             };
             account.row::<Barrier>()?;
-            return Ok(Evaluation::Undelivered(Box::new(assessment), Barrier { predicate, evidence }));
+            return Ok(Evaluation::Undelivered {
+                assessment: Box::new(assessment),
+                barrier: Barrier { predicate, evidence },
+            });
         }
         Choice::Chosen { branch, ideal } => {
             let loc = place(Input, "Present.w");
@@ -254,7 +260,10 @@ fn refused_grid(a: &mut Account, assessment: Assessment, evidence: Comparison) -
         _ => "selection",
     };
     a.row::<&'static str>()?;
-    Ok(Evaluation::Undelivered(Box::new(assessment), Barrier { predicate, evidence }))
+    Ok(Evaluation::Undelivered {
+        assessment: Box::new(assessment),
+        barrier: Barrier { predicate, evidence },
+    })
 }
 
 fn winner(a: &mut Account, subject: &Subject<'_>, grid: &Grid, branch: Branch<'_>) -> Result<Search<Winner>, Fault> {
@@ -410,7 +419,7 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
         if fault.predicate != "identity" {
             return Err(fault);
         }
-        // Only a mistake of this call fails here, so neither the kind nor the cause is that of an input.
+        // Only a mistake of this call fails here, so neither the kind nor the origin is that of an input.
         let own = account.fault(FaultKind::BackendFailure, loc, "identity");
         return Err(Fault {
             witness: fault.witness,
@@ -483,22 +492,22 @@ fn deliver(
     account.phase(Phase::Production);
     if !deliverable {
         account.row::<Barrier>()?;
-        return Ok(Evaluation::Undelivered(
-            Box::new(assessment),
-            Barrier {
+        return Ok(Evaluation::Undelivered {
+            assessment: Box::new(assessment),
+            barrier: Barrier {
                 predicate: "next policy",
                 evidence: evidence(account, &schedule.wall, &schedule.policy, Verdict::Fail)?,
             },
-        ));
+        });
     }
-    let AfterSolvency::Judged(answer) = &assessment.after else {
+    let AfterSolvency::Judged(answer) = &assessment.admission else {
         return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
     };
     account.row::<Record>()?;
     let record = Record {
         form: account.keep(&frame.form)?,
         math: account.keep(&frame.math)?,
-        causes: account.keep(causes)?,
+        causes: crate::epoch::values::Claimed(account.keep(causes)?),
         attempts: account.keep(&answer.solution.attempts)?,
         image: account.keep(&answer.solution.image)?,
         aids: Aids(None),
@@ -506,11 +515,11 @@ fn deliver(
     account.phase(Phase::Verification);
     check_record(account, &answer.solution, &record)?;
     account.phase(Phase::Production);
-    Ok(Evaluation::Delivered(
-        Box::new(assessment),
-        Box::new(schedule),
-        Box::new(record),
-    ))
+    Ok(Evaluation::Delivered {
+        assessment: Box::new(assessment),
+        schedule: Box::new(schedule),
+        record: Box::new(record),
+    })
 }
 
 // The copies travel in the record, so they are compared with the proved originals (´alg:pnwidth:release´).

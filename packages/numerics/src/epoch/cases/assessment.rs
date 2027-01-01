@@ -75,7 +75,7 @@ fn columns(unit: &Key, [gross, added, debit, balance]: [&str; 4]) -> Columns {
         prior_count: count("0"),
         residual: cash("0"),
         increment: cash(gross),
-        added: count(added),
+        new_count: count(added),
         charge: cash(debit),
         gross: cash(gross),
         debit: cash(debit),
@@ -199,8 +199,8 @@ pub(super) fn filled(id: &str, data: &Numbers, fence: Option<&str>) -> Assessmen
             door: amount(&u, p.amounts[2]),
         });
     }
-    let after = if data.stamps.is_empty() {
-        AfterSolvency::Inapplicable
+    let admission = if data.stamps.is_empty() {
+        AfterSolvency::Insolvent
     } else {
         AfterSolvency::Judged(Box::new(admission(id, data, &u, fence)))
     };
@@ -209,7 +209,7 @@ pub(super) fn filled(id: &str, data: &Numbers, fence: Option<&str>) -> Assessmen
         solvency: tests,
         balances,
         benchmarks,
-        after,
+        admission,
         slack: count(data.slack),
         capacity: test(
             None,
@@ -259,7 +259,7 @@ fn solution(id: &str, data: &Numbers, u: &Key, fence: Option<&str>) -> Solution 
     }
     let mut attempts = record(&base()).attempts;
     if let Some(range) = write::fresh(id, Operation::Evaluate) {
-        attempts[0].mc = range;
+        attempts[0].support = range;
     }
     Solution {
         cells,

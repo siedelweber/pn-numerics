@@ -98,7 +98,7 @@ fn dates(c:&mut Causes,day:&Key,next:&Key) {
     for x in &mut standing.masses{set(&mut x.value,day);}
     for x in standing.weights.iter_mut().chain(&mut standing.parameters){set(&mut x.value,day);}
     for v in standing.depth_masses.iter_mut().chain(&mut standing.hop_shape).chain(&mut standing.rungs){set(v,day);}
-    for x in &mut c.entering.completed{set(&mut x.amount,day);}
+    for x in &mut c.entering.gross{set(&mut x.amount,day);}
     for x in &mut c.entering.prior_amounts{set(&mut x.gross,day);set(&mut x.debit,day);}
 }
 
@@ -127,9 +127,9 @@ fn epoch(id:&str)->Causes {
     if id=="Later"{sound::set_price(&mut c,"33/370");}
     c.frame.anchors.clear();
     let ingress=&mut c.entering;
-    ingress.completed.clear();
+    ingress.gross.clear();
     for (who,entry,sum) in [("S","h",seller),("B","k",buyer),("C","g",if id=="Resale"{"120/37"}else{""})] {
-        if !sum.is_empty(){c.frame.anchors.push(anchor(who,who,entry));ingress.completed.push(gross(who,sum));}
+        if !sum.is_empty(){c.frame.anchors.push(anchor(who,who,entry));ingress.gross.push(gross(who,sum));}
     }
     let paired=matches!(id,"Pair"|"Again"|"Split"|"Carried");
     let today_act=|code:char|letter(&code.to_string(),&day,&day,paired);

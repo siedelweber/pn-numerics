@@ -12,13 +12,13 @@ pub(super) fn exhausted(f: &Fault, r: &Receipt, category: Category, limits: Limi
     let FaultKind::ResourceExhausted(event) = f.kind else {
         panic!("{f:?}")
     };
-    match f.cause {
-        Cause::Limit => assert_eq!(f.predicate, "limit"),
-        Cause::Nrz => {
+    match f.origin {
+        Origin::Limit => assert_eq!(f.predicate, "limit"),
+        Origin::Backend => {
             assert_eq!(category, Work);
             assert_eq!(f.predicate, "limit");
         }
-        Cause::Input => panic!("limit attributed to input"),
+        Origin::Input => panic!("limit attributed to input"),
     }
 
     assert_eq!(f.spent, r.usage);
@@ -55,7 +55,7 @@ pub(super) fn interrupt(c: &Causes, r: &Record, op: Operation, limits: Limits, c
     match op {
         Operation::Evaluate => {
             let a = evaluate::run(c, limits);
-            let Evaluation::Stopped(f, findings) = a.result else {
+            let Evaluation::Stopped { fault: f, findings } = a.result else {
                 panic!("expected stop")
             };
             assert!(findings.is_empty(), "a limit cannot prove a diagnostic: {findings:?}");
@@ -189,7 +189,7 @@ fn edge(runs: &mut Runs, id: &str, op: Operation, used: Usage) {
                         receipt.subject,
                         Some(Subject {
                             interpretation: key(7, "I"),
-                            profile: key(7, "P"),
+                            standing_rules: key(7, "P"),
                             current: key(0, "0")
                         })
                     );
@@ -452,7 +452,7 @@ fn delivery_places() {
         let paid = &reply.result.findings.last().expect("the unpaid finding").evidence;
         assert!(shown.starts_with(paid), "{paid:?}");
         let stop = (fault.place.field, paid.len());
-        if fault.cause == Cause::Nrz && places.last() != Some(&stop) {
+        if fault.origin == Origin::Backend && places.last() != Some(&stop) {
             places.push(stop);
         }
         spent = reply.receipt.usage.work;

@@ -5,9 +5,9 @@ use super::super::{
     values::{Act, Incidence, Settlement},
 };
 use super::{
-    ANY_NODE, Account, Causes, Checked, Comparison, Completion, FindingState, Index, Key, Maps, Operand, Place, Relation, Shown,
-    Within, Witness, at, compare_values, count, distinct, field, key_pair, leaves, mistake, one, position, prove, refusal,
-    repeated, sorted, unrepeated, zero_like,
+    ANY_NODE, Account, ActField, Causes, Checked, Comparison, Completion, FindingState, Index, Key, Maps, Operand, Place,
+    Relation, Shown, Witness, at, compare_values, count, distinct, field, key_pair, leaves, mistake, one, position, prove,
+    refusal, repeated, sorted, unrepeated, zero_like,
 };
 
 /// One row of (´tab:pnacts:families´).
@@ -66,7 +66,7 @@ families! {
     "Ratify", Key::ACTOR, None, false, ["comfort", "equity"];
 }
 
-/// The two that a Profile may declare alone (´dec:pnacts:declared´).
+/// The two that standing rules may declare alone (´dec:pnacts:declared´).
 pub(super) const FIRST: &[Family] = TABLE.split_at(2).0;
 
 /// The row with this name. Each row that is read costs a visit and a comparison (´tab:pnfirst:charges´).
@@ -163,7 +163,7 @@ pub(super) fn leg(row: &Incidence) -> (&Key, &Key, u32) {
 
 pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
     distinct(account, &maps.anchors, leaves::anchors)?;
-    distinct(account, &maps.completed, leaves::completed)?;
+    distinct(account, &maps.gross, leaves::gross)?;
     unrepeated(account, &maps.amounts, |_, (index, _)| Ok(at(field(P), index)))?;
     for (prior, list) in [(true, &maps.prior), (false, &maps.acts)] {
         unrepeated(account, list, |_, (index, _)| Ok(at(field(path(prior, ACTS)), index)))?;
@@ -175,7 +175,7 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             account.visit()?;
             if compare_leg(account, leg(pair[0].1), leg(pair[1].1))?.is_eq() {
                 account.row::<Witness>()?;
-                let within = Within::Leg(account.keep(pair[1].1)?);
+                let within = ActField::Leg(account.keep(pair[1].1)?);
                 repeated(
                     account,
                     at(field(path(prior, LEGS)), index),
@@ -194,7 +194,7 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
                 account.visit()?;
                 if account.same(&pair[0].1.name, &pair[1].1.name)? {
                     account.row::<Witness>()?;
-                    let within = Within::Coordinate {
+                    let within = ActField::Coordinate {
                         family: account.keep(&act.family)?,
                         name: account.keep(&pair[1].1.name)?,
                     };
@@ -211,7 +211,7 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
                 account.visit()?;
                 if account.same(pair[0].1, pair[1].1)? {
                     account.row::<Witness>()?;
-                    let within = Within::Reference {
+                    let within = ActField::Reference {
                         offset: position(pair[1].0),
                         key: account.keep(pair[1].1)?,
                     };
@@ -339,14 +339,14 @@ pub(super) fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) 
     people.extend(&causes.entering.current);
     let authors = sorted(account, &people, |act: &&Act| (&act.author, None))?;
     exactly(account, &authors, &maps.anchors, BINDINGS)?;
-    exactly(account, &authors, &maps.completed, MONEY)?;
+    exactly(account, &authors, &maps.gross, MONEY)?;
     for (prior, index, act) in maps.catalogue() {
         account.visit()?;
         for (offset, key) in act.act_references.iter().enumerate() {
             account.visit()?;
             if maps.lookup(account, key)?.is_none() {
                 account.row::<Witness>()?;
-                let row = Within::Reference {
+                let row = ActField::Reference {
                     offset: position(offset),
                     key: account.keep(key)?,
                 };
@@ -373,7 +373,7 @@ fn leg_error(
     target: Option<&Key>,
 ) -> Checked {
     account.row::<Witness>()?;
-    let within = Some(Within::Leg(account.keep(row)?));
+    let within = Some(ActField::Leg(account.keep(row)?));
     let shown = if let Some(key) = target {
         Shown::One(Operand::Key(account.keep(key)?))
     } else {
@@ -490,7 +490,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
                 location(path(prior, LEGS)),
                 "missing",
                 FindingState::Contradicted,
-                Some(Within::Leg(required)),
+                Some(ActField::Leg(required)),
                 Shown::Row,
             ));
         };
@@ -575,7 +575,7 @@ fn paired_legs(account: &mut Account, prior: bool, index: usize, act: &Act) -> C
 // (´alg:pnfirst:subject´). One finding holds the comparisons of all, so pay for them and make their room at once. One by
 // one, each would move all earlier ones.
 fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>) -> Checked {
-    let (amounts, rows) = (maps.amounts.rows(), maps.completed.rows());
+    let (amounts, rows) = (maps.amounts.rows(), maps.gross.rows());
     let count = 2 * amounts.len() + rows.len();
     (0..count).try_for_each(|_| account.row::<Comparison>())?;
     evidence.reserve_exact(count);
@@ -637,7 +637,7 @@ pub(super) fn declared(account: &mut Account, name: &str) -> Checked<Key> {
 // Every refusal of a coordinate shows its family and name (´tab:pnfirst:places´).
 pub(super) fn coordinate(account: &mut Account, place: Place, why: &'static str, family: &Key, name: &Key) -> Checked {
     account.row::<Witness>()?;
-    let within = Some(Within::Coordinate {
+    let within = Some(ActField::Coordinate {
         family: account.keep(family)?,
         name: account.keep(name)?,
     });

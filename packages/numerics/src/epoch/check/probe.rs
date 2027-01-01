@@ -272,7 +272,7 @@ pub(in crate::epoch) fn history_books(account: Account, c: &Causes, r: &Record) 
         check.allocation(c, &books)?;
         let mut cells = vec![];
         for finding in &check.findings {
-            if let Some(super::Detail::Allocation(group, _, _)) = &finding.detail {
+            if let Some(super::Detail::Allocation { cells: group, .. }) = &finding.detail {
                 cells.extend_from_slice(group);
             }
         }

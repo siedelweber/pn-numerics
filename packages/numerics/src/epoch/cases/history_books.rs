@@ -114,7 +114,7 @@ fn columns(day: &Key, [base, old, held, left, change, size, fee, end, paid, net,
         prior_count: number(held),
         residual: amount(left),
         increment: amount(change),
-        added: number(size),
+        new_count: number(size),
         charge: amount(fee),
         gross: amount(end),
         debit: amount(paid),
@@ -280,7 +280,13 @@ fn require_books(id: &str, c: &Causes, a: &Assessment) {
     assert_eq!(a.slack, count(slack));
     assert_eq!(
         a.capacity,
-        test(None, want.total.added.clone(), LessEqual, c.present.capacity.clone(), true)
+        test(
+            None,
+            want.total.new_count.clone(),
+            LessEqual,
+            c.present.capacity.clone(),
+            true
+        )
     );
     assert_eq!(
         a.policy,
@@ -319,9 +325,9 @@ fn attempts(id: &str, r: &Record, findings: &[Finding], hand: bool) {
         "Quiet" | "Eighth" => (28_559_032_800, 1_871_644_773_635_519),
         _ => (0, 0),
     };
-    let mut published = record(&r.causes).attempts;
+    let mut published = record(&r.causes.0).attempts;
     if low > 0 {
-        published[0].mc = match (hand, id) {
+        published[0].support = match (hand, id) {
             (true, "Quiet") => write::range("6", "7"),
             (true, _) => write::range("7", "8"),
             _ => write::cell(low, 32),
@@ -330,7 +336,7 @@ fn attempts(id: &str, r: &Record, findings: &[Finding], hand: bool) {
     if id == "Eighth" {
         published.push(Attempt {
             rung: q("1/8"),
-            mc: write::cell(3_569_879_100, 32),
+            support: write::cell(3_569_879_100, 32),
         });
     }
     assert_eq!(r.attempts, published);
@@ -342,7 +348,7 @@ fn attempts(id: &str, r: &Record, findings: &[Finding], hand: bool) {
             replay::attempt("", ["0", "0"]).evidence
         } else {
             let pair = fence::grid(48, numerator, numerator + 1);
-            fence::comparisons(&a.mc, &pair, &[Pass, Pass, if i == 0 { Fail } else { Pass }])
+            fence::comparisons(&a.support, &pair, &[Pass, Pass, if i == 0 { Fail } else { Pass }])
         };
         let row = found.next().unwrap();
         assert_eq!(row.evidence, checks);
@@ -530,8 +536,8 @@ fn negative(id: &str, j: &Judgment) {
 
 fn view(id: &str, c: &Causes, a: &Assessment) {
     require_books(id, c, a);
-    match &a.after {
-        AfterSolvency::Inapplicable => assert!(matches!(id, "Short" | "Owing")),
+    match &a.admission {
+        AfterSolvency::Insolvent => assert!(matches!(id, "Short" | "Owing")),
         AfterSolvency::Judged(g) => solution(id, c, g),
     }
 }
@@ -579,7 +585,13 @@ fn delivery(id: &str, c: &Causes) -> Vec<Comparison> {
 
 fn gates(id: &str, c: &Causes, findings: &[Finding], hand: bool) {
     let (wall, policy) = (&c.present.wall, &c.present.policy);
-    let capacity = test(None, ledger(id, c).total.added, LessEqual, c.present.capacity.clone(), true);
+    let capacity = test(
+        None,
+        ledger(id, c).total.new_count,
+        LessEqual,
+        c.present.capacity.clone(),
+        true,
+    );
     assert_eq!(tested(findings, Part::Capacity), [capacity]);
     assert_eq!(
         tested(findings, Part::Policy),
@@ -666,11 +678,11 @@ fn allocation(id: &str, c: &Causes, findings: &[Finding]) {
         assert_eq!(f.subject, Some(actor(who)));
         assert_eq!(
             f.detail,
-            Some(Detail::Allocation(
-                authored,
-                Box::new(sources[i].clone()),
-                Box::new(hulls[i].clone())
-            ))
+            Some(Detail::Allocation {
+                cells: authored,
+                source: Box::new(sources[i].clone()),
+                hull: Box::new(hulls[i].clone())
+            })
         );
         // Balance ≥ pH, with every act of the person in H.
         let row = lines(id)[i].2;
@@ -756,7 +768,12 @@ pub(super) fn verify_record(id: &str, c: &Causes, r: &Record, hand: bool) {
         negative(id, &verdict);
         return;
     }
-    let Conclusion::Valid(given, standings, next) = &verdict.conclusion else {
+    let Conclusion::Valid {
+        ledger: given,
+        standing: standings,
+        schedule: next,
+    } = &verdict.conclusion
+    else {
         panic!("{:?}", verdict.conclusion)
     };
     assert_eq!(**given, book);
@@ -860,13 +877,19 @@ fn epoch(id: &str) {
 pub(super) fn epoch_input(id: &str, c: &Causes) {
     let answer = evaluate::run(c, AMPLE);
     match answer.result {
-        Evaluation::Delivered(a, schedule, r) => {
+        Evaluation::Delivered {
+            assessment: a,
+            schedule,
+            record: r,
+        } => {
             assert!(!rejected(id));
-            assert_eq!(&r.causes, c);
+            assert_eq!(&r.causes.0, c);
             results(id, c, &r);
             view(id, c, &a);
             assert_eq!(*schedule, self::schedule(id));
-            let AfterSolvency::Judged(g) = &a.after else { unreachable!() };
+            let AfterSolvency::Judged(g) = &a.admission else {
+                unreachable!()
+            };
             assert_eq!(r.attempts, g.solution.attempts);
             assert_eq!(r.image, g.solution.image);
         }
@@ -916,7 +939,7 @@ fn by_hand(id: &str, epoch: &str, range: &str, claim_a: &str, claim_b: &str) {
     if id == "NoFence" {
         r.attempts.clear();
     } else {
-        r.attempts[0].mc = assessment::aggregate(range);
+        r.attempts[0].support = assessment::aggregate(range);
         let mut rows = vec![rows::zero_row("A", claim_a)];
         if !claim_b.is_empty() {
             rows.push(rows::zero_row("B", claim_b));
@@ -963,7 +986,12 @@ fn by_hand(id: &str, epoch: &str, range: &str, claim_a: &str, claim_b: &str) {
         enclosed(id, f, if row.actor == actor("A") { "A" } else { "B" }, &row.range, "80/161");
         assert_eq!(f.state, FindingState::Established);
     }
-    let Conclusion::Valid(book, people, next) = j.conclusion else {
+    let Conclusion::Valid {
+        ledger: book,
+        standing: people,
+        schedule: next,
+    } = j.conclusion
+    else {
         panic!("{id}")
     };
     assert_eq!(*book, ledger(epoch, &c));

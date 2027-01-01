@@ -108,11 +108,11 @@ pub(super) fn project(causes: &Causes, numeric: &mut NumericContext) -> Preparat
     let price = numeric.charged_price(&wall, &nu, parameters.edition().floor).unwrap();
     let destructions = causes
         .entering
-        .completed
+        .gross
         .iter()
-        .map(|completed| {
-            let address = text(&completed.actor).to_owned();
-            let (number, unit) = cash(&completed.amount);
+        .map(|gross| {
+            let address = text(&gross.actor).to_owned();
+            let (number, unit) = cash(&gross.amount);
             let literal = numeric.literal(number).unwrap();
             let amount = numeric.burn(&literal, unit).unwrap();
             (address.clone(), Destruction { address, amount })

@@ -16,9 +16,9 @@
 use super::{
     account::Account,
     values::{
-        Act, Anchor, Causes, Completed, Completion, Controller, Coordinate, Delivery, Entering, Fault, Frame, Granularity, Grid,
-        Incidence, Key, Mass, Metric, Named, NextPolicy, Place, Present, PriceForm, PriorAmounts, Profile, Projection, Relation,
-        Representation, Rule, Settlement, Value,
+        Act, Anchor, Causes, Completion, Controller, Coordinate, Delivery, Entering, Fault, Frame, Granularity, Grid, Gross,
+        Incidence, Key, Mass, Metric, Named, NextPolicy, Place, Present, PriceForm, PriorAmounts, Projection, Relation,
+        Representation, Rule, Settlement, StandingRules, Value,
     },
 };
 
@@ -257,7 +257,7 @@ leaves! {
                 unit: representation_unit,
                 metric: representation_metric,
                 limit: representation_limit,
-                endpoint: representation_endpoint,
+                relation: representation_relation,
             },
         },
         controller: Controller {
@@ -268,14 +268,14 @@ leaves! {
                 unit: next_representation_unit,
                 metric: next_representation_metric,
                 limit: next_representation_limit,
-                endpoint: next_representation_endpoint,
+                relation: next_representation_relation,
             },
         },
-        standing: Profile {
+        standing: StandingRules {
             identity, self_base, activation, gain, cap_lemma, depth, margin, families, coordinates, weights, masses, parameters,
             depth_masses, hop_shape, rungs, thresholds,
         },
-        entering: Entering { prior, current, prior_amounts, completed, persistent_settlements, new_settlements },
+        entering: Entering { prior, current, prior_amounts, gross, persistent_settlements, new_settlements },
     } => {
         Math "Frame.math" => Key(math);
         Form "Frame.form" => Key(form);
@@ -295,7 +295,7 @@ leaves! {
         RepresentationUnit "Present.representation.unit" => Key(representation_unit);
         RepresentationMetric "Present.representation" => Metric(representation_metric);
         RepresentationLimit "Present.representation.limit" => Value(representation_limit);
-        RepresentationEndpoint "Present.representation" => Relation(representation_endpoint);
+        RepresentationRelation "Present.representation" => Relation(representation_relation);
         Law "Controller.law" => Key(law);
         Floor "Controller.floor" => Value(floor);
         Full "Controller.full" => Value(full_strength);
@@ -310,7 +310,7 @@ leaves! {
         NextRepresentationUnit "Controller.next-representation.unit" => Key(next_representation_unit);
         NextMetric "Controller.next-representation" => Metric(next_representation_metric);
         NextLimit "Controller.next-representation.limit" => Value(next_representation_limit);
-        NextEndpoint "Controller.next-representation" => Relation(next_representation_endpoint);
+        NextRelation "Controller.next-representation" => Relation(next_representation_relation);
         Identity "Profile.name" => Key(identity);
         SelfBase "Profile.self-base" => Value(self_base);
         Activation "Profile.activation" => Key(activation);
@@ -344,9 +344,9 @@ leaves! {
         PriorGross "Entering.prior-amounts.gross" => Value(gross);
         PriorDebit "Entering.prior-amounts.debit" => Value(debit);
     }
-    for entering.completed: Completed as (Completed { actor, amount }) {
-        CompletedActor "Entering.F" => Key(actor);
-        CompletedAmount "Entering.F" => Value(amount);
+    for entering.gross: Gross as (Gross { actor, amount }) {
+        GrossActor "Entering.F" => Key(actor);
+        GrossAmount "Entering.F" => Value(amount);
     }
     for entering.prior: Act as (Act { identity, author, family, source, target, completion, incidence, mandatory, contextual, act_references, profile_references }) {
         PriorIdentity "Entering.prior.identity" => Key(identity);

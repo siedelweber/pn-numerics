@@ -6,7 +6,7 @@ use Part::{Association, Declarations};
 use Shown::{Both, One, Row};
 use assessment::{q, test};
 
-pub(super) type Proof = (Option<Within>, Shown);
+pub(super) type Proof = (Option<ActField>, Shown);
 /// A field without the prefix of the copy, its row and what stands there.
 type Answer = (String, Option<u32>, Proof);
 
@@ -17,11 +17,11 @@ pub(super) fn leg(x: Incidence) -> Proof {
     incident(x, Row)
 }
 pub(super) fn incident(leg: Incidence, shown: Shown) -> Proof {
-    (Some(Within::Leg(leg)), shown)
+    (Some(ActField::Leg(leg)), shown)
 }
 pub(super) fn coord(f: &str, n: &str) -> Proof {
     let (family, name) = (name(f), name(n));
-    (Some(Within::Coordinate { family, name }), Row)
+    (Some(ActField::Coordinate { family, name }), Row)
 }
 pub(super) fn change(expected: Operand, actual: Operand) -> Shown {
     Both {
@@ -76,8 +76,8 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     if !copy {
         let f = fault.unwrap();
         assert_eq!(
-            (f.kind, f.predicate, f.cause, f.operation),
-            (kind, why, Cause::Input, Evaluate)
+            (f.kind, f.predicate, f.origin, f.operation),
+            (kind, why, Origin::Input, Evaluate)
         );
         let made = answer(&f.place, f.witness.as_deref());
         assert!(answers.contains(&made), "{made:?} versus {answers:?}");
@@ -114,8 +114,8 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
             panic!("{end:?}")
         };
         assert_eq!(
-            (f.kind, f.predicate, f.cause, f.place, f.witness),
-            (kind, why, Cause::Input, last.place, None)
+            (f.kind, f.predicate, f.origin, f.place, f.witness),
+            (kind, why, Origin::Input, last.place, None)
         );
     } else {
         assert_eq!(end, Err(Conclusion::Invalid));
@@ -194,18 +194,25 @@ fn act_columns() {
 fn empty() -> Causes {
     let mut c = now();
     c.entering.current.clear();
-    c.entering.completed.clear();
+    c.entering.gross.clear();
     c.frame.anchors.clear();
     c
 }
-pub(super) fn small(p: &mut Profile) {
+pub(super) fn small(p: &mut StandingRules) {
     p.families.truncate(2);
     p.coordinates.truncate(2);
     p.masses.truncate(2);
 }
 
-/// A row, its change to the Profile, the field, its row, the reason and the evidence.
-type Gap = (&'static str, fn(&mut Profile), &'static str, Option<u32>, &'static str, Proof);
+/// A row, its change to the standing rules, the field, its row, the reason and the evidence.
+type Gap = (
+    &'static str,
+    fn(&mut StandingRules),
+    &'static str,
+    Option<u32>,
+    &'static str,
+    Proof,
+);
 #[rustfmt::skip]
 fn gaps() -> [Gap; 12] {
     let none = || (None, Row);
@@ -228,7 +235,7 @@ fn gaps() -> [Gap; 12] {
         ("Later", |p| { p.families.truncate(17); p.coordinates.truncate(21); }, "Profile.clips[Accept]", None, "missing", none()),
     ]
 }
-fn publish_first(p: &mut Profile) {
+fn publish_first(p: &mut StandingRules) {
     p.families[..5].rotate_right(1);
     p.coordinates[..7].rotate_right(1);
 }
@@ -241,7 +248,7 @@ fn publish_first(p: &mut Profile) {
 #[test]
 fn act_declarations() {
     let mut runs = Runs::default();
-    let fails = |mut c: Causes, edit: &dyn Fn(&mut Profile), field: &str, row, why: &str, proof: Proof| {
+    let fails = |mut c: Causes, edit: &dyn Fn(&mut StandingRules), field: &str, row, why: &str, proof: Proof| {
         edit(&mut c.standing);
         stop(&c, &record(&c), why, &[(field.to_owned(), row, proof)]);
     };
@@ -291,12 +298,12 @@ fn act_declarations() {
     });
     for (i, &(f, _, names, _)) in FAMILIES.iter().enumerate().skip(2) {
         runs.row(&format!("Last {f}"), || {
-            let lacks = |edit: &dyn Fn(&mut Profile), field: &str, why| fails(empty(), edit, field, None, why, (None, Row));
+            let lacks = |edit: &dyn Fn(&mut StandingRules), field: &str, why| fails(empty(), edit, field, None, why, (None, Row));
             let clips = format!("Profile.clips[{f}]");
             lacks(&|p| drop(p.families.remove(i)), &clips, "missing");
             lacks(&|p| drop(p.masses.remove(i)), &format!("Profile.masses[{f}]"), "setting");
             for n in names.split_whitespace() {
-                let edit = |p: &mut Profile| p.coordinates.retain(|x| x.family != name(f) || x.name != name(n));
+                let edit = |p: &mut StandingRules| p.coordinates.retain(|x| x.family != name(f) || x.name != name(n));
                 lacks(&edit, &format!("{clips}.coordinates[{n}]"), "missing");
             }
         });
@@ -462,10 +469,10 @@ fn act_binding() {
             }
             let mut r = record(&c);
             if id == "Turned" {
-                ca(&mut r.causes, old, 2).incidence.reverse();
+                ca(&mut r.causes.0, old, 2).incidence.reverse();
                 return success(&c, &r, true);
             }
-            let (tail, proofs) = copied(&mut r.causes, old, id);
+            let (tail, proofs) = copied(&mut r.causes.0, old, id);
             let answers: Vec<_> = proofs.into_iter().map(|proof| (field(old, tail), Some(2), proof)).collect();
             stop(&c, &r, "binding", &answers);
         });

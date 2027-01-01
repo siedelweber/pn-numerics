@@ -106,7 +106,7 @@ fn examine(input: Input<'_>, s: &Support, storage: u64, work: u64) -> Reply<Judg
     };
     let attempt = Attempt {
         rung: q("1"),
-        mc: s.clone(),
+        support: s.clone(),
     };
     let (low, high) = bounds(s);
     let reply = ask(opened(Check, storage, work), question, &attempt, (&read(low), &read(high)));
@@ -164,11 +164,11 @@ fn half_cell() -> Support {
 /// No precision is left on this side (´tab:pnwidth:stops´).
 pub(super) fn exhausted(r: &Receipt, place: Place) -> Fault {
     let last = if r.operation == Evaluate { 96 } else { 160 };
-    stop(r, FaultKind::PrecisionExhausted(last), place, "precision", Cause::Limit)
+    stop(r, FaultKind::PrecisionExhausted(last), place, "precision", Origin::Limit)
 }
 
 pub(super) fn too_large(r: &Receipt, place: Place) -> Fault {
-    stop(r, FaultKind::Unsupported, place, "size", Cause::Nrz)
+    stop(r, FaultKind::Unsupported, place, "size", Origin::Backend)
 }
 
 /// A refused payment of storage where `left` was left.
@@ -178,7 +178,7 @@ pub(super) fn bill(r: &Receipt, left: u64, requested: u64) -> Fault {
         limit: OPENING.storage + left,
         requested,
     });
-    stop(r, kind, ACCOUNT, "limit", Cause::Limit)
+    stop(r, kind, ACCOUNT, "limit", Origin::Limit)
 }
 
 /// A refused payment of work where `left` was left, at `account` or by nrz at the place of its loan.
@@ -188,8 +188,8 @@ pub(super) fn short(r: &Receipt, left: u64, requested: u64, at: Place) -> Fault 
         limit: OPENING.work + left,
         requested,
     });
-    let cause = if at == ACCOUNT { Cause::Limit } else { Cause::Nrz };
-    stop(r, kind, at, "limit", cause)
+    let origin = if at == ACCOUNT { Origin::Limit } else { Origin::Backend };
+    stop(r, kind, at, "limit", origin)
 }
 
 /// Only nrz knows how much it still needed, so that number comes from the answer.

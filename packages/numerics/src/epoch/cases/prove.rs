@@ -49,7 +49,7 @@ fn answers<T: std::fmt::Debug + PartialEq>(
     let mut a = opened(half, ROOM, ROOM);
     let result = call(&mut a);
     let r = &a.reply(()).receipt;
-    let identity = |place| stop(r, FaultKind::BackendFailure, place, "identity", Cause::Nrz);
+    let identity = |place| stop(r, FaultKind::BackendFailure, place, "identity", Origin::Backend);
     let want = want.map_err(|name| match name {
         "Identity" => identity(AT),
         "OtherRecovery" => identity(place(Projection::Epoch, "Epoch.anchor")),
@@ -767,7 +767,7 @@ fn anchor_out() {
                 panic!("{stop:?}")
             };
             assert_eq!(event.category, Category::Work);
-            if stop.place == EXPRESSION && stop.cause == Cause::Nrz {
+            if stop.place == EXPRESSION && stop.origin == Origin::Backend {
                 break;
             }
             let next = charged(&a.reply(()).receipt).work + event.requested;
@@ -841,7 +841,7 @@ fn claim_counts(runs: &mut Runs) {
                     f,
                     Fault {
                         phase: Verification,
-                        ..stop(&r.receipt, FaultKind::BackendFailure, AT, "identity", Cause::Nrz)
+                        ..stop(&r.receipt, FaultKind::BackendFailure, AT, "identity", Origin::Backend)
                     }
                 );
             });

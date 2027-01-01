@@ -177,7 +177,7 @@ impl<'a> Sheet<'a> {
             "Negative" => ["1 1", "7/10 71/100"],
             _ => return r,
         };
-        r.attempts[0].mc = self.band("3 4");
+        r.attempts[0].support = self.band("3 4");
         let zero = |who, x| {
             let Support::Range(range) = self.band(x) else { unreachable!() };
             ZeroRow {
@@ -196,7 +196,7 @@ impl<'a> Sheet<'a> {
             };
             r.boundary = self.c.frame.current.clone();
             r.vintage = self.c.frame.current.clone();
-            attempts[0].mc = Support::Range(r);
+            attempts[0].support = Support::Range(r);
         }
         attempts
     }
@@ -262,7 +262,7 @@ impl<'a> Sheet<'a> {
         assert_eq!(a.slack, self.n(self.gates[5]));
         assert_eq!(
             a.capacity,
-            comparison(None, self.book.total.added.clone(), Le, self.n(self.gates[6]), true)
+            comparison(None, self.book.total.new_count.clone(), Le, self.n(self.gates[6]), true)
         );
         assert_eq!(a.policy, comparison(None, self.q(self.wall()), Le, self.q("1/2"), true));
         let mut facts = vec![];
@@ -294,10 +294,10 @@ impl<'a> Sheet<'a> {
         assert_eq!(a.balances, balances);
         assert_eq!(a.benchmarks, levels);
         if self.id == "Short" {
-            assert!(matches!(a.after, AfterSolvency::Inapplicable));
+            assert!(matches!(a.admission, AfterSolvency::Insolvent));
             return;
         }
-        let AfterSolvency::Judged(a) = &a.after else { panic!() };
+        let AfterSolvency::Judged(a) = &a.admission else { panic!() };
         let s = &a.solution;
         assert_eq!(s.attempts, self.published());
         assert_eq!(s.rung, self.q(if self.wide { "0" } else { "1" }));
@@ -447,7 +447,11 @@ impl<'a> Sheet<'a> {
         list.push(replay::closed(Ledger, "Epoch.Ledger", Some(total), vec![]));
         for (i, x) in self.sources.iter().enumerate() {
             let authored = self.cells.iter().filter(|a| a.author == x.actor).cloned().collect();
-            let detail = Detail::Allocation(authored, Box::new(x.clone()), Box::new(self.hulls[i].clone()));
+            let detail = Detail::Allocation {
+                cells: authored,
+                source: Box::new(x.clone()),
+                hull: Box::new(self.hulls[i].clone()),
+            };
             let p = lines(self.id)[i].3[0];
             let balance = self.book.authors[i].columns.balance.clone();
             let ok = self.id != "Zero" || i == 0;
@@ -485,7 +489,7 @@ impl<'a> Sheet<'a> {
         assert_eq!(r.attempts, given);
         let evidence = if self.wide {
             let pair = grid(48, 1_029_808_948_941_465, 1_029_808_948_941_466);
-            fence::comparisons(&given[0].mc, &pair, &[Pass, Pass, Fail])
+            fence::comparisons(&given[0].support, &pair, &[Pass, Pass, Fail])
         } else {
             replay::attempt("", ["0", "0"]).evidence
         };
@@ -508,7 +512,7 @@ impl<'a> Sheet<'a> {
 
     fn read_record(&self, r: &Record, manual: bool) {
         use replay::closed;
-        assert_eq!(&r.causes, self.c);
+        assert_eq!(&r.causes.0, self.c);
         let answer = check::run(self.c, r, AMPLE).result;
         let mut want = self.settings();
         let finish = |list: &[Finding]| {
@@ -539,7 +543,7 @@ impl<'a> Sheet<'a> {
             want.push(self.personal(Part::Equilibrium, i, Detail::Equilibrium(p.clone()), evidence));
             persons.push(p.clone());
         }
-        let limit = comparison(None, self.book.total.added.clone(), Le, self.n(self.gates[6]), true);
+        let limit = comparison(None, self.book.total.new_count.clone(), Le, self.n(self.gates[6]), true);
         let policy = comparison(None, self.q(self.wall()), Le, self.q("1/2"), true);
         want.push(closed(Part::Capacity, "Present.K", None, vec![limit]));
         want.push(closed(Part::Policy, "Present.d", None, vec![policy]));
@@ -585,7 +589,12 @@ impl<'a> Sheet<'a> {
         want.push(closed(Part::Door, "Epoch.door", None, vec![door]));
         want.push(closed(Part::Delivery, "Epoch.Schedule", None, self.delivery()));
         finish(&want);
-        let Conclusion::Valid(book, people, next) = answer.conclusion else {
+        let Conclusion::Valid {
+            ledger: book,
+            standing: people,
+            schedule: next,
+        } = answer.conclusion
+        else {
             panic!()
         };
         assert_eq!((*book, people, *next), (self.book.clone(), persons, self.schedule()));
@@ -595,11 +604,17 @@ impl<'a> Sheet<'a> {
         let handwritten = self.manuscript();
         let result = evaluate::run(self.c, AMPLE).result;
         match result {
-            Evaluation::Delivered(a, s, r) => {
+            Evaluation::Delivered {
+                assessment: a,
+                schedule: s,
+                record: r,
+            } => {
                 assert!(!matches!(self.id, "Zero" | "Short"));
                 self.shown(&a);
                 assert_eq!(*s, self.schedule());
-                let AfterSolvency::Judged(g) = &a.after else { unreachable!() };
+                let AfterSolvency::Judged(g) = &a.admission else {
+                    unreachable!()
+                };
                 assert_eq!(r.attempts, self.published());
                 assert_eq!(r.image, g.solution.image);
                 self.read_record(&r, false);

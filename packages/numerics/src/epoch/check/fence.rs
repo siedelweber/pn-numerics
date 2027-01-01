@@ -206,7 +206,7 @@ impl Check {
             return Ok(None);
         }
 
-        let (_, now, _) = support_subject(&row.mc);
+        let (_, now, _) = support_subject(&row.support);
         let fresh = computed_range(account, now, a, c)?;
         account.text(low.text().len())?;
         let lower = computed(account, now, low.clone())?;
@@ -227,7 +227,7 @@ impl Check {
         let account = &mut self.account;
         let one = literal(account, place, "1")?;
         let verdict = at_most(account, place, (low, high), (&one, &one))?;
-        let supplied = match &row.mc {
+        let supplied = match &row.support {
             Support::Exact(value) => exact(account, value)?,
             Support::Range(range) => Support::Range(Box::new(account.copy(range.as_ref())?)),
         };

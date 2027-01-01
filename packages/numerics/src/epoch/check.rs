@@ -12,11 +12,11 @@ use super::{
     leaves::{self, Field, Leaf, at, place},
     ordering::{Index, compare, sorted},
     values::{
-        Act, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completed, Completion, Conclusion, Coordinate,
-        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Ideal, Image, ImageTag,
-        Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm, Projection,
-        Quantity, RangeSupport, Record, Relation, Rule, Schedule, Settlement, Shown, Standing, Support, Tested, Value, Verdict,
-        Within, Witness,
+        Act, ActField, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completion, Conclusion, Coordinate,
+        DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Gross, Ideal, Image,
+        ImageTag, Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm,
+        Projection, Quantity, RangeSupport, Record, Relation, Rule, Schedule, Settlement, Shown, Standing, Support, Tested,
+        Value, Verdict, Witness,
     },
 };
 use acts::FAMILIES;
@@ -107,7 +107,7 @@ fn refusal(
     place: Place,
     why: &'static str,
     state: FindingState,
-    within: Option<Within>,
+    within: Option<ActField>,
     shown: Shown,
 ) -> Refusal {
     let mut error = if state == FindingState::Unresolved {
@@ -125,7 +125,7 @@ fn one(account: &mut Account, place: Place, why: &'static str, state: FindingSta
     Err(refusal(account, place, why, state, None, Shown::One(Operand::Key(key))))
 }
 
-fn repeated(account: &mut Account, place: Place, left: usize, right: usize, within: Option<Within>) -> Checked {
+fn repeated(account: &mut Account, place: Place, left: usize, right: usize, within: Option<ActField>) -> Checked {
     if within.is_none() {
         account.row::<Witness>()?;
     }
@@ -241,7 +241,7 @@ impl Check {
         Copied {
             account,
             causes,
-            copy: &recorded.causes,
+            copy: &recorded.causes.0,
         }
         .associate(&maps)?;
         self.establish(record("Record.causes"));
@@ -270,7 +270,7 @@ impl Check {
         };
         // The personal findings of Allocation own the hulls and stand before its closing one (´alg:pnwidth:join´).
         let hulls = self.findings[start..].iter().map_while(|finding| match &finding.detail {
-            Some(Detail::Allocation(_, _, hull)) => Some(hull.as_ref()),
+            Some(Detail::Allocation { hull, .. }) => Some(hull.as_ref()),
             _ => None,
         });
         trial::read(
@@ -302,10 +302,12 @@ impl Check {
         match choice {
             Choice::Undecided(evidence) => {
                 self.finding(field("Present.w"), FindingState::Unresolved, Some("branch"));
-                Ok(Conclusion::Undelivered(Barrier {
-                    predicate: "branch",
-                    evidence,
-                }))
+                Ok(Conclusion::Undelivered {
+                    barrier: Barrier {
+                        predicate: "branch",
+                        evidence,
+                    },
+                })
             }
             decided => self.deliver(causes, recovered.ledger, standing, decided),
         }
@@ -395,7 +397,7 @@ pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Jud
 /// The keyed lists of one side in key order. Each row keeps its supplied position.
 struct Maps<'a> {
     anchors: Index<'a, Anchor>,
-    completed: Index<'a, Completed>,
+    gross: Index<'a, Gross>,
     prior: Index<'a, Act>,
     amounts: Index<'a, super::values::PriorAmounts>,
     acts: Index<'a, Act>,
@@ -421,7 +423,7 @@ impl<'a> Maps<'a> {
         let profile = &causes.standing;
         Ok(Self {
             anchors: sorted(account, &causes.frame.anchors, |row| (&row.actor, None))?,
-            completed: sorted(account, &causes.entering.completed, |row| (&row.actor, None))?,
+            gross: sorted(account, &causes.entering.gross, |row| (&row.actor, None))?,
             prior: sorted(account, &causes.entering.prior, |row| (&row.identity, None))?,
             amounts: sorted(account, &causes.entering.prior_amounts, |row| (&row.actor, None))?,
             acts: sorted(account, &causes.entering.current, |row| (&row.identity, None))?,
@@ -556,7 +558,7 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Field::PersistentBoundary(x) | Field::NewBoundary(x) => K(x, boundary, Free),
         Field::AnchorActor(x)
         | Field::PriorActor(x)
-        | Field::CompletedActor(x)
+        | Field::GrossActor(x)
         | Field::PriorAuthor(x)
         | Field::ActAuthor(x)
         | Field::PersistentSeller(x)
@@ -580,7 +582,7 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Field::LegRole(x) => K(x, Key::ROLE, Free),
         Field::LegPosition(x) => Held::Position(*x),
         Field::MandatoryName(x) | Field::ContextualName(x) => K(x, decl, Free),
-        Field::PriorGross(x) | Field::PriorDebit(x) | Field::CompletedAmount(x) => V(x, Magnitude::Money(&frame.unit), now, None),
+        Field::PriorGross(x) | Field::PriorDebit(x) | Field::GrossAmount(x) => V(x, Magnitude::Money(&frame.unit), now, None),
         Field::MandatoryValue(x) | Field::ContextualValue(x) => V(x, Ratio, now, None),
         Field::RepresentationDelivery(x) | Field::NextDelivery(x) => Held::Delivery(x.tag()),
         Field::Granularity(Granularity::Rational)
@@ -641,7 +643,7 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Field::Parameter(value) => V(value, Ratio, now, Some("1/400")),
         Field::RuleRelation(relation) | Field::ThresholdRelation(relation) => Held::Relation(relation),
         Field::RepresentationMetric(metric) | Field::NextMetric(metric) => Held::Metric(metric),
-        Field::RepresentationEndpoint(relation) | Field::NextEndpoint(relation) => Held::Endpoint(relation),
+        Field::RepresentationRelation(relation) | Field::NextRelation(relation) => Held::Endpoint(relation),
     }
 }
 
@@ -779,7 +781,7 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
             &mut pending,
             account,
             row_place("Record.attempts.support"),
-            support_subject(&row.mc),
+            support_subject(&row.support),
         )?;
     }
     trial::keys(account, &recorded.image, &mut pending, |account| maps.unique(account))?;
@@ -1013,7 +1015,7 @@ fn count<'a>(account: &mut Account, keys: impl Iterator<Item = &'a Key>, name: &
     Ok(total)
 }
 
-// The Profile declares the first two families alone or every one, and a third name in any of these lists asks for all
+// The standing rules declare the first two families alone or every one, and a third name in any of these lists asks for all
 // (´dec:pnacts:declared´).
 fn required_families(account: &mut Account, maps: &Maps<'_>) -> Checked<&'static [acts::Family]> {
     let keys = maps
@@ -1483,7 +1485,7 @@ fn zero_columns(account: &mut Account, frame: &Frame) -> Checked<Columns> {
         prior_count: zero(&Quantity::Count)?,
         residual: zero(&amount)?,
         increment: zero(&amount)?,
-        added: zero(&Quantity::Count)?,
+        new_count: zero(&Quantity::Count)?,
         charge: zero(&amount)?,
         gross: zero(&amount)?,
         debit: zero(&amount)?,
@@ -1615,12 +1617,12 @@ impl Check {
         judge_subject(
             account,
             place,
-            support_subject(&row.mc),
+            support_subject(&row.support),
             Magnitude::Ratio,
             FindingState::Defective,
             now,
         )?;
-        let (lower, upper, high, pending) = read_support(account, &row.mc, place, position)?;
+        let (lower, upper, high, pending) = read_support(account, &row.support, place, position)?;
         if !readable {
             // A rung that is too large is a wrong one. nrz cannot order it, so both stand there without a relation.
             account.row::<Witness>()?;
@@ -1736,7 +1738,7 @@ impl Check {
         let end = Number::paid(&high.0, account)?;
         let passes = verifier::order(place, &end, &ceiling, account)?.is_le();
         let right = computed(account, current, ceiling)?;
-        let supplied = match &row.mc {
+        let supplied = match &row.support {
             Support::Exact(value) => exact(account, value)?,
             Support::Range(range) => Support::Range(Box::new(account.copy(range.as_ref())?)),
         };
@@ -1792,7 +1794,12 @@ impl Check {
         let mut images = keep_list(a, rows.len())?;
         for ((author, finding), row) in ledger.authors.iter().zip(findings).zip(rows) {
             a.visit()?;
-            let Some(Detail::Allocation(group, source, hull)) = &finding.detail else {
+            let Some(Detail::Allocation {
+                cells: group,
+                source,
+                hull,
+            }) = &finding.detail
+            else {
                 return Err(mistake(a, epoch("Epoch.trial")));
             };
             actors.push(&author.actor);
@@ -1857,7 +1864,7 @@ impl Check {
     fn capacity_and_policy(&mut self, causes: &Causes, ledger: &Ledger) -> Checked {
         let present = &causes.present;
         // Capacity binds the new acts k, not the cumulative count H.
-        let k = &ledger.total.added;
+        let k = &ledger.total.new_count;
         for (part, place, left, right, reason) in [
             (Part::Capacity, field("Present.K"), k, &present.capacity, "capacity"),
             (Part::Policy, field("Present.d"), &present.wall, &present.policy, "policy"),
@@ -1879,7 +1886,9 @@ impl Check {
     fn barrier(&mut self, place: Place, state: FindingState, predicate: &'static str) -> Checked<Conclusion> {
         let evidence = self.copy_last(place)?;
         self.finding(place, state, Some(predicate));
-        Ok(Conclusion::Undelivered(Barrier { predicate, evidence }))
+        Ok(Conclusion::Undelivered {
+            barrier: Barrier { predicate, evidence },
+        })
     }
 
     /// Exact delivers the ideal and a Grid the price that it selects. The declarations have shown F ≤ w. So the ideal
@@ -2022,7 +2031,11 @@ impl Check {
             ideal,
         };
         self.establish(epoch("Epoch.Schedule"));
-        Ok(Conclusion::Valid(Box::new(ledger), standing, Box::new(schedule)))
+        Ok(Conclusion::Valid {
+            ledger: Box::new(ledger),
+            standing,
+            schedule: Box::new(schedule),
+        })
     }
 }
 

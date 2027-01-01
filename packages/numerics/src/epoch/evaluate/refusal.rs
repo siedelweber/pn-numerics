@@ -8,8 +8,8 @@ use super::super::arithmetic::producer;
 use super::super::leaves::{Field, Leaf, at, place};
 use super::super::values::Projection::Causes as Input;
 use super::super::values::{
-    Causes, Comparison, Fault, FaultKind, Incidence, Key, Operand, Place, Quantity, Relation, Shown, Support, Tested, Value,
-    Verdict, Within, Witness,
+    ActField, Causes, Comparison, Fault, FaultKind, Incidence, Key, Operand, Place, Quantity, Relation, Shown, Support, Tested,
+    Value, Verdict, Witness,
 };
 use super::request::act_field;
 
@@ -22,7 +22,7 @@ pub(super) fn positions(a: &mut Account, loc: Place, reason: &'static str, i: us
     show(a, fault, None, Shown::Positions(position(i.min(j)), position(i.max(j))))
 }
 
-pub(super) fn inside(a: &Account, mut fault: Fault, within: Within) -> Fault {
+pub(super) fn inside(a: &Account, mut fault: Fault, within: ActField) -> Fault {
     if let Some(w) = &mut fault.witness {
         w.within = Some(within);
     }
@@ -96,7 +96,7 @@ pub(super) fn leg_stop(
         FaultKind::InvalidRequest
     };
     let fault = a.fault(kind, at(place(Input, field), i), reason);
-    let leg = Within::Leg(a.keep(leg)?);
+    let leg = ActField::Leg(a.keep(leg)?);
     let shown = if let Some(key) = target {
         Shown::One(Operand::Key(a.keep(key)?))
     } else {
@@ -122,7 +122,7 @@ pub(super) fn calculate<T>(
     })
 }
 
-pub(super) fn show(a: &mut Account, mut fault: Fault, within: Option<Within>, shown: Shown) -> Result<Fault, Fault> {
+pub(super) fn show(a: &mut Account, mut fault: Fault, within: Option<ActField>, shown: Shown) -> Result<Fault, Fault> {
     a.row::<Witness>()?;
     fault.witness = Some(Box::new(Witness { within, shown }));
     Ok(a.at_stop(fault))
@@ -172,8 +172,8 @@ pub(super) fn value_failure(
     show(a, fault, None, shown)
 }
 
-pub(super) fn coordinate(a: &mut Account, family: &Key, name: &Key) -> Result<Within, Fault> {
-    Ok(Within::Coordinate {
+pub(super) fn coordinate(a: &mut Account, family: &Key, name: &Key) -> Result<ActField, Fault> {
+    Ok(ActField::Coordinate {
         family: a.keep(family)?,
         name: a.keep(name)?,
     })
@@ -195,10 +195,10 @@ pub(super) fn context(a: &mut Account, c: &Causes, leaf: &Leaf<'_>, fault: Fault
     let act = &acts[i];
     let j = offset as usize;
     let within = match leaf.field {
-        Field::LegRole(_) | Field::LegEndpoint(_) | Field::LegPosition(_) => Within::Leg(a.keep(&act.incidence[j])?),
+        Field::LegRole(_) | Field::LegEndpoint(_) | Field::LegPosition(_) => ActField::Leg(a.keep(&act.incidence[j])?),
         Field::MandatoryName(_) | Field::MandatoryValue(_) => coordinate(a, &act.family, &act.mandatory[j].name)?,
         Field::ContextualName(_) | Field::ContextualValue(_) => coordinate(a, &act.family, &act.contextual[j].name)?,
-        Field::ActReference(key) | Field::ProfileReference(key) => Within::Reference {
+        Field::ActReference(key) | Field::ProfileReference(key) => ActField::Reference {
             offset,
             key: a.keep(key)?,
         },

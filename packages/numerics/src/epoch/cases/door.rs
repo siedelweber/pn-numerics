@@ -163,7 +163,7 @@ fn stamp_rows() {
         for (name, stamps, k) in bad {
             runs.row(&format!("{side:?} {name}"), || {
                 let (answer, receipt) = ask(side, stamps, k, 1000, ROOM);
-                let want = stop(&receipt, FaultKind::BackendFailure, CURRENT, "identity", Cause::Nrz);
+                let want = stop(&receipt, FaultKind::BackendFailure, CURRENT, "identity", Origin::Backend);
                 assert_eq!(answer.unwrap_err(), want);
             });
         }

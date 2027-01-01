@@ -252,9 +252,13 @@ fn finer(own: &str) -> Pair {
 
 /// `1 2 3` is strength one with the support [2, 3], and `1 =1` has the exact number one.
 fn claim(text: &str) -> Attempt {
-    let (rung, mc) = text.split_once(' ').unwrap();
-    let mc = if mc == "=1" { point("1") } else { support(interval(mc)) };
-    Attempt { rung: q(rung), mc }
+    let (rung, text_support) = text.split_once(' ').unwrap();
+    let support = if text_support == "=1" {
+        point("1")
+    } else {
+        support(interval(text_support))
+    };
+    Attempt { rung: q(rung), support }
 }
 
 /// A record with a comma between its attempts. P, Q and S are those of the walk.
@@ -268,10 +272,10 @@ fn position(field: &'static str, i: usize) -> Place {
 }
 
 /// Lower end ≤ R and R ≤ upper end, then the support against one. At zero width R is the exact number zero.
-fn proof(i: usize, mc: &Support, own: &Pair, verdicts: &[Verdict]) -> Finding {
-    let mut evidence = comparisons(mc, own, verdicts);
+fn proof(i: usize, support: &Support, own: &Pair, verdicts: &[Verdict]) -> Finding {
+    let mut evidence = comparisons(support, own, verdicts);
     if own.upper.0 == "0" {
-        let (low, high) = verdict::bounds(mc);
+        let (low, high) = verdict::bounds(support);
         evidence[0] = test(None, q(&low.0), LessEqual, q("0"), verdicts[0] == Pass);
         evidence[1] = test(None, q("0"), LessEqual, q(&high.0), verdicts[1] == Pass);
     }
@@ -282,7 +286,7 @@ fn proof(i: usize, mc: &Support, own: &Pair, verdicts: &[Verdict]) -> Finding {
 fn established(known: &Walk, count: usize) -> Vec<Finding> {
     let lines = known.3.iter().take(count).enumerate();
     let mut findings: Vec<_> = lines
-        .map(|(i, (text, own, verdict))| proof(i, &claim(text).mc, &cell(own), &[Pass, Pass, verdict.clone()]))
+        .map(|(i, (text, own, verdict))| proof(i, &claim(text).support, &cell(own), &[Pass, Pass, verdict.clone()]))
         .collect();
     if count == known.3.len() {
         findings[count - 1].detail = Some(Detail::Selected(q(known.4[0])));
@@ -404,7 +408,7 @@ fn prefix_stops() {
         let w = format!("{}/75", base::power(168));
         let first = claim("1 0 1");
         // Which of the four widest pairs the gain gives stays open.
-        let open = [4, 8, 12, 16].map(|high| comparisons(&first.mc, &grid(0, 0, high), &[Pass, Indecisive]));
+        let open = [4, 8, 12, 16].map(|high| comparisons(&first.support, &grid(0, 0, high), &[Pass, Indecisive]));
         let shown = stops(&w, &base::power(90), vec![first], ROOM, |r| exhausted(r, FENCE));
         assert!(open.contains(&shown), "{shown:?}");
     });
@@ -412,7 +416,7 @@ fn prefix_stops() {
         let end = "21757298870767515573215338355859320088932673@144";
         let known = walk("MiddleWins");
         let attempts = claims(known, &format!("P,2/3 0 {end},1/3 0 5/8"));
-        let evidence = comparisons(&attempts[1].mc, &finer(end), &[Pass, Indecisive]);
+        let evidence = comparisons(&attempts[1].support, &finer(end), &[Pass, Indecisive]);
         let reply = follow("1/5", FLOOR, GRID, attempts, ROOM, ROOM);
         stopped(&reply, established(known, 1), exhausted(&reply.receipt, FENCE), evidence);
     });
@@ -527,7 +531,7 @@ fn ends(name: &str, text: &str, i: usize, ending: Ending, storage: u64) {
     let big = base::power(4096);
     let mut attempts = claims(known, &text.replace("big", &big));
     let mine = || cell(known.3[i].1);
-    let against = |own: &Pair, verdicts: &[Verdict]| proof(i, &attempts[i].mc, own, verdicts).evidence;
+    let against = |own: &Pair, verdicts: &[Verdict]| proof(i, &attempts[i].support, own, verdicts).evidence;
     let (field, reason, evidence, shown) = match ending {
         Missing(rung) => (ROW, "missing", vec![], Some(Shown::One(Given(q(rung))))),
         Extra(rung) => (ROW, "extra", vec![], Some(Shown::One(Given(q(rung))))),
@@ -549,7 +553,7 @@ fn ends(name: &str, text: &str, i: usize, ending: Ending, storage: u64) {
     if let Date(field) = ending {
         let row = &mut attempts[i];
         // One date serves both ends of a range (´conv:pnfirst:prefix´).
-        let date = match &mut row.mc {
+        let date = match &mut row.support {
             Support::Range(range) if field == CELL => &mut range.vintage,
             _ => &mut row.rung.vintage,
         };

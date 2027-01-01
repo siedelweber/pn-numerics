@@ -8,8 +8,8 @@ use super::super::{
 };
 use super::acts::leg;
 use super::{
-    Account, Causes, Checked, Fault, Field, FindingState, Held, Index, Key, Leaf, Maps, Operand, Place, Project, Refusal, Shown,
-    Value, Within, Witness, answer, at, compare, leaves, mistake, record, refusal, sorted,
+    Account, ActField, Causes, Checked, Fault, Field, FindingState, Held, Index, Key, Leaf, Maps, Operand, Place, Project,
+    Refusal, Shown, Value, Witness, answer, at, compare, leaves, mistake, record, refusal, sorted,
 };
 
 // The record's copy is compared and never judged (´dec:pnfirst:order´). The compiler does not
@@ -39,7 +39,7 @@ impl<'a> Copied<'a> {
         }
         let copy = Maps::index(self.account, self.copy)?;
         self.paired(&own.anchors, &copy.anchors, leaves::anchors)?;
-        self.paired(&own.completed, &copy.completed, leaves::completed)?;
+        self.paired(&own.gross, &copy.gross, leaves::gross)?;
         let left = leaves::singles(self.account, self.causes)?;
         let right = leaves::singles(self.account, self.copy)?;
         let (ours, theirs) = (self.causes, self.copy);
@@ -47,12 +47,12 @@ impl<'a> Copied<'a> {
             self.bind(from_ref(leaf), from_ref(other))?;
             // The fields of a grid follow the last one that both alternatives have (´alg:pnwidth:declare´).
             match leaf.field {
-                Field::RepresentationEndpoint(_) => self.grid(
+                Field::RepresentationRelation(_) => self.grid(
                     &ours.present.representation,
                     &theirs.present.representation,
                     leaves::representation,
                 )?,
-                Field::NextEndpoint(_) => self.grid(
+                Field::NextRelation(_) => self.grid(
                     &ours.controller.next_representation,
                     &theirs.controller.next_representation,
                     leaves::next_representation,
@@ -251,17 +251,17 @@ fn inner_row<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Option<InnerRow<'a>> {
 }
 
 // Name that row in the evidence. A leaf outside the inner lists has none.
-pub(super) fn within(account: &mut Account, causes: &Causes, leaf: &Leaf<'_>, place: Place) -> Checked<Option<Within>> {
+pub(super) fn within(account: &mut Account, causes: &Causes, leaf: &Leaf<'_>, place: Place) -> Checked<Option<ActField>> {
     if leaf.inner.is_none() {
         return Ok(None);
     }
     Ok(Some(match inner_row(causes, leaf) {
-        Some(InnerRow::Leg(leg)) => Within::Leg(account.keep(leg)?),
-        Some(InnerRow::Coordinate(family, row)) => Within::Coordinate {
+        Some(InnerRow::Leg(leg)) => ActField::Leg(account.keep(leg)?),
+        Some(InnerRow::Coordinate(family, row)) => ActField::Coordinate {
             family: account.keep(family)?,
             name: account.keep(&row.name)?,
         },
-        Some(InnerRow::Reference(offset, key)) => Within::Reference {
+        Some(InnerRow::Reference(offset, key)) => ActField::Reference {
             offset,
             key: account.keep(key)?,
         },
@@ -327,7 +327,7 @@ fn difference(
             _ => place.field,
         };
     }
-    if matches!(within, Some(Within::Leg(_))) {
+    if matches!(within, Some(ActField::Leg(_))) {
         place.field = if leaf.prior_child() {
             "Record.causes.Entering.prior.incidence"
         } else {

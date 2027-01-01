@@ -66,7 +66,7 @@ fn binding_covers_every_field() {
         ($group:ident.$list:ident, $name:literal) => {{
             tried += 1;
             let mut copy = empty_record(&causes);
-            let rows = &mut copy.causes.$group.$list;
+            let rows = &mut copy.causes.0.$group.$list;
             let index = rows.len();
             rows.push(rows.last().unwrap().clone());
             check(&copy, concat!("Record.causes.", $name), Some(u32::try_from(index).unwrap()));
@@ -87,7 +87,7 @@ fn binding_covers_every_field() {
     macro_rules! surplus {
         ($group:ident.$list:ident, $name:literal) => {{
             let mut copy = empty_record(&causes);
-            copy.causes.$group.$list.push(sample.$group.$list[0].clone());
+            copy.causes.0.$group.$list.push(sample.$group.$list[0].clone());
             check(&copy, concat!("Record.causes.", $name), Some(0));
             tried += 1;
         }};
@@ -97,7 +97,7 @@ fn binding_covers_every_field() {
     surplus!(entering.prior, "Entering.prior");
     surplus!(entering.current, "Entering.current");
     surplus!(entering.prior_amounts, "Entering.prior-amounts");
-    surplus!(entering.completed, "Entering.F");
+    surplus!(entering.gross, "Entering.F");
     surplus!(entering.persistent_settlements, "Entering.persistent-settlements");
     surplus!(entering.new_settlements, "Entering.new-settlements");
     // Counting the leaves pays one visit for each list of the causes.
@@ -106,7 +106,7 @@ fn binding_covers_every_field() {
     assert_eq!(lists.usage().work, tried);
 
     let mut copy = empty_record(&causes);
-    with_grid(&mut copy.causes.present.representation);
+    with_grid(&mut copy.causes.0.present.representation);
     check(&copy, "Record.causes.Present.representation", None);
     let shown = Shown::Both {
         expected: Some(Operand::Delivery(DeliveryTag::Exact)),
@@ -117,12 +117,12 @@ fn binding_covers_every_field() {
     assert_eq!(result.findings.last().unwrap().detail, Some(alternatives));
 
     let mut copy = empty_record(&causes);
-    copy.causes.frame.unit.bytes.push(0);
+    copy.causes.0.frame.unit.bytes.push(0);
     check(&copy, "Record.causes.Frame.unit", None);
 
     // Equal concatenations still have distinct list boundaries.
     let mut shifted = empty_record(&causes);
-    let profile = &mut shifted.causes.standing;
+    let profile = &mut shifted.causes.0.standing;
     profile.hop_shape.insert(0, profile.depth_masses.remove(3));
     check(&shifted, "Record.causes.Profile.depth-masses", Some(3));
 }
@@ -131,7 +131,7 @@ fn binding_covers_every_field() {
 fn registrations() -> super::Causes {
     use crate::epoch::{
         fixtures::value,
-        values::{Act, Anchor, Completed, Completion, Incidence},
+        values::{Act, Anchor, Completion, Gross, Incidence},
     };
     let mut causes = empty_causes();
     let now = &causes.frame.current;
@@ -145,7 +145,7 @@ fn registrations() -> super::Causes {
             profile: profile.clone(),
             registration: registration.clone(),
         });
-        causes.entering.completed.push(Completed {
+        causes.entering.gross.push(Gross {
             actor: actor.clone(),
             amount,
         });
@@ -182,9 +182,9 @@ fn paid_registration_findings() {
     change.act_references.push(key(Key::ACT, "a"));
     causes.entering.current.insert(0, change);
     let mut record = empty_record(&causes);
-    record.causes.entering.current.reverse();
+    record.causes.0.entering.current.reverse();
     let reply = run(&causes, &record, AMPLE).result;
-    let Conclusion::Valid(ledger, standing, _) = reply.conclusion else {
+    let Conclusion::Valid { ledger, standing, .. } = reply.conclusion else {
         panic!("{:?}", reply.findings.last())
     };
     assert_eq!(reply.findings.len(), reply.findings.capacity());
@@ -195,7 +195,7 @@ fn paid_registration_findings() {
 
     // The leg is missing from the copy of the update. Its witness comes from row zero,
     // but the update itself is last in the supplied copy.
-    record.causes.entering.current[2].incidence[0].position = 1;
+    record.causes.0.entering.current[2].incidence[0].position = 1;
     let refusal = run(&causes, &record, AMPLE).result;
     let last = refusal.findings.last().unwrap();
     assert_eq!(last.place.row, Some(2));
@@ -204,7 +204,7 @@ fn paid_registration_findings() {
     };
     assert_eq!(
         proof.within,
-        Some(super::Within::Leg(causes.entering.current[0].incidence[0].clone()))
+        Some(super::ActField::Leg(causes.entering.current[0].incidence[0].clone()))
     );
 }
 
@@ -225,7 +225,7 @@ fn registration_refusal_order() {
         assert_eq!(finding.place.row, row);
     };
     let mut uncovered = registrations();
-    uncovered.entering.completed.remove(0);
+    uncovered.entering.gross.remove(0);
     last(&uncovered, FindingState::Contradicted, "missing", "Entering.F", None);
     let mut nobody = uncovered.frame.anchors[0].clone();
     nobody.actor = key(Key::ACTOR, "C");
@@ -270,23 +270,23 @@ fn lost_row_blames_nobody() {
 
 /// Claim: Neither an interruption nor the end of the precisions proves a defect (´dec:pninside:stop´).
 /// Evidence: No epoch is interrupted, and only a width or support made for it exhausts the precisions. Read as a defect
-/// each would convict the record, as the refusal beside them does, and with the wrong cause each would be laid to the
+/// each would convict the record, as the refusal beside them does, and with the wrong origin each would be laid to the
 /// input.
 /// ´claim:pnfirst:unfinished-question-blames-nobody´
 /// ´test:unit:unfinished-question-blames-nobody´
 #[test]
 fn unfinished_question_blames_nobody() {
     use super::{Account, FaultKind, Operation, Refusal, epoch};
-    use crate::epoch::values::Cause;
+    use crate::epoch::values::Origin;
     use FindingState::{Defective, Unresolved};
     let account = Account::new(Operation::Check, AMPLE);
-    for (kind, cause, state) in [
-        (FaultKind::Interrupted, Cause::Nrz, Unresolved),
-        (FaultKind::PrecisionExhausted(64), Cause::Limit, Unresolved),
-        (FaultKind::InvalidRequest, Cause::Input, Defective),
+    for (kind, origin, state) in [
+        (FaultKind::Interrupted, Origin::Backend, Unresolved),
+        (FaultKind::PrecisionExhausted(64), Origin::Limit, Unresolved),
+        (FaultKind::InvalidRequest, Origin::Input, Defective),
     ] {
         let refusal = Refusal::from(account.fault(kind, epoch("Epoch.expression"), "stop"));
-        assert_eq!((refusal.fault.cause, refusal.state), (cause, state), "{kind:?}");
+        assert_eq!((refusal.fault.origin, refusal.state), (origin, state), "{kind:?}");
     }
 }
 
@@ -314,7 +314,7 @@ fn completed_amounts_shown() {
     let (a, b) = (key(Key::ACTOR, "A"), key(Key::ACTOR, "B"));
     let mut causes = registrations();
     assert_eq!(shown(&causes), [(a.clone(), Verdict::Pass), (b.clone(), Verdict::Pass)]);
-    causes.entering.completed[0].amount.number.0 = "-1".into();
+    causes.entering.gross[0].amount.number.0 = "-1".into();
     assert_eq!(shown(&causes), [(a, Verdict::Pass), (b, Verdict::Fail)]);
 }
 
@@ -341,7 +341,7 @@ fn wrong_rung_evidence() {
 
     let large = "9".repeat(2471);
     record.attempts[0].rung.number.0.clone_from(&large);
-    let Support::Range(range) = &mut record.attempts[0].mc else {
+    let Support::Range(range) = &mut record.attempts[0].support else {
         panic!("expected a range");
     };
     range.lower.0 = large;
@@ -405,7 +405,7 @@ fn paid_cuts() {
             direction,
             target: target.clone(),
         };
-        let Ok(Conclusion::Valid(_, _, schedule)) = call.deliver(&causes, ledger, Vec::new(), choice) else {
+        let Ok(Conclusion::Valid { schedule, .. }) = call.deliver(&causes, ledger, Vec::new(), choice) else {
             panic!("no schedule from {wall}");
         };
         assert_eq!(schedule.wall.number.0, "209/2500");
@@ -437,14 +437,14 @@ fn grid_copy_order() {
     for (first, name) in ["origin", "quantum", "selection", "tie"].into_iter().enumerate() {
         let mut present = empty_record(&causes);
         let mut next = present.clone();
-        let current = with_grid(&mut present.causes.present.representation);
-        let successor = with_grid(&mut next.causes.controller.next_representation);
+        let current = with_grid(&mut present.causes.0.present.representation);
+        let successor = with_grid(&mut next.causes.0.controller.next_representation);
         for change in &changes[first..] {
             change(current);
             change(successor);
         }
-        present.causes.controller.law.bytes.push(0);
-        next.causes.standing.identity.bytes.push(0);
+        present.causes.0.controller.law.bytes.push(0);
+        next.causes.0.standing.identity.bytes.push(0);
         for (record, place) in [
             (present, "Record.causes.Present.representation"),
             (next, "Record.causes.Controller.next-representation"),
@@ -468,7 +468,7 @@ fn policy_copy() {
     causes.controller.next_policy = super::NextPolicy::Announced(ratio("1/20", &causes.frame.successor));
     let record = empty_record(&causes);
     let paid = run(&causes, &record, AMPLE);
-    let Conclusion::Undelivered(barrier) = paid.result.conclusion else {
+    let Conclusion::Undelivered { barrier } = paid.result.conclusion else {
         panic!("expected a policy barrier");
     };
     assert_eq!(barrier.predicate, "next policy");
@@ -492,7 +492,12 @@ fn empty_epoch_recovers_the_hold() {
     // The floor is itself the target and the present wall. With next numeraire one, price is the floor too.
     let causes = empty_causes();
     let reply = run(&causes, &empty_record(&causes), AMPLE);
-    let Conclusion::Valid(books, standing, schedule) = reply.result.conclusion else {
+    let Conclusion::Valid {
+        ledger: books,
+        standing,
+        schedule,
+    } = reply.result.conclusion
+    else {
         panic!("{:?}", reply.result)
     };
     assert_eq!(standing, []);
@@ -577,7 +582,7 @@ fn declaration_priority() {
 
 /// Claim: A deferred size refusal includes subsequent work (´rule:pnfirst:competing´).
 /// Evidence: A large canonical integer reaches nrz before later values are read.
-/// Returning the early snapshot loses their work. Reclassifying size as input loses the cause.
+/// Returning the early snapshot loses their work. Reclassifying size as input loses the origin.
 /// ´claim:pnfirst:deferred-spend´
 /// ´test:unit:deferred-spend´
 #[test]
@@ -588,7 +593,7 @@ fn deferred_spend() {
     let Conclusion::NotEstablished(fault) = reply.result.conclusion else {
         panic!("expected an oversized operand");
     };
-    assert_eq!(fault.cause, super::super::values::Cause::Nrz);
+    assert_eq!(fault.origin, super::super::values::Origin::Backend);
     assert_eq!(fault.spent, reply.receipt.usage);
     assert_eq!(fault.child_work, reply.receipt.child_work);
 }
@@ -673,7 +678,7 @@ fn capacity_contradiction() {
     let Ok(mut ledger) = super::empty_ledger(&mut check.account, &causes.frame) else {
         panic!("empty ledger refused");
     };
-    ledger.total.added.number.0 = "5".into();
+    ledger.total.new_count.number.0 = "5".into();
     let Err(refusal) = check.capacity_and_policy(&causes, &ledger) else {
         panic!("five acts admitted to four places");
     };
@@ -808,12 +813,13 @@ fn reached_findings() {
     let mut shifted = recorded;
     shifted
         .causes
+        .0
         .controller
         .rules
         .retain(|rule| rule.name.bytes != b"relative-cap");
-    let mut extra = shifted.causes.standing.thresholds[0].clone();
+    let mut extra = shifted.causes.0.standing.thresholds[0].clone();
     extra.name.bytes = b"zz".to_vec();
-    shifted.causes.standing.thresholds.push(extra);
+    shifted.causes.0.standing.thresholds.push(extra);
     let association = run(&causes, &shifted, AMPLE).result;
     let refusal = association.findings.last().unwrap();
     assert_eq!(refusal.place.field, "Record.causes.Controller.rules");
@@ -851,9 +857,9 @@ fn frozen(causes: &Causes) -> (Check, Units<'_>, Vec<Column>) {
 #[test]
 fn one_hop_columns() {
     let mut causes = registrations();
-    let mut third = causes.entering.completed[0].clone();
+    let mut third = causes.entering.gross[0].clone();
     third.actor = key(Key::ACTOR, "C");
-    causes.entering.completed.push(third);
+    causes.entering.gross.push(third);
     let mut act = causes.entering.current[0].clone();
     act.author = key(Key::ACTOR, "C");
     act.identity = key(Key::ACT, "c");
@@ -896,7 +902,7 @@ fn one_hop_columns() {
             .findings
             .iter()
             .filter_map(|row| match &row.detail {
-                Some(Detail::Allocation(_, _, hull)) => {
+                Some(Detail::Allocation { hull, .. }) => {
                     assert_eq!(row.evidence.len(), 1);
                     Some((hull.least.number.0.as_str(), hull.greatest.number.0.as_str()))
                 }
@@ -982,12 +988,12 @@ fn point_and_certificate() {
     assert_eq!(stop.fault.predicate, "identity");
 
     let mut record = empty_record(&causes);
-    let Support::Range(range) = &mut record.attempts[0].mc else {
+    let Support::Range(range) = &mut record.attempts[0].support else {
         panic!("expected range");
     };
     range.upper.0 = "1".into();
     let reply = run(&causes, &record, AMPLE).result;
-    assert!(matches!(reply.conclusion, Conclusion::Valid(..)));
+    assert!(matches!(reply.conclusion, Conclusion::Valid { .. }));
     let finding = |part| reply.findings.iter().find(|f| f.part == part).unwrap();
     let Some(Detail::Selected(rung)) = &finding(Part::Attempts).detail else {
         panic!("missing selection");
@@ -1074,7 +1080,7 @@ fn large_rate_and_full() {
 /// ´test:unit:own-coordinates´
 #[test]
 fn own_coordinates() {
-    use super::{Relation, Tested, Verdict, Within, Witness, at, field};
+    use super::{ActField, Relation, Tested, Verdict, Witness, at, field};
     use crate::epoch::values::Named;
     let (polarity, reaction) = (("polarity", "0"), ("reaction", "0"));
     for (family, pairs, reason, wrong) in [
@@ -1126,7 +1132,7 @@ fn own_coordinates() {
                 Relation::LessEqual,
                 causes.present.wall.clone(),
             ));
-            for row in causes.entering.completed.iter().rev() {
+            for row in causes.entering.gross.iter().rev() {
                 let mut zero = row.amount.clone();
                 zero.number.0 = "0".into();
                 expected.push(comparison(
@@ -1147,7 +1153,7 @@ fn own_coordinates() {
         assert_eq!(last.reason, Some(reason));
         assert_eq!(last.place, at(field("Entering.current.mandatory"), 2));
         assert_eq!(last.evidence, expected);
-        let within = Some(Within::Coordinate {
+        let within = Some(ActField::Coordinate {
             family: key(Key::DECLARATION, family),
             name: key(Key::DECLARATION, wrong),
         });
@@ -1241,7 +1247,7 @@ fn ordered_home_cell() {
     let (mut check, books, _) = prepared(&causes);
     assert!(check.allocation(&causes, &books).is_ok());
     let first = check.findings.iter().find(|row| row.part == Part::Allocation).unwrap();
-    let Some(Detail::Allocation(cells, _, _)) = &first.detail else {
+    let Some(Detail::Allocation { cells, .. }) = &first.detail else {
         panic!("no home cells");
     };
     assert_eq!(cells.len(), 2);
@@ -1266,7 +1272,7 @@ fn ordered_home_cell() {
     books.ledger.authors[0].columns.balance.number.0 = "0".into();
     assert!(check.allocation(&causes, &books).is_ok());
     let first = check.findings.iter().find(|row| row.part == Part::Allocation).unwrap();
-    let Some(Detail::Allocation(cells, source, _)) = &first.detail else {
+    let Some(Detail::Allocation { cells, source, .. }) = &first.detail else {
         panic!("lost the outgoing cell");
     };
     assert_eq!(cells[0].recipient, key(Key::ACTOR, "B"));
@@ -1521,7 +1527,7 @@ fn entry_rungs() {
         (seen, reply.receipt.usage.storage)
     };
     let reply = run(&causes, &record, AMPLE);
-    assert!(matches!(reply.result.conclusion, Conclusion::Valid(..)));
+    assert!(matches!(reply.result.conclusion, Conclusion::Valid { .. }));
     causes.standing.rungs.swap(1, 2);
     let (seen, spent) = last(&causes, AMPLE.storage);
     assert_eq!(seen, (Some("order"), Some(2), 1));
@@ -1545,7 +1551,7 @@ fn prefix_payment() {
     causes.standing.rungs = ["1", "2/3", "1/3", "0"].map(|s| ratio(s, now)).to_vec();
     let mut record = empty_record(&causes);
     let mut row = record.attempts[0].clone();
-    let Support::Range(range) = &mut row.mc else {
+    let Support::Range(range) = &mut row.support else {
         panic!("missing range");
     };
     range.upper = fraction("4");
@@ -1589,7 +1595,7 @@ fn attempt_paid_first() {
     use crate::epoch::fixtures::fraction;
     let causes = registrations();
     let mut record = empty_record(&causes);
-    let Support::Range(support) = &mut record.attempts[0].mc else {
+    let Support::Range(support) = &mut record.attempts[0].support else {
         panic!("missing attempt");
     };
     let upper = fraction("13/24");
@@ -1620,7 +1626,7 @@ fn carried_registrations() -> Causes {
     let mut causes = registrations();
     let now = &causes.frame.current;
     causes.entering.prior = std::mem::take(&mut causes.entering.current);
-    for row in &mut causes.entering.completed {
+    for row in &mut causes.entering.gross {
         row.amount.number.0 = "3/37".into();
         causes.entering.prior_amounts.push(PriorAmounts {
             actor: row.actor.clone(),
@@ -1643,7 +1649,7 @@ fn silent_certificate() {
     let (mut check, books, _) = prepared(&causes);
     let total = &books.ledger.total;
     assert_eq!(total.count.number.0, "2");
-    assert_eq!(total.added.number.0, "0");
+    assert_eq!(total.new_count.number.0, "0");
     assert_eq!(total.balance.number.0, "0");
     assert_eq!(books.ledger.acts.len(), 0);
     let (points, width) = check.allocation(&causes, &books).ok().unwrap();
@@ -1668,10 +1674,10 @@ fn silent_certificate() {
 fn quiet_call() {
     let causes = carried_registrations();
     let mut record = empty_record(&causes);
-    record.causes.entering.prior.reverse();
-    record.causes.entering.prior_amounts.reverse();
+    record.causes.0.entering.prior.reverse();
+    record.causes.0.entering.prior_amounts.reverse();
     let result = run(&causes, &record, AMPLE).result;
-    let Conclusion::Valid(ledger, standing, _) = result.conclusion else {
+    let Conclusion::Valid { ledger, standing, .. } = result.conclusion else {
         panic!("{:?}", result.findings.last())
     };
     assert_eq!(ledger.authors.len(), 2);
@@ -1698,7 +1704,7 @@ fn taking_back(later: bool) -> Causes {
     let now = &c.frame.current;
     let past = key(Key::BOUNDARY, "t");
     let money = |n| value(Quantity::Amount(c.frame.unit.clone()), n, now, now);
-    for (row, amount) in c.entering.completed.iter_mut().zip(["80/37", "3/37"]) {
+    for (row, amount) in c.entering.gross.iter_mut().zip(["80/37", "3/37"]) {
         row.amount = money(amount);
     }
     let mut opinion = c.entering.current[0].clone();
@@ -1725,7 +1731,7 @@ fn taking_back(later: bool) -> Causes {
                 row.value.vintage = past.clone();
             }
         }
-        for (row, amount) in c.entering.completed.iter().zip(["6/37", "3/37"]) {
+        for (row, amount) in c.entering.gross.iter().zip(["6/37", "3/37"]) {
             c.entering.prior_amounts.push(PriorAmounts {
                 actor: row.actor.clone(),
                 gross: row.amount.clone(),
@@ -1754,7 +1760,7 @@ fn hand(c: &Causes, later: bool) -> super::Record {
             lower: fraction(lo),
             upper: fraction(hi),
         };
-        record.attempts[0].mc = Support::Range(Box::new(range("7", "8")));
+        record.attempts[0].support = Support::Range(Box::new(range("7", "8")));
         record.image = Image::ZeroAnchor(vec![
             ZeroRow {
                 actor: key(Key::ACTOR, "A"),
@@ -1779,18 +1785,23 @@ fn hand_deliveries() {
     for later in [false, true] {
         let causes = taking_back(later);
         let mut record = hand(&causes, later);
-        record.causes.entering.prior.reverse();
-        record.causes.entering.current.reverse();
-        record.causes.entering.prior_amounts.reverse();
+        record.causes.0.entering.prior.reverse();
+        record.causes.0.entering.current.reverse();
+        record.causes.0.entering.prior_amounts.reverse();
         let reply = run(&causes, &record, AMPLE);
         assert!(reply.receipt.usage.work > reply.receipt.child_work);
-        let Conclusion::Valid(ledger, standing, schedule) = reply.result.conclusion else {
+        let Conclusion::Valid {
+            ledger,
+            standing,
+            schedule,
+        } = reply.result.conclusion
+        else {
             panic!("later={later} {:?}", reply.result.findings.last())
         };
         assert_eq!(standing.len(), 2);
         let total = &ledger.total;
         assert_eq!(total.count.number.0, if later { "4" } else { "3" });
-        assert_eq!(total.added.number.0, if later { "1" } else { "3" });
+        assert_eq!(total.new_count.number.0, if later { "1" } else { "3" });
         assert_eq!(total.balance.number.0, if later { "707/370" } else { "2" });
         assert_eq!(schedule.price.number.0, if later { "3/37" } else { "33/370" });
         if later {
@@ -1863,12 +1874,12 @@ fn late_registration() {
     let [a, b] = books.ledger.authors.as_slice() else {
         panic!("expected both persons");
     };
-    assert_eq!([&a.columns.prior_count.number.0, &a.columns.added.number.0], ["0", "1"]);
-    assert_eq!([&b.columns.prior_count.number.0, &b.columns.added.number.0], ["2", "0"]);
+    assert_eq!([&a.columns.prior_count.number.0, &a.columns.new_count.number.0], ["0", "1"]);
+    assert_eq!([&b.columns.prior_count.number.0, &b.columns.new_count.number.0], ["2", "0"]);
     let (_, width) = check.allocation(&causes, &books).ok().unwrap();
     assert_eq!(width.as_ref().map(super::Number::text), Some("1"));
     let mut cells = check.findings.iter().filter_map(|finding| match &finding.detail {
-        Some(Detail::Allocation(cells, ..)) => Some(cells),
+        Some(Detail::Allocation { cells, .. }) => Some(cells),
         _ => None,
     });
     let c = key(Key::ACT, "c");
@@ -1884,7 +1895,7 @@ fn late_registration() {
 #[test]
 fn lost_history() {
     let mut causes = taking_back(true);
-    causes.entering.completed.remove(1);
+    causes.entering.gross.remove(1);
     let mut check = Check::new(AMPLE);
     check.account.open().unwrap();
     check.account.phase(super::Phase::Verification);
@@ -1937,7 +1948,7 @@ fn declare_all(c: &mut Causes) {
 
 fn allocation_rows(rows: &[super::Finding]) -> impl Iterator<Item = &Cell> + Clone {
     rows.iter().flat_map(|row| match &row.detail {
-        Some(Detail::Allocation(cells, _, _)) => cells.as_slice(),
+        Some(Detail::Allocation { cells, .. }) => cells.as_slice(),
         _ => &[],
     })
 }
@@ -1975,7 +1986,7 @@ fn sale(reply: bool) -> Causes {
     invitation(&mut c);
     let now = &c.frame.current;
     let list = &mut c.entering.current;
-    for row in &mut c.entering.completed {
+    for row in &mut c.entering.gross {
         row.amount.number.0 = if row.actor == key(Key::ACTOR, "B") { "80/37" } else { "43/37" }.into();
     }
     for (row, name) in list.iter_mut().zip(["reg-b", "reg-a"]) {
@@ -2014,7 +2025,7 @@ fn sale(reply: bool) -> Causes {
                 row.value.vintage = past.clone();
             }
         }
-        for row in &c.entering.completed {
+        for row in &c.entering.gross {
             let mut debit = row.amount.clone();
             debit.number.0 = "6/37".into();
             c.entering.prior_amounts.push(PriorAmounts {
@@ -2023,12 +2034,7 @@ fn sale(reply: bool) -> Causes {
                 debit,
             });
         }
-        let buyer = c
-            .entering
-            .completed
-            .iter_mut()
-            .find(|r| r.actor == key(Key::ACTOR, "B"))
-            .unwrap();
+        let buyer = c.entering.gross.iter_mut().find(|r| r.actor == key(Key::ACTOR, "B")).unwrap();
         buyer.amount.number.0 = "160/37".into();
         half.family = key(Key::DECLARATION, "Ratify");
         half.author = key(Key::ACTOR, "B");
@@ -2390,7 +2396,7 @@ fn event_reached() {
     c.entering.new_settlements[0].seller = key(Key::ACTOR, "B");
     assert_eq!(reading(&c), Some(("Entering.new-settlements.seller", "party")));
     let mut record = empty_record(&c);
-    record.causes.entering.new_settlements.clear();
+    record.causes.0.entering.new_settlements.clear();
     let result = run(&c, &record, AMPLE).result;
     let last = result.findings.last().unwrap();
     assert_eq!(last.place.field, "Record.causes.Entering.new-settlements");
@@ -2421,7 +2427,7 @@ fn check_sale(reply: bool) {
     let c = sale(reply);
     let mut record = hand(&c, !reply);
     if reply {
-        let Support::Range(range) = &mut record.attempts[0].mc else {
+        let Support::Range(range) = &mut record.attempts[0].support else {
             panic!("expected an interval");
         };
         range.lower = fraction("3");
@@ -2434,14 +2440,19 @@ fn check_sale(reply: bool) {
             row.range.upper = fraction(high);
         }
     }
-    record.causes.entering.prior.reverse();
-    record.causes.entering.current.reverse();
+    record.causes.0.entering.prior.reverse();
+    record.causes.0.entering.current.reverse();
     let answer = run(&c, &record, AMPLE);
     assert!(answer.receipt.usage.work > answer.receipt.child_work);
-    let Conclusion::Valid(ledger, standing, schedule) = answer.result.conclusion else {
+    let Conclusion::Valid {
+        ledger,
+        standing,
+        schedule,
+    } = answer.result.conclusion
+    else {
         panic!("{:?}", answer.result.findings.last());
     };
-    assert_eq!(ledger.total.added.number.0, if reply { "2" } else { "4" });
+    assert_eq!(ledger.total.new_count.number.0, if reply { "2" } else { "4" });
     assert_eq!(standing.len(), 2);
     if reply {
         let Image::ZeroAnchor(rows) = &record.image else {

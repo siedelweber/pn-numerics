@@ -8,9 +8,9 @@ use super::super::leaves::{self, Field, Leaf, at, place};
 use super::super::ordering::{Index, compare, compare_leg, legs, sorted};
 use super::super::values::Projection::Causes as Input;
 use super::super::values::{
-    Act, Anchor, Causes, Completed, Completion, Coordinate, Fault, FaultKind, Fraction, Granularity, Incidence, Key, Mass,
-    Metric, Named, NextPolicy, Operand, Place, PriceForm, PriorAmounts, Profile, Quantity, Relation, Representation, Rule,
-    Settlement, Shown, Value, Within,
+    Act, ActField, Anchor, Causes, Completion, Coordinate, Fault, FaultKind, Fraction, Granularity, Gross, Incidence, Key, Mass,
+    Metric, Named, NextPolicy, Operand, Place, PriceForm, PriorAmounts, Quantity, Relation, Representation, Rule, Settlement,
+    Shown, StandingRules, Value,
 };
 use super::refusal::{
     both, compared, context, coordinate, inside, key_stop, leg_stop, position, positions, show, unequal, unit, value_failure,
@@ -50,7 +50,7 @@ macro_rules! family {
 
 // No Key has this kind. It stands for each of the eight nodes (´conv:pnacts:node´).
 const ANY: u8 = u8::MAX;
-// Registration and Opinion, which a standing Profile may declare alone (´dec:pnacts:declared´).
+// Registration and Opinion, which standing rules may declare alone (´dec:pnacts:declared´).
 const BASIC: usize = 2;
 const TABLE: [Family; 19] = [
     family!(false, "Registration", Key::PROFILE, None, []),
@@ -207,7 +207,7 @@ pub(super) struct Maps<'a> {
     pub(super) earlier: Index<'a, Act>,
     pub(super) amounts: Index<'a, PriorAmounts>,
     anchors: Index<'a, Anchor>,
-    pub(super) funding: Index<'a, Completed>,
+    pub(super) funding: Index<'a, Gross>,
     families: Index<'a, Key>,
     weights: Index<'a, Named>,
     masses: Index<'a, Mass>,
@@ -303,7 +303,7 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
     let per_act = &quantities.per_act;
     let (now, next) = (&causes.frame.current, &causes.frame.successor);
     match leaf.field {
-        F::PriorActor(k) | F::PriorAuthor(k) | F::AnchorActor(k) | F::CompletedActor(k) | F::ActAuthor(k) => {
+        F::PriorActor(k) | F::PriorAuthor(k) | F::AnchorActor(k) | F::GrossActor(k) | F::ActAuthor(k) => {
             Expect::Key(k, Key::ACTOR)
         }
         F::AnchorProfile(k) | F::ProfileReference(k) => Expect::Key(k, Key::PROFILE),
@@ -317,7 +317,7 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::NewRatify(k) => Expect::Key(k, Key::ACT),
         F::LegRole(k) => Expect::Key(k, Key::ROLE),
         F::PriorCompletion(Completion::Incomplete(roles)) | F::ActCompletion(Completion::Incomplete(roles)) => Roles(roles),
-        F::PriorGross(v) | F::PriorDebit(v) | F::CompletedAmount(v) => Magnitude(v, &quantities.amount, now, None),
+        F::PriorGross(v) | F::PriorDebit(v) | F::GrossAmount(v) => Magnitude(v, &quantities.amount, now, None),
         F::PriorSource(k) | F::ActSource(k) => Expect::Endpoint(k, Key::ACTOR),
         F::PriorTarget(k) | F::ActTarget(k) | F::LegEndpoint(k) => Expect::Endpoint(k, Key::PROFILE),
         F::PriorCompletion(Completion::Complete(k))
@@ -368,8 +368,8 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::NextDelivery(_)
         | F::RepresentationMetric(_)
         | F::NextMetric(_)
-        | F::RepresentationEndpoint(_)
-        | F::NextEndpoint(_)
+        | F::RepresentationRelation(_)
+        | F::NextRelation(_)
         | F::RuleRelation(_)
         | F::ThresholdRelation(_) => Elsewhere,
         F::Numeraire(v) | F::Price(PriceForm::Supplied(v)) => Magnitude(v, per_act, now, None),
@@ -445,7 +445,7 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
     // Several acts may have the same author. This index serves only membership and whole runs.
     let writers = sorted(account, &entering.current, |r| (&r.author, None))?;
     let anchors = unique(account, ANCHORS, &causes.frame.anchors, |r| (&r.actor, None))?;
-    let funding = unique(account, FUNDS, &entering.completed, |r| (&r.actor, None))?;
+    let funding = unique(account, FUNDS, &entering.gross, |r| (&r.actor, None))?;
     for (prior, i, act) in catalogue(causes) {
         account.visit()?;
         inner_maps(account, prior, i, act)?;
@@ -658,7 +658,7 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
             let fault = positions(a, at(place(Input, act_field!(prior, "incidence")), i), "duplicate", x, y)?;
             return Err({
                 let leg = a.keep(right)?;
-                inside(a, fault, Within::Leg(leg))
+                inside(a, fault, ActField::Leg(leg))
             });
         }
     }
@@ -673,7 +673,7 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
             let (y, right) = pair[1];
             if a.same(&left.name, &right.name)? {
                 let fault = positions(a, at(place(Input, field), i), "duplicate", x, y)?;
-                let within = Within::Coordinate {
+                let within = ActField::Coordinate {
                     family: a.keep(&act.family)?,
                     name: a.keep(&right.name)?,
                 };
@@ -692,7 +692,7 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
             let (y, right) = pair[1];
             if a.same(left, right)? {
                 let fault = positions(a, at(place(Input, field), i), "duplicate", x, y)?;
-                let within = Within::Reference {
+                let within = ActField::Reference {
                     offset: position(y),
                     key: a.keep(right)?,
                 };
@@ -791,7 +791,7 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         ..
     } in representations(causes)
     {
-        related(account, &rep.endpoint, &Relation::LessEqual, place(Input, root))?;
+        related(account, &rep.relation, &Relation::LessEqual, place(Input, root))?;
         if let Some(grid) = rep.delivery.grid() {
             name(account, &grid.selection, b"nearest", place(Input, selection))?;
             name(account, &grid.tie, b"wall-then-lower", place(Input, tie))?;
@@ -834,7 +834,7 @@ fn related(account: &mut Account, actual: &Relation, expected: &Relation, locati
 // A declared coordinate too many, or without a row the place of a missing one.
 type Gap<'a> = (Place, Option<&'a Coordinate>);
 
-fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &mut Listed) -> Result<Option<Gap<'a>>, Fault> {
+fn profile_names<'a>(account: &mut Account, profile: &'a StandingRules, listed: &mut Listed) -> Result<Option<Gap<'a>>, Fault> {
     for (index, parameter) in profile.parameters.iter().enumerate() {
         account.visit()?;
         let location = at(place(Input, "Profile.parameters"), index);
@@ -935,7 +935,7 @@ fn act_coordinates(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
                     tag: Key::DECLARATION,
                     bytes: name.as_bytes().to_vec(),
                 };
-                let within = Within::Coordinate {
+                let within = ActField::Coordinate {
                     family: a.keep(&act.family)?,
                     name: key,
                 };
@@ -1033,7 +1033,7 @@ fn act_coverage(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
                         at(place(Input, act_field!(prior, "act-references")), i),
                         "missing",
                     );
-                    let within = Within::Reference {
+                    let within = ActField::Reference {
                         offset: position(j),
                         key: a.keep(key)?,
                     };
@@ -1097,7 +1097,7 @@ fn exactly_authors<T>(
     Ok(())
 }
 
-fn profile_coverage(account: &mut Account, profile: &Profile, families: &Listed, maps: &Maps<'_>) -> Result<(), Fault> {
+fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &Listed, maps: &Maps<'_>) -> Result<(), Fault> {
     let count = if families.all { TABLE.len() } else { BASIC };
     for (row, present) in TABLE.iter().zip(families.clips).take(count) {
         if !present {
@@ -1721,7 +1721,7 @@ fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>, clips: us
 }
 
 // Four hops ask for the rungs first. Only the header bounds their number (´alg:pnwidth:settings´), (´alg:pnwidth:rungs´).
-fn list_lengths(account: &mut Account, profile: &Profile) -> Result<(), Fault> {
+fn list_lengths(account: &mut Account, profile: &StandingRules) -> Result<(), Fault> {
     for (field, actual, supported) in [
         ("Profile.rungs", profile.rungs.len(), 2..=usize::MAX),
         ("Profile.depth-masses", profile.depth_masses.len(), DEPTH..=DEPTH),

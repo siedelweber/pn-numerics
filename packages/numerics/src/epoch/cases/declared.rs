@@ -122,7 +122,7 @@ fn both(c: &Causes, e: Expect) -> ([u64; 2], Conclusion) {
 }
 
 /// The epoch that follows this Schedule. Its present grid is a declaration of its own, and its next price is Exact.
-fn after(plan: &Schedule, price: PriceForm, form: &Form) -> Causes {
+fn admission(plan: &Schedule, price: PriceForm, form: &Form) -> Causes {
     let mut c = base();
     fields::exchange_dates(&mut c);
     let current = &c.frame.current;
@@ -170,14 +170,14 @@ fn grid_epochs() {
     runs.row("PriceHold", || {
         hold = Some(both(&epoch(HOLD, [&EXACT, &GRID]), delivered()).1);
     });
-    if let Some(Valid(_, _, plan)) = hold {
+    if let Some(Valid { schedule: plan, .. }) = hold {
         let given = || PriceForm::Supplied(plan.price.clone());
         for (id, price, form) in [
             ("NextSupplied", given(), &GRID),
             ("NextRecovered", PriceForm::RecoverFromProduct, &GRID),
             ("NextInWall", given(), &wall("1/500", "1/100", "1/100")),
         ] {
-            runs.row(id, || drop(both(&after(&plan, price, form), delivered())));
+            runs.row(id, || drop(both(&admission(&plan, price, form), delivered())));
         }
     }
     runs.finish();

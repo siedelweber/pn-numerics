@@ -232,7 +232,7 @@ fn stops(runs: &mut Runs, half: &mut Half<'_>) {
             let want = if work == 0 {
                 short(&r, 0, requested(&fault), at)
             } else {
-                stop(&r, FaultKind::InvalidRequest, at, "nonzero divisor", Cause::Input)
+                stop(&r, FaultKind::InvalidRequest, at, "nonzero divisor", Origin::Input)
             };
             assert_eq!(fault, want);
             assert_eq!(spent(&r), [RESERVE, 0, 0]);
@@ -248,7 +248,7 @@ fn stops(runs: &mut Runs, half: &mut Half<'_>) {
             let want = if used == 0 {
                 bill(&r, left, RESERVE)
             } else {
-                stop(&r, FaultKind::Unsupported, ACCOUNT, "u64 overflow", Cause::Input)
+                stop(&r, FaultKind::Unsupported, ACCOUNT, "u64 overflow", Origin::Input)
             };
             assert_eq!(fault, want);
             assert_eq!(spent(&r), [used, 0, 0]);

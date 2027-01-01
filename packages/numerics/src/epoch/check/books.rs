@@ -143,7 +143,7 @@ fn accumulate(account: &mut Account, total: &mut Columns, row: &AuthorColumns) -
         prior_count => "prior-count",
         residual => "residual",
         increment => "increment",
-        added => "added",
+        new_count => "new_count",
         charge => "charge",
         gross => "gross",
         debit => "debit",
@@ -156,7 +156,7 @@ fn accumulate(account: &mut Account, total: &mut Columns, row: &AuthorColumns) -
 fn columns(
     account: &mut Account,
     causes: &Causes,
-    supplied: (usize, &super::super::values::Completed),
+    supplied: (usize, &super::super::values::Gross),
     price: &Value,
     paid: Number,
     sizes: (usize, usize),
@@ -204,7 +204,7 @@ fn columns(
     columns.charge = unit.amount(account, paid)?;
     columns.debit = unit.amount(account, debit)?;
     columns.balance = unit.amount(account, balance)?;
-    columns.added = count;
+    columns.new_count = count;
     columns.count = unit.count(account, place, old + size)?;
     Ok(columns)
 }
@@ -605,7 +605,7 @@ impl Check {
     }
 
     pub(super) fn books(&mut self, causes: &Causes, maps: &Maps<'_>) -> Checked<Books> {
-        let authors = maps.completed.rows();
+        let authors = maps.gross.rows();
         self.begin(Part::Ledger, authors.len() + 1)?;
         let account = &mut self.account;
         let mut ledger = empty_ledger(account, &causes.frame)?;
@@ -706,10 +706,10 @@ impl Check {
             accumulate(account, &mut ledger.total, row)?;
         }
         let place = field("Entering.current");
-        let added = verifier::natural(place, &ledger.total.added, account)?;
+        let added = verifier::natural(place, &ledger.total.new_count, account)?;
         if usize::try_from(added).ok() != Some(ledger.acts.len()) {
             let expected = Operand::Length(ledger.acts.len());
-            let actual = Operand::Value(account.keep(&ledger.total.added)?);
+            let actual = Operand::Value(account.keep(&ledger.total.new_count)?);
             return Err(disagreement(account, place, expected, actual));
         }
         let total = account.copy(&ledger.total)?;
@@ -844,7 +844,11 @@ impl Check {
             self.account.row::<Hull>()?;
             self.detail(
                 column.place,
-                Detail::Allocation(column.cells, Box::new(column.source), Box::new(hull)),
+                Detail::Allocation {
+                    cells: column.cells,
+                    source: Box::new(column.source),
+                    hull: Box::new(hull),
+                },
             );
         }
         // Close only after all personal findings. A difference that fails belongs to nobody
@@ -854,7 +858,7 @@ impl Check {
         let mut maximum = None;
         for finding in &self.findings[start..] {
             account.visit()?;
-            let Some(Detail::Allocation(_, _, hull)) = &finding.detail else {
+            let Some(Detail::Allocation { hull, .. }) = &finding.detail else {
                 return Err(mistake(account, place));
             };
             if account.same(&hull.least, &hull.greatest)? {
@@ -1037,9 +1041,9 @@ impl Check {
             if group.is_empty() {
                 continue;
             }
-            rows.push((&person.actor, &person.reduced, &row.columns.added));
+            rows.push((&person.actor, &person.reduced, &row.columns.new_count));
         }
-        let total = &books.ledger.total.added;
+        let total = &books.ledger.total.new_count;
         let ends = super::door::sum_ends(account, &permit, &rows, total)?;
         // Policy has proved w ≤ d, so f = d (´alg:pnwidth:door-test´).
         let place = field("Entering.current");

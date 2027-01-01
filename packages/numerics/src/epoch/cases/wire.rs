@@ -294,7 +294,7 @@ impl Epoch {
         let mut c = base();
         depth::charter(&mut c.standing);
         let data = self.books();
-        c.entering.completed = data.people.iter().rev().map(|p| gross(p.who, p.books[0])).collect();
+        c.entering.gross = data.people.iter().rev().map(|p| gross(p.who, p.books[0])).collect();
         c.present.capacity.number = fraction(self.capacity);
         c.present.policy.number = fraction(self.policy);
         if self.grid() {
@@ -499,7 +499,7 @@ impl Epoch {
 
     // A foreign record supplies its rates. Only the proof interval is free, inside the independently checked claim.
     fn replay(&self, r: &Record, rates: &[&str], recovered: bool) {
-        let c = &r.causes;
+        let c = &r.causes.0;
         let reply = check::run(c, r, AMPLE);
         verdict::receipt(c, &reply.receipt, Check);
         let got = reply.result;
@@ -515,7 +515,7 @@ impl Epoch {
                 .flatten()
                 .all(|v| matches!(v,Comparison::Tested(x) if x.verdict==Verdict::Pass))
         );
-        let Support::Range(f) = &r.attempts[0].mc else {
+        let Support::Range(f) = &r.attempts[0].support else {
             unreachable!()
         };
         let mut want = replay::complete(self.id, &data, [&f.lower.0, &f.upper.0], &proofs);
@@ -621,10 +621,10 @@ impl Epoch {
         let causes = self.causes();
         let reply = evaluate::run(&causes, AMPLE);
         verdict::receipt(&causes, &reply.receipt, Evaluate);
-        let (Evaluation::Delivered(assessment, ..) | Evaluation::Rejected(assessment)) = &reply.result else {
+        let (Evaluation::Delivered { assessment, .. } | Evaluation::Rejected(assessment)) = &reply.result else {
             panic!("{:?}", reply.result)
         };
-        let AfterSolvency::Judged(found) = &assessment.after else {
+        let AfterSolvency::Judged(found) = &assessment.admission else {
             unreachable!()
         };
         let Some(Support::Range(f)) = write::fresh(self.id, Evaluate) else {
@@ -652,20 +652,24 @@ impl Epoch {
         assert!(!less(&op(count, '/', "1048576"), &op(hi, '-', lo)));
         let cert = (self.id == "FourDoor").then_some(f.upper.0.as_str());
         let mut expected = assessment::filled(self.id, &books, cert);
-        let AfterSolvency::Judged(judged) = &mut expected.after else {
+        let AfterSolvency::Judged(judged) = &mut expected.admission else {
             unreachable!()
         };
         judged.solution.image = image.clone();
         let mut proof = record(&causes);
-        proof.attempts[0].mc = write::range(&f.lower.0, &f.upper.0);
+        proof.attempts[0].support = write::range(&f.lower.0, &f.upper.0);
         proof.image = image;
         let want = if matches!(self.id, "TrueEquality" | "MiddleFails" | "LastFails") {
             Evaluation::Rejected(Box::new(expected))
         } else {
-            Evaluation::Delivered(Box::new(expected), Box::new(schedule(self)), Box::new(proof))
+            Evaluation::Delivered {
+                assessment: Box::new(expected),
+                schedule: Box::new(schedule(self)),
+                record: Box::new(proof),
+            }
         };
         assert_eq!(reply.result, want, "{} Evaluate", self.id);
-        if let Evaluation::Delivered(_, _, out) = &reply.result {
+        if let Evaluation::Delivered { record: out, .. } = &reply.result {
             self.replay(out, &rates, true);
         }
     }
@@ -706,7 +710,7 @@ pub(super) fn refused(c: &Causes, r: &Record, want: (Place, &'static str, Shown)
     let reply = check::run(c, r, AMPLE);
     verdict::receipt(c, &reply.receipt, Check);
     let (fault, (findings, conclusion)) = depth::refusal(c, &made.receipt, &reply.receipt, want);
-    assert_eq!(made.result, Evaluation::Stopped(fault, vec![]));
+    assert_eq!(made.result, Evaluation::Stopped { fault, findings: vec![] });
     let want = Judgment {
         reached: Part::Declarations,
         findings,

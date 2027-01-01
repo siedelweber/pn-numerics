@@ -89,10 +89,10 @@ const READER: &[Reading] = &[
     ("AcrossTheWall", |v| v[B].point = q("0"), (P, Some(1), "B", "hull", "0 ≥ 1/20")),
 ];
 
-/// The last row fixes the cause that a waiting kind of a Trial has to share.
+/// The last row fixes the origin that a waiting kind of a Trial has to share.
 #[rustfmt::skip]
 const KINDS: &[(&str, Edit, Last)] = &[
-    ("SurplusKind", |r, v| { r.attempts[0].mc = write::range("0", "4"); v[A].actor = key(2, "A"); }, (K, Some(0), "", "kind", "2 A")),
+    ("SurplusKind", |r, v| { r.attempts[0].support = write::range("0", "4"); v[A].actor = key(2, "A"); }, (K, Some(0), "", "kind", "2 A")),
     ("ImageVintageKind", |_, v| v[A].range.vintage = key(2, "0"), (R, Some(0), "", "kind", "2 0")),
     ("ActorBeforeDates", |_, v| { v[A].actor = key(2, "A"); v[A].point.boundary = key(2, "0"); v[A].range.boundary = key(2, "0"); }, (K, Some(0), "", "kind", "2 A")),
     ("PointBeforeImage", |_, v| { v[A].point.boundary = key(2, "0"); v[A].range.boundary = key(2, "1"); }, (P, Some(0), "", "kind", "2 0")),
@@ -106,18 +106,18 @@ const KINDS: &[(&str, Edit, Last)] = &[
     ("RepeatedNotLesser", |_, v| v[B].actor = actor("A"), (K, Some(1), "", "duplicate", "0, 1")),
     ("RepeatedBeforeAttempt", |r, v| { r.attempts.clear(); v.push(v[A].clone()); }, (K, Some(2), "", "duplicate", "0, 2")),
     ("AttemptKindFirst", |r, v| { r.attempts[0].rung.boundary = key(2, "0"); v[A].actor = key(2, "A"); }, ("Record.attempts.rung", Some(0), "", "kind", "2 0")),
-    ("KindBeforeCausesRepeated", |r, v| { r.causes.entering.completed.extend_from_within(B..); v[A].actor = key(2, "A"); }, (K, Some(0), "", "kind", "2 A")),
-    ("CausesRepeatedFirst", |r, v| { r.causes.entering.completed.extend_from_within(B..); v.push(v[A].clone()); }, ("Entering.F", Some(2), "", "duplicate", "1, 2")),
-    ("CausesUnknownWaits", |r, v| { r.causes.frame.successor = key(9, "1"); v.push(v[A].clone()); }, (K, Some(2), "", "duplicate", "0, 2")),
-    ("AttemptUnknown", |r, _| if let Support::Range(x) = &mut r.attempts[0].mc { x.boundary = key(9, "0"); }, ("Record.attempts.support", Some(0), "", "kind", "9 0")),
+    ("KindBeforeCausesRepeated", |r, v| { r.causes.0.entering.gross.extend_from_within(B..); v[A].actor = key(2, "A"); }, (K, Some(0), "", "kind", "2 A")),
+    ("CausesRepeatedFirst", |r, v| { r.causes.0.entering.gross.extend_from_within(B..); v.push(v[A].clone()); }, ("Entering.F", Some(2), "", "duplicate", "1, 2")),
+    ("CausesUnknownWaits", |r, v| { r.causes.0.frame.successor = key(9, "1"); v.push(v[A].clone()); }, (K, Some(2), "", "duplicate", "0, 2")),
+    ("AttemptUnknown", |r, _| if let Support::Range(x) = &mut r.attempts[0].support { x.boundary = key(9, "0"); }, ("Record.attempts.support", Some(0), "", "kind", "9 0")),
 ];
 
-/// `AttemptSize` fixes the cause that an oversized number of a Trial has to share.
+/// `AttemptSize` fixes the origin that an oversized number of a Trial has to share.
 #[rustfmt::skip]
 const EPOCH: &[(&str, &str, Part, Edit, Last)] = &[
     ("SurplusTrial", "WideSupport", Equilibrium, |_, _| {}, (T, None, "", "extra", "ZeroAnchor, Trial")),
     ("AttemptFirst", "TrialFirst", Attempts, |r, v| { r.attempts.clear(); v[B].point.number = number("01"); }, NO_ATTEMPT),
-    ("AttemptSize", "TrialFirst", Attempts, |r, _| r.attempts[0].mc = write::range(&BOUNDARY[1], "1"), ("Record.attempts.support.low", Some(0), "", "size", "Z")),
+    ("AttemptSize", "TrialFirst", Attempts, |r, _| r.attempts[0].support = write::range(&BOUNDARY[1], "1"), ("Record.attempts.support.low", Some(0), "", "size", "Z")),
     ("WidthZero", "Q1", Equilibrium, |_, v| v[B] = row("B", "1", "1 1"), (T, None, "", "extra", "Unique, Trial")),
     ("StorageShort", "TrialFirst", Equilibrium, |_, v| v[B].point = q("2"), (P, Some(1), "B", "hull", "2 ≤ 1")),
 ];
@@ -193,17 +193,17 @@ fn ends(want: &Finding, end: &Conclusion, receipt: &Receipt, spent: Option<(Cate
     };
     assert_eq!(want.state, Unresolved);
     let why = want.reason.unwrap();
-    let cause = match why {
-        "kind" | "exact" => Cause::Input,
-        "limit" if want.place == ACCOUNT => Cause::Limit,
-        _ => Cause::Nrz,
+    let origin = match why {
+        "kind" | "exact" => Origin::Input,
+        "limit" if want.place == ACCOUNT => Origin::Limit,
+        _ => Origin::Backend,
     };
     // How much was requested is known only from the answer, and `exhausted` bounds it from below.
     let kind = spent.map_or(FaultKind::Unsupported, |(category, limits)| {
         limits::exhausted(fault, receipt, category, limits);
         fault.kind
     });
-    assert_eq!(*fault, stop(receipt, kind, want.place, why, cause));
+    assert_eq!(*fault, stop(receipt, kind, want.place, why, origin));
     let import = want.part == Association && why == "limit";
     assert_eq!(fault.phase, if import { Phase::Preparation } else { Phase::Verification });
 }
@@ -275,7 +275,7 @@ fn call_image(
     };
     r.image = change(&mut r);
     before.retain(|f| f.part < part);
-    let reply = check::run(&r.causes, &r, spent.map_or(AMPLE, |(_, limits)| limits));
+    let reply = check::run(&r.causes.0, &r, spent.map_or(AMPLE, |(_, limits)| limits));
     let (found, prefix) = reply.result.findings.split_last().unwrap();
     let mut want = finding(part, last);
     // For a repeated Key the position of either row is right (´tab:pnfirst:reasons´).
@@ -285,7 +285,7 @@ fn call_image(
     {
         want.place.row = Some(i);
     }
-    registrations::compare_prefix(&r.causes, prefix, &before);
+    registrations::compare_prefix(&r.causes.0, prefix, &before);
     assert_eq!((found, reply.result.reached), (&want, part));
     ends(&want, &reply.result.conclusion, &reply.receipt, spent);
     reply.receipt

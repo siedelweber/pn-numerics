@@ -9,7 +9,7 @@ use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
     leaves::place,
-    values::{Cause, Fault, FaultKind, Fraction, Goal, Node, Pair, Place, Projection, Quantity, Question, Value},
+    values::{Fault, FaultKind, Fraction, Goal, Node, Origin, Pair, Place, Projection, Quantity, Question, Value},
 };
 use nrz_cas::{
     Cas, Fault as NrzFault, FaultKind as NrzCause, Handle, Location, Rational, Reference,
@@ -191,7 +191,7 @@ pub(crate) fn failure(place: Place, account: &Account, fault: NrzFault, used: u6
             }
         },
     };
-    result.cause = Cause::Nrz;
+    result.origin = Origin::Backend;
     result
 }
 
@@ -329,7 +329,7 @@ pub(super) fn admit<T>(
         Stop::Identity => identity(account),
         Stop::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, "nrz refusal"),
         Stop::Unsupported => Fault {
-            cause: Cause::Nrz,
+            origin: Origin::Backend,
             ..account.fault(FaultKind::Unsupported, EXPRESSION, "nrz refusal")
         },
         Stop::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, "precision"),

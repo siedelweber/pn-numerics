@@ -22,8 +22,8 @@ pub(super) fn name(n: &str) -> Key {
 fn amount(unit: &str, n: &str) -> Value {
     base::value(Quantity::Amount(name(unit)), n, &t(), &t())
 }
-pub(super) fn gross(a: &str, n: &str) -> Completed {
-    Completed {
+pub(super) fn gross(a: &str, n: &str) -> Gross {
+    Gross {
         actor: actor(a),
         amount: amount("U", n),
     }
@@ -84,7 +84,7 @@ fn previous() -> PriorAmounts {
 pub(super) fn actors(c: &mut Causes, names: &[&str]) {
     for (i, &a) in names.iter().enumerate() {
         c.frame.anchors[i].actor = actor(a);
-        c.entering.completed[i].actor = actor(a);
+        c.entering.gross[i].actor = actor(a);
         c.entering.current[i].author = actor(a);
         c.entering.current[i].source = actor(a);
     }
@@ -102,7 +102,7 @@ fn unit(c: &mut Causes) {
     ] {
         v.quantity = Quantity::AmountPerAct(name("V"));
     }
-    for row in &mut c.entering.completed {
+    for row in &mut c.entering.gross {
         row.amount.quantity = Quantity::Amount(name("V"));
     }
 }
@@ -118,7 +118,7 @@ pub(super) fn input(id: &str) -> (Causes, Record) {
     let before = input(parent(id));
     let (mut c, mut r) = before.clone();
     edit(id, &mut c);
-    edit(id, &mut r.causes);
+    edit(id, &mut r.causes.0);
     sides(id, &mut c, &mut r);
     // Without its edit a row would silently repeat its base.
     assert!((&c, &r) != (&before.0, &before.1), "{id} has no edit");
@@ -174,40 +174,40 @@ fn edit(id: &str, c: &mut Causes) {
             c.entering.current.push(registration("b", "B", "PB"));
             c.frame.anchors.push(anchor("A", "PA", "a"));
             c.frame.anchors.push(anchor("B", "PB", "b"));
-            c.entering.completed.push(gross("A", "80/37"));
-            c.entering.completed.push(gross("B", "40/37"));
+            c.entering.gross.push(gross("A", "80/37"));
+            c.entering.gross.push(gross("B", "40/37"));
         }
         "V1" => {
             drop(c.entering.current.remove(1));
             drop(c.frame.anchors.remove(1));
-            drop(c.entering.completed.remove(1));
+            drop(c.entering.gross.remove(1));
         }
         "V2" => {
             drop(c.entering.current.remove(0));
             drop(c.frame.anchors.remove(0));
-            drop(c.entering.completed.remove(0));
+            drop(c.entering.gross.remove(0));
         }
         "V3" => {
             c.entering.current.push(registration("c", "C", "PC"));
             c.frame.anchors.push(anchor("C", "PC", "c"));
-            c.entering.completed.push(gross("C", "6/37"));
+            c.entering.gross.push(gross("C", "6/37"));
         }
         "V4" => {
-            c.entering.completed[0].amount.number = fraction("40/37");
-            c.entering.completed[1].amount.number = fraction("80/37");
+            c.entering.gross[0].amount.number = fraction("40/37");
+            c.entering.gross[1].amount.number = fraction("80/37");
         }
         "V5" => {
-            c.entering.completed[0].amount.number = fraction("43/74");
-            c.entering.completed[1].amount.number = fraction("43/74");
+            c.entering.gross[0].amount.number = fraction("43/74");
+            c.entering.gross[1].amount.number = fraction("43/74");
         }
         "V6" => {
-            c.entering.completed[1].amount.number = fraction("6/37");
+            c.entering.gross[1].amount.number = fraction("6/37");
         }
         "V7" => {
-            c.entering.completed[0].amount.number = fraction("114/37");
+            c.entering.gross[0].amount.number = fraction("114/37");
         }
         "V8" => {
-            c.entering.completed[1].amount.number = fraction("10/37");
+            c.entering.gross[1].amount.number = fraction("10/37");
         }
         "V13" => {
             actors(c, &["B", "A"]);
@@ -236,8 +236,8 @@ fn edit(id: &str, c: &mut Causes) {
         }
         "V20" => {
             unit(c);
-            c.entering.completed[0].amount.number = fraction("80");
-            c.entering.completed[1].amount.number = fraction("40");
+            c.entering.gross[0].amount.number = fraction("80");
+            c.entering.gross[1].amount.number = fraction("40");
             c.present.numeraire.number = fraction("37");
             supplied(c).number = fraction("3");
             c.controller.next_numeraire.number = fraction("37");
@@ -250,8 +250,8 @@ fn edit_from_v21(id: &str, c: &mut Causes) {
     match id {
         "V21" => {
             unit(c);
-            c.entering.completed[0].amount.number = fraction("800");
-            c.entering.completed[1].amount.number = fraction("400");
+            c.entering.gross[0].amount.number = fraction("800");
+            c.entering.gross[1].amount.number = fraction("400");
             c.present.numeraire.number = fraction("370");
             supplied(c).number = fraction("30");
             c.controller.next_numeraire.number = fraction("370");
@@ -262,8 +262,8 @@ fn edit_from_v21(id: &str, c: &mut Causes) {
         "V23" => {
             c.present.numeraire.number = fraction("2");
             supplied(c).number = fraction("6/37");
-            c.entering.completed[0].amount.number = fraction("160/37");
-            c.entering.completed[1].amount.number = fraction("80/37");
+            c.entering.gross[0].amount.number = fraction("160/37");
+            c.entering.gross[1].amount.number = fraction("80/37");
         }
         "V24" | "P6" => {
             c.present.capacity.number = fraction("2");
@@ -275,7 +275,7 @@ fn edit_from_v21(id: &str, c: &mut Causes) {
             unit(c);
         }
         "V28" => {
-            c.entering.completed[0].amount.number = fraction("40/37");
+            c.entering.gross[0].amount.number = fraction("40/37");
         }
         "D25" => {
             c.entering.current[0].profile_references = vec![profile("PZ")];
@@ -289,12 +289,12 @@ fn edit_from_v21(id: &str, c: &mut Causes) {
             c.controller.next_numeraire.number = fraction("3");
             c.present.policy.number = fraction("4/5");
             c.present.capacity.number = fraction("5");
-            c.entering.completed[0].amount.number = fraction("43/37");
-            c.entering.completed[1].amount.number = fraction("234/37");
-            c.entering.completed[2].amount.number = fraction("12/37");
+            c.entering.gross[0].amount.number = fraction("43/37");
+            c.entering.gross[1].amount.number = fraction("234/37");
+            c.entering.gross[2].amount.number = fraction("12/37");
             c.entering.current.rotate_right(1);
             c.frame.anchors.rotate_left(1);
-            c.entering.completed.rotate_right(1);
+            c.entering.gross.rotate_right(1);
         }
         "W4" => {
             c.entering.current[0].act_references = vec![act("b")];
@@ -305,7 +305,7 @@ fn edit_from_v21(id: &str, c: &mut Causes) {
             c.entering.current[2].act_references = vec![act("a")];
         }
         "P2" => {
-            c.entering.completed[0].amount.number = fraction("117/37");
+            c.entering.gross[0].amount.number = fraction("117/37");
         }
         "P3" => {
             c.entering.current[2].act_references = vec![];
@@ -314,7 +314,7 @@ fn edit_from_v21(id: &str, c: &mut Causes) {
             c.frame.anchors[0].registration = act("c");
         }
         "P7" => {
-            c.entering.completed[0].amount.number = fraction("4/37");
+            c.entering.gross[0].amount.number = fraction("4/37");
         }
         _ => edit_from_p8(id, c),
     }
@@ -330,23 +330,23 @@ fn edit_from_p8(id: &str, c: &mut Causes) {
             c.entering.current[2].profile_references = vec![profile("PA"), profile("PB")];
         }
         "J7" => {
-            c.entering.completed[0].amount.number = fraction("43/37");
+            c.entering.gross[0].amount.number = fraction("43/37");
             c.present.policy.number = fraction("7/10");
         }
         "J8" => {
             c.present.policy.number = fraction("2/3");
         }
         "J17" => {
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
         }
         "N1" => {
-            c.entering.completed[0].amount.number = fraction("2/37");
+            c.entering.gross[0].amount.number = fraction("2/37");
         }
         "N2" => {
-            c.entering.completed[1].amount.number = fraction("2/37");
+            c.entering.gross[1].amount.number = fraction("2/37");
         }
         "N3" => {
-            c.entering.completed[0].amount.number = fraction("0");
+            c.entering.gross[0].amount.number = fraction("0");
         }
         "N4" => {
             c.present.capacity.number = fraction("1");
@@ -355,24 +355,24 @@ fn edit_from_p8(id: &str, c: &mut Causes) {
             c.present.policy.number = fraction("1/20");
         }
         "N6" => {
-            c.entering.completed[0].amount.number = fraction("3/37");
+            c.entering.gross[0].amount.number = fraction("3/37");
         }
         "N7" => {
-            c.entering.completed[1].amount.number = fraction("4/37");
+            c.entering.gross[1].amount.number = fraction("4/37");
         }
         "N8" => {
-            c.entering.completed[0].amount.number = fraction("4/37");
-            c.entering.completed[1].amount.number = fraction("4/37");
+            c.entering.gross[0].amount.number = fraction("4/37");
+            c.entering.gross[1].amount.number = fraction("4/37");
         }
         "N9" => {
-            c.entering.completed[0].amount.number = fraction("6/37");
-            c.entering.completed[1].amount.number = fraction("6/37");
+            c.entering.gross[0].amount.number = fraction("6/37");
+            c.entering.gross[1].amount.number = fraction("6/37");
         }
         "N10" => {
             declarations::announce(c, "1/20", Quantity::Ratio);
         }
         "N11" => {
-            c.entering.completed[1].amount.number = fraction("3/37");
+            c.entering.gross[1].amount.number = fraction("3/37");
         }
         _ => edit_from_n12(id, c),
     }
@@ -381,8 +381,8 @@ fn edit_from_p8(id: &str, c: &mut Causes) {
 fn edit_from_n12(id: &str, c: &mut Causes) {
     match id {
         "N12" => {
-            c.entering.completed[0].amount.number = fraction("3/37");
-            c.entering.completed[1].amount.number = fraction("80/37");
+            c.entering.gross[0].amount.number = fraction("3/37");
+            c.entering.gross[1].amount.number = fraction("80/37");
         }
         "C6" | "C7" => {
             c.present.capacity.number = fraction("1");
@@ -390,7 +390,7 @@ fn edit_from_n12(id: &str, c: &mut Causes) {
         }
         "W6" => {
             actors(c, &["B", "AB"]);
-            c.entering.completed = vec![gross("B", "2/37"), gross("AB", "1/37")];
+            c.entering.gross = vec![gross("B", "2/37"), gross("AB", "1/37")];
         }
         "D01" => {
             c.entering.current[0].incidence[0].endpoint = key(2, "PB");
@@ -503,31 +503,31 @@ fn edit_from_d29(id: &str, c: &mut Causes) {
             drop(c.entering.current.remove(1));
         }
         "D34" => {
-            drop(c.entering.completed.remove(0));
+            drop(c.entering.gross.remove(0));
         }
         "D35" => {
-            c.entering.completed.push(gross("C", "0"));
+            c.entering.gross.push(gross("C", "0"));
         }
         "D36" => {
-            c.entering.completed.push(gross("B", "40/37"));
+            c.entering.gross.push(gross("B", "40/37"));
         }
         "D37" => {
-            c.entering.completed[1].amount.number = fraction("-1/37");
+            c.entering.gross[1].amount.number = fraction("-1/37");
         }
         "D38" => {
-            c.entering.completed[0].amount.number = fraction("160/74");
+            c.entering.gross[0].amount.number = fraction("160/74");
         }
         "D39" => {
-            c.entering.completed[1].amount.quantity = Quantity::Amount(name("U"));
+            c.entering.gross[1].amount.quantity = Quantity::Amount(name("U"));
         }
         "D40" => {
-            c.entering.completed[0].amount.boundary = s();
+            c.entering.gross[0].amount.boundary = s();
         }
         "D41" => {
-            c.entering.completed[1].amount.vintage = s();
+            c.entering.gross[1].amount.vintage = s();
         }
         "D42" => {
-            c.entering.completed[0].amount.quantity = Quantity::Ratio;
+            c.entering.gross[0].amount.quantity = Quantity::Ratio;
         }
         "D43" => {
             supplied(c).number = fraction("3/37");
@@ -593,7 +593,7 @@ fn edit_from_d45(id: &str, c: &mut Causes) {
             c.frame.anchors.push(anchor("C", "PC", "a"));
         }
         "A2" => {
-            c.entering.completed.push(gross("C", "0"));
+            c.entering.gross.push(gross("C", "0"));
         }
         _ => edit_from_a3(id, c),
     }
@@ -607,7 +607,7 @@ fn edit_from_a3(id: &str, c: &mut Causes) {
             c.entering.current[1].incidence[0].endpoint = key(2, "PA");
         }
         "A4" => {
-            c.entering.completed.push(gross("A", "0"));
+            c.entering.gross.push(gross("A", "0"));
         }
         "A5" => {
             c.frame.anchors.push(anchor("A", "PA", "a"));
@@ -663,18 +663,18 @@ fn edit_from_a3(id: &str, c: &mut Causes) {
 fn edit_from_c3(id: &str, c: &mut Causes) {
     match id {
         "C3" => {
-            c.entering.completed[0].amount.number = oversized();
-            c.entering.completed[1].amount.vintage = s();
+            c.entering.gross[0].amount.number = oversized();
+            c.entering.gross[1].amount.vintage = s();
         }
         "J14" => {
-            c.entering.completed[0].amount.number = oversized();
+            c.entering.gross[0].amount.number = oversized();
         }
         "C4" => {
-            c.entering.completed[0].amount.number = oversized();
-            c.entering.completed[0].amount.vintage = s();
+            c.entering.gross[0].amount.number = oversized();
+            c.entering.gross[0].amount.vintage = s();
         }
         "C5" => {
-            c.entering.completed[0].amount.number = oversized();
+            c.entering.gross[0].amount.number = oversized();
             drop(c.frame.anchors.remove(1));
         }
         "C9" => {
@@ -689,43 +689,43 @@ fn edit_from_c3(id: &str, c: &mut Causes) {
             c.entering.current[1].incidence[0].position = 1;
         }
         "S1" => {
-            c.entering.completed[0].amount.number = fraction("1");
-            c.entering.completed[1].amount.number = fraction(large::S1_FB);
+            c.entering.gross[0].amount.number = fraction("1");
+            c.entering.gross[1].amount.number = fraction(large::S1_FB);
         }
         "S2" => {
-            c.entering.completed[0].amount.number = fraction(large::S2_FA);
-            c.entering.completed[1].amount.number = fraction(large::S2_FB);
+            c.entering.gross[0].amount.number = fraction(large::S2_FA);
+            c.entering.gross[1].amount.number = fraction(large::S2_FB);
         }
         "S3" => {
-            c.entering.completed[0].amount.number = fraction(large::S3_FA);
+            c.entering.gross[0].amount.number = fraction(large::S3_FA);
             c.present.policy.number = fraction(large::S3_D);
         }
         "S4" => {
             c.present.numeraire.number = fraction(large::S4_U);
             supplied(c).number = fraction(large::S4_P);
-            c.entering.completed[0].amount.number = fraction(large::S4_F);
+            c.entering.gross[0].amount.number = fraction(large::S4_F);
             c.present.policy.number = fraction(large::S4_D);
         }
         "S5" => {
             c.present.numeraire.number = fraction(large::S5_U);
             supplied(c).number = fraction(large::S5_P);
-            c.entering.completed[0].amount.number = fraction(large::S5_F);
+            c.entering.gross[0].amount.number = fraction(large::S5_F);
             c.present.policy.number = fraction("3/37");
         }
         "S6" => {
             c.present.numeraire.number = fraction(large::S6_U);
             supplied(c).number = fraction(large::S6_P);
-            c.entering.completed[0].amount.number = fraction(large::S5_F);
-            c.entering.completed[1].amount.number = fraction(large::S6_FB);
+            c.entering.gross[0].amount.number = fraction(large::S5_F);
+            c.entering.gross[1].amount.number = fraction(large::S6_FB);
             c.present.policy.number = fraction("3/37");
         }
         "S7" => {
-            c.entering.completed[0].amount.number = fraction(large::S1_FB);
-            c.entering.completed[1].amount.number = fraction("0");
+            c.entering.gross[0].amount.number = fraction(large::S1_FB);
+            c.entering.gross[1].amount.number = fraction("0");
         }
         "S8" => {
-            c.entering.completed[0].amount.number = fraction("0");
-            c.entering.completed[1].amount.number = fraction(large::S1_FB);
+            c.entering.gross[0].amount.number = fraction("0");
+            c.entering.gross[1].amount.number = fraction(large::S1_FB);
         }
         _ => edit_from_s9(id, c),
     }
@@ -736,12 +736,12 @@ fn edit_from_s9(id: &str, c: &mut Causes) {
         "S9" => {
             c.present.numeraire.number = fraction(large::S9_U);
             supplied(c).number = fraction(large::S9_P);
-            c.entering.completed[0].amount.number = fraction(large::S9_FA);
-            c.entering.completed[1].amount.number = fraction(large::S9_FB);
+            c.entering.gross[0].amount.number = fraction(large::S9_FA);
+            c.entering.gross[1].amount.number = fraction(large::S9_FB);
             c.present.policy.number = fraction("3/37");
         }
         "S10" => {
-            c.entering.completed[0].amount.number = fraction("40/37");
+            c.entering.gross[0].amount.number = fraction("40/37");
             c.present.policy.number = fraction(large::S10_D);
         }
         "S11" => {
@@ -754,9 +754,9 @@ fn edit_from_s9(id: &str, c: &mut Causes) {
             c.present.numeraire.number = fraction("111/4");
             supplied(c).number = fraction("9/4");
             // The row of B comes first, but the key of A does.
-            c.entering.completed = vec![gross("B", large::S16_FB), gross("A", large::S16_FA)];
+            c.entering.gross = vec![gross("B", large::S16_FB), gross("A", large::S16_FA)];
         }
-        "S17" => c.entering.completed[1].amount.number = fraction(large::S17_FA),
+        "S17" => c.entering.gross[1].amount.number = fraction(large::S17_FA),
         _ => edit_from_c12(id, c),
     }
 }
@@ -772,17 +772,17 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
                 rule.name = name("zz");
                 c.standing.thresholds.push(rule);
             } else {
-                c.present.representation.endpoint = Relation::Less;
+                c.present.representation.relation = Relation::Less;
             }
         }
         "D48" => drop(c.standing.masses.remove(0)),
         "C14" => {
-            drop(c.entering.completed.remove(0));
+            drop(c.entering.gross.remove(0));
             drop(c.frame.anchors.remove(1));
         }
         "C15" => {
             c.entering.current[1].act_references = vec![act("z")];
-            c.entering.completed.push(gross("C", "0"));
+            c.entering.gross.push(gross("C", "0"));
         }
         "D47" => c.frame.anchors[1].profile = profile("PA"),
         "U11" | "U12" => {
@@ -794,7 +794,7 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
                 c.entering.current.push(registration(id, person, p));
                 c.frame.anchors.push(anchor(person, p, id));
             }
-            c.entering.completed = ["A", "B", "C", "D", "E"].map(|a| gross(a, "13/12")).to_vec();
+            c.entering.gross = ["A", "B", "C", "D", "E"].map(|a| gross(a, "13/12")).to_vec();
             c.present.capacity.number = fraction("5");
             c.present.wall.number = fraction("1/12");
             supplied(c).number = fraction("1/12");
@@ -803,7 +803,7 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
         "S14" => {
             c.present.numeraire.number = fraction(large::S5_U);
             supplied(c).number = fraction(large::S5_P);
-            c.entering.completed = vec![gross("A", large::S5_P), gross("B", large::S5_F)];
+            c.entering.gross = vec![gross("A", large::S5_P), gross("B", large::S5_F)];
             c.present.policy.number = fraction("3/37");
         }
         "S15" => {
@@ -811,7 +811,7 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
             c.entering.current[1].act_references = vec![act("a")];
             c.present.numeraire.number = fraction(large::S15_U);
             supplied(c).number = fraction(large::S15_P);
-            c.entering.completed[0].amount.number = fraction(large::S15_F);
+            c.entering.gross[0].amount.number = fraction(large::S15_F);
             c.present.policy.number = fraction("3/37");
         }
         "A14" => repeat_polarity(c),
@@ -821,15 +821,15 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
             c.entering.current[3].act_references = vec![act("b")];
             c.entering.current[..3].rotate_right(1);
             c.frame.anchors.rotate_left(1);
-            c.entering.completed = vec![gross("C", "9/37"), gross("A", "80/37"), gross("B", "43/37")];
+            c.entering.gross = vec![gross("C", "9/37"), gross("A", "80/37"), gross("B", "43/37")];
             c.present.capacity.number = fraction("5");
             c.present.numeraire.number = fraction("2");
             c.present.price = PriceForm::RecoverFromProduct;
         }
-        "W10" => c.entering.completed[0].amount.number = fraction("5/37"),
+        "W10" => c.entering.gross[0].amount.number = fraction("5/37"),
         "W11" => {
-            c.entering.completed[0].amount.number = fraction("80/37");
-            c.entering.completed[1].amount.number = fraction("160/37");
+            c.entering.gross[0].amount.number = fraction("80/37");
+            c.entering.gross[1].amount.number = fraction("160/37");
         }
         "W12" => {
             identities(c, &["m", "b", "e"]);
@@ -838,7 +838,7 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
             c.entering.current[3].contextual.push(note("note", "2"));
             c.entering.current[..3].rotate_right(1);
             c.frame.anchors.rotate_left(1);
-            c.entering.completed = vec![gross("B", "1/2"), gross("C", "240/703"), gross("A", "2")];
+            c.entering.gross = vec![gross("B", "1/2"), gross("C", "240/703"), gross("A", "2")];
             c.present.numeraire.number = fraction("2");
             c.present.wall.number = fraction("60/703");
             supplied(c).number = fraction("120/703");
@@ -847,7 +847,7 @@ fn edit_from_c12(id: &str, c: &mut Causes) {
         }
         "C16" => {
             c.frame.anchors.push(anchor("C", "PC", "a"));
-            drop(c.entering.completed.remove(0));
+            drop(c.entering.gross.remove(0));
         }
         "U13" => {
             c.entering.current[0].family = key(9, "Registration");
@@ -867,7 +867,7 @@ fn sides(id: &str, c: &mut Causes, r: &mut Record) {
             c.entering.current.reverse();
         }
         "V10" => {
-            r.causes.entering.completed.reverse();
+            r.causes.0.entering.gross.reverse();
         }
         "V11" => {
             c.frame.anchors.reverse();
@@ -875,50 +875,50 @@ fn sides(id: &str, c: &mut Causes, r: &mut Record) {
         "V12" => {
             c.entering.current.rotate_right(1);
             c.frame.anchors.rotate_left(1);
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
         }
         "V17" => {
-            r.causes.frame.anchors.reverse();
-            r.causes.entering.current.reverse();
-            c.entering.completed.reverse();
+            r.causes.0.frame.anchors.reverse();
+            r.causes.0.entering.current.reverse();
+            c.entering.gross.reverse();
         }
         "V29" => range(r, "0", "1"),
         "V26" => {
             range(r, "0", "2");
         }
         "W1" => {
-            r.causes.entering.current[0].act_references = vec![act("c"), act("a"), act("b")];
-            r.causes.entering.current[0].profile_references = vec![profile("PC"), profile("PA"), profile("PB")];
+            r.causes.0.entering.current[0].act_references = vec![act("c"), act("a"), act("b")];
+            r.causes.0.entering.current[0].profile_references = vec![profile("PC"), profile("PA"), profile("PB")];
         }
         "P5" => {
-            r.causes.entering.current.reverse();
+            r.causes.0.entering.current.reverse();
         }
         "P9" => {
-            drop(r.causes.entering.current.remove(2));
+            drop(r.causes.0.entering.current.remove(2));
         }
         "A10" => {
-            r.causes.entering.current[2].act_references = vec![act("b"), act("a")];
-            r.causes.entering.current[2].profile_references = vec![profile("PB"), profile("PA")];
+            r.causes.0.entering.current[2].act_references = vec![act("b"), act("a")];
+            r.causes.0.entering.current[2].profile_references = vec![profile("PB"), profile("PA")];
         }
         "X1" => {
-            r.causes.entering.completed[0].amount.number = fraction("40/37");
-            r.causes.entering.completed[1].amount.number = fraction("80/37");
+            r.causes.0.entering.gross[0].amount.number = fraction("40/37");
+            r.causes.0.entering.gross[1].amount.number = fraction("80/37");
         }
         "X2" => {
-            r.causes.frame.anchors[0].registration = act("b");
-            r.causes.frame.anchors[1].registration = act("a");
+            r.causes.0.frame.anchors[0].registration = act("b");
+            r.causes.0.frame.anchors[1].registration = act("a");
         }
         "X3" => {
-            r.causes.frame.anchors[0].profile = profile("PB");
-            r.causes.frame.anchors[1].profile = profile("PA");
+            r.causes.0.frame.anchors[0].profile = profile("PB");
+            r.causes.0.frame.anchors[1].profile = profile("PA");
         }
         "X4" => {
-            r.causes.entering.current[0].author = key(1, "B");
-            r.causes.entering.current[1].author = key(1, "A");
+            r.causes.0.entering.current[0].author = key(1, "B");
+            r.causes.0.entering.current[1].author = key(1, "A");
         }
         "X5" => {
-            r.causes.entering.current[0].source = key(1, "B");
-            r.causes.entering.current[1].source = key(1, "A");
+            r.causes.0.entering.current[0].source = key(1, "B");
+            r.causes.0.entering.current[1].source = key(1, "A");
         }
         _ => sides_from_x6(id, c, r),
     }
@@ -927,53 +927,53 @@ fn sides(id: &str, c: &mut Causes, r: &mut Record) {
 fn sides_from_x6(id: &str, c: &mut Causes, r: &mut Record) {
     match id {
         "X6" => {
-            r.causes.entering.current[0].target = key(2, "PB");
-            r.causes.entering.current[1].target = key(2, "PA");
+            r.causes.0.entering.current[0].target = key(2, "PB");
+            r.causes.0.entering.current[1].target = key(2, "PA");
         }
         "X7" => {
-            r.causes.entering.current[0].incidence[0].endpoint = key(2, "PB");
-            r.causes.entering.current[1].incidence[0].endpoint = key(2, "PA");
+            r.causes.0.entering.current[0].incidence[0].endpoint = key(2, "PB");
+            r.causes.0.entering.current[1].incidence[0].endpoint = key(2, "PA");
         }
         "X8" => {
-            r.causes.entering.current[0].incidence[0].role = key(6, "Other");
+            r.causes.0.entering.current[0].incidence[0].role = key(6, "Other");
         }
         "X9" => {
-            r.causes.entering.current[1].incidence[0].position = 1;
+            r.causes.0.entering.current[1].incidence[0].position = 1;
         }
         "X10" => {
-            r.causes.entering.current[1].act_references = vec![act("z")];
+            r.causes.0.entering.current[1].act_references = vec![act("z")];
         }
         "X11" => {
-            r.causes.entering.current[0].profile_references = vec![profile("PB")];
+            r.causes.0.entering.current[0].profile_references = vec![profile("PB")];
         }
         "X12" => {
-            r.causes.entering.current[0].completion = Completion::Complete(s());
+            r.causes.0.entering.current[0].completion = Completion::Complete(s());
         }
         "X27" | "X28" => {
             // From e,m,b,a to a,b,e,m.
-            r.causes.entering.current.reverse();
-            r.causes.entering.current.swap(2, 3);
+            r.causes.0.entering.current.reverse();
+            r.causes.0.entering.current.swap(2, 3);
             if id == "X27" {
-                r.causes.entering.current[0].contextual[0].value.number = fraction("1");
+                r.causes.0.entering.current[0].contextual[0].value.number = fraction("1");
             }
         }
-        "X29" => repeat_polarity(&mut r.causes),
-        "X26" => r.causes.entering.current.push(registration("z", "A", "PA")),
+        "X29" => repeat_polarity(&mut r.causes.0),
+        "X26" => r.causes.0.entering.current.push(registration("z", "A", "PA")),
         "X13" => {
-            r.causes.entering.current.push(r.causes.entering.current[0].clone());
+            r.causes.0.entering.current.push(r.causes.0.entering.current[0].clone());
         }
         "X14" => {
-            drop(r.causes.entering.completed.remove(1));
+            drop(r.causes.0.entering.gross.remove(1));
         }
         "X15" => {
-            r.causes.entering.current[1].contextual.push(note("note", "1"));
+            r.causes.0.entering.current[1].contextual.push(note("note", "1"));
         }
         "X16" => {
-            r.causes.entering.current[0].mandatory.push(note("polarity", "0"));
+            r.causes.0.entering.current[0].mandatory.push(note("polarity", "0"));
         }
         "X17" => {
-            c.entering.completed[0].amount.number = fraction("40/37");
-            c.entering.completed[1].amount.number = fraction("80/37");
+            c.entering.gross[0].amount.number = fraction("40/37");
+            c.entering.gross[1].amount.number = fraction("80/37");
         }
         "X18" => {
             c.entering.current[1].incidence[0].endpoint = key(2, "PA");
@@ -982,14 +982,14 @@ fn sides_from_x6(id: &str, c: &mut Causes, r: &mut Record) {
             c.entering.current.push(c.entering.current[0].clone());
         }
         "X20" => {
-            r.causes.entering.completed[1].amount.quantity = Quantity::Amount(name("U"));
+            r.causes.0.entering.gross[1].amount.quantity = Quantity::Amount(name("U"));
         }
         "X21" => {
-            r.causes.frame.anchors[0] = anchor("A", "PB", "b");
-            r.causes.frame.anchors[1] = anchor("B", "PA", "a");
+            r.causes.0.frame.anchors[0] = anchor("A", "PB", "b");
+            r.causes.0.frame.anchors[1] = anchor("B", "PA", "a");
         }
         "X22" => {
-            r.causes.entering.current[0].act_references = vec![act("z"), act("b")];
+            r.causes.0.entering.current[0].act_references = vec![act("z"), act("b")];
         }
         _ => sides_from_x23(id, c, r),
     }
@@ -1003,43 +1003,43 @@ fn sides_from_x23(id: &str, c: &mut Causes, r: &mut Record) {
             range(r, "1", "2");
         }
         "X25" => {
-            r.causes.entering.current[0].author = key(1, "B");
-            r.causes.entering.current[1].author = key(1, "A");
+            r.causes.0.entering.current[0].author = key(1, "B");
+            r.causes.0.entering.current[1].author = key(1, "A");
         }
         "A12" => {
-            r.causes.entering.current[0].contextual[0].value.number = fraction("1");
+            r.causes.0.entering.current[0].contextual[0].value.number = fraction("1");
         }
         "J1" => {
-            r.causes.entering.current[0].author = key(1, "B");
+            r.causes.0.entering.current[0].author = key(1, "B");
         }
         "J2" => {
-            r.causes.entering.current[0].identity = key(3, "z");
+            r.causes.0.entering.current[0].identity = key(3, "z");
         }
         "J3" => {
-            r.causes.entering.current[1].family = key(7, "Opinion");
+            r.causes.0.entering.current[1].family = key(7, "Opinion");
         }
         "J4" => {
-            r.causes.entering.current[2].act_references = vec![act("b")];
+            r.causes.0.entering.current[2].act_references = vec![act("b")];
         }
         "J5" => {
-            r.causes.entering.current[2].profile_references = vec![profile("PB"), profile("PZ")];
+            r.causes.0.entering.current[2].profile_references = vec![profile("PB"), profile("PZ")];
         }
         "J6" => {
-            r.causes.entering.current[1].contextual[0].value.number = fraction("1");
+            r.causes.0.entering.current[1].contextual[0].value.number = fraction("1");
         }
         "J11" => {
-            r.causes.entering.current[2].act_references = vec![act("b"), act("a"), act("b")];
+            r.causes.0.entering.current[2].act_references = vec![act("b"), act("a"), act("b")];
         }
         "W2" => {
-            r.causes.entering.current[0].profile_references = vec![profile("PA"), profile("PB"), profile("PD")];
+            r.causes.0.entering.current[0].profile_references = vec![profile("PA"), profile("PB"), profile("PD")];
         }
         "W7" => {
-            r.causes.entering.current.reverse();
-            r.causes.entering.current[0].incidence[0].position = 1;
+            r.causes.0.entering.current.reverse();
+            r.causes.0.entering.current[0].incidence[0].position = 1;
         }
         "W8" => {
-            r.causes.entering.completed.reverse();
-            r.causes.entering.completed[0].amount.number = fraction("1");
+            r.causes.0.entering.gross.reverse();
+            r.causes.0.entering.gross[0].amount.number = fraction("1");
         }
         _ => opinion_inputs::sides(id, c, r),
     }
@@ -1066,17 +1066,17 @@ pub(super) fn indexed(i: usize, mode: &str) -> (Causes, Record) {
     }
     if mode.starts_with("copy") {
         if (24..=28).contains(&i) {
-            r.causes = c.clone();
+            r.causes = crate::epoch::values::Claimed(c.clone());
             c = input("R").0;
         } else {
-            change(i, mode, &mut r.causes);
+            change(i, mode, &mut r.causes.0);
         }
     } else {
         change(i, mode, &mut c);
         if i >= 29 {
-            change(i, mode, &mut r.causes);
+            change(i, mode, &mut r.causes.0);
         } else {
-            r.causes = c.clone();
+            r.causes = crate::epoch::values::Claimed(c.clone());
         }
     }
     (c, r)
@@ -1089,11 +1089,11 @@ fn change(i: usize, mode: &str, c: &mut Causes) {
     }
     let (first, rest) = entering.current.split_first_mut().unwrap();
     let second = &mut rest[0];
-    let completed = &mut entering.completed[1];
+    let gross = &mut entering.gross[1];
     match i {
         22 | 23 | 32 => {
             let v = if i == 22 {
-                &mut completed.amount
+                &mut gross.amount
             } else if i == 32 {
                 &mut rest[2].mandatory[1].value
             } else {
@@ -1116,15 +1116,15 @@ fn change(i: usize, mode: &str, c: &mut Causes) {
                 1 => &mut anchor.actor,
                 2 => &mut anchor.profile,
                 3 => &mut anchor.registration,
-                4 => &mut completed.actor,
+                4 => &mut gross.actor,
                 5 => {
-                    let Quantity::Amount(u) = &mut completed.amount.quantity else {
+                    let Quantity::Amount(u) = &mut gross.amount.quantity else {
                         unreachable!()
                     };
                     u
                 }
-                6 => &mut completed.amount.boundary,
-                7 => &mut completed.amount.vintage,
+                6 => &mut gross.amount.boundary,
+                7 => &mut gross.amount.vintage,
                 8 => &mut second.identity,
                 9 => &mut second.author,
                 10 => &mut second.family,

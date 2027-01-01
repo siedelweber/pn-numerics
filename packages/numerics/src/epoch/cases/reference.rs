@@ -83,13 +83,13 @@ impl<'a> Answer<'a> {
                     answer.authors.push(account.as_ref());
                 }
                 Some(Detail::Totals(total)) => answer.totals.push(total.as_ref()),
-                Some(Detail::Allocation(cells, source, hull)) => {
+                Some(Detail::Allocation { cells, source, hull }) => {
                     answer.people.push((cells.iter().collect(), source.as_ref(), hull.as_ref()));
                 }
                 _ => {}
             }
         }
-        if let Conclusion::Valid(ledger, ..) = &judgment.conclusion {
+        if let Conclusion::Valid { ledger, .. } = &judgment.conclusion {
             answer.prices.extend(ledger.acts.iter().map(|row| &row.price));
             answer.totals.push(&ledger.total);
         }
@@ -179,7 +179,7 @@ fn columns(found: &Columns, address: Option<&str>, reference: &OrdinaryPrepared)
     }
     let own = ledger.counts.iter().filter(|(author, _)| mine(author));
     let count = own.map(|(_, count)| count.0).sum::<u64>().to_string();
-    assert_eq!((&found.added.number.0, &found.count.number.0), (&count, &count));
+    assert_eq!((&found.new_count.number.0, &found.count.number.0), (&count, &count));
 }
 
 fn effective(boundary: u64, wall: &str, nu: &Value, policy: &Value) -> Result<Effective, ScheduleError> {
@@ -222,7 +222,7 @@ fn gates(id: &str, reference: &OrdinaryPrepared, now: &Effective) -> Result<[(St
 
 // The closed gates know the policy, the safety of a person and the mean, and nothing of a capacity.
 fn judged(id: &str, assessment: &Assessment, reference: &OrdinaryPrepared, now: Result<Effective, ScheduleError>) {
-    let AfterSolvency::Judged(admission) = &assessment.after else {
+    let AfterSolvency::Judged(admission) = &assessment.admission else {
         panic!("{assessment:?}")
     };
     Answer::evaluated(&assessment.ledger, &admission.solution).agree(reference);
@@ -421,17 +421,22 @@ fn compare(id: &str) {
     match (&evaluation, &judgment.conclusion) {
         // In S4 and S10 Evaluate has no room for a benchmark, which nobody else shows, and the closed gates pass
         // (´alg:pnfirst:views´).
-        (Evaluation::Stopped(fault, _), Conclusion::Valid(_, _, next)) => {
+        (Evaluation::Stopped { fault, .. }, Conclusion::Valid { schedule: next, .. }) => {
             assert_eq!(fault.predicate, "size");
             assert!(gates(id, &reference, &now.unwrap()).is_ok());
             price_pair(next, &successor(id, &causes, &reference).unwrap());
         }
         (Evaluation::Rejected(assessment), Conclusion::Invalid) => judged(id, assessment, &reference, now),
-        (Evaluation::Undelivered(assessment, _), Conclusion::Undelivered(_)) => {
+        (Evaluation::Undelivered { assessment, .. }, Conclusion::Undelivered { .. }) => {
             judged(id, assessment, &reference, now);
             refused(id, &causes, &reference);
         }
-        (Evaluation::Delivered(assessment, schedule, _), Conclusion::Valid(_, _, next)) => {
+        (
+            Evaluation::Delivered {
+                assessment, schedule, ..
+            },
+            Conclusion::Valid { schedule: next, .. },
+        ) => {
             judged(id, assessment, &reference, now);
             let successor = successor(id, &causes, &reference).unwrap();
             price_pair(schedule, &successor);
@@ -485,7 +490,7 @@ fn reference_stops() {
     assert!(context().literal(&literal.0).is_ok());
     let low = super::Limits { work: 0, ..AMPLE };
     let evaluation = evaluate::run(&causes, low);
-    let Evaluation::Stopped(f, _) = evaluation.result else {
+    let Evaluation::Stopped { fault: f, .. } = evaluation.result else {
         panic!("Evaluate delivered")
     };
     limits::exhausted(&f, &evaluation.receipt, Category::Work, low);

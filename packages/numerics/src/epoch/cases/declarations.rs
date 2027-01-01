@@ -11,25 +11,25 @@ fn unknown_rule() -> Rule {
         relation: Relation::LessEqual,
     }
 }
-fn rename(p: &mut Profile) {
+fn rename(p: &mut StandingRules) {
     p.families[1] = other();
     for row in &mut p.coordinates {
         row.family = other();
     }
 }
-fn extra(p: &mut Profile, family: &str, name: &str) {
+fn extra(p: &mut StandingRules, family: &str, name: &str) {
     let mut row = p.coordinates[0].clone();
     row.family = key(7, family);
     row.name = key(7, name);
     p.coordinates.push(row);
 }
-fn weight(p: &mut Profile) {
+fn weight(p: &mut StandingRules) {
     p.weights.push(Named {
         name: key(5, "Y"),
         value: ratio("1", &key(0, "0")),
     });
 }
-fn split(p: &mut Profile, index: usize, normalized: bool) {
+fn split(p: &mut StandingRules, index: usize, normalized: bool) {
     let mut second = p.masses[index].clone();
     second.domain = key(5, "Y");
     if normalized {
@@ -110,8 +110,8 @@ const DECLARATIONS:&[Declaration]=&[
     ("D10f", |c| c.standing.thresholds[0].relation=Relation::GreaterEqual, expect("Profile.thresholds",Some(0),Why::Relation)),
     ("D10g", |c| c.standing.thresholds[1].relation=Relation::LessEqual, expect("Profile.thresholds",Some(1),Why::Relation)),
     ("D10h", |c| c.standing.thresholds[2].relation=Relation::LessEqual, expect("Profile.thresholds",Some(2),Why::Relation)),
-    ("D10i", |c| c.present.representation.endpoint=Relation::GreaterEqual, expect("Present.representation",None,Why::Relation)),
-    ("D10j", |c| c.controller.next_representation.endpoint=Relation::GreaterEqual, expect("Controller.next-representation",None,Why::Relation)),
+    ("D10i", |c| c.present.representation.relation=Relation::GreaterEqual, expect("Present.representation",None,Why::Relation)),
+    ("D10j", |c| c.controller.next_representation.relation=Relation::GreaterEqual, expect("Controller.next-representation",None,Why::Relation)),
     ("D11a", |c| c.controller.rules[0].relation=Relation::Less, expect("Controller.rules",Some(0),Why::Relation)),
     ("D11b", |c| c.controller.rules[1].relation=Relation::Less, expect("Controller.rules",Some(1),Why::Relation)),
     ("D11c", |c| c.controller.rules[2].relation=Relation::Less, expect("Controller.rules",Some(2),Why::Relation)),
@@ -120,8 +120,8 @@ const DECLARATIONS:&[Declaration]=&[
     ("D11f", |c| c.standing.thresholds[0].relation=Relation::Less, expect("Profile.thresholds",Some(0),Why::Relation)),
     ("D11g", |c| c.standing.thresholds[1].relation=Relation::Greater, expect("Profile.thresholds",Some(1),Why::Relation)),
     ("D11h", |c| c.standing.thresholds[2].relation=Relation::Greater, expect("Profile.thresholds",Some(2),Why::Relation)),
-    ("D11i", |c| c.present.representation.endpoint=Relation::Less, expect("Present.representation",None,Why::Relation)),
-    ("D11j", |c| c.controller.next_representation.endpoint=Relation::Less, expect("Controller.next-representation",None,Why::Relation)),
+    ("D11i", |c| c.present.representation.relation=Relation::Less, expect("Present.representation",None,Why::Relation)),
+    ("D11j", |c| c.controller.next_representation.relation=Relation::Less, expect("Controller.next-representation",None,Why::Relation)),
     ("D15a", |c| {c.present.price=PriceForm::RecoverFromProduct;c.present.numeraire.number=fraction("0");}, expect("Present.u",None,Why::Positive)),
     ("D15b", |c| {c.present.price=PriceForm::RecoverFromProduct;c.present.numeraire.number=fraction("-1");}, expect("Present.u",None,Why::Positive)),
     ("D16a", |c| c.controller.next_numeraire.number=fraction("0"), expect("Controller.next-u",None,Why::Positive)),

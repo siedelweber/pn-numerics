@@ -232,7 +232,7 @@ mod tests {
     use super::*;
     use crate::epoch::account::{Phase, Usage};
     use crate::epoch::fixtures::power;
-    use crate::epoch::values::{Category, Cause, Exhausted, Fraction, Operation};
+    use crate::epoch::values::{Category, Exhausted, Fraction, Operation, Origin};
 
     fn open(storage: u64) -> Account {
         let limits = Usage {
@@ -318,8 +318,8 @@ mod tests {
                 })
             );
             assert_eq!(
-                (fault.place.field, fault.cause, fault.phase),
-                ("account", Cause::Limit, Phase::Production)
+                (fault.place.field, fault.origin, fault.phase),
+                ("account", Origin::Limit, Phase::Production)
             );
             assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (spent, 0));
         }

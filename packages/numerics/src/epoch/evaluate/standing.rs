@@ -113,7 +113,7 @@ fn attempt(a: &mut Account, rung: &Value, ends: Pair) -> Result<Attempt, Fault> 
     };
     Ok(Attempt {
         rung: a.keep(rung)?,
-        mc: Support::Range(Box::new(range)),
+        support: Support::Range(Box::new(range)),
     })
 }
 
@@ -134,7 +134,7 @@ pub(super) fn verify_attempt(
         a.visit()?;
         a.visit()?;
         a.visit()?;
-        let Support::Range(range) = &out.mc else {
+        let Support::Range(range) = &out.support else {
             return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
         };
         if !a.same(&out.rung, rung)?

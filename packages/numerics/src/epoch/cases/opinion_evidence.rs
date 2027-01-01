@@ -4,8 +4,8 @@ use Operand::{Key as K, Number, Value as V};
 use Shown::{Both, One, Row};
 use inputs::{act, actor, leg, name, profile, s, t};
 
-pub(super) fn coordinate(n: &str) -> Within {
-    Within::Coordinate {
+pub(super) fn coordinate(n: &str) -> ActField {
+    ActField::Coordinate {
         family: name("Opinion"),
         name: name(n),
     }
@@ -28,7 +28,7 @@ fn reaction(shown: Shown) -> Witness {
 // The name itself has the wrong kind, so it stands on both sides.
 fn misnamed(tag: u8, n: &str) -> Witness {
     Witness {
-        within: Some(Within::Coordinate {
+        within: Some(ActField::Coordinate {
             family: name("Opinion"),
             name: key(tag, n),
         }),
@@ -88,9 +88,9 @@ fn allowed(id: &str) -> Vec<Witness> {
         // The attempt with rung one that is missing.
         "H-P10" | "Q30" | "NoAttempt" | "Twice" => bare(One(V(ratio("1", &t())))),
         // A leg or a reference.
-        "F16" => Witness { within: Some(Within::Leg(leg("PA", 0))), shown: One(K(profile("PB"))) },
-        "H-P2" => Witness { within: Some(Within::Leg(Incidence { role: key(6, "Other"), ..leg("PB", 0) })), shown: Row },
-        "H-P26" => Witness { within: Some(Within::Reference { offset: 2, key: act("z") }), shown: Row },
+        "F16" => Witness { within: Some(ActField::Leg(leg("PA", 0))), shown: One(K(profile("PB"))) },
+        "H-P2" => Witness { within: Some(ActField::Leg(Incidence { role: key(6, "Other"), ..leg("PB", 0) })), shown: Row },
+        "H-P26" => Witness { within: Some(ActField::Reference { offset: 2, key: act("z") }), shown: Row },
         // A coordinate.
         "F1" | "F21" => polarity(Row),
         "F2" | "F32" | "U2" | "H-P3" | "H-P21" | "Q26" | "Q27" | "Q28" | "Q29" => reaction(Row),

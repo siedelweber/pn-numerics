@@ -1,4 +1,4 @@
-//! Cause edits applied separately to both supplied lists (´dec:pnfirst:order´).
+//! Origin edits applied separately to both supplied lists (´dec:pnfirst:order´).
 use super::*;
 use inputs::{act, actor, identities, name, note, profile, registration, s};
 use large::zeros;
@@ -38,25 +38,25 @@ pub(super) fn parent(id: &str) -> &'static str {
 pub(super) fn sides(id: &str, c: &mut Causes, r: &mut Record) {
     match id {
         "H11" => {
-            order(&mut r.causes, &["b", "a", "e", "c", "d"]);
-            member(&mut r.causes, "c").act_references = vec![act("b"), act("a")];
-            member(&mut r.causes, "d").profile_references = vec![profile("PB"), profile("PA")];
+            order(&mut r.causes.0, &["b", "a", "e", "c", "d"]);
+            member(&mut r.causes.0, "c").act_references = vec![act("b"), act("a")];
+            member(&mut r.causes.0, "d").profile_references = vec![profile("PB"), profile("PA")];
         }
-        "H16" => member(&mut r.causes, "d").mandatory.reverse(),
-        "H-P21" => member(&mut r.causes, "c").mandatory.push(note("reaction", "1")),
-        "H-X1" => member(&mut r.causes, "c").mandatory[1].value.number = fraction("-1/2"),
-        "H-X2" => drop(member(&mut r.causes, "d").mandatory.remove(1)),
-        "H-X3" => member(&mut r.causes, "c").mandatory[0].value.number = fraction("3/2"),
+        "H16" => member(&mut r.causes.0, "d").mandatory.reverse(),
+        "H-P21" => member(&mut r.causes.0, "c").mandatory.push(note("reaction", "1")),
+        "H-X1" => member(&mut r.causes.0, "c").mandatory[1].value.number = fraction("-1/2"),
+        "H-X2" => drop(member(&mut r.causes.0, "d").mandatory.remove(1)),
+        "H-X3" => member(&mut r.causes.0, "c").mandatory[0].value.number = fraction("3/2"),
         "H-X4" => {
-            member(&mut r.causes, "c").mandatory[0].value.number = fraction("0");
-            member(&mut r.causes, "c").mandatory[1].value.number = fraction("1");
+            member(&mut r.causes.0, "c").mandatory[0].value.number = fraction("0");
+            member(&mut r.causes.0, "c").mandatory[1].value.number = fraction("1");
         }
         "H-X5" => {
-            order(&mut r.causes, &["c", "a", "b", "e", "d"]);
-            member(&mut r.causes, "c").mandatory[1].value.number = fraction("1/2");
+            order(&mut r.causes.0, &["c", "a", "b", "e", "d"]);
+            member(&mut r.causes.0, "c").mandatory[1].value.number = fraction("1/2");
         }
-        "H-X6" => member(&mut r.causes, "c").contextual.push(note("reaction", "0")),
-        "H-X7" => member(&mut r.causes, "c").mandatory[1].value.vintage = s(),
+        "H-X6" => member(&mut r.causes.0, "c").contextual.push(note("reaction", "0")),
+        "H-X7" => member(&mut r.causes.0, "c").mandatory[1].value.vintage = s(),
         "H-X9" => member(c, "c").mandatory[0].value.number = fraction("3/2"),
         _ => outward_inputs::sides(id, r),
     }
@@ -69,7 +69,7 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
         "H2" => {
             opinion(c, "c", "A", "PB", "0", "1");
             opinion(c, "d", "A", "PB", "0", "1");
-            c.entering.completed[0].amount.number = fraction("83/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
         }
         "H3" => opinion(c, "c", "A", "PB", "-1", "-1/2"),
         "H4" => opinion(c, "c", "A", "PB", "-1", "1/2"),
@@ -78,13 +78,13 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
         "H7" => {
             opinion(c, "c", "A", "PB", "1", "1");
             opinion(c, "d", "A", "PB", "1", "-1");
-            c.entering.completed[0].amount.number = fraction("83/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
         }
         "H8" => {
             opinion(c, "c", "A", "PB", "1", "1");
             opinion(c, "d", "A", "PB", "1", "-1");
             opinion(c, "e", "A", "PB", "-1", "-1");
-            c.entering.completed[0].amount.number = fraction("160/37");
+            c.entering.gross[0].amount.number = fraction("160/37");
             c.present.capacity.number = fraction("5");
             order(c, &["e", "b", "d", "a", "c"]);
         }
@@ -99,7 +99,7 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
         "H10" => {
             drop(c.entering.current.remove(1));
             drop(c.frame.anchors.remove(1));
-            drop(c.entering.completed.remove(1));
+            drop(c.entering.gross.remove(1));
             opinion(c, "c", "A", "PA", "1/2", "1");
             opinion(c, "d", "A", "PA", "-1/2", "-1");
             opinion(c, "e", "A", "PC", "1", "1/3");
@@ -109,39 +109,39 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
             member(c, "c").profile_references = vec![profile("PA")];
             member(c, "d").profile_references = vec![profile("PA")];
             member(c, "e").profile_references = vec![profile("PC")];
-            c.entering.completed[0].amount.number = fraction("234/37");
+            c.entering.gross[0].amount.number = fraction("234/37");
         }
         "H11" => {
             opinion(c, "c", "B", "PC", "1/3", "-1/2");
             opinion(c, "d", "A", "PC", "1/2", "1/3");
             opinion(c, "e", "A", "PB", "-1/2", "1");
-            c.entering.completed[0].amount.number = fraction("83/37");
-            c.entering.completed[1].amount.number = fraction("117/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
+            c.entering.gross[1].amount.number = fraction("117/37");
             c.present.capacity.number = fraction("5");
             order(c, &["e", "d", "b", "c", "a"]);
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
         }
         "H12" => {
             opinion(c, "c", "A", "PB", "0", "1");
             opinion(c, "d", "A", "PB", "0", "1");
             opinion(c, "e", "A", "PB", "0", "-1");
-            c.entering.completed[0].amount.number = fraction("160/37");
+            c.entering.gross[0].amount.number = fraction("160/37");
             c.present.capacity.number = fraction("5");
         }
         "H13" => {
             opinion(c, "c", "A", "PB", "-1", "0");
             opinion(c, "d", "A", "PB", "-1", "0");
-            c.entering.completed[0].amount.number = fraction("83/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
         }
         "H14" => {
             opinion(c, "c", "A", "PB", "0", "-1");
             opinion(c, "d", "A", "PB", "0", "-1");
-            c.entering.completed[0].amount.number = fraction("83/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
         }
         "H15" => {
             opinion(c, "c", "A", "PB", HALF_STEP, "0");
             opinion(c, "d", "A", "PB", NEG_HALF_STEP, "0");
-            c.entering.completed[0].amount.number = fraction("83/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
             order(c, &["d", "b", "c", "a"]);
         }
         "H16" => {
@@ -150,13 +150,13 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
             member(c, "c").contextual.push(note("reaction", "2"));
             member(c, "d").act_references = vec![act("c")];
             member(c, "c").mandatory.reverse();
-            c.entering.completed[0].amount.number = fraction("83/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
         }
         "H17" => {
             opinion(c, "c", "A", "PB", "1", "0");
             c.entering.current.push(registration("d", "A", "PA"));
             member(c, "d").act_references = vec![act("a")];
-            c.entering.completed[0].amount.number = fraction("83/37");
+            c.entering.gross[0].amount.number = fraction("83/37");
         }
         _ => fault(id, c),
     }
@@ -267,7 +267,7 @@ fn competition(id: &str, c: &mut Causes) {
         "H-P16" => {
             opinion(c, "e", "A", "PB", "1", "1");
             c.present.capacity.number = fraction("5");
-            c.entering.completed.reverse();
+            c.entering.gross.reverse();
         }
         "H-P17" => {
             member(c, "c").mandatory[0].value.number = fraction("1");
@@ -275,7 +275,7 @@ fn competition(id: &str, c: &mut Causes) {
             member(c, "d").mandatory[0].value.number = fraction("1");
             member(c, "d").mandatory[1].value.number = fraction(NEIGHBOR);
         }
-        "H-P18" => c.entering.completed[0].amount.number = fraction("8/37"),
+        "H-P18" => c.entering.gross[0].amount.number = fraction("8/37"),
         "H-P19" => {
             member(c, "c").mandatory[0].value.number = fraction(TOO_WIDE);
             member(c, "c").mandatory[0].value.boundary = s();
@@ -294,7 +294,7 @@ fn competition(id: &str, c: &mut Causes) {
             order(c, &["d", "b", "a", "c"]);
         }
         "H-P25" => {
-            c.entering.completed[0].amount.number = fraction(large::P25_A);
+            c.entering.gross[0].amount.number = fraction(large::P25_A);
             opinion(c, "c", "A", "PB", "1", "1");
         }
         "H-P26" => {

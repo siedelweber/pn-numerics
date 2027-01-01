@@ -226,8 +226,8 @@ pub(super) fn edit(id: &str, c: &mut Causes) {
         opinion(c, "d", "A", "PB", "1", "1");
         opinion(c, "e", "C", "PA", "1", "1");
     }
-    c.entering.completed = data.people.iter().map(|person| gross(person.who, person.books[0])).collect();
-    c.entering.completed.rotate_left(1);
+    c.entering.gross = data.people.iter().map(|person| gross(person.who, person.books[0])).collect();
+    c.entering.gross.rotate_left(1);
     c.present.policy.number = fraction(data.policy);
     c.present.capacity.number = fraction(data.capacity);
     c.present.wall.number = fraction(wall);
@@ -441,10 +441,13 @@ pub(super) fn compare_evaluation(row: &Row, c: &Causes, reply: &Reply<Evaluation
     let Reply { result, receipt } = reply;
     let result = result.clone();
     reserved_once(c, receipt, Evaluate);
-    let (Evaluation::Rejected(found) | Evaluation::Undelivered(found, _) | Evaluation::Delivered(found, ..)) = &result else {
+    let (Evaluation::Rejected(found)
+    | Evaluation::Undelivered { assessment: found, .. }
+    | Evaluation::Delivered { assessment: found, .. }) = &result
+    else {
         panic!("{result:?}")
     };
-    let AfterSolvency::Judged(found) = &found.after else {
+    let AfterSolvency::Judged(found) = &found.admission else {
         panic!("{found:?}")
     };
     let Some(Support::Range(published)) = write::fresh(id, Evaluate) else {
@@ -467,7 +470,7 @@ pub(super) fn compare_evaluation(row: &Row, c: &Causes, reply: &Reply<Evaluation
         image => panic!("{id} {image:?}"),
     };
     let mut want = assessment::filled(id, &data, trial);
-    let AfterSolvency::Judged(judged) = &mut want.after else {
+    let AfterSolvency::Judged(judged) = &mut want.admission else {
         unreachable!()
     };
     judged.solution.image = found.solution.image.clone();
@@ -482,7 +485,9 @@ pub(super) fn compare_evaluation(row: &Row, c: &Causes, reply: &Reply<Evaluation
     }
     assert_eq!(result, registrations::answer(id, c, want), "{id} Evaluate");
 
-    let Evaluation::Delivered(_, _, out) = &result else { return };
+    let Evaluation::Delivered { record: out, .. } = &result else {
+        return;
+    };
     let Reply { result, receipt } = check::run(c, out, AMPLE);
     reserved_once(c, &receipt, Check);
     let proofs = match &out.image {
@@ -592,10 +597,10 @@ fn given_standings() {
             let data = books(epoch(id).expect("its epoch"), limits, standings);
             assert_eq!(data.door[..3], shown);
             let mut want = assessment::filled(id, &data, Some("5/12"));
-            let AfterSolvency::Judged(judged) = &mut want.after else {
+            let AfterSolvency::Judged(judged) = &mut want.admission else {
                 unreachable!()
             };
-            judged.solution.attempts[0].mc = write::range("0", "5/12");
+            judged.solution.attempts[0].support = write::range("0", "5/12");
             assert_eq!(marks(judged), marked);
             let solution = judged.solution.clone();
             assert_eq!(evaluate::tests::on_standings(&c, solution), Ok((want, passes)));

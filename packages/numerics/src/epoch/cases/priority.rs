@@ -59,11 +59,11 @@ const PRIORITY:&[Priority]=&[
 ("Q6",|c|{*c=combined(2);c.frame.current.tag=9;},|_|{},expect("Frame.current",None,Why::UnknownKind),expect("Frame.current",None,Why::UnknownKind)),
 ("Q7",|c|c.frame.math=key(7,"Other"),|r|r.form=key(7,"Other"),EDITION,EDITION),
 ("Q8",|c|c.frame.current.tag=1,|r|r.form=key(7,"Other"),KIND,FORM),
-("Q9",|c|*c=missing(),|r|r.causes.controller.rules.push(r.causes.controller.rules[4].clone()),MISSING,MISSING),
+("Q9",|c|*c=missing(),|r|r.causes.0.controller.rules.push(r.causes.0.controller.rules[4].clone()),MISSING,MISSING),
 ("Q10",margin,|r|r.form=key(7,"Other"),MARGIN,FORM),
 ("Q11",|c|drop(c.standing.coordinates.remove(1)),|r|sound::range(r,"1","2"),expect("Profile.clips[Opinion].coordinates[reaction]",None,Why::Missing),expect("Profile.clips[Opinion].coordinates[reaction]",None,Why::Missing)),
 ("Q12",|c|supplied(c).number=fraction("4/37"),evidence::repeat,PRICE,PRICE),
-("Q14",|c|supplied(c).number=fraction("4/37"),|r|r.causes.controller.law=key(7,"Other"),PRICE,expect("Record.causes.Controller.law",None,Why::Copy)),
+("Q14",|c|supplied(c).number=fraction("4/37"),|r|r.causes.0.controller.law=key(7,"Other"),PRICE,expect("Record.causes.Controller.law",None,Why::Copy)),
 ("Q15",|c|{margin(c);c.present.policy.number=fraction("1/20");},|_|{},MARGIN,MARGIN),
 ("Q16",|c|{margin(c);c.standing.hop_shape[0].number=fraction("2/2");},|_|{},expect("Profile.shape",Some(0),Why::Spelling),expect("Profile.shape",Some(0),Why::Spelling)),
 ("Q17",|c|{margin(c);c.controller.deadband.vintage=key(0,"1");},|_|{},expect("Controller.deadband",None,Why::Vintage),expect("Controller.deadband",None,Why::Vintage)),
@@ -79,7 +79,7 @@ const PRIORITY:&[Priority]=&[
 ("Q27",|c|{c.standing.families.push(c.standing.families[0].clone());c.standing.activation=key(7,"Other");},|_|{},TWICE,TWICE),
 ("Q21",|c|{c.controller.deadband.number=fraction("1/10");c.standing.weights.clear();},|_|{},NO_WEIGHT,NO_WEIGHT),
 ("Q20",|c|{c.frame.math=key(7,"Other");c.frame.form.tag=1;},|_|{},EDITION,EDITION),
-("Q19",|c|{c.present.representation.endpoint=Relation::Less;c.present.wall.number=fraction("2/2");},|_|{},ENDPOINT,ENDPOINT),
+("Q19",|c|{c.present.representation.relation=Relation::Less;c.present.wall.number=fraction("2/2");},|_|{},ENDPOINT,ENDPOINT),
 ("Q18",|c|{*c=missing();c.standing.activation=key(7,"Other");},|_|{},NAME,NAME),
 ];
 
@@ -147,7 +147,7 @@ fn cases_gates() {
     }
     let (mut c, mut r) = sound::variant("V21");
     c.present.policy.number = fraction("1/20");
-    r.causes.present.policy.number = fraction("1/20");
+    r.causes.0.present.policy.number = fraction("1/20");
     pair(&mut runs, "V26", &c, &r, REJECT, REJECT);
     runs.finish();
 }

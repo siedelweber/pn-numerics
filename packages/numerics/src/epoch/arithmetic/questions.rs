@@ -128,7 +128,7 @@ fn check_answer(expect: Expect, (ends, holds): &Answer) {
 }
 
 /// One comparison covers the whole stop, so that no field can differ unseen. No stop here shows evidence.
-pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: &'static str, cause: Cause) -> Fault {
+pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: &'static str, origin: Origin) -> Fault {
     Fault {
         witness: None,
         kind,
@@ -136,7 +136,7 @@ pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, p
         place,
         predicate,
         phase: receipt.phase,
-        cause,
+        origin,
         spent: receipt.usage,
         child_work: receipt.child_work,
     }
@@ -172,12 +172,12 @@ fn check_fault(row: &Row, f: &Fault, receipt: &Receipt) {
         },
         _ => panic!("unexpected stop {f:?}"),
     };
-    let (field, cause) = match row.expect {
-        Visits(_) | Storage => ("account", Cause::Limit),
-        Precision => ("Epoch.expression", Cause::Limit),
-        _ => ("Epoch.expression", Cause::Nrz),
+    let (field, origin) = match row.expect {
+        Visits(_) | Storage => ("account", Origin::Limit),
+        Precision => ("Epoch.expression", Origin::Limit),
+        _ => ("Epoch.expression", Origin::Backend),
     };
-    assert_eq!(*f, stop(receipt, kind, place(Projection::Epoch, field), predicate, cause));
+    assert_eq!(*f, stop(receipt, kind, place(Projection::Epoch, field), predicate, origin));
 }
 
 /// The opening costs one unit of work and 131,072 bytes, and the row's allowance begins after it.

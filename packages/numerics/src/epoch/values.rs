@@ -29,7 +29,7 @@ impl Key {
     pub const CONTENT: u8 = 15;
 
     /// Whether the tag has a meaning (´def:pnfirst:fields´). 9 and everything above 15 have none (´conv:pnacts:node´).
-    pub fn known(&self) -> bool {
+    pub(crate) fn known(&self) -> bool {
         matches!(self.tag, Self::BOUNDARY..=Self::EVIDENCE | Self::CHAT..=Self::CONTENT)
     }
 }
@@ -148,8 +148,8 @@ choices! {
     Image { Unique, Trial(rows, other_rows: Vec<TrialRow>), ZeroAnchor(anchors, other_anchors: Vec<ZeroRow>) }
     ImageTag { Unique, Trial, ZeroAnchor }
     Support { Exact(value, other_value: Box<Value>), Range(range, other_range: Box<RangeSupport>) }
-    /// Insolvency blocks all dependent sections at once. Inapplicable always means `solvency` (´alg:pnfirst:books´).
-    AfterSolvency { Judged(answer, other_answer: Box<Admission>), Inapplicable }
+    /// Insolvency blocks all dependent sections at once. Insolvent always means `solvency` (´alg:pnfirst:books´).
+    AfterSolvency { Judged(answer, other_answer: Box<Admission>), Insolvent }
     Verdict { Pass, Fail, Indecisive }
     /// A pass over an empty set names its reason in place of operands.
     Comparison {
@@ -170,18 +170,32 @@ choices! {
 }
 
 impl Delivery {
-    pub const fn tag(&self) -> &'static DeliveryTag {
+    pub(crate) const fn tag(&self) -> &'static DeliveryTag {
         match self {
             Self::Exact => &DeliveryTag::Exact,
             Self::Grid(_) => &DeliveryTag::Grid,
         }
     }
 
-    pub fn grid(&self) -> Option<&Grid> {
+    pub(crate) fn grid(&self) -> Option<&Grid> {
         match self {
             Self::Exact => None,
             Self::Grid(grid) => Some(grid),
         }
+    }
+}
+
+/// The facts claimed by the record, which the caller must compare against independent input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Claimed(pub Causes);
+
+impl Measure for Claimed {
+    fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+        self.0.walk(walk)
+    }
+
+    fn equal_paid(&self, other: &Self, account: &mut super::account::Account) -> Result<bool, Fault> {
+        self.0.equal_paid(&other.0, account)
     }
 }
 
@@ -204,7 +218,7 @@ rows! {
     Grid { origin: Value, quantum: Value, selection: Key, tie: Key }
     /// The wall at which the named gain, with its bleed e, equals the target (´alg:pnwidth:schedule´).
     InverseIdeal { quantity: Quantity, boundary: Key, vintage: Key, gain: Key, bleed: Fraction, target: Fraction }
-    Representation { delivery: Delivery, boundary: Key, unit: Key, metric: Metric, limit: Value, endpoint: Relation }
+    Representation { delivery: Delivery, boundary: Key, unit: Key, metric: Metric, limit: Value, relation: Relation }
     Present {
         boundary: Key, numeraire: Value, wall: Value, policy: Value,
         capacity: Value, price: PriceForm, representation: Representation
@@ -219,7 +233,7 @@ rows! {
     Coordinate { family: Key, name: Key, lower: Value, upper: Value }
     Named { name: Key, value: Value }
     Mass { family: Key, domain: Key, value: Value }
-    Profile {
+    StandingRules {
         identity: Key, families: Vec<Key>, coordinates: Vec<Coordinate>,
         weights: Vec<Named>, masses: Vec<Mass>, self_base: Value,
         activation: Key, parameters: Vec<Named>, gain: Key, cap_lemma: Key,
@@ -228,11 +242,11 @@ rows! {
     }
     Causes {
         frame: Frame, entering: Entering, present: Present,
-        controller: Controller, standing: Profile
+        controller: Controller, standing: StandingRules
     }
     Anchor { actor: Key, profile: Key, registration: Key }
     PriorAmounts { actor: Key, gross: Value, debit: Value }
-    Completed { actor: Key, amount: Value }
+    Gross { actor: Key, amount: Value }
     Settlement { accept: Key, ratify: Key, item: Key, seller: Key, buyer: Key, boundary: Key }
     Incidence { role: Key, endpoint: Key, position: u32 }
     #[expect(clippy::struct_field_names, reason = "act_references pairs with profile_references at the supplied place")]
@@ -242,18 +256,18 @@ rows! {
         act_references: Vec<Key>, profile_references: Vec<Key>, completion: Completion
     }
     Entering {
-        prior: Vec<Act>, current: Vec<Act>, prior_amounts: Vec<PriorAmounts>, completed: Vec<Completed>,
+        prior: Vec<Act>, current: Vec<Act>, prior_amounts: Vec<PriorAmounts>, gross: Vec<Gross>,
         persistent_settlements: Vec<Settlement>, new_settlements: Vec<Settlement>
     }
-    Attempt { rung: Value, mc: Support }
+    Attempt { rung: Value, support: Support }
     Record {
-        form: Key, math: Key, causes: Causes,
+        form: Key, math: Key, causes: Claimed,
         attempts: Vec<Attempt>, image: Image, aids: Aids
     }
     /// One author or the sum over authors (´alg:pnfirst:books´).
     Columns {
         prior_gross: Value, prior_debit: Value, prior_count: Value,
-        residual: Value, increment: Value, added: Value, charge: Value,
+        residual: Value, increment: Value, new_count: Value, charge: Value,
         gross: Value, debit: Value, balance: Value, count: Value
     }
     /// Price carries its own vintage (´def:pnfirst:subjects´).
@@ -294,9 +308,9 @@ rows! {
     /// Slack is the signed count K minus k, negative above capacity (´alg:pnfirst:views´).
     Assessment {
         ledger: Ledger, solvency: Vec<Personal>, capacity: Comparison, slack: Value, policy: Comparison,
-        balances: Vec<Personal>, benchmarks: Vec<Benchmarks>, after: AfterSolvency
+        balances: Vec<Personal>, benchmarks: Vec<Benchmarks>, admission: AfterSolvency
     }
-    Subject { interpretation: Key, profile: Key, current: Key }
+    Subject { interpretation: Key, standing_rules: Key, current: Key }
     /// What a route asks nrz. Pairs and nodes count from zero, and the last node is the target.
     /// A wrong link can be written here, because each half tests its own (´alg:pnfirst:admission-stop´).
     Question { pairs: Vec<Pair>, nodes: Vec<Node>, goal: Goal }
@@ -311,12 +325,12 @@ rows! {
 /// The act stays in the place. Its child and the operands are independent (´tab:pnfirst:places´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Witness {
-    pub within: Option<Within>,
+    pub within: Option<ActField>,
     pub shown: Shown,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Within {
+pub(crate) enum ActField {
     Leg(Incidence),
     Coordinate { family: Key, name: Key },
     Reference { offset: u32, key: Key },
@@ -366,9 +380,16 @@ pub(crate) enum Operand {
 /// Refusal belongs to the deciding part (´tab:pnfirst:findings´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Detail {
-    Ledger { account: Box<AuthorColumns>, acts: Vec<Key> },
+    Ledger {
+        account: Box<AuthorColumns>,
+        acts: Vec<Key>,
+    },
     Totals(Box<Columns>),
-    Allocation(Vec<Cell>, Box<Source>, Box<Hull>),
+    Allocation {
+        cells: Vec<Cell>,
+        source: Box<Source>,
+        hull: Box<Hull>,
+    },
     Width(Support),
     Selected(Value),
     Equilibrium(Standing),
@@ -389,10 +410,20 @@ impl Measure for u32 {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Evaluation {
-    Stopped(Fault, Vec<Finding>),
+    Stopped {
+        fault: Fault,
+        findings: Vec<Finding>,
+    },
     Rejected(Box<Assessment>),
-    Undelivered(Box<Assessment>, Barrier),
-    Delivered(Box<Assessment>, Box<Schedule>, Box<Record>),
+    Undelivered {
+        assessment: Box<Assessment>,
+        barrier: Barrier,
+    },
+    Delivered {
+        assessment: Box<Assessment>,
+        schedule: Box<Schedule>,
+        record: Box<Record>,
+    },
 }
 
 /// The opening and then the parts of (´tab:pninside:check´) in their order.
@@ -443,9 +474,15 @@ pub(crate) struct Judgment {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Conclusion {
-    Valid(Box<Ledger>, Vec<Standing>, Box<Schedule>),
+    Valid {
+        ledger: Box<Ledger>,
+        standing: Vec<Standing>,
+        schedule: Box<Schedule>,
+    },
     Invalid,
-    Undelivered(Barrier),
+    Undelivered {
+        barrier: Barrier,
+    },
     NotEstablished(Fault),
 }
 
@@ -529,10 +566,10 @@ pub(crate) enum Operation {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Cause {
+pub(crate) enum Origin {
     Input,
     Limit,
-    Nrz,
+    Backend,
 }
 
 /// A refusal names the call, the place, the failed predicate and the known spend. Only the account makes one.
@@ -544,7 +581,7 @@ pub(crate) struct Fault {
     pub place: Place,
     pub predicate: &'static str,
     pub phase: Phase,
-    pub cause: Cause,
+    pub origin: Origin,
     pub spent: Usage,
     pub child_work: u64,
 }

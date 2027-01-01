@@ -63,7 +63,7 @@ fn triple(role: &str, end: &str, position: u32) -> Incidence {
 fn now() -> Causes {
     let mut c = history::example("Start");
     c.present.capacity = count("5");
-    c.entering.completed[1] = gross("B", "160/37");
+    c.entering.gross[1] = gross("B", "160/37");
     for (f, _, names, _) in &FAMILIES[2..] {
         let mut mass = c.standing.masses[0].clone();
         mass.family = name(f);
@@ -135,10 +135,10 @@ fn carried(mut c: Causes) -> Causes {
     let paid = format!("{}/37", 3 * (c.entering.current.len() - 1));
     next.entering.prior_amounts[0] = PriorAmounts {
         actor: actor("B"),
-        gross: c.entering.completed[1].amount.clone(),
+        gross: c.entering.gross[1].amount.clone(),
         debit: gross("B", &paid).amount,
     };
-    next.entering.completed = c.entering.completed;
+    next.entering.gross = c.entering.gross;
     next.entering.current.clear();
     for a in &mut c.entering.current {
         a.completion = Completion::Complete(history::old());

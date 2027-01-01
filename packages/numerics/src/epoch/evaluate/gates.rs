@@ -143,7 +143,7 @@ fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(boo
         if !a.same(&attempt.rung, &solution.rung)? {
             continue;
         }
-        let left = match &attempt.mc {
+        let left = match &attempt.support {
             Support::Exact(value) => a.keep(value.as_ref())?,
             Support::Range(range) => {
                 let upper = a.keep(&range.upper)?;
@@ -232,9 +232,9 @@ pub(super) fn gates(
             if silent(a, s, &author.actor)? {
                 continue;
             }
-            writers.push((&author.actor, &person.reduced, &author.columns.added));
+            writers.push((&author.actor, &person.reduced, &author.columns.new_count));
         }
-        let (lower, upper) = sum_ends(a, &permit, &writers, &ledger.total.added)?;
+        let (lower, upper) = sum_ends(a, &permit, &writers, &ledger.total.new_count)?;
         let upper = (!a.equal(lower.text().as_bytes(), upper.text().as_bytes())?).then_some(upper);
         let limit = Number::paid(&threshold.number.0, a)?;
         let target = producer::wide_product(loc, count, &limit, &permit, a)?;

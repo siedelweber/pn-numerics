@@ -307,7 +307,7 @@ fn epoch_answers(fault: Fault) {
     use crate::epoch::{
         account::{Account, Limits},
         arithmetic::{producer, verifier},
-        values::{Category, Cause, Exhausted, FaultKind as Answer, Operation, Place, Projection},
+        values::{Category, Exhausted, FaultKind as Answer, Operation, Origin, Place, Projection},
     };
 
     let budget = match fault.kind {
@@ -345,7 +345,7 @@ fn epoch_answers(fault: Fault) {
         assert_eq!(answer.kind, kind, "{fault:?}");
         assert_eq!(answer.predicate, reason, "{fault:?}");
         assert_eq!(answer.place, place, "{fault:?}");
-        assert_eq!(answer.cause, Cause::Nrz, "{fault:?}");
+        assert_eq!(answer.origin, Origin::Backend, "{fault:?}");
     }
 }
 

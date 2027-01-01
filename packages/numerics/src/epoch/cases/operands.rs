@@ -4,8 +4,8 @@ use Operand::{Key as K, Number, Value as V};
 use Shown::{Both, One, Positions};
 use inputs::{act, actor, s, t};
 
-fn named_leg(n: u8, role: &str, p: &str) -> Within {
-    Within::Leg(Incidence {
+fn named_leg(n: u8, role: &str, p: &str) -> ActField {
+    ActField::Leg(Incidence {
         role: key(n, role),
         endpoint: key(2, p),
         position: 0,
@@ -19,25 +19,25 @@ fn leg(p: &str, position: u32) -> Incidence {
         position,
     }
 }
-fn reference(i: u32, n: &str) -> Within {
-    Within::Reference {
+fn reference(i: u32, n: &str) -> ActField {
+    ActField::Reference {
         offset: i,
         key: if n.starts_with('P') { key(2, n) } else { act(n) },
     }
 }
-fn coordinate(n: &str) -> Within {
-    Within::Coordinate {
+fn coordinate(n: &str) -> ActField {
+    ActField::Coordinate {
         family: key(7, "Registration"),
         name: key(7, n),
     }
 }
 
-pub(super) fn inside(id: &str) -> Option<Within> {
+pub(super) fn inside(id: &str) -> Option<ActField> {
     Some(match id {
-        "D01" | "J18" => Within::Leg(leg("PB", 0)),
-        "D45" | "J12" | "D20" => Within::Leg(leg("PA", 0)),
+        "D01" | "J18" => ActField::Leg(leg("PB", 0)),
+        "D45" | "J12" | "D20" => ActField::Leg(leg("PA", 0)),
         "D07" => named_leg(6, "Other", "PA"),
-        "D08" | "U10" => Within::Leg(Incidence {
+        "D08" | "U10" => ActField::Leg(Incidence {
             role: key(6, "Binary"),
             endpoint: actor(if id == "U10" { "A" } else { "B" }),
             position: 0,
@@ -45,8 +45,8 @@ pub(super) fn inside(id: &str) -> Option<Within> {
         "D09" => named_leg(7, "Binary", "PA"),
         "D10" => named_leg(9, "Binary", "PB"),
         "J13" => named_leg(9, "Binary", "PA"),
-        "D19" => Within::Leg(leg("PA", 1)),
-        "C9" | "C10" | "D06" => Within::Leg(leg("PB", 1)),
+        "D19" => ActField::Leg(leg("PA", 1)),
+        "C9" | "C10" | "D06" => ActField::Leg(leg("PB", 1)),
         "D24" | "J9" | "J10" | "X10" => reference(0, "z"),
         "X22" => reference(1, "z"),
         "W3" => reference(2, "z"),
@@ -124,7 +124,7 @@ fn difference(id: &str, i: u32, w: &Witness) {
     let reference_row = |offset, n: &str| (Some(reference(offset, n)), K(key(2, n)));
     let incidence = |l: Incidence| {
         let position = Operand::Position(l.position);
-        (Some(Within::Leg(l)), position)
+        (Some(ActField::Leg(l)), position)
     };
     let ((missing, left), (surplus, right)) = match id {
         "J2" => ((None, K(act("a"))), (None, K(act("z")))),
@@ -158,8 +158,8 @@ fn difference(id: &str, i: u32, w: &Witness) {
 }
 
 pub(super) fn surplus_leg(w: &Witness) {
-    let second = Within::Leg(leg("PA", 1));
-    let first = Within::Leg(leg("PB", 0));
+    let second = ActField::Leg(leg("PA", 1));
+    let first = ActField::Leg(leg("PB", 0));
     assert!(w.within == Some(first) || w.within == Some(second), "D46 {w:?}");
     assert_eq!(w.shown, Shown::Row);
 }
@@ -349,17 +349,17 @@ pub(super) fn field(id: &str, mode: &str, w: &Witness) {
             if mode == "copy" {
                 assert!(
                     matches!((&w.within,&w.shown),
-                    (Some(Within::Leg(l)),Both{expected:Some(Operand::Position(0)),actual:None}) if l==&leg("PB",0))
+                    (Some(ActField::Leg(l)),Both{expected:Some(Operand::Position(0)),actual:None}) if l==&leg("PB",0))
                         || matches!((&w.within,&w.shown),
-                    (Some(Within::Leg(l)),Both{expected:None,actual:Some(Operand::Position(0))}) if l==&incidence)
+                    (Some(ActField::Leg(l)),Both{expected:None,actual:Some(Operand::Position(0))}) if l==&incidence)
                 );
                 return;
             }
-            loc = Some(Within::Leg(incidence));
+            loc = Some(ActField::Leg(incidence));
         }
         "I16" | "I17" => {
             let selected = if mode == "copy" { correct } else { supplied };
-            loc = Some(Within::Reference {
+            loc = Some(ActField::Reference {
                 offset: 2,
                 key: selected.clone(),
             });
@@ -373,7 +373,7 @@ pub(super) fn field(id: &str, mode: &str, w: &Witness) {
         "I18" | "I19" | "I20" | "I21" => {
             loc = Some(coordinate(if id == "I21" { "polarity" } else { "note" }));
             if id == "I18" || (id == "I21" && mode != "copy") {
-                loc = Some(Within::Coordinate {
+                loc = Some(ActField::Coordinate {
                     family: key(7, "Registration"),
                     name: supplied,
                 });

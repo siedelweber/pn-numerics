@@ -5,7 +5,7 @@
 //! a pair orders two nearly equal fractions, a dear call. In return the scaled end has to fit. If the odd part of its
 //! denominator comes within b bits of 4,096, this route can stop with `size` (´conv:pnwidth:digits´).
 use super::super::arithmetic::verifier as exact;
-use super::super::values::{Cause, Pair};
+use super::super::values::{Origin, Pair};
 use super::{Account, Fault, FaultKind, Number, epoch, mistake};
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -210,7 +210,7 @@ fn round(a: &mut Account, powers: &mut Powers, b: u32, x: &Number, up: bool) -> 
     // The scaled numbers could still fit, and an upper end would rise to 2⁻⁴⁰⁹⁵ (´alg:pnwidth:digits´).
     if k < -4095 {
         return Err(Fault {
-            cause: Cause::Nrz,
+            origin: Origin::Backend,
             ..a.fault(FaultKind::Unsupported, place, "size")
         });
     }

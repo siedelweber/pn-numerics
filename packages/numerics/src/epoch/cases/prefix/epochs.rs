@@ -48,13 +48,13 @@ const WIDEST: &str = "1/1048576";
 fn causes(id: &str, gross_b: &str) -> Causes {
     let mut c = epoch(GRID);
     c.present.capacity.number = fraction("4");
-    c.entering.completed = vec![gross("A", "80/37"), gross("B", gross_b)];
+    c.entering.gross = vec![gross("A", "80/37"), gross("B", gross_b)];
     match id {
         "HalfWeight" => opinion_inputs::member(&mut c, "c").mandatory[1].value.number = fraction("1/4"),
         "NoQuickStart" => opinion_inputs::opinion(&mut c, "d", "B", "PA", "1", &format!("1/{}", base::power(1075))),
         // Here B has the gross of A, and the Opinion goes to A.
         "GuessAsProof" => {
-            c.entering.completed = vec![gross("B", "80/37"), gross("A", gross_b)];
+            c.entering.gross = vec![gross("B", "80/37"), gross("A", gross_b)];
             c.entering.current.pop();
             opinion_inputs::opinion(&mut c, "c", "B", "PA", "1", "1");
         }
@@ -99,7 +99,12 @@ fn valid(c: &Causes, r: &Record, attempts: &[Finding], target: &str) -> Judgment
     verdict::receipt(c, &reply.receipt, Check);
     let j = reply.result;
     let plan = schedule(target);
-    let Conclusion::Valid(_, rates, offered) = &j.conclusion else {
+    let Conclusion::Valid {
+        standing: rates,
+        schedule: offered,
+        ..
+    } = &j.conclusion
+    else {
         panic!("{j:?}")
     };
     assert_eq!(**offered, plan);
@@ -152,7 +157,7 @@ fn by_hand(&[name, id, path, image, real, recovered]: &Hand) {
         Image::Trial(vec![row("A", "1", "1"), row("B", &point, image)])
     };
     let j = valid(&c, &r, &established(known, known.3.len()), target);
-    let Conclusion::Valid(_, rates, _) = &j.conclusion else {
+    let Conclusion::Valid { standing: rates, .. } = &j.conclusion else {
         unreachable!()
     };
     assert_eq!([&rates[0].reduced, &rates[1].reduced], [&point("1"), &aggregate(recovered)]);
@@ -169,10 +174,15 @@ fn delivered(&[id, path, gross_b, target, real]: &Epoch) {
     let c = causes(id, gross_b);
     let reply = evaluate::run(&c, AMPLE);
     verdict::receipt(&c, &reply.receipt, Evaluate);
-    let Evaluation::Delivered(answer, plan, out) = reply.result else {
+    let Evaluation::Delivered {
+        assessment: answer,
+        schedule: plan,
+        record: out,
+    } = reply.result
+    else {
         panic!("{:?}", reply.result)
     };
-    let AfterSolvency::Judged(judged) = &answer.after else {
+    let AfterSolvency::Judged(judged) = &answer.admission else {
         unreachable!()
     };
     let (sol, known, made) = (&judged.solution, walk(path), made(path));
@@ -181,7 +191,7 @@ fn delivered(&[id, path, gross_b, target, real]: &Epoch) {
         .zip(made.3)
         .map(|(rung, line)| Attempt {
             rung,
-            mc: support(cell(line.0)),
+            support: support(cell(line.0)),
         })
         .collect();
     let (width, strength) = (known.1, known.4[0]);
@@ -222,7 +232,12 @@ fn delivered(&[id, path, gross_b, target, real]: &Epoch) {
         finding.evidence = proof(i, &support(cell(ends)), &own, &[Pass, Pass, verdict.clone()]).evidence;
     }
     let j = valid(&c, &out, &findings, target);
-    let Conclusion::Valid(books, rates, _) = &j.conclusion else {
+    let Conclusion::Valid {
+        ledger: books,
+        standing: rates,
+        ..
+    } = &j.conclusion
+    else {
         unreachable!()
     };
     assert_eq!((&**books, rates), (&answer.ledger, &sol.standing));
@@ -308,11 +323,16 @@ pub(super) fn no_width(list: &str) {
     published.attempts = vec![claim("1 0 0")];
     let reply = evaluate::run(&c, AMPLE);
     verdict::receipt(&c, &reply.receipt, Evaluate);
-    let Evaluation::Delivered(answer, plan, out) = reply.result else {
+    let Evaluation::Delivered {
+        assessment: answer,
+        schedule: plan,
+        record: out,
+    } = reply.result
+    else {
         panic!("{:?}", reply.result)
     };
     assert_eq!((&*out, *plan), (&published, schedule(HOLDS)));
-    let AfterSolvency::Judged(judged) = &answer.after else {
+    let AfterSolvency::Judged(judged) = &answer.admission else {
         unreachable!()
     };
     let sol = &judged.solution;
@@ -323,7 +343,7 @@ pub(super) fn no_width(list: &str) {
     at_one(&sol.standing);
 
     let known = walk("NoWidth");
-    let mut first = proof(0, &published.attempts[0].mc, &cell("0 0+0"), &[Pass, Pass, Pass]);
+    let mut first = proof(0, &published.attempts[0].support, &cell("0 0+0"), &[Pass, Pass, Pass]);
     first.detail = Some(Detail::Selected(q("1")));
     let mut hand = record(&c);
     hand.attempts = claims(known, "P,Q");
@@ -331,7 +351,12 @@ pub(super) fn no_width(list: &str) {
         let reply = check::run(&c, copy, AMPLE);
         verdict::receipt(&c, &reply.receipt, Check);
         let j = reply.result;
-        let Conclusion::Valid(_, rates, plan) = &j.conclusion else {
+        let Conclusion::Valid {
+            standing: rates,
+            schedule: plan,
+            ..
+        } = &j.conclusion
+        else {
             panic!("{j:?}")
         };
         assert_eq!(**plan, schedule(HOLDS));

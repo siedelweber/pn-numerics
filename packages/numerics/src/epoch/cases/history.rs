@@ -116,16 +116,16 @@ fn complete(id: &str, mut causes: Causes, past: &str) -> Causes {
     };
     if id == "Trio" {
         causes.frame.anchors = vec![anchor("B", "PB", "b"), anchor("C", "PC", "k"), anchor("A", "PA", "a")];
-        causes.entering.completed = vec![gross("C", "759/370"), gross("A", "329/370"), gross("B", "6/37")];
+        causes.entering.gross = vec![gross("C", "759/370"), gross("A", "329/370"), gross("B", "6/37")];
         causes.entering.prior_amounts = vec![prior("B", "6/37", "6/37"), prior("C", "70/37", "6/37")];
         return causes;
     }
     if !matches!(id, "Rest" | "Solo" | "Early") {
         causes.frame.anchors.push(anchor("A", "PA", "a"));
-        causes.entering.completed.push(gross("A", amount_a));
+        causes.entering.gross.push(gross("A", amount_a));
     }
     causes.frame.anchors.push(anchor("B", "PB", "b"));
-    causes.entering.completed.push(gross("B", amount_b));
+    causes.entering.gross.push(gross("B", amount_b));
     if past.contains('b') {
         let (funded, charged) = match id {
             "Rest" => ("40/37", "3/37"),
@@ -172,8 +172,8 @@ const LEGS: &str = "Entering.prior.incidence";
 type Stop = (&'static str, Option<u32>, &'static str, Shown);
 
 // The inner row that the sheet names beside a field. Only these fields have one.
-fn location(field: &str, id: &str, copy: bool) -> Option<Within> {
-    let reference = |offset, key| Some(Within::Reference { offset, key });
+fn location(field: &str, id: &str, copy: bool) -> Option<ActField> {
+    let reference = |offset, key| Some(ActField::Reference { offset, key });
     match field.rsplit_once("Entering.").map_or(field, |(_, tail)| tail) {
         "prior.mandatory" | "current.mandatory" | "prior.contextual" => Some(opinion_evidence::coordinate(match id {
             "NewNote" | "NewNoteNext" | "OldNote" | "NoteDate" => "note",
@@ -182,7 +182,7 @@ fn location(field: &str, id: &str, copy: bool) -> Option<Within> {
         })),
         "prior.act-references" | "current.act-references" => reference(0, act(if copy { "a" } else { "z" })),
         "prior.profile-references" => reference(u32::from(id == "ProfileTwice"), profile("PA")),
-        tail if tail.starts_with("prior.incidence") => Some(Within::Leg(match id {
+        tail if tail.starts_with("prior.incidence") => Some(ActField::Leg(match id {
             "Role" => Incidence {
                 role: key(6, "T"),
                 ..leg("PA", 0)
@@ -219,7 +219,7 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
     } else {
         (FindingState::Contradicted, FaultKind::InvalidRequest)
     };
-    let cause = if reason == "size" { Cause::Nrz } else { Cause::Input };
+    let origin = if reason == "size" { Origin::Backend } else { Origin::Input };
     let part = if early { Part::Association } else { Part::Declarations };
     let rows = match id {
         "OwnListFirst" => vec![row, Some(3)],
@@ -254,7 +254,7 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
 
     if let Some(f) = made {
         stands(f.place, false, field, &rows);
-        assert_eq!((f.operation, f.kind, f.cause, f.predicate), (Evaluate, kind, cause, reason));
+        assert_eq!((f.operation, f.kind, f.origin, f.predicate), (Evaluate, kind, origin, reason));
         assert_eq!(f.witness.as_deref(), Some(&witness));
     } else {
         assert!(copy);
@@ -264,8 +264,8 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
             panic!("{end:?}")
         };
         assert_eq!(
-            (f.kind, f.cause, f.place, f.predicate, f.witness),
-            (kind, cause, last.place, reason, None)
+            (f.kind, f.origin, f.place, f.predicate, f.witness),
+            (kind, origin, last.place, reason, None)
         );
     } else {
         assert_eq!(end, Err(Conclusion::Invalid));
@@ -278,7 +278,7 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
         _ if id == "Leg" => vec![
             witness,
             Witness {
-                within: Some(Within::Leg(leg("PA", 1))),
+                within: Some(ActField::Leg(leg("PA", 1))),
                 shown: Both {
                     expected: None,
                     actual: Some(Operand::Position(1)),
@@ -301,7 +301,7 @@ fn edit(id:&str,input:&mut Causes)->Stop{
     let prior_funds=&mut entry.prior_amounts;
     let prior=&mut entry.prior;
     let current=&mut entry.current;
-    let funds=&mut entry.completed;
+    let funds=&mut entry.gross;
     let zero=||fraction("0");
     let keys=|key_a,right| operands::both(K(key_a),K(right));
     let use_old=||keys(t(),old());
@@ -451,7 +451,7 @@ fn copy_change(id:&str,input:&mut Causes)->Stop{
         "RowGone"=>{prior_funds.pop();(P,second,absent(actor("A")))}
         "Moved"=>{entry.current.push(prior.pop().unwrap());(OLD,third,absent(act("c")))}
         "MovedBack"=>{prior.push(entry.current.pop().unwrap());(OLD,Some(3),added(act("d")))}
-        "Funds"=>{entry.completed[0].amount.number=fraction("29/370");(F,Some(0),operands::both(V(debit()),V(gross("A","29/370").amount)))}
+        "Funds"=>{entry.gross[0].amount.number=fraction("29/370");(F,Some(0),operands::both(V(debit()),V(gross("A","29/370").amount)))}
         "AfterCopy"=>{prior_funds[1].debit.number=fraction("1/370");(D,second,operands::both(V(debit()),V(gross("A","1/370").amount)))}
         _=>panic!("{id}")
     };
@@ -487,19 +487,19 @@ fn history_copies() {
             }
             let mut r = record(&c);
             if id == "Permuted" {
-                let x = &mut r.causes;
+                let x = &mut r.causes.0;
                 x.entering.prior[2].mandatory.reverse();
                 x.entering.current[0].mandatory.reverse();
                 x.entering.prior.reverse();
                 x.entering.prior_amounts.reverse();
-                x.entering.completed.reverse();
+                x.entering.gross.reverse();
                 x.frame.anchors.reverse();
                 success(&c, &r, true);
             } else if id == "BeforeCopy" {
-                r.causes.entering.prior_amounts[1].debit.number = fraction("1/370");
+                r.causes.0.entering.prior_amounts[1].debit.number = fraction("1/370");
                 verify("NoSign", &c, &r, (SIGN, Some(2), "missing", Row));
             } else {
-                let want = copy_change(id, &mut r.causes);
+                let want = copy_change(id, &mut r.causes.0);
                 verify(id, &c, &r, want);
             }
         });
@@ -529,13 +529,16 @@ pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> 
         }
         let ans = evaluate::run(&c, limits);
         let fault = match ans.result {
-            Evaluation::Stopped(f, notes) => {
+            Evaluation::Stopped {
+                fault: f,
+                findings: notes,
+            } => {
                 if !bad {
                     assert_eq!(notes, []);
                 }
                 Some(f)
             }
-            Evaluation::Delivered(..) => None,
+            Evaluation::Delivered { .. } => None,
             x => panic!("{x:?}"),
         };
         (ans.receipt.usage, fault)
@@ -546,7 +549,7 @@ pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> 
         let ans = check::run(&c, &r, limits);
         let fault = match ans.result.conclusion {
             Conclusion::NotEstablished(f) => Some(f),
-            Conclusion::Valid(..) => None,
+            Conclusion::Valid { .. } => None,
             x => panic!("{x:?}"),
         };
         (ans.receipt.usage, fault)
@@ -576,10 +579,10 @@ pub(super) fn one_short(op: Operation, c: &Causes, cost: Usage) {
         };
         assert_eq!(x.category, category);
         assert_eq!((fault.operation, fault.predicate), (op, "limit"));
-        if fault.cause == Cause::Limit {
+        if fault.origin == Origin::Limit {
             assert_eq!(fault.place, fence::ACCOUNT);
         } else {
-            assert_eq!((category, fault.cause), (Category::Work, Cause::Nrz));
+            assert_eq!((category, fault.origin), (Category::Work, Origin::Backend));
             assert_ne!(fault.place.field, "account");
         }
     }
@@ -605,7 +608,7 @@ fn history_prices() {
                 let mut r = record(&priced());
                 r.math.bytes.push(b'?');
                 let mut other = r.clone();
-                other.causes = c;
+                other.causes = crate::epoch::values::Claimed(c);
                 let charge = |x: &Record| {
                     let reply = check::run(&priced(), x, AMPLE);
                     assert!(matches!(reply.result.conclusion,Conclusion::NotEstablished(ref f) if f.predicate=="edition"));
@@ -749,7 +752,7 @@ fn history_size() {
         } else {
             c.entering.current.push(registration("i", "B", "PB"));
             let big = base::power(4095);
-            c.entering.completed[0].amount.number = fraction(&big);
+            c.entering.gross[0].amount.number = fraction(&big);
             c.entering.prior_amounts[0] = prior("B", if id == "Residual" { &big } else { "34/37" }, "34/37");
         }
         let (made, findings, end) = books(&c);
@@ -760,8 +763,8 @@ fn history_size() {
         let at = replay::place(field, Some(row));
         for f in [&made, &stop] {
             assert_eq!(
-                (f.kind, f.predicate, f.cause, f.place),
-                (FaultKind::Unsupported, "size", Cause::Nrz, at),
+                (f.kind, f.predicate, f.origin, f.place),
+                (FaultKind::Unsupported, "size", Origin::Backend, at),
                 "{id}"
             );
         }
