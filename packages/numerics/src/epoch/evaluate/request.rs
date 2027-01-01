@@ -161,7 +161,8 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>
 }
 
 enum Expect<'a> {
-    // Only listed families fix these tags (´tab:pnfirst:priority´), (´tab:pnfirst:names´).
+    // Only a listed family fixes the kind of an end (´tab:pnfirst:priority´), (´tab:pnfirst:names´). An Actor is always
+    // the source. Profile stands for any other end, whose kind `endpoint_kind` finds (´conv:pnacts:node´).
     Endpoint(&'a Key, u8),
     Key(&'a Key, u8),
     // The missing roles of an incomplete act. Their kinds are tested before the form pass refuses the act.
@@ -290,10 +291,13 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
             Expect::Key(key, tag) => key_kind(account, key, tag, leaf.place, &mut unknown),
             Expect::Roles(roles) => role_kinds(account, leaf.place, roles, &mut unknown),
             Expect::Magnitude(value, ..) => shape_value(account, leaf.place, value, &mut unknown),
-            Expect::Endpoint(key, tag) if listed_family(account, causes, &leaf)? => {
-                key_kind(account, key, tag, leaf.place, &mut unknown)
+            Expect::Endpoint(key, tag) => {
+                let Some(kind) = endpoint_kind(account, causes, &leaf, tag, key)? else {
+                    return Ok(());
+                };
+                key_kind(account, key, kind, leaf.place, &mut unknown)
             }
-            Expect::Endpoint(..) | Expect::Elsewhere => Ok(()),
+            Expect::Elsewhere => Ok(()),
         };
         if let Err(fault) = result {
             return Err(context(account, causes, &leaf, fault)?);
@@ -397,7 +401,9 @@ fn shape_value<'a>(account: &mut Account, location: Place, value: &'a Value, unk
     Ok(())
 }
 
-fn listed_family(a: &mut Account, c: &Causes, leaf: &Leaf<'_>) -> Result<bool, Fault> {
+// The kind that an end must have, or nothing where its family is not listed. Each of the eight nodes is right for itself
+// where any will do, so that it pays the same comparison as a Profile (´conv:pnacts:node´).
+fn endpoint_kind(a: &mut Account, c: &Causes, leaf: &Leaf<'_>, tag: u8, key: &Key) -> Result<Option<u8>, Fault> {
     let loc = leaf.place;
     let Some(index) = loc.row else {
         return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
@@ -409,8 +415,20 @@ fn listed_family(a: &mut Account, c: &Causes, leaf: &Leaf<'_>) -> Result<bool, F
         &c.entering.current
     };
     let act = &list[index as usize];
-    Ok(a.equal(&[act.family.tag], &[Key::DECLARATION])?
-        && (a.equal(&act.family.bytes, b"Registration")? || a.equal(&act.family.bytes, b"Opinion")?))
+    if !a.equal(&[act.family.tag], &[Key::DECLARATION])? {
+        return Ok(None);
+    }
+    if a.equal(&act.family.bytes, b"Registration")? {
+        return Ok(Some(tag));
+    }
+    if !a.equal(&act.family.bytes, b"Opinion")? {
+        return Ok(None);
+    }
+    Ok(Some(if tag == Key::PROFILE && matches!(key.tag, Key::ITEM | Key::CHAT..=Key::CONTENT) {
+        key.tag
+    } else {
+        tag
+    }))
 }
 
 fn unique<'a, T>(
