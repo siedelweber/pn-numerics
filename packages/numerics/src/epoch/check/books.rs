@@ -237,6 +237,18 @@ pub(super) struct Member<'a> {
     pub(super) act: &'a Act,
 }
 
+impl Member<'_> {
+    // Its numbers, in the list that holds it.
+    fn numbers(&self) -> Place {
+        let name = if self.prior {
+            "Entering.prior.mandatory"
+        } else {
+            "Entering.current.mandatory"
+        };
+        at(field(name), self.row)
+    }
+}
+
 // The acts of one cell in the order of their identities across both lists.
 type Run<'a> = Vec<Member<'a>>;
 
@@ -284,10 +296,10 @@ pub(super) fn runs<'a>(account: &mut Account, prior: &'a [Act], current: &'a [Ac
 fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>], names: &[&'static str]) -> Checked<(Vec<Named>, bool)> {
     let place = field("Entering.current.mandatory");
     let mut totals = [literal(account, place, "0")?, literal(account, place, "0")?];
-    for &Member { prior, row: offset, act } in members {
+    for member in members {
         account.visit()?;
-        let here = at(if prior { field("Entering.prior.mandatory") } else { place }, offset);
-        let [a, b] = act.mandatory.as_slice() else {
+        let here = member.numbers();
+        let [a, b] = member.act.mandatory.as_slice() else {
             return Err(mistake(account, here));
         };
         let pair = if account.equal(&a.name.bytes, names[0].as_bytes())? {
@@ -345,9 +357,44 @@ fn own(account: &mut Account, units: &Units<'_>, act: &Act, names: &[&str]) -> C
     Ok(coordinates)
 }
 
-// Direction belongs to the cell, even when the author emits nothing (´alg:pnfirst:recipient´). Only a shared family can
-// reach somebody else (´alg:pnacts:recipient´).
-fn cell(account: &mut Account, units: &Units<'_>, profiles: &super::Index<'_, Anchor>, members: &[Member<'_>]) -> Checked<Cell> {
+// The signs of one half alone. Whatever stops here stands at the numbers of its act (´tab:pnfirst:stops´).
+fn both_positive(account: &mut Account, place: Place, coordinates: &[Named]) -> Checked<bool> {
+    let zero = literal(account, place, "0")?;
+    for row in coordinates {
+        account.visit()?;
+        let value = number(account, place, &row.value)?;
+        if !verifier::order(place, &value, &zero, account)?.is_gt() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+// Either act of an event beside the other party, whom its cell can reach (´alg:pntrade:events´).
+type Half<'a> = (&'a Key, &'a Key);
+
+// An identity stands here at most once, since each key names one event alone and no act has two families. A carried
+// event serves as well as a new one, so an older act is looked up afresh in every epoch (´alg:pntrade:later´).
+fn halves<'a>(account: &mut Account, causes: &'a Causes) -> Checked<Vec<Half<'a>>> {
+    let (old, new) = (&causes.entering.persistent_settlements, &causes.entering.new_settlements);
+    let mut rows = keep_list(account, 2 * (old.len() + new.len()))?;
+    for sale in old.iter().chain(new) {
+        account.visit()?;
+        rows.extend([(&sale.accept, &sale.buyer), (&sale.ratify, &sale.seller)]);
+    }
+    Ok(rows)
+}
+
+// Direction belongs to the cell, even when the author emits nothing (´alg:pnfirst:recipient´). A shared family reaches
+// somebody through the target (´alg:pnacts:recipient´), and a half of a sale through its event alone, each by its own
+// signs (´alg:pntrade:events´).
+fn cell(
+    account: &mut Account,
+    units: &Units<'_>,
+    profiles: &super::Index<'_, Anchor>,
+    sales: &super::Index<'_, Half<'_>>,
+    members: &[Member<'_>],
+) -> Checked<Cell> {
     let first = members[0].act;
     let mut ids = keep_list(account, members.len())?;
     for Member { act, .. } in members {
@@ -355,15 +402,22 @@ fn cell(account: &mut Account, units: &Units<'_>, profiles: &super::Index<'_, An
         ids.push(account.keep(&act.identity)?);
     }
     let row = acts::listed(account, &first.family, field("Entering.current.family"))?;
-    let (coordinates, positive) = if row.shared {
-        fold(account, units, members, row.names)?
-    } else {
-        (own(account, units, first, row.names)?, false)
-    };
     let mut recipient = &first.author;
-    if positive && let Some((_, anchor)) = profiles.find(account, (&first.target, None))? {
-        recipient = &anchor.actor;
-    }
+    let coordinates = if row.shared {
+        let (coordinates, positive) = fold(account, units, members, row.names)?;
+        if positive && let Some((_, anchor)) = profiles.find(account, (&first.target, None))? {
+            recipient = &anchor.actor;
+        }
+        coordinates
+    } else {
+        let coordinates = own(account, units, first, row.names)?;
+        if let Some((_, &(_, person))) = sales.find(account, (&first.identity, None))?
+            && both_positive(account, members[0].numbers(), &coordinates)?
+        {
+            recipient = person;
+        }
+        coordinates
+    };
     Ok(Cell {
         acts: ids,
         author: account.keep(&first.author)?,
@@ -677,6 +731,8 @@ impl Check {
         let mut rest = columns.iter_mut();
         let mut current = rest.next();
         let profiles = sorted(account, &causes.frame.anchors, |row| (&row.profile, None))?;
+        let pairs = halves(account, causes)?;
+        let sales = sorted(account, &pairs, |row| (row.0, None))?;
         for members in runs(account, &causes.entering.prior, &causes.entering.current)? {
             account.visit()?;
             let act = members[0].act;
@@ -691,7 +747,7 @@ impl Check {
             // While a cell is made, its author and their comparison wait for a stop (´conv:pnfirst:witness´).
             self.subject = Some(account.keep(&column.source.actor)?);
             std::mem::swap(&mut self.evidence, &mut column.evidence);
-            column.cells.push(cell(account, &units, &profiles, &members)?);
+            column.cells.push(cell(account, &units, &profiles, &sales, &members)?);
             std::mem::swap(&mut self.evidence, &mut column.evidence);
             self.subject = None;
         }

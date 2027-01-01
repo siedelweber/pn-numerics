@@ -62,6 +62,8 @@ families! {
     "Rescind", ANY_NODE, None, false, [];
     "Leave", ANY_NODE, None, false, [];
     "De-invite", Key::CHAT, Some(Key::PROFILE), false, [];
+    "Accept", Key::ACTOR, None, false, ["comfort", "equity"];
+    "Ratify", Key::ACTOR, None, false, ["comfort", "equity"];
 }
 
 /// The two that a Profile may declare alone (´dec:pnacts:declared´).

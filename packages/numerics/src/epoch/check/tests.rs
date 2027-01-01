@@ -1914,6 +1914,8 @@ const MORE: &[(&str, &[&str])] = &[
     ("Rescind", &[]),
     ("Leave", &[]),
     ("De-invite", &[]),
+    ("Accept", &["comfort", "equity"]),
+    ("Ratify", &["comfort", "equity"]),
 ];
 
 fn declare_all(c: &mut Causes) {
@@ -2327,4 +2329,133 @@ fn event_copy() {
         e.prior_amounts[0].debit.number.0 = "0".into();
     });
     assert_eq!(first, Some(("Record.causes.Entering.prior-amounts.debit", Some(0))));
+}
+
+/// Claim: Each half of a sale reaches the other party through its event alone and by its own signs
+/// (´alg:pntrade:events´), in this epoch and in every later one (´alg:pntrade:later´).
+/// Evidence: Both Ratifies have the same target and the same references, so a choice by key or by target sends the wrong
+/// one. Every sign of either half is changed alone, which a common test of both would show in the other half. The Accept
+/// is older than its event each time. At last both targets end at the author, who would keep both cells.
+/// ´claim:pntrade:sale-cells´
+/// ´test:unit:sale-cells´
+#[test]
+fn sale_cells() {
+    let check = |c: &Causes, expected: [&str; 3]| {
+        let (mut check, books, _) = prepared(c);
+        assert!(check.allocation(c, &books).is_ok());
+        let cells = allocation_rows(&check.findings);
+        let actual = ["a", "r", "s"].map(|id| {
+            let id = key(Key::ACT, id);
+            let cell = cells.clone().find(|cell| cell.acts.contains(&id)).unwrap();
+            assert_eq!(cell.acts, [id]);
+            cell.recipient.clone()
+        });
+        assert_eq!(actual, expected.map(|name| key(Key::ACTOR, name)));
+    };
+    let c = sale(true);
+    check(&c, ["B", "A", "B"]);
+    let mut none = c.clone();
+    none.entering.new_settlements.clear();
+    check(&none, ["A", "B", "B"]);
+    let mut other = c.clone();
+    other.entering.new_settlements[0].ratify = key(Key::ACT, "s");
+    check(&other, ["B", "B", "A"]);
+    for index in [0, 1] {
+        for sign in ["0", "-1/4"] {
+            let mut changed = c.clone();
+            changed.entering.prior[3].mandatory[index].value.number.0 = sign.into();
+            check(&changed, ["A", "A", "B"]);
+            let mut changed = c.clone();
+            changed.entering.current[1].mandatory[index].value.number.0 = sign.into();
+            check(&changed, ["B", "B", "B"]);
+        }
+    }
+    let mut later = c.clone();
+    let entering = &mut later.entering;
+    entering.persistent_settlements.append(&mut entering.new_settlements);
+    entering.prior[3].target = key(Key::ACTOR, "A");
+    entering.current[1].target = key(Key::ACTOR, "B");
+    check(&later, ["B", "A", "B"]);
+}
+
+/// Claim: A call reads, compares and refuses an event in the order of its steps (´alg:pntrade:order´).
+/// Evidence: The caller's event has a wrong seller. The copy agrees, then lacks the event. Leaving the tests out of the
+/// call passes the first, and asking them before the copy shows the seller both times.
+/// ´claim:pntrade:event-reached´
+/// ´test:unit:event-reached´
+#[test]
+fn event_reached() {
+    let mut c = sale(true);
+    assert_eq!(reading(&c), None);
+    c.entering.new_settlements[0].seller = key(Key::ACTOR, "B");
+    assert_eq!(reading(&c), Some(("Entering.new-settlements.seller", "party")));
+    let mut record = empty_record(&c);
+    record.causes.entering.new_settlements.clear();
+    let result = run(&c, &record, AMPLE).result;
+    let last = result.findings.last().unwrap();
+    assert_eq!(last.place.field, "Record.causes.Entering.new-settlements");
+    assert_eq!(last.reason, Some("binding"));
+}
+
+/// Claim: The unanswered sale stays at home (´ex:pntrade:wait´).
+/// Evidence: Sending the Accept outward already changes the image and the wall.
+/// ´claim:pntrade:sale-waits´
+/// ´test:unit:sale-waits´
+#[test]
+fn sale_waits() {
+    check_sale(false);
+}
+
+/// Claim: Waiting, then completing, changes the two standings but charges only today's acts (´verif:pntrade:pair´).
+/// Evidence: Full recovery needs the different image and wall in each call. Every mistaken standing pair in
+/// (´tab:pntrade:mistakes´) misses at least one of the two supplied ranges.
+/// ´claim:pntrade:sale-calls´
+/// ´test:unit:sale-calls´
+#[test]
+fn sale_calls() {
+    check_sale(true);
+}
+
+fn check_sale(reply: bool) {
+    use crate::epoch::{fixtures::fraction, values::Image};
+    let c = sale(reply);
+    let mut record = hand(&c, !reply);
+    if reply {
+        let Support::Range(range) = &mut record.attempts[0].mc else {
+            panic!("expected an interval");
+        };
+        range.lower = fraction("3");
+        range.upper = fraction("4");
+        let Image::ZeroAnchor(rows) = &mut record.image else {
+            panic!("expected two rows");
+        };
+        for (row, (low, high)) in rows.iter_mut().zip([("18/25", "73/100"), ("47/50", "19/20")]) {
+            row.range.lower = fraction(low);
+            row.range.upper = fraction(high);
+        }
+    }
+    record.causes.entering.prior.reverse();
+    record.causes.entering.current.reverse();
+    let answer = run(&c, &record, AMPLE);
+    assert!(answer.receipt.usage.work > answer.receipt.child_work);
+    let Conclusion::Valid(ledger, standing, schedule) = answer.result.conclusion else {
+        panic!("{:?}", answer.result.findings.last());
+    };
+    assert_eq!(ledger.total.added.number.0, if reply { "2" } else { "4" });
+    assert_eq!(standing.len(), 2);
+    if reply {
+        let Image::ZeroAnchor(rows) = &record.image else {
+            panic!("missing image");
+        };
+        for (row, actual) in rows.iter().zip(&standing) {
+            assert_eq!(row.actor, actual.actor);
+            assert_eq!(actual.reduced, Support::Range(Box::new(row.range.clone())));
+        }
+    } else {
+        assert_eq!(standing[0].reduced, Support::Exact(Box::new(ratio("1/2", &c.frame.current))));
+        assert_eq!(standing[1].reduced, Support::Exact(Box::new(ratio("1", &c.frame.current))));
+    }
+    assert_eq!(ledger.total.count.number.0, if reply { "6" } else { "4" });
+    assert_eq!(ledger.total.balance.number.0, if reply { "5" } else { "3" });
+    assert_eq!(schedule.price.number.0, if reply { "33/370" } else { "3/37" });
 }

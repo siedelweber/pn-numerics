@@ -846,16 +846,6 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
         account.visit()?;
         match &entry.held {
             Held::Excluded(key) => return one(account, entry.place, "form", FindingState::Unresolved, key),
-            // Until events are admitted, refuse the list at its first Accept (´tab:pntrade:pieces´).
-            Held::Key(key, ..) if matches!(entry.leaf.field, Field::PersistentAccept(_) | Field::NewAccept(_)) => {
-                let mut place = entry.place;
-                place.field = if matches!(entry.leaf.field, Field::PersistentAccept(_)) {
-                    "Entering.persistent-settlements"
-                } else {
-                    "Entering.new-settlements"
-                };
-                return one(account, place, "form", FindingState::Unresolved, key);
-            }
             Held::Key(key, _, Allowed(choices)) => known(account, key, choices, entry.place)?,
             Held::Endpoint(relation) => {
                 let same = account.same(*relation, &LessEqual)?;
