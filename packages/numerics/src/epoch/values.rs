@@ -21,6 +21,17 @@ impl Key {
     pub const ROLE: u8 = 6;
     pub const DECLARATION: u8 = 7;
     pub const EVIDENCE: u8 = 8;
+    pub const CHAT: u8 = 10;
+    pub const TYPE: u8 = 11;
+    pub const COMMENT: u8 = 12;
+    pub const MESSAGE: u8 = 13;
+    pub const OFFER: u8 = 14;
+    pub const CONTENT: u8 = 15;
+
+    /// Whether the tag has a meaning (´def:pnfirst:fields´). 9 and everything above 15 have none (´conv:pnacts:node´).
+    pub fn known(&self) -> bool {
+        matches!(self.tag, Self::BOUNDARY..=Self::EVIDENCE | Self::CHAT..=Self::CONTENT)
+    }
 }
 
 /// Supplied text of a reduced fraction or, for a count, of a natural number.

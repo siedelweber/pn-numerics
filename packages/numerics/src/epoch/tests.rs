@@ -695,6 +695,35 @@ fn ground_empty_fixture() {
     assert_eq!(account.reply(()).receipt.subject, Some(subject));
 }
 
+/// Claim: The six kinds of nodes leave a gap after Evidence (´conv:pnacts:node´). Where another kind has to stand both
+/// calls find them misplaced, and every tag without a meaning stays unknown (´tab:pnacts:changed´).
+/// Evidence: Literal codes catch exchanged names. Both calls meet every other tag in place of a boundary, so that a
+/// moved gap or end and a call that keeps its old end all fail.
+/// ´claim:pnacts:node-tags-keep-gap´
+/// ´test:unit:node-tags-keep-gap´
+#[test]
+fn node_tags_keep_gap() {
+    use super::values::{Evaluation, FindingState};
+    use super::{check, evaluate};
+    let tags = [Key::CHAT, Key::TYPE, Key::COMMENT, Key::MESSAGE, Key::OFFER, Key::CONTENT];
+    assert_eq!(tags, [10, 11, 12, 13, 14, 15]);
+    for tag in 1..=u8::MAX {
+        let (kind, state) = if tag < 16 && tag != 9 {
+            (FaultKind::InvalidRequest, FindingState::Defective)
+        } else {
+            (FaultKind::Unsupported, FindingState::Unresolved)
+        };
+        let mut c = base();
+        c.frame.successor.tag = tag;
+        let Evaluation::Stopped(fault, _) = evaluate::run(&c, AMPLE).result else {
+            panic!("Evaluate accepted a successor with tag {tag}");
+        };
+        assert_eq!((fault.kind, fault.predicate), (kind, "kind"), "tag {tag}");
+        let found = check::run(&c, &record(&c), AMPLE).result.findings.pop().unwrap();
+        assert_eq!((found.state, found.reason), (state, Some("kind")), "tag {tag}");
+    }
+}
+
 /// Claim: Exchange changes the sign, order or reciprocal as appropriate.
 /// Evidence: Literal denominators and extra grammar neighbours exercise both readers (´tab:pnfirst:controls´).
 /// ´claim:pnfirst:cases-exact´

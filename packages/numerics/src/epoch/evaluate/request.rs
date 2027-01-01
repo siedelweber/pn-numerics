@@ -371,7 +371,7 @@ fn key_kind<'a>(
     if account.equal(&[key.tag], &[tag])? {
         return Ok(());
     }
-    if key.tag > Key::EVIDENCE {
+    if !key.known() {
         unknown.get_or_insert(key);
         return Ok(());
     }

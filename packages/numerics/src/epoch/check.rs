@@ -154,7 +154,7 @@ struct Pending(Option<Fault>);
 impl Pending {
     fn kind(&mut self, account: &mut Account, place: Place, key: &Key, expected: u8) -> Checked {
         account.visit()?;
-        if key.tag > Key::EVIDENCE {
+        if !key.known() {
             if self.0.is_none() {
                 account.row::<Witness>()?;
                 let shown = Shown::One(Operand::Key(account.keep(key)?));
