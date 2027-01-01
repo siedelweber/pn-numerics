@@ -48,7 +48,7 @@
 |Numbers (`def:pniface:values`)|Integral counts, positive denominators, lowest terms, admitted defining identities and exact operands, finite ordered closed endpoints|
 |Coverage (`def:pniface:entering`)|Prior authors exactly covered by G ≥ D > 0, proven new authors initialized at zero, F ≥ 0 for every completed anchored author including exhausted authors|
 |Acts (`def:pniface:acts`)|Disjoint unique prior and current identities, author, family, source, target, incidence, leg roles, vintage, anchors and completion boundaries|
-|Events (`def:pniface:acts`)|Both parties and acts of each persistent settlement including older Accepts completed now. Missing evidence cannot stand for an incomplete handshake.|
+|Events (`dec:pniface:event`)|One event for each Accept over both lists, with both acts and both parties, also where an older Accept is ratified only now. Missing evidence cannot stand for an incomplete handshake.|
 |Coordinates (`def:pniface:families`)|All mandatory names exactly once, none additional or renamed, mandatory values in [−1,1] before summing, contextual fields bound separately without a range test|
 |Current declaration (`def:pniface:declarations`)|Positive u, structural floor or ridge proof, floor ≤ w, certified p=uw and its representation, d and K. The relation w ≤ d belongs to the gates.|
 |Controller (`def:pniface:delivery`)|Full-strength law, relative deadband, absolute and relative step caps, effective next policy or carry, lead, u′, representation, error limit, eligibility and tie rules in their declared domains|

@@ -1,6 +1,6 @@
 # Numerical implementation guides · `guide:pnextract:entry`
 
-**Overview (Build the two calls)** · `preview:pnfirst:entry` Start with [the first epoch](first-epoch.md) (`guide:pnfirst:epoch`). Continue with [positive widths](widths.md) (`guide:pnwidth:widths`). Carry the books into [the second epoch](second-epoch.md) (`guide:pnsecond:epoch`). Add every other kind of act but buying and selling with [fifteen more families](families.md) (`guide:pnacts:families`). The extraction guides below describe the closed reference.
+**Overview (Build the two calls)** · `preview:pnfirst:entry` Start with [the first epoch](first-epoch.md) (`guide:pnfirst:epoch`). Continue with [positive widths](widths.md) (`guide:pnwidth:widths`). Carry the books into [the second epoch](second-epoch.md) (`guide:pnsecond:epoch`). Add the other kinds of acts with [the nineteen families](families.md) (`guide:pnacts:families`), and let a sale count for buyer and seller with [buying and selling](settlement.md) (`guide:pntrade:settlement`). The extraction guides below describe the closed reference.
 
 **Goal (One examinable implementation boundary)** · `goal:pnextract:entry` The [first extraction guide](extraction.md) makes the private core of (`dec:pnadmit:first`) implementable without importing the consumer's epoch meaning. Its source account, carrier projection, controls and verification commands belong together: a file relocation without its refusal and evidence contract would not establish preservation.
 

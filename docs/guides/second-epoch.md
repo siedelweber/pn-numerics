@@ -9,6 +9,8 @@
 |Field of the new causes|Source|Use and vintage|
 |-----------------------|------|---------------|
 |Prior acts|the old prior and current acts together, with identities, legs, references and completion unchanged|coordinates used now, vintage unchanged|
+|Persistent settlements|the old persistent and new settlements together, every event unchanged (`dec:pniface:event`)|boundary unchanged|
+|New settlements|one event for each handshake that completes now, also with an Accept of an earlier epoch (`alg:pntrade:later`)|now|
 |P, short for `Entering.prior-amounts`|for every person of the recovered ledger the closing F as G and the closing D′ as D|both now|
 |Anchors|the old rows, and one for each person whose founding Registration is new|—|
 |F|today’s cumulative gross of every participant, the silent included|both now|
