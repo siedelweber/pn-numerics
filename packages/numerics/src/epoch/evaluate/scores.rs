@@ -105,7 +105,16 @@ pub(in crate::epoch) fn bases(
         let weight = if a.equal(x.as_bytes(), b"1")? && a.equal(y.as_bytes(), b"1")? {
             0
         } else {
+            // A single x is its own weight and asks nothing of nrz. It is rounded here, before any sum. No magnitude is
+            // empty, so this question is never that for the root of x and one (´alg:pnwidth:bases´).
+            if cell.coordinates.len() == 1 {
+                key[1] = "";
+            }
             let Some(index) = weights.ask(a, key, |a| {
+                if key[1].is_empty() {
+                    let magnitude = Number::paid(x, a)?;
+                    return enclose(a, p, bits, (&magnitude, &magnitude)).map(Some);
+                }
                 let answer = root(&Number::paid(x, a)?, &Number::paid(y, a)?, bits + 16, a)?;
                 answer.map(|pair| rounded(a, p, bits, &pair)).transpose()
             })?

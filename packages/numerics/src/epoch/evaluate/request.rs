@@ -17,6 +17,89 @@ use super::refusal::{
 };
 use super::{CURRENT, FUNDS, current_zero, literal};
 
+// One row of (´tab:pnacts:families´). `first` is the kind at the end of Binary or of A, and only a paired row has a T and so
+// a `last`. `names` stand in the order in which they are added and looked for. The other three are places of a refusal.
+pub(super) struct Family {
+    name: &'static str,
+    first: u8,
+    last: Option<u8>,
+    pub(super) names: &'static [&'static str],
+    clip: &'static str,
+    mass: &'static str,
+    gaps: &'static [&'static str],
+}
+
+macro_rules! family {
+    ($name:literal, $first:expr, $last:expr, [$($column:literal),*]) => {
+        Family {
+            name: $name,
+            first: $first,
+            last: $last,
+            names: &[$($column),*],
+            clip: concat!("Profile.clips[", $name, "]"),
+            mass: concat!("Profile.masses[", $name, "]"),
+            gaps: &[$(concat!("Profile.clips[", $name, "].coordinates[", $column, "]")),*],
+        }
+    };
+}
+
+// No Key has this kind. It stands for each of the eight nodes (´conv:pnacts:node´).
+const ANY: u8 = u8::MAX;
+// Registration and Opinion, which a standing Profile may declare alone (´dec:pnacts:declared´).
+const BASIC: usize = 2;
+const TABLE: [Family; 17] = [
+    family!("Registration", Key::PROFILE, None, []),
+    family!("Opinion", ANY, None, ["polarity", "reaction"]),
+    family!("Reference", ANY, Some(ANY), ["enthusiasm", "effort"]),
+    family!("Invitation", Key::CHAT, Some(Key::PROFILE), ["urgency", "formality"]),
+    family!("Publish", ANY, None, ["attachment"]),
+    family!("Owner", ANY, None, ["attachment"]),
+    family!("Affinity", ANY, None, ["association", "attraction"]),
+    family!("Join Request", ANY, None, ["urgency", "formality"]),
+    family!("Tag", ANY, Some(Key::TYPE), ["relevance", "confidence"]),
+    family!("Review", ANY, Some(Key::COMMENT), ["enthusiasm", "effort"]),
+    family!("Send", Key::CHAT, Some(Key::MESSAGE), ["importance"]),
+    family!("Bid", Key::ITEM, Some(Key::OFFER), ["generosity", "urgency"]),
+    family!("Participant", Key::CHAT, Some(Key::CHAT), ["interactivity", "responsibility"]),
+    family!("Withdraw", ANY, None, []),
+    family!("Rescind", ANY, None, []),
+    family!("Leave", ANY, None, []),
+    family!("De-invite", Key::CHAT, Some(Key::PROFILE), []),
+];
+
+impl Family {
+    pub(super) fn legs(&self) -> usize {
+        1 + usize::from(self.last.is_some())
+    }
+
+    fn column(&self, a: &mut Account, name: &Key) -> Result<Option<usize>, Fault> {
+        for (i, column) in self.names.iter().enumerate() {
+            if a.equal(&name.bytes, column.as_bytes())? {
+                return Ok(Some(i));
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn lookup(a: &mut Account, key: &Key) -> Result<Option<usize>, Fault> {
+    for (i, row) in TABLE.iter().enumerate() {
+        if a.equal(&key.bytes, row.name.as_bytes())? {
+            return Ok(Some(i));
+        }
+    }
+    Ok(None)
+}
+
+pub(super) fn family(a: &mut Account, act: &Act) -> Result<&'static Family, Fault> {
+    lookup(a, &act.family)?
+        .map(|i| &TABLE[i])
+        .ok_or_else(|| a.fault(FaultKind::BackendFailure, place(Input, CURRENT), "identity"))
+}
+
+// Which rows the clips name.
+type Listed = [bool; TABLE.len()];
+
 struct Declaration<'a> {
     rep: &'a Representation,
     root: &'static str,
@@ -418,16 +501,39 @@ fn endpoint_kind(a: &mut Account, c: &Causes, leaf: &Leaf<'_>, tag: u8, key: &Ke
     if !a.equal(&[act.family.tag], &[Key::DECLARATION])? {
         return Ok(None);
     }
-    if a.equal(&act.family.bytes, b"Registration")? {
-        return Ok(Some(tag));
-    }
-    if !a.equal(&act.family.bytes, b"Opinion")? {
+    let Some(row) = lookup(a, &act.family)?.filter(|i| *i < BASIC).map(|i| &TABLE[i]) else {
         return Ok(None);
-    }
-    Ok(Some(if tag == Key::PROFILE && matches!(key.tag, Key::ITEM | Key::CHAT..=Key::CONTENT) {
-        key.tag
-    } else {
+    };
+    let kind = if tag == Key::ACTOR {
         tag
+    } else if let Some(last) = row.last {
+        if let Field::LegEndpoint(_) = leaf.field {
+            a.visit()?;
+            let offset = leaf
+                .inner
+                .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))? as usize;
+            let role = &act.incidence[offset].role;
+            // No column says what stands at the end of an unlisted role (´tab:pnacts:tests´).
+            if !a.equal(&[role.tag], &[Key::ROLE])? {
+                return Ok(None);
+            }
+            if a.equal(&role.bytes, b"A")? {
+                row.first
+            } else if a.equal(&role.bytes, b"T")? {
+                last
+            } else {
+                return Ok(None);
+            }
+        } else {
+            last
+        }
+    } else {
+        row.first
+    };
+    Ok(Some(match kind {
+        ANY if matches!(key.tag, Key::ITEM | Key::CHAT..=Key::CONTENT) => key.tag,
+        ANY => Key::PROFILE,
+        _ => kind,
     }))
 }
 
@@ -532,9 +638,7 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
     for (prior, i, act) in catalogue(c) {
         a.visit()?;
         let loc = at(place(Input, act_field!(prior, "family")), i);
-        if !a.equal(&act.family.bytes, b"Registration")? && !a.equal(&act.family.bytes, b"Opinion")? {
-            return Err(key_stop(a, loc, "name", &act.family)?);
-        }
+        let index = declared(a, &act.family, loc)?;
         if let Completion::Incomplete(_) = &act.completion {
             let fault = a.fault(
                 FaultKind::Unsupported,
@@ -546,7 +650,12 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
         }
         for leg in &act.incidence {
             a.visit()?;
-            if !a.equal(&leg.role.bytes, b"Binary")? {
+            let valid = if TABLE[index].last.is_some() {
+                a.equal(&leg.role.bytes, b"A")? || a.equal(&leg.role.bytes, b"T")?
+            } else {
+                a.equal(&leg.role.bytes, b"Binary")?
+            };
+            if !valid {
                 return Err(leg_stop(a, prior, i, leg, "name", None)?);
             }
         }
@@ -555,7 +664,7 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
 }
 
 /// Resolve every name and relation before reporting the first gap.
-fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, &Key)]) -> Result<[bool; 2], Fault> {
+fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, &Key)]) -> Result<Listed, Fault> {
     const RULES: [(&[u8], Relation, &str); 5] = [
         (b"deadband", Relation::LessEqual, "Controller.rules[deadband]"),
         (b"absolute-cap", Relation::LessEqual, "Controller.rules[absolute-cap]"),
@@ -585,19 +694,14 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         let operand = Operand::Granularity(account.keep(&frame.granularity)?);
         return Err(show(account, fault, None, Shown::One(operand))?);
     }
-    let mut families = [false; 2];
+    let mut families = [false; TABLE.len()];
     for &(index, key) in family_order {
         account.visit()?;
-        if account.equal(&key.bytes, b"Opinion")? {
-            families[0] = true;
-        } else if account.equal(&key.bytes, b"Registration")? {
-            families[1] = true;
-        } else {
-            let location = at(place(Input, "Profile.clips"), index);
-            return Err(key_stop(account, location, "name", key)?);
-        }
+        let location = at(place(Input, "Profile.clips"), index);
+        let row = declared(account, key, location)?;
+        families[row] = true;
     }
-    let coordinate_gap = profile_names(account, profile, families[0])?;
+    let coordinate_gap = profile_names(account, profile, &families)?;
     for Declaration {
         rep,
         root,
@@ -649,7 +753,7 @@ fn related(account: &mut Account, actual: &Relation, expected: &Relation, locati
 // A declared coordinate too many, or without a row the place of a missing one.
 type Gap<'a> = (Place, Option<&'a Coordinate>);
 
-fn profile_names<'a>(account: &mut Account, profile: &'a Profile, opinion_listed: bool) -> Result<Option<Gap<'a>>, Fault> {
+fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &Listed) -> Result<Option<Gap<'a>>, Fault> {
     for (index, parameter) in profile.parameters.iter().enumerate() {
         account.visit()?;
         let location = at(place(Input, "Profile.parameters"), index);
@@ -657,39 +761,42 @@ fn profile_names<'a>(account: &mut Account, profile: &'a Profile, opinion_listed
     }
     for (index, mass) in profile.masses.iter().enumerate() {
         account.visit()?;
-        if !account.equal(&mass.family.bytes, b"Registration")? && !account.equal(&mass.family.bytes, b"Opinion")? {
-            let location = at(place(Input, "Profile.masses"), index);
-            return Err(key_stop(account, location, "name", &mass.family)?);
-        }
+        let location = at(place(Input, "Profile.masses"), index);
+        declared(account, &mass.family, location)?;
     }
-    let mut polarity = false;
-    let mut reaction = false;
-    let mut extra_coordinate = None;
+    let mut seen = [[false; 2]; TABLE.len()];
+    let mut extra = None;
     for (index, coordinate) in profile.coordinates.iter().enumerate() {
         account.visit()?;
         let location = at(place(Input, "Profile.clips.coordinates"), index);
-        if account.equal(&coordinate.family.bytes, b"Registration")? {
-            extra_coordinate.get_or_insert((location, coordinate));
-            continue;
-        }
-        name(account, &coordinate.family, b"Opinion", location)?;
-        if account.equal(&coordinate.name.bytes, b"polarity")? {
-            polarity = true;
-        } else if account.equal(&coordinate.name.bytes, b"reaction")? {
-            reaction = true;
+        let i = declared(account, &coordinate.family, location)?;
+        if let Some(column) = TABLE[i].column(account, &coordinate.name)? {
+            seen[i][column] = true;
         } else {
-            extra_coordinate.get_or_insert((location, coordinate));
+            extra.get_or_insert((location, coordinate));
         }
     }
-    Ok(if let Some((location, row)) = extra_coordinate {
-        Some((location, Some(row)))
-    } else if opinion_listed && !polarity {
-        Some((place(Input, "Profile.clips[Opinion].coordinates[polarity]"), None))
-    } else if opinion_listed && !reaction {
-        Some((place(Input, "Profile.clips[Opinion].coordinates[reaction]"), None))
-    } else {
-        None
-    })
+    if let Some((location, row)) = extra {
+        return Ok(Some((location, Some(row))));
+    }
+    for (i, row) in TABLE.iter().enumerate() {
+        if listed[i] {
+            for (&field, present) in row.gaps.iter().zip(seen[i]) {
+                if !present {
+                    return Ok(Some((place(Input, field), None)));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+// The row of a family. Only the first two are admitted so far.
+fn declared(a: &mut Account, key: &Key, location: Place) -> Result<usize, Fault> {
+    match lookup(a, key)? {
+        Some(i) if i < BASIC => Ok(i),
+        _ => Err(key_stop(a, location, "name", key)?),
+    }
 }
 
 fn ruled<const N: usize>(
@@ -721,42 +828,38 @@ fn ruled<const N: usize>(
         .find_map(|((_, _, field), present)| (!present).then_some(*field)))
 }
 
-pub(super) const NAMES: [&str; 2] = ["polarity", "reaction"];
+pub(super) const NAMES: [&str; 2] = [TABLE[1].names[0], TABLE[1].names[1]];
 
 // The duplicate pass has already made each name unique (´tab:pnfirst:places´).
 fn act_coordinates(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
     for (prior, i, act) in catalogue(causes) {
         a.visit()?;
-        let opinion = a.equal(&act.family.bytes, b"Opinion")?;
+        let family_row = family(a, act)?;
         let mut found = [false; 2];
         let loc = at(place(Input, act_field!(prior, "mandatory")), i);
         for row in &act.mandatory {
             a.visit()?;
-            if opinion && a.equal(&row.name.bytes, NAMES[0].as_bytes())? {
-                found[0] = true;
-            } else if opinion && a.equal(&row.name.bytes, NAMES[1].as_bytes())? {
-                found[1] = true;
+            if let Some(column) = family_row.column(a, &row.name)? {
+                found[column] = true;
             } else {
                 let fault = a.fault(FaultKind::InvalidRequest, loc, "extra");
                 let within = coordinate(a, &act.family, &row.name)?;
                 return Err(show(a, fault, Some(within), Shown::Row)?);
             }
         }
-        if opinion {
-            for (name, present) in NAMES.into_iter().zip(found) {
-                if !present {
-                    let fault = a.fault(FaultKind::InvalidRequest, loc, "missing");
-                    a.text(name.len())?;
-                    let key = Key {
-                        tag: Key::DECLARATION,
-                        bytes: name.as_bytes().to_vec(),
-                    };
-                    let within = Within::Coordinate {
-                        family: a.keep(&act.family)?,
-                        name: key,
-                    };
-                    return Err(show(a, fault, Some(within), Shown::Row)?);
-                }
+        for (&name, present) in family_row.names.iter().zip(found) {
+            if !present {
+                let fault = a.fault(FaultKind::InvalidRequest, loc, "missing");
+                a.text(name.len())?;
+                let key = Key {
+                    tag: Key::DECLARATION,
+                    bytes: name.as_bytes().to_vec(),
+                };
+                let within = Within::Coordinate {
+                    family: a.keep(&act.family)?,
+                    name: key,
+                };
+                return Err(show(a, fault, Some(within), Shown::Row)?);
             }
         }
     }
@@ -913,15 +1016,14 @@ fn exactly_authors<T>(
     Ok(())
 }
 
-fn profile_coverage(account: &mut Account, profile: &Profile, families: [bool; 2], maps: &Maps<'_>) -> Result<(), Fault> {
-    for (present, field) in [
-        (families[0], "Profile.clips[Opinion]"),
-        (families[1], "Profile.clips[Registration]"),
-        (!profile.parameters.is_empty(), "Profile.parameters[e]"),
-    ] {
+fn profile_coverage(account: &mut Account, profile: &Profile, families: Listed, maps: &Maps<'_>) -> Result<(), Fault> {
+    for (row, present) in TABLE.iter().zip(families).take(BASIC) {
         if !present {
-            return Err(account.fault(FaultKind::InvalidRequest, place(Input, field), "missing"));
+            return Err(account.fault(FaultKind::InvalidRequest, place(Input, row.clip), "missing"));
         }
+    }
+    if profile.parameters.is_empty() {
+        return Err(account.fault(FaultKind::InvalidRequest, place(Input, "Profile.parameters[e]"), "missing"));
     }
     for (index, mass) in profile.masses.iter().enumerate() {
         account.visit()?;
@@ -1263,8 +1365,57 @@ fn bindings<'a>(a: &mut Account, c: &'a Causes, m: &Maps<'_>) -> Result<Index<'a
     Ok(by_profile)
 }
 
-// The single leg of (´tab:pnfirst:names´). Its role is already known from the forms.
+// Nothing in the act says where a missing A would end, so both roles show alone (´conv:pnacts:missing´).
+fn missing_role(a: &mut Account, prior: bool, i: usize, role: &[u8]) -> Result<Fault, Fault> {
+    a.text(role.len())?;
+    let key = Key {
+        tag: Key::ROLE,
+        bytes: role.to_vec(),
+    };
+    let loc = at(place(Input, act_field!(prior, "incidence")), i);
+    let fault = a.fault(FaultKind::InvalidRequest, loc, "missing");
+    show(a, fault, None, Shown::One(Operand::Key(key)))
+}
+
+// The two legs of (´tab:pnacts:tests´). Their order by whole triples puts A before T and shows a second A or T where it
+// stands. Only when each role is there once are end and positions tested.
+fn paired(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), Fault> {
+    let index = legs(a, &act.incidence, |leg| (&leg.role, &leg.endpoint, leg.position))?;
+    let mut ordered = index.rows().iter();
+    let mut required = |role: &[u8]| {
+        let Some((_, leg)) = ordered.next() else {
+            return Err(missing_role(a, prior, i, role)?);
+        };
+        a.visit()?;
+        if !a.equal(&leg.role.bytes, role)? {
+            return Err(missing_role(a, prior, i, role)?);
+        }
+        if let Some((_, next)) = ordered.as_slice().first() {
+            a.visit()?;
+            if a.equal(&next.role.bytes, role)? {
+                return Err(leg_stop(a, prior, i, next, "extra", None)?);
+            }
+        }
+        Ok(*leg)
+    };
+    let first = required(b"A")?;
+    let last = required(b"T")?;
+    if !a.same(&last.endpoint, &act.target)? {
+        return Err(leg_stop(a, prior, i, last, "endpoint", Some(&act.target))?);
+    }
+    for (leg, position) in [(first, 0), (last, 1)] {
+        if !a.same(&leg.position, &position)? {
+            return Err(leg_stop(a, prior, i, leg, "position", None)?);
+        }
+    }
+    Ok(())
+}
+
+// The single leg of (´tab:pnfirst:names´), unless the family has two. The roles are already known from the forms.
 fn incidence(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), Fault> {
+    if family(a, act)?.legs() == 2 {
+        return paired(a, prior, i, act);
+    }
     if act.incidence.is_empty() {
         a.text(6)?;
         let leg = Incidence {
@@ -1317,7 +1468,7 @@ fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> 
             }
         }
     }
-    supporting_domains(account, &subject.maps.masses)?;
+    supporting_domains(account, &subject.maps.masses, causes.standing.families.len())?;
     list_lengths(account, &causes.standing)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
@@ -1372,11 +1523,12 @@ fn supported_power(a: &mut Account, text: &str) -> Result<bool, Fault> {
     Ok(true)
 }
 
-fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>) -> Result<(), Fault> {
-    for (family, field) in [
-        (b"Registration".as_slice(), "Profile.masses[Registration]"),
-        (b"Opinion".as_slice(), "Profile.masses[Opinion]"),
-    ] {
+// After the coverage the clips name the first two rows or all of them, so their number says how many masses are due
+// (´dec:pnacts:declared´).
+fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>, clips: usize) -> Result<(), Fault> {
+    for row in TABLE.iter().take(clips) {
+        let family = row.name.as_bytes();
+        let field = row.mass;
         let mut count = 0_usize;
         for (_, mass) in masses.rows() {
             account.visit()?;

@@ -308,7 +308,12 @@ pub(in crate::epoch) fn freeze(a: &mut Account, map: &Map<'_>, hulls: &[Pair]) -
         let from = index(&cell.author)?;
         let to = index(&cell.recipient)?;
         a.debit(0, 0, 2)?;
-        terms.push((from, to, (sides[0] * sides[1]).sqrt()));
+        let weight = if cell.coordinates.len() == 1 {
+            sides[0]
+        } else {
+            (sides[0] * sides[1]).sqrt()
+        };
+        terms.push((from, to, weight));
     }
     let edges = combine(a, &mut terms, &mut people)?;
     let frozen = Frozen {
@@ -398,6 +403,54 @@ mod tests {
         let tenth = Number::paid("1/10", &mut a)?;
         let x = convert(&mut a, &tenth)?.unwrap();
         assert_eq!(exact(&mut a, x)?.text(), "7205759403792793/72057594037927936");
+        Ok(())
+    }
+
+    /// Claim: The search weighs a single coordinate by its magnitude as the scores do (´verif:pnacts:one´).
+    /// Evidence: Each of two attachments of three quarters adds itself and not its root. Only the start of the search would
+    /// get worse by a root, so no verdict shows it, while the scores have rows of their own (´tab:pnacts:one´).
+    /// ´claim:pnacts:evaluate-attachments´
+    /// ´test:unit:evaluate-attachments´
+    #[test]
+    fn evaluate_attachments() -> Result<(), Fault> {
+        use crate::epoch::fixtures::ratio;
+        use crate::epoch::values::Named;
+
+        let mut a = Account::new(Operation::Evaluate, super::super::tests::wide());
+        let [x, y] = ["A", "B"].map(|name| key(Key::ACTOR, name));
+        let attachment = Named {
+            name: key(Key::DECLARATION, "attachment"),
+            value: ratio("-3/4", &key(Key::BOUNDARY, "t")),
+        };
+        let cells = [vec![], vec![attachment.clone()], vec![attachment]].map(|coordinates| Cell {
+            author: x.clone(),
+            acts: vec![],
+            recipient: x.clone(),
+            coordinates,
+        });
+        let refs: Vec<_> = cells.iter().collect();
+        let hulls = [("3/2", "3/2"), ("1/2", "3/2")].map(|(lower, upper)| Pair {
+            lower: fraction(lower),
+            upper: fraction(upper),
+        });
+        let [half, one, two, three] = ["1/2", "1", "2", "3"].map(fraction);
+        let hops = ["1/2", "1/4", "1/8", "1/8"].map(fraction);
+        let person = |balance, count| Mass {
+            balance,
+            count,
+            emission: &one,
+        };
+        let map = Map {
+            actors: &[&x, &y],
+            cells: &refs,
+            masses: &[person(&three, &two), person(&half, &one)],
+            u: &one,
+            hops: &hops,
+            wall: &half,
+            strength: &Number::ONE,
+        };
+        let (frozen, _) = freeze(&mut a, &map, &hulls)?.unwrap();
+        assert_eq!(frozen.edges[0].2.to_bits(), 3.5_f64.to_bits());
         Ok(())
     }
 
