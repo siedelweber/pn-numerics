@@ -21,7 +21,8 @@
 //!
 //! 1. Add `pn-numerics` to your program as a Git dependency on one commit of its
 //!    [repository](https://github.com/siedelweber/pn-numerics). It is on no registry, and it is built
-//!    and tested with a nightly compiler.
+//!    and tested with a nightly compiler. It also built without changes with stable Rust 1.101.0. The tests have
+//!    yet to run on that version.
 //! 2. Copy the example at [`evaluate`] and run it. It takes one person through two epochs.
 //! 3. Replace what its function `facts` holds by your own facts: who acted, what came in and what is in force. Both calls
 //!    work on Rust values, so reading a file or a message is up to you.
