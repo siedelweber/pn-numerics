@@ -1,7 +1,7 @@
 //! Whole charges (´alg:pnfirst:books´), then the frozen sources, cells and edges of transport (´alg:pnfirst:cells´).
 use super::super::ordering::{CellKey, cells, compare_cell, sorted};
 use super::super::values::{Act, AuthorColumns, Cell, Charge, Key, Named, Source};
-use super::request::{NAMES, PRIOR, act_field};
+use super::request::{Family, PRIOR, act_field, family, row_for};
 use super::{
     Account, CURRENT, Columns, FUNDS, Fault, FaultKind, Input, Ledger, Ordering, Personal, Quantity, Subject, Value, at,
     calculate, count_value, current, integer, literal, minimum, place, producer, rows, zero,
@@ -271,13 +271,14 @@ impl Member<'_> {
 
 pub(super) type Run<'a> = Vec<Member<'a>>;
 
-// Each Registration closes its own run. A member keeps its list and its supplied row (´alg:pnsecond:cells´).
+// An act of a family that shares no cell closes its own run. A member keeps its list and its supplied row
+// (´alg:pnsecond:cells´). The projection reads one leg or two, so their number has to be that of the family.
 pub(super) fn groups<'a>(a: &mut Account, prior: &'a [Act], current: &'a [Act]) -> Result<Vec<Run<'a>>, Fault> {
     let mut members = rows::<Member<'_>>(a, prior.len() + current.len())?;
     for (old, list) in [(true, prior), (false, current)] {
         for (row, act) in list.iter().enumerate() {
             a.visit()?;
-            if act.incidence.len() != 1 {
+            if act.incidence.len() != row_for(a, act)?.map_or(1, Family::legs) {
                 let loc = place(Input, if old { PRIOR } else { CURRENT });
                 return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
             }
@@ -290,7 +291,7 @@ pub(super) fn groups<'a>(a: &mut Account, prior: &'a [Act], current: &'a [Act]) 
     while let Some(&(_, first)) = rest.first() {
         a.visit()?;
         let mut length = 1;
-        if a.equal(&first.act.family.bytes, b"Opinion")? {
+        if row_for(a, first.act)?.is_some_and(|row| row.shared) {
             for (_, next) in &rest[1..] {
                 a.visit()?;
                 if !compare_cell(a, index.group(first), index.group(next))?.is_eq() {
@@ -308,13 +309,13 @@ pub(super) fn groups<'a>(a: &mut Account, prior: &'a [Act], current: &'a [Act]) 
 }
 
 // Both names are present and distinct after step three (´tab:pnfirst:places´).
-fn pair<'a>(a: &mut Account, member: Member<'a>) -> Result<[&'a Named; 2], Fault> {
+fn pair<'a>(a: &mut Account, member: Member<'a>, names: &[&str]) -> Result<[&'a Named; 2], Fault> {
     let [first, second] = member.act.mandatory.as_slice() else {
         return Err(a.fault(FaultKind::BackendFailure, member.mandatory(), "identity"));
     };
     a.visit()?;
     a.visit()?;
-    if a.equal(&first.name.bytes, NAMES[0].as_bytes())? {
+    if a.equal(&first.name.bytes, names[0].as_bytes())? {
         Ok([first, second])
     } else {
         Ok([second, first])
@@ -346,18 +347,33 @@ fn clip(a: &mut Account, loc: super::Place, sum: producer::Number) -> Result<pro
     })
 }
 
-// Fold both axes before clipping either. A root is identified by its operands (´dec:pnfirst:weights´).
-fn fold(a: &mut Account, s: &Subject<'_>, members: &[Member<'_>]) -> Result<Vec<Named>, Fault> {
+// The coordinates of a cell in the order of the table and dated now (´alg:pnacts:recipient´). With at most one there is
+// nothing to add, because only an own act has so few. Two are folded before either is clipped, and a root is identified by
+// its operands (´dec:pnfirst:weights´). An own act with two goes the same way. Its sums from zero change nothing, and a way
+// of its own would save work but add lines.
+fn fold(a: &mut Account, s: &Subject<'_>, members: &[Member<'_>], names: &[&'static str]) -> Result<Vec<Named>, Fault> {
     let loc = members[0].mandatory();
+    if names.len() < 2 {
+        let mut result = rows::<Named>(a, names.len())?;
+        for row in &members[0].act.mandatory {
+            a.visit()?;
+            let n = producer::read(loc, &row.value.number, a)?;
+            result.push(Named {
+                name: a.keep(&row.name)?,
+                value: current(a, s, &Quantity::Ratio, &n)?,
+            });
+        }
+        return Ok(result);
+    }
     let mut x = literal(a, loc, "0")?;
     let mut y = literal(a, loc, "0")?;
     for &member in members {
         a.visit()?;
-        let [polarity, reaction] = pair(a, member)?;
-        x = add(a, member, NAMES[0], &x, polarity)?;
-        y = add(a, member, NAMES[1], &y, reaction)?;
+        let [first, second] = pair(a, member, names)?;
+        x = add(a, member, names[0], &x, first)?;
+        y = add(a, member, names[1], &y, second)?;
     }
-    let names = pair(a, members[0])?;
+    let names = pair(a, members[0], names)?;
     let mut result = rows::<Named>(a, 2)?;
     for (row, sum) in names.into_iter().zip([x, y]) {
         let clipped = clip(a, loc, sum)?;
@@ -369,7 +385,8 @@ fn fold(a: &mut Account, s: &Subject<'_>, members: &[Member<'_>]) -> Result<Vec<
     Ok(result)
 }
 
-// Only an Opinion with two positive coordinates can reach another person (´alg:pnfirst:recipient´).
+// A shared cell reaches the person of its target with two positive coordinates (´alg:pnfirst:recipient´). The anchors name
+// only Profiles, so the whole Key of any other node finds none (´alg:pnacts:recipient´).
 fn recipient(a: &mut Account, s: &Subject<'_>, member: Member<'_>, coordinates: &[Named]) -> Result<Key, Fault> {
     let act = member.act;
     let loc = at(place(Input, act_field!(member.prior, "target")), member.row);
@@ -396,12 +413,13 @@ fn allocation(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault
         a.visit()?;
         let act = group[0].act;
         longest = longest.max(act.identity.bytes.len());
-        let (coordinates, recipient) = if a.equal(&act.family.bytes, b"Registration")? {
-            (Vec::new(), a.keep(&act.author)?)
+        let family = family(a, act)?;
+        let coordinates = fold(a, subject, &group, family.names)?;
+        // Every other family stays at home, whatever its signs and its target (´alg:pnacts:recipient´).
+        let recipient = if family.shared {
+            recipient(a, subject, group[0], &coordinates)?
         } else {
-            let folded = fold(a, subject, &group)?;
-            let reached = recipient(a, subject, group[0], &folded)?;
-            (folded, reached)
+            a.keep(&act.author)?
         };
         let mut acts = rows::<Key>(a, group.len())?;
         for member in group {

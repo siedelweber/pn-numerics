@@ -262,8 +262,8 @@ rows! {
     /// Both lists in key order. All eleven totals are present even without authors (´tab:pnfirst:output´).
     Ledger { acts: Vec<Charge>, authors: Vec<AuthorColumns>, total: Columns }
     /// The recipient is the receiving Actor, hence the author for a Registration whose target is a Profile.
-    /// Acts stand in key order. Coordinates are folded and clipped, in name order, and a Registration has none
-    /// (´dec:pnfirst:weights´).
+    /// Acts stand in key order. Coordinates are folded and clipped, in the order of (´tab:pnacts:families´). Some families
+    /// have none (´dec:pnfirst:weights´).
     Cell { author: Key, acts: Vec<Key>, recipient: Key, coordinates: Vec<Named> }
     Source { actor: Key, rate: Value, emission: Value }
     Hull { actor: Key, least: Value, greatest: Value }

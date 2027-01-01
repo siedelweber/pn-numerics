@@ -19,7 +19,9 @@ use super::{CURRENT, FUNDS, current_zero, literal};
 
 // One row of (´tab:pnacts:families´). `first` is the kind at the end of Binary or of A, and only a paired row has a T and so
 // a `last`. `names` stand in the order in which they are added and looked for. The other three are places of a refusal.
+// `shared` says two things, because the same three families form one cell of several acts and can reach a person.
 pub(super) struct Family {
+    pub(super) shared: bool,
     name: &'static str,
     first: u8,
     last: Option<u8>,
@@ -30,8 +32,9 @@ pub(super) struct Family {
 }
 
 macro_rules! family {
-    ($name:literal, $first:expr, $last:expr, [$($column:literal),*]) => {
+    ($shared:literal, $name:literal, $first:expr, $last:expr, [$($column:literal),*]) => {
         Family {
+            shared: $shared,
             name: $name,
             first: $first,
             last: $last,
@@ -48,23 +51,29 @@ const ANY: u8 = u8::MAX;
 // Registration and Opinion, which a standing Profile may declare alone (´dec:pnacts:declared´).
 const BASIC: usize = 2;
 const TABLE: [Family; 17] = [
-    family!("Registration", Key::PROFILE, None, []),
-    family!("Opinion", ANY, None, ["polarity", "reaction"]),
-    family!("Reference", ANY, Some(ANY), ["enthusiasm", "effort"]),
-    family!("Invitation", Key::CHAT, Some(Key::PROFILE), ["urgency", "formality"]),
-    family!("Publish", ANY, None, ["attachment"]),
-    family!("Owner", ANY, None, ["attachment"]),
-    family!("Affinity", ANY, None, ["association", "attraction"]),
-    family!("Join Request", ANY, None, ["urgency", "formality"]),
-    family!("Tag", ANY, Some(Key::TYPE), ["relevance", "confidence"]),
-    family!("Review", ANY, Some(Key::COMMENT), ["enthusiasm", "effort"]),
-    family!("Send", Key::CHAT, Some(Key::MESSAGE), ["importance"]),
-    family!("Bid", Key::ITEM, Some(Key::OFFER), ["generosity", "urgency"]),
-    family!("Participant", Key::CHAT, Some(Key::CHAT), ["interactivity", "responsibility"]),
-    family!("Withdraw", ANY, None, []),
-    family!("Rescind", ANY, None, []),
-    family!("Leave", ANY, None, []),
-    family!("De-invite", Key::CHAT, Some(Key::PROFILE), []),
+    family!(false, "Registration", Key::PROFILE, None, []),
+    family!(true, "Opinion", ANY, None, ["polarity", "reaction"]),
+    family!(true, "Reference", ANY, Some(ANY), ["enthusiasm", "effort"]),
+    family!(true, "Invitation", Key::CHAT, Some(Key::PROFILE), ["urgency", "formality"]),
+    family!(false, "Publish", ANY, None, ["attachment"]),
+    family!(false, "Owner", ANY, None, ["attachment"]),
+    family!(false, "Affinity", ANY, None, ["association", "attraction"]),
+    family!(false, "Join Request", ANY, None, ["urgency", "formality"]),
+    family!(false, "Tag", ANY, Some(Key::TYPE), ["relevance", "confidence"]),
+    family!(false, "Review", ANY, Some(Key::COMMENT), ["enthusiasm", "effort"]),
+    family!(false, "Send", Key::CHAT, Some(Key::MESSAGE), ["importance"]),
+    family!(false, "Bid", Key::ITEM, Some(Key::OFFER), ["generosity", "urgency"]),
+    family!(
+        false,
+        "Participant",
+        Key::CHAT,
+        Some(Key::CHAT),
+        ["interactivity", "responsibility"]
+    ),
+    family!(false, "Withdraw", ANY, None, []),
+    family!(false, "Rescind", ANY, None, []),
+    family!(false, "Leave", ANY, None, []),
+    family!(false, "De-invite", Key::CHAT, Some(Key::PROFILE), []),
 ];
 
 impl Family {
@@ -91,14 +100,23 @@ fn lookup(a: &mut Account, key: &Key) -> Result<Option<usize>, Fault> {
     Ok(None)
 }
 
-pub(super) fn family(a: &mut Account, act: &Act) -> Result<&'static Family, Fault> {
-    lookup(a, &act.family)?
-        .map(|i| &TABLE[i])
-        .ok_or_else(|| a.fault(FaultKind::BackendFailure, place(Input, CURRENT), "identity"))
+// No row for a name that the forms refuse. The control of the grouping has one, to vary the family alone
+// (´tab:pnfirst:controls´).
+pub(super) fn row_for(a: &mut Account, act: &Act) -> Result<Option<&'static Family>, Fault> {
+    Ok(lookup(a, &act.family)?.map(|i| &TABLE[i]))
 }
 
-// Which rows the clips name.
-type Listed = [bool; TABLE.len()];
+// The row of an act that has passed the forms.
+pub(super) fn family(a: &mut Account, act: &Act) -> Result<&'static Family, Fault> {
+    row_for(a, act)?.ok_or_else(|| a.fault(FaultKind::BackendFailure, place(Input, CURRENT), "identity"))
+}
+
+// Which rows the clips name, and whether anything named needs them all. An act, a mass or a coordinate of another family is
+// enough for that (´dec:pnacts:declared´).
+struct Listed {
+    clips: [bool; TABLE.len()],
+    all: bool,
+}
 
 struct Declaration<'a> {
     rep: &'a Representation,
@@ -231,13 +249,13 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>
         per_act: Quantity::AmountPerAct(account.keep(&causes.frame.unit)?),
     };
     let maps = kinds_and_duplicates(account, causes, &quantities)?;
-    forms(account, causes)?;
-    let families = declarations(account, causes, maps.families.rows())?;
+    let all = forms(account, causes)?;
+    let families = declarations(account, causes, maps.families.rows(), all)?;
     act_coordinates(account, causes)?;
 
     subject_and_spelling(account, causes, &quantities)?;
     act_coverage(account, &maps)?;
-    profile_coverage(account, &causes.standing, families, &maps)?;
+    profile_coverage(account, &causes.standing, &families, &maps)?;
     let subject = bounds_and_identities(account, causes, maps, quantities)?;
     supported(account, &subject)?;
     Ok(subject)
@@ -501,7 +519,7 @@ fn endpoint_kind(a: &mut Account, c: &Causes, leaf: &Leaf<'_>, tag: u8, key: &Ke
     if !a.equal(&[act.family.tag], &[Key::DECLARATION])? {
         return Ok(None);
     }
-    let Some(row) = lookup(a, &act.family)?.filter(|i| *i < BASIC).map(|i| &TABLE[i]) else {
+    let Some(row) = row_for(a, act)? else {
         return Ok(None);
     };
     let kind = if tag == Key::ACTOR {
@@ -620,7 +638,8 @@ fn inner_maps(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), F
 }
 
 // Lists that have to be empty, then family, completion and roles of each act (´tab:pnfirst:priority´), step 3.
-fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
+// The answer says whether an act needs every family declared (´dec:pnacts:declared´).
+fn forms(a: &mut Account, c: &Causes) -> Result<bool, Fault> {
     let e = &c.entering;
     for (field, key) in [
         ("Frame.overrides", c.frame.overrides.first().map(|r| &r.name)),
@@ -635,10 +654,12 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
             return Err(key_stop(a, at(place(Input, field), 0), "form", key)?);
         }
     }
+    let mut all = false;
     for (prior, i, act) in catalogue(c) {
         a.visit()?;
         let loc = at(place(Input, act_field!(prior, "family")), i);
         let index = declared(a, &act.family, loc)?;
+        all |= index >= BASIC;
         if let Completion::Incomplete(_) = &act.completion {
             let fault = a.fault(
                 FaultKind::Unsupported,
@@ -660,11 +681,11 @@ fn forms(a: &mut Account, c: &Causes) -> Result<(), Fault> {
             }
         }
     }
-    Ok(())
+    Ok(all)
 }
 
 /// Resolve every name and relation before reporting the first gap.
-fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, &Key)]) -> Result<Listed, Fault> {
+fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, &Key)], all: bool) -> Result<Listed, Fault> {
     const RULES: [(&[u8], Relation, &str); 5] = [
         (b"deadband", Relation::LessEqual, "Controller.rules[deadband]"),
         (b"absolute-cap", Relation::LessEqual, "Controller.rules[absolute-cap]"),
@@ -694,14 +715,18 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         let operand = Operand::Granularity(account.keep(&frame.granularity)?);
         return Err(show(account, fault, None, Shown::One(operand))?);
     }
-    let mut families = [false; TABLE.len()];
+    let mut families = Listed {
+        clips: [false; TABLE.len()],
+        all,
+    };
     for &(index, key) in family_order {
         account.visit()?;
         let location = at(place(Input, "Profile.clips"), index);
         let row = declared(account, key, location)?;
-        families[row] = true;
+        families.clips[row] = true;
+        families.all |= row >= BASIC;
     }
-    let coordinate_gap = profile_names(account, profile, &families)?;
+    let coordinate_gap = profile_names(account, profile, &mut families)?;
     for Declaration {
         rep,
         root,
@@ -753,7 +778,7 @@ fn related(account: &mut Account, actual: &Relation, expected: &Relation, locati
 // A declared coordinate too many, or without a row the place of a missing one.
 type Gap<'a> = (Place, Option<&'a Coordinate>);
 
-fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &Listed) -> Result<Option<Gap<'a>>, Fault> {
+fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &mut Listed) -> Result<Option<Gap<'a>>, Fault> {
     for (index, parameter) in profile.parameters.iter().enumerate() {
         account.visit()?;
         let location = at(place(Input, "Profile.parameters"), index);
@@ -762,7 +787,7 @@ fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &Liste
     for (index, mass) in profile.masses.iter().enumerate() {
         account.visit()?;
         let location = at(place(Input, "Profile.masses"), index);
-        declared(account, &mass.family, location)?;
+        listed.all |= declared(account, &mass.family, location)? >= BASIC;
     }
     let mut seen = [[false; 2]; TABLE.len()];
     let mut extra = None;
@@ -770,6 +795,7 @@ fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &Liste
         account.visit()?;
         let location = at(place(Input, "Profile.clips.coordinates"), index);
         let i = declared(account, &coordinate.family, location)?;
+        listed.all |= i >= BASIC;
         if let Some(column) = TABLE[i].column(account, &coordinate.name)? {
             seen[i][column] = true;
         } else {
@@ -780,7 +806,7 @@ fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &Liste
         return Ok(Some((location, Some(row))));
     }
     for (i, row) in TABLE.iter().enumerate() {
-        if listed[i] {
+        if listed.clips[i] {
             for (&field, present) in row.gaps.iter().zip(seen[i]) {
                 if !present {
                     return Ok(Some((place(Input, field), None)));
@@ -791,11 +817,11 @@ fn profile_names<'a>(account: &mut Account, profile: &'a Profile, listed: &Liste
     Ok(None)
 }
 
-// The row of a family. Only the first two are admitted so far.
+// The row of a family, or the refusal of its name.
 fn declared(a: &mut Account, key: &Key, location: Place) -> Result<usize, Fault> {
     match lookup(a, key)? {
-        Some(i) if i < BASIC => Ok(i),
-        _ => Err(key_stop(a, location, "name", key)?),
+        Some(i) => Ok(i),
+        None => Err(key_stop(a, location, "name", key)?),
     }
 }
 
@@ -827,8 +853,6 @@ fn ruled<const N: usize>(
         .zip(found)
         .find_map(|((_, _, field), present)| (!present).then_some(*field)))
 }
-
-pub(super) const NAMES: [&str; 2] = [TABLE[1].names[0], TABLE[1].names[1]];
 
 // The duplicate pass has already made each name unique (´tab:pnfirst:places´).
 fn act_coordinates(a: &mut Account, causes: &Causes) -> Result<(), Fault> {
@@ -1016,8 +1040,9 @@ fn exactly_authors<T>(
     Ok(())
 }
 
-fn profile_coverage(account: &mut Account, profile: &Profile, families: Listed, maps: &Maps<'_>) -> Result<(), Fault> {
-    for (row, present) in TABLE.iter().zip(families).take(BASIC) {
+fn profile_coverage(account: &mut Account, profile: &Profile, families: &Listed, maps: &Maps<'_>) -> Result<(), Fault> {
+    let count = if families.all { TABLE.len() } else { BASIC };
+    for (row, present) in TABLE.iter().zip(families.clips).take(count) {
         if !present {
             return Err(account.fault(FaultKind::InvalidRequest, place(Input, row.clip), "missing"));
         }
