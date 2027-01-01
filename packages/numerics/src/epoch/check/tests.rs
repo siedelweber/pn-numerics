@@ -935,7 +935,7 @@ fn whole_binding() {
         let mut other = left.clone();
         match part {
             0 => other.author.bytes.push(1),
-            1 => other.family.bytes.push(1),
+            1 => other.family = key(Key::DECLARATION, "Publish"),
             2 => other.source.bytes.push(1),
             3 => other.target.bytes.push(1),
             4 => other.incidence[0].role.bytes.push(1),

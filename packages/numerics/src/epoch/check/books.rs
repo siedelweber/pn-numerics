@@ -240,14 +240,16 @@ pub(super) struct Member<'a> {
 // The acts of one cell in the order of their identities across both lists.
 type Run<'a> = Vec<Member<'a>>;
 
-// A Registration has no parallel partners. The identity orders a run without splitting it (´alg:pnfirst:cells´).
+// Only acts of a shared family have parallel partners. The identity orders a run without splitting it
+// (´alg:pnfirst:cells´).
 pub(super) fn runs<'a>(account: &mut Account, prior: &'a [Act], current: &'a [Act]) -> Checked<Vec<Run<'a>>> {
     let place = field("Entering.current");
     let mut acts = keep_list(account, prior.len() + current.len())?;
     for (prior, list) in [(true, prior), (false, current)] {
         for (row, act) in list.iter().enumerate() {
             account.visit()?;
-            if act.incidence.len() != 1 {
+            let family = acts::listed(account, &act.family, place)?;
+            if act.incidence.len() != 1 + usize::from(family.last.is_some()) {
                 return Err(mistake(account, place));
             }
             acts.push(Member { prior, row, act });
@@ -260,7 +262,7 @@ pub(super) fn runs<'a>(account: &mut Account, prior: &'a [Act], current: &'a [Ac
     while let Some(&(_, first)) = rest.first() {
         account.visit()?;
         let mut size = 1;
-        if account.equal(&first.act.family.bytes, b"Opinion")? {
+        if acts::listed(account, &first.act.family, place)?.shared {
             for (_, next) in &rest[1..] {
                 account.visit()?;
                 if !ordering::compare_cell(account, index.group(first), index.group(next))?.is_eq() {
@@ -279,7 +281,7 @@ pub(super) fn runs<'a>(account: &mut Account, prior: &'a [Act], current: &'a [Ac
 
 // Accumulate both signed sums before either clip. The position for a failed addition belongs to the supplied act,
 // even when its neighbours in the index came from the other list or the other end of its own (´alg:pnfirst:cells´).
-fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>]) -> Checked<(Vec<Named>, bool)> {
+fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>], names: &[&'static str]) -> Checked<(Vec<Named>, bool)> {
     let place = field("Entering.current.mandatory");
     let mut totals = [literal(account, place, "0")?, literal(account, place, "0")?];
     for &Member { prior, row: offset, act } in members {
@@ -288,12 +290,12 @@ fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>]) -> Che
         let [a, b] = act.mandatory.as_slice() else {
             return Err(mistake(account, here));
         };
-        let pair = if account.equal(&a.name.bytes, b"polarity")? {
+        let pair = if account.equal(&a.name.bytes, names[0].as_bytes())? {
             [a, b]
         } else {
             [b, a]
         };
-        for ((total, row), name) in totals.iter_mut().zip(pair).zip(acts::NAMES) {
+        for ((total, row), name) in totals.iter_mut().zip(pair).zip(names.iter().copied()) {
             let term = number(account, here, &row.value)?;
             *total = verifier::sum(here, total, &term, account).map_err(|f| calculation(account, f, "add", name, None))?;
         }
@@ -303,7 +305,7 @@ fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>]) -> Che
     let zero = literal(account, place, "0")?;
     let mut positive = true;
     let mut coordinates = keep_list(account, 2)?;
-    for (name, sum) in acts::NAMES.into_iter().zip(totals) {
+    for (name, sum) in names.iter().copied().zip(totals) {
         let clipped = if verifier::order(place, &sum, &low, account)?.is_lt() {
             literal(account, place, "-1")?
         } else if verifier::order(place, &sum, &high, account)?.is_gt() {
@@ -320,7 +322,31 @@ fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>]) -> Che
     Ok((coordinates, positive))
 }
 
-// Direction belongs to the cell, even when the author emits nothing (´alg:pnfirst:recipient´).
+// The numbers of a single act by name, in the order of the table and dated now even if the act is an earlier one
+// (´alg:pnacts:recipient´). Their spelling has passed and nothing is added, so nrz has no part in this.
+fn own(account: &mut Account, units: &Units<'_>, act: &Act, names: &[&str]) -> Checked<Vec<Named>> {
+    let mut coordinates = keep_list(account, names.len())?;
+    for name in names {
+        let mut found = None;
+        for row in &act.mandatory {
+            account.visit()?;
+            if account.equal(&row.name.bytes, name.as_bytes())? {
+                found = Some(row);
+                break;
+            }
+        }
+        let row = found.ok_or_else(|| mistake(account, field("Entering.current.mandatory")))?;
+        let number = account.keep(&row.value.number)?;
+        coordinates.push(Named {
+            name: account.keep(&row.name)?,
+            value: account.value(&Quantity::Ratio, units.boundary, units.boundary, number)?,
+        });
+    }
+    Ok(coordinates)
+}
+
+// Direction belongs to the cell, even when the author emits nothing (´alg:pnfirst:recipient´). Only a shared family can
+// reach somebody else (´alg:pnacts:recipient´).
 fn cell(account: &mut Account, units: &Units<'_>, profiles: &super::Index<'_, Anchor>, members: &[Member<'_>]) -> Checked<Cell> {
     let first = members[0].act;
     let mut ids = keep_list(account, members.len())?;
@@ -328,10 +354,11 @@ fn cell(account: &mut Account, units: &Units<'_>, profiles: &super::Index<'_, An
         account.visit()?;
         ids.push(account.keep(&act.identity)?);
     }
-    let (coordinates, positive) = if account.equal(&first.family.bytes, b"Opinion")? {
-        fold(account, units, members)?
+    let row = acts::listed(account, &first.family, field("Entering.current.family"))?;
+    let (coordinates, positive) = if row.shared {
+        fold(account, units, members, row.names)?
     } else {
-        (Vec::new(), false)
+        (own(account, units, first, row.names)?, false)
     };
     let mut recipient = &first.author;
     if positive && let Some((_, anchor)) = profiles.find(account, (&first.target, None))? {

@@ -19,6 +19,7 @@ use super::{
         Witness,
     },
 };
+use acts::FAMILIES;
 use copy::{Copied, within};
 
 mod acts;
@@ -465,7 +466,6 @@ fn unrepeated<'a, T>(
 
 /// Expected where an act may end at any of the eight kinds of nodes (´conv:pnacts:node´). No known Key has this tag.
 const ANY_NODE: u8 = u8::MAX;
-const FAMILIES: &[&str] = &["Registration", "Opinion"];
 
 enum Expectation<'a> {
     Free,
@@ -707,7 +707,7 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
                     };
                     // Only a listed family fixes these kinds, and a name is listed as a declaration (´tab:pnfirst:priority´).
                     if act.family.tag == Key::DECLARATION
-                        && let Some(row) = acts::family(account, acts::FIRST, &act.family)?
+                        && let Some(row) = acts::family(account, acts::TABLE, &act.family)?
                     {
                         let expected = match *tag {
                             Key::ACTOR => Some(Key::ACTOR),

@@ -39,6 +39,8 @@ macro_rules! families {
             mass: concat!("Profile.masses[", $name, "]"),
             coordinates: &[$(concat!("Profile.clips[", $name, "].coordinates[", $column, "]")),*],
         }),*];
+
+        pub(super) const FAMILIES: &[&str] = &[$($name),*];
     };
 }
 
@@ -62,8 +64,7 @@ families! {
     "De-invite", Key::CHAT, Some(Key::PROFILE), false, [];
 }
 
-/// The two that a Profile may declare alone (´dec:pnacts:declared´). The entry lets in only these until the whole path of
-/// the others passes (´tab:pnacts:pieces´).
+/// The two that a Profile may declare alone (´dec:pnacts:declared´).
 pub(super) const FIRST: &[Family] = TABLE.split_at(2).0;
 
 /// The row with this name. Each row that is read costs a visit and a comparison (´tab:pnfirst:charges´).
@@ -238,7 +239,7 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
     for (prior, list) in [(true, &causes.entering.prior), (false, &causes.entering.current)] {
         for (index, act) in list.iter().enumerate() {
             account.visit()?;
-            let Some(row) = family(account, FIRST, &act.family)? else {
+            let Some(row) = family(account, TABLE, &act.family)? else {
                 let place = at(field(path(prior, "Entering.current.family")), index);
                 return one(account, place, "name", FindingState::Unresolved, &act.family);
             };
@@ -587,9 +588,6 @@ fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Compar
 }
 
 const REQUIRED: &str = "Entering.current.mandatory";
-
-// An Opinion has these two coordinates and a Registration none, in the Profile as in an act (´tab:pnfirst:places´).
-pub(super) const NAMES: [&str; 2] = ["polarity", "reaction"];
 
 pub(super) fn has(account: &mut Account, names: &[&str], name: &Key) -> Checked<bool> {
     for own in names {
