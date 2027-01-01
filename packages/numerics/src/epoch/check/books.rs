@@ -156,38 +156,56 @@ fn accumulate(account: &mut Account, total: &mut Columns, row: &AuthorColumns) -
 fn columns(
     account: &mut Account,
     causes: &Causes,
-    place: Place,
-    author: &super::super::values::Completed,
+    supplied: (usize, &super::super::values::Completed),
     price: &Value,
     paid: Number,
-    size: usize,
+    sizes: (usize, usize),
+    carried: Option<&super::super::values::PriorAmounts>,
 ) -> Checked<Columns> {
+    let (index, author) = supplied;
+    let place = at(field("Entering.F"), index);
     let unit = Units {
         amount: Quantity::Amount(account.keep(&causes.frame.unit)?),
         boundary: &causes.frame.current,
     };
+    let (old, size) = sizes;
     let count = unit.count(account, place, size)?;
     let n = number(account, place, &count)?;
     let p = number(account, place, price)?;
-    let debit = verifier::product(place, &n, &p, account).map_err(|f| calculation(account, f, "multiply", "debit", None))?;
+    let charge = verifier::product(place, &n, &p, account).map_err(|f| calculation(account, f, "multiply", "debit", None))?;
     let gross = number(account, place, &author.amount)?;
-    let balance =
-        verifier::difference(place, &gross, &debit, account).map_err(|f| calculation(account, f, "subtract", "balance", None))?;
-    let alternative =
-        verifier::difference(place, &gross, &paid, account).map_err(|f| calculation(account, f, "subtract", "balance", None))?;
+    let mut columns = zero_columns(account, &causes.frame)?;
+    if let Some(row) = carried {
+        columns.prior_gross = account.keep(&row.gross)?;
+        columns.prior_debit = account.keep(&row.debit)?;
+        columns.prior_count = unit.count(account, place, old)?;
+    }
+    let g = number(account, place, &columns.prior_gross)?;
+    let d = number(account, place, &columns.prior_debit)?;
+    let subtract = |a: &mut Account, x: &Number, y: &Number, name| {
+        verifier::difference(place, x, y, a).map_err(|f| calculation(a, f, "subtract", name, None))
+    };
+    let residual = subtract(account, &g, &d, "residual")?;
+    let increment = subtract(account, &gross, &g, "increment")?;
+    let debit = verifier::sum(place, &d, &charge, account).map_err(|f| calculation(account, f, "add", "debit", None))?;
+    let balance = subtract(account, &gross, &debit, "balance")?;
+    // Reconcile independently against the sum of the individual charges (´alg:pnfirst:books´).
+    let available =
+        verifier::sum(place, &residual, &increment, account).map_err(|f| calculation(account, f, "add", "balance", None))?;
+    let alternative = subtract(account, &available, &paid, "balance")?;
     if !verifier::order(place, &balance, &alternative, account)?.is_eq() {
         let expected = Operand::Number(alternative.into_fraction());
         let actual = Operand::Number(balance.into_fraction());
         return Err(disagreement(account, place, expected, actual));
     }
-    let mut columns = zero_columns(account, &causes.frame)?;
     columns.gross = account.keep(&author.amount)?;
-    columns.increment = account.keep(&author.amount)?;
+    columns.residual = unit.amount(account, residual)?;
+    columns.increment = unit.amount(account, increment)?;
     columns.charge = unit.amount(account, paid)?;
     columns.debit = unit.amount(account, debit)?;
     columns.balance = unit.amount(account, balance)?;
-    columns.added = account.keep(&count)?;
-    columns.count = count;
+    columns.added = count;
+    columns.count = unit.count(account, place, old + size)?;
     Ok(columns)
 }
 
@@ -210,26 +228,38 @@ fn binding(act: &Act) -> (CellKey<'_>, &Key) {
     )
 }
 
-// The acts of one cell in the order of their identities, each with its position in the supplied list.
-type Run<'a> = Vec<(usize, &'a Act)>;
+// An act with its list and its position there, because a row alone no longer names it (´alg:pnsecond:cells´).
+#[derive(Clone, Copy)]
+pub(super) struct Member<'a> {
+    pub(super) prior: bool,
+    pub(super) row: usize,
+    pub(super) act: &'a Act,
+}
+
+// The acts of one cell in the order of their identities across both lists.
+type Run<'a> = Vec<Member<'a>>;
 
 // A Registration has no parallel partners. The identity orders a run without splitting it (´alg:pnfirst:cells´).
-pub(super) fn runs<'a>(account: &mut Account, acts: &'a [Act]) -> Checked<Vec<Run<'a>>> {
+pub(super) fn runs<'a>(account: &mut Account, prior: &'a [Act], current: &'a [Act]) -> Checked<Vec<Run<'a>>> {
     let place = field("Entering.current");
-    for act in acts {
-        account.visit()?;
-        if act.incidence.len() != 1 {
-            return Err(mistake(account, place));
+    let mut acts = keep_list(account, prior.len() + current.len())?;
+    for (prior, list) in [(true, prior), (false, current)] {
+        for (row, act) in list.iter().enumerate() {
+            account.visit()?;
+            if act.incidence.len() != 1 {
+                return Err(mistake(account, place));
+            }
+            acts.push(Member { prior, row, act });
         }
     }
-    let index: CellIndex<'_, Act> = ordering::cells(account, acts, binding)?;
+    let index: CellIndex<'_, Member<'_>> = ordering::cells(account, &acts, |member| binding(member.act))?;
     let mut rest = index.rows();
     // No more runs than acts.
     let mut groups = keep_list(account, acts.len())?;
     while let Some(&(_, first)) = rest.first() {
         account.visit()?;
         let mut size = 1;
-        if account.equal(&first.family.bytes, b"Opinion")? {
+        if account.equal(&first.act.family.bytes, b"Opinion")? {
             for (_, next) in &rest[1..] {
                 account.visit()?;
                 if !ordering::compare_cell(account, index.group(first), index.group(next))?.is_eq() {
@@ -239,7 +269,7 @@ pub(super) fn runs<'a>(account: &mut Account, acts: &'a [Act]) -> Checked<Vec<Ru
             }
         }
         let mut members = keep_list(account, size)?;
-        members.extend_from_slice(&rest[..size]);
+        members.extend(rest[..size].iter().map(|(_, member)| **member));
         groups.push(members);
         rest = &rest[size..];
     }
@@ -247,13 +277,13 @@ pub(super) fn runs<'a>(account: &mut Account, acts: &'a [Act]) -> Checked<Vec<Ru
 }
 
 // Accumulate both signed sums before either clip. The position for a failed addition belongs to the supplied act,
-// even when its neighbours in the index came from the other end of the list (´alg:pnfirst:cells´).
-fn fold(account: &mut Account, units: &Units<'_>, members: &[(usize, &Act)]) -> Checked<(Vec<Named>, bool)> {
+// even when its neighbours in the index came from the other list or the other end of its own (´alg:pnfirst:cells´).
+fn fold(account: &mut Account, units: &Units<'_>, members: &[Member<'_>]) -> Checked<(Vec<Named>, bool)> {
     let place = field("Entering.current.mandatory");
     let mut totals = [literal(account, place, "0")?, literal(account, place, "0")?];
-    for &(offset, act) in members {
+    for &Member { prior, row: offset, act } in members {
         account.visit()?;
-        let here = at(place, offset);
+        let here = at(if prior { field("Entering.prior.mandatory") } else { place }, offset);
         let [a, b] = act.mandatory.as_slice() else {
             return Err(mistake(account, here));
         };
@@ -290,15 +320,10 @@ fn fold(account: &mut Account, units: &Units<'_>, members: &[(usize, &Act)]) -> 
 }
 
 // Direction belongs to the cell, even when the author emits nothing (´alg:pnfirst:recipient´).
-fn cell(
-    account: &mut Account,
-    units: &Units<'_>,
-    profiles: &super::Index<'_, Anchor>,
-    members: &[(usize, &Act)],
-) -> Checked<Cell> {
-    let first = members[0].1;
+fn cell(account: &mut Account, units: &Units<'_>, profiles: &super::Index<'_, Anchor>, members: &[Member<'_>]) -> Checked<Cell> {
+    let first = members[0].act;
     let mut ids = keep_list(account, members.len())?;
-    for (_, act) in members {
+    for Member { act, .. } in members {
         account.visit()?;
         ids.push(account.keep(&act.identity)?);
     }
@@ -416,7 +441,7 @@ pub(super) fn supplied(source: &Source, cells: &[Cell]) -> Column {
 // would require a second grouping. Stops in this shared pass have no personal subject (´dec:pnfirst:hop´).
 pub(super) fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(usize, usize)>> {
     let actors = sorted(account, columns, |column| (&column.source.actor, None))?;
-    // Runs partition the supplied acts, so the sum fits the length of their list.
+    // Runs partition the acts of both lists, so the sum fits the room that their members had together.
     let mut count = 0;
     for column in columns {
         account.visit()?;
@@ -518,6 +543,8 @@ impl Check {
         // Preserve act order in the answer. Reuse a second order for each writer’s charges and stamps.
         let grouped = sorted(account, &ledger.acts, |row| (&row.author, Some(&row.act)))?;
         let mut groups = keep_list(account, authors.len())?;
+        let history = sorted(account, &causes.entering.prior, |act| (&act.author, None))?;
+        let mut earlier = history.rows();
         let mut rest = grouped.rows();
         for &(index, author) in authors {
             let place = at(field("Entering.F"), index);
@@ -547,7 +574,18 @@ impl Check {
                     verifier::sum(place, &paid, &amount, account).map_err(|f| calculation(account, f, "add", "charge", None))?;
             }
             groups.push(group);
-            let columns = columns(account, causes, place, author, &price, paid, size)?;
+            // D already holds the charges of the earlier acts, so only their number counts (´alg:pnsecond:books´).
+            let mut old = 0;
+            while let Some((_, act)) = earlier.first() {
+                account.visit()?;
+                if !account.same(&author.actor, &act.author)? {
+                    break;
+                }
+                earlier = &earlier[1..];
+                old += 1;
+            }
+            let carried = maps.amounts.find(account, (&author.actor, None))?.map(|(_, row)| row);
+            let columns = columns(account, causes, (index, author), &price, paid, (old, size), carried)?;
             let row = AuthorColumns {
                 actor: account.keep(&author.actor)?,
                 columns,
@@ -560,6 +598,10 @@ impl Check {
             };
             self.detail(place, detail);
             ledger.authors.push(row);
+        }
+        // An act that met no author would stop the count for everybody after it (´alg:pnsecond:books´).
+        if !earlier.is_empty() {
+            return Err(mistake(&self.account, field("Entering.prior")));
         }
         if authors.is_empty() {
             self.vacuous(epoch("Epoch.Ledger"), "no authors")?;
@@ -593,7 +635,8 @@ impl Check {
         Ok(())
     }
 
-    // The cell index points into the supplied list. The groups of charges instead index the ledger (´alg:pnfirst:cells´).
+    // Each member of a cell names its own list and row. The groups of charges instead index the ledger
+    // (´alg:pnsecond:cells´).
     pub(super) fn allocation(&mut self, causes: &Causes, books: &Books) -> Checked<(Vec<Value>, Option<Number>)> {
         let authors = &books.ledger.authors;
         self.begin(Part::Allocation, authors.len() + 1)?;
@@ -606,9 +649,9 @@ impl Check {
         let mut rest = columns.iter_mut();
         let mut current = rest.next();
         let profiles = sorted(account, &causes.frame.anchors, |row| (&row.profile, None))?;
-        for members in runs(account, &causes.entering.current)? {
+        for members in runs(account, &causes.entering.prior, &causes.entering.current)? {
             account.visit()?;
-            let act = members[0].1;
+            let act = members[0].act;
             while let Some(column) = &current {
                 account.visit()?;
                 if account.same(&column.source.actor, &act.author)? {
@@ -643,7 +686,7 @@ impl Check {
     pub(super) fn freeze(&mut self, causes: &Causes, books: &Books, units: &Units<'_>) -> Checked<Vec<Column>> {
         let authors = &books.ledger.authors;
         let mut columns = keep_list(&mut self.account, authors.len())?;
-        for ((row, &offset), group) in authors.iter().zip(&books.offsets).zip(&books.groups) {
+        for (row, &offset) in authors.iter().zip(&books.offsets) {
             self.person(&row.actor)?;
             let account = &mut self.account;
             account.visit()?;
@@ -676,7 +719,9 @@ impl Check {
                 emission: units.ratio(account, emission)?,
             };
             // An act forms at most one cell.
-            let cells = keep_list(account, group.len())?;
+            let acts = verifier::natural(place, &row.columns.count, account)?;
+            let acts = usize::try_from(acts).map_err(|_| mistake(account, place))?;
+            let cells = keep_list(account, acts)?;
             columns.push(Column {
                 source,
                 cells,

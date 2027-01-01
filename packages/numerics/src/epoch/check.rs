@@ -1735,7 +1735,7 @@ impl Check {
             return Err(mistake(a, epoch("Epoch.trial")));
         }
         let mut actors = keep_list(a, rows.len())?;
-        let mut cells = keep_list(a, ledger.acts.len())?;
+        let mut cells = keep_list(a, causes.entering.prior.len() + ledger.acts.len())?;
         let mut masses = keep_list(a, rows.len())?;
         let mut hulls = keep_list(a, rows.len())?;
         let mut images = keep_list(a, rows.len())?;

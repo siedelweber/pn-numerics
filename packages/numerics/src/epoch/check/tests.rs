@@ -918,11 +918,11 @@ fn whole_binding() {
     let mut right = left.clone();
     right.identity = key(Key::ACT, "a");
     let mut groups = |x, y| {
-        runs(&mut check.account, &[x, y])
+        runs(&mut check.account, &[], &[x, y])
             .ok()
             .unwrap()
             .into_iter()
-            .map(|group| group.into_iter().map(|(index, _)| index).collect::<Vec<_>>())
+            .map(|group| group.into_iter().map(|member| member.row).collect::<Vec<_>>())
             .collect::<Vec<_>>()
     };
     assert_eq!(groups(left.clone(), right.clone()), [vec![1], vec![0]]);
@@ -1612,4 +1612,134 @@ fn attempt_paid_first() {
         let (answer, findings, _) = ask(storage - 1);
         assert_eq!((answer, findings), (None, 0), "width {width:?}");
     }
+}
+
+/// Write the separate declarations of (´ex:pnsecond:causes´), including the carried price at the later instant.
+fn taking_back(later: bool) -> Causes {
+    use crate::epoch::{
+        fixtures::value,
+        values::{Completion, Named, PriceForm, PriorAmounts},
+    };
+    let mut c = registrations();
+    for (anchor, act) in c.frame.anchors.iter_mut().zip(&mut c.entering.current) {
+        let name = if anchor.actor == key(Key::ACTOR, "A") { "PA" } else { "PB" };
+        anchor.profile = key(Key::PROFILE, name);
+        act.target = anchor.profile.clone();
+        act.incidence[0].endpoint = anchor.profile.clone();
+    }
+    let now = &c.frame.current;
+    let past = key(Key::BOUNDARY, "t");
+    let money = |n| value(Quantity::Amount(c.frame.unit.clone()), n, now, now);
+    for (row, amount) in c.entering.completed.iter_mut().zip(["80/37", "3/37"]) {
+        row.amount = money(amount);
+    }
+    let mut opinion = c.entering.current[0].clone();
+    opinion.family = key(Key::DECLARATION, "Opinion");
+    opinion.target = c.frame.anchors[1].profile.clone();
+    opinion.incidence[0].endpoint = opinion.target.clone();
+    for (identity, sign) in [("c", "1"), ("d", "-1")] {
+        opinion.identity = key(Key::ACT, identity);
+        opinion.mandatory = ["polarity", "reaction"]
+            .map(|name| Named {
+                name: key(Key::DECLARATION, name),
+                value: ratio(sign, now),
+            })
+            .into();
+        if identity == "c" || later {
+            c.entering.current.push(opinion.clone());
+        }
+    }
+    if later {
+        c.entering.prior = c.entering.current.drain(..3).collect();
+        for act in &mut c.entering.prior {
+            act.completion = Completion::Complete(past.clone());
+            for row in &mut act.mandatory {
+                row.value.vintage = past.clone();
+            }
+        }
+        for (row, amount) in c.entering.completed.iter().zip(["6/37", "3/37"]) {
+            c.entering.prior_amounts.push(PriorAmounts {
+                actor: row.actor.clone(),
+                gross: row.amount.clone(),
+                debit: money(amount),
+            });
+        }
+        c.present.wall = ratio("33/370", now);
+        c.present.price = PriceForm::Supplied(value(Quantity::AmountPerAct(c.frame.unit.clone()), "33/370", now, now));
+    }
+    c
+}
+
+/// Claim: The cell keeps both supplied positions even with counts and order opposed (´alg:pnsecond:cells´).
+/// Evidence: With the newer act first by identity and both at offset zero, erasing the list label gives the
+/// same address twice. Splitting at the catalogue boundary instead leaves only singleton groups.
+/// ´claim:pnsecond:one-run´
+/// ´test:unit:one-run´
+#[test]
+fn one_run() {
+    let mut c = taking_back(true);
+    c.entering.prior.reverse();
+    c.entering.current[0].identity = key(Key::ACT, "0");
+    let mut check = Check::new(AMPLE);
+    let groups = runs(&mut check.account, &c.entering.prior, &c.entering.current).ok().unwrap();
+    assert_eq!(groups.len(), 3);
+    let pair = groups.iter().find(|run| run.len() == 2).unwrap();
+    assert_eq!((pair[0].prior, pair[0].row), (false, 0));
+    assert_eq!((pair[1].prior, pair[1].row), (true, 0));
+    assert_eq!(pair[0].act.identity, key(Key::ACT, "0"));
+    assert_eq!(pair[1].act.identity, key(Key::ACT, "c"));
+}
+
+/// Claim: An old Opinion reaches a person who registers only now (´alg:pnsecond:cells´), (´tab:pnsecond:variants´).
+/// Evidence: The Registration of A stands in the current list alone and c in the prior one. Looking for the recipient
+/// among the earlier Registrations keeps c with B and leaves no width.
+/// ´claim:pnsecond:late-registration´
+/// ´test:unit:late-registration´
+#[test]
+fn late_registration() {
+    let mut causes = taking_back(true);
+    let mut registration = causes.entering.prior.remove(1);
+    registration.completion = causes.entering.current[0].completion.clone();
+    causes.entering.current = vec![registration];
+    causes.entering.prior_amounts.pop();
+    let super::PriceForm::Supplied(price) = &mut causes.present.price else {
+        unreachable!()
+    };
+    price.number.0 = "3/37".into();
+    let (mut check, books, _) = prepared(&causes);
+    let [a, b] = books.ledger.authors.as_slice() else {
+        panic!("expected both persons");
+    };
+    assert_eq!([&a.columns.prior_count.number.0, &a.columns.added.number.0], ["0", "1"]);
+    assert_eq!([&b.columns.prior_count.number.0, &b.columns.added.number.0], ["2", "0"]);
+    let (_, width) = check.allocation(&causes, &books).ok().unwrap();
+    assert_eq!(width.as_ref().map(super::Number::text), Some("1"));
+    let mut cells = check.findings.iter().filter_map(|finding| match &finding.detail {
+        Some(Detail::Allocation(cells, ..)) => Some(cells),
+        _ => None,
+    });
+    let c = key(Key::ACT, "c");
+    let old = cells.find_map(|cells| cells.iter().find(|cell| cell.acts[0] == c));
+    assert_eq!(old.unwrap().recipient, key(Key::ACTOR, "A"));
+}
+
+/// Claim: An earlier act without its author ends the ledger instead of losing the count (´alg:pnsecond:books´).
+/// Evidence: The books run without the coverage that precedes them. The act of A comes first and would hide both acts
+/// of B, whose balance passes all the same.
+/// ´claim:pnsecond:lost-history´
+/// ´test:unit:lost-history´
+#[test]
+fn lost_history() {
+    let mut causes = taking_back(true);
+    causes.entering.completed.remove(1);
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    check.account.phase(super::Phase::Verification);
+    let maps = Maps::index(&mut check.account, &causes).ok().unwrap();
+    let Err(stop) = check.books(&causes, &maps) else {
+        panic!("the earlier acts of B were lost");
+    };
+    assert_eq!(stop.fault.place.field, "Entering.prior");
+    assert_eq!(stop.fault.predicate, "identity");
+    assert_eq!(check.findings.last().unwrap().subject, Some(key(Key::ACTOR, "B")));
 }
