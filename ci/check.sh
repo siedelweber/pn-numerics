@@ -260,6 +260,7 @@ if [[ $selection == full ]]; then
     step check-no-default cargo check --workspace --all-targets --no-default-features --offline --locked --profile gate
     step tests-no-default cargo test --workspace --no-default-features --offline --locked --profile gate --no-fail-fast
     step doctests cargo test --workspace --doc --offline --locked --profile gate
+    step documentation cargo doc -p pn-numerics --no-deps --offline --locked --profile gate
     step labels "$LINTER_BIN" check --root .
     step markdown "$LINTER_BIN" fmt --check .
     step licence cargo deny --config deny.toml --workspace --all-features --frozen check licenses sources
