@@ -163,7 +163,8 @@ impl Pending {
             return Ok(());
         }
         account.visit()?;
-        if key.tag != expected {
+        let any = expected == ANY_NODE && matches!(key.tag, Key::PROFILE | Key::ITEM | Key::CHAT..=Key::CONTENT);
+        if key.tag != expected && !any {
             return one(account, place, "kind", FindingState::Defective, key);
         }
         Ok(())
@@ -462,6 +463,8 @@ fn unrepeated<'a, T>(
     Ok(())
 }
 
+/// Expected where an act may end at any of the eight kinds of nodes (´conv:pnacts:node´). No known Key has this tag.
+const ANY_NODE: u8 = u8::MAX;
 const FAMILIES: &[&str] = &["Registration", "Opinion"];
 
 enum Expectation<'a> {
@@ -702,10 +705,13 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
                         return Err(mistake(account, place));
                     };
                     // Only a listed family fixes these kinds, and a name is listed as a declaration (´tab:pnfirst:priority´).
-                    let listed = family.tag == Key::DECLARATION
-                        && (account.equal(&family.bytes, b"Registration")? || account.equal(&family.bytes, b"Opinion")?);
-                    if listed {
-                        pending.kind(account, place, key, *tag)?;
+                    if family.tag == Key::DECLARATION {
+                        let node = if *tag == Key::PROFILE { ANY_NODE } else { *tag };
+                        if account.equal(&family.bytes, b"Registration")? {
+                            pending.kind(account, place, key, *tag)?;
+                        } else if account.equal(&family.bytes, b"Opinion")? {
+                            pending.kind(account, place, key, node)?;
+                        }
                     }
                 }
                 Held::Key(key, tag, _) => pending.kind(account, place, key, *tag)?,
