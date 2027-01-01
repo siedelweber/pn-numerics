@@ -281,3 +281,17 @@ pub(in crate::epoch) fn history_books(account: Account, c: &Causes, r: &Record) 
     .map_err(|error| check.stop(error));
     check.account.reply((check.findings, result))
 }
+
+/// Stop at the account before allocation (´ex:pnacts:two´).
+pub(in crate::epoch) fn family_ledger(account: Account, c: &Causes, r: &Record) -> Examined<super::super::values::Ledger> {
+    let mut check = Check {
+        account,
+        ..Check::new(Limits::default())
+    };
+    let result = (|| -> Checked<_> {
+        let maps = check.through_settings(c, r)?;
+        Ok(check.books(c, &maps)?.ledger)
+    })()
+    .map_err(|error| check.stop(error));
+    check.account.reply((check.findings, result))
+}

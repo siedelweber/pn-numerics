@@ -11,7 +11,18 @@ type Line = (&'static str, &'static str, [i32; 11], &'static [i32]);
 // Amounts in 1/370 U. The last row is a separate expectation, including each count.
 #[rustfmt::skip]
 fn lines(id: &str) -> &'static [Line] {
+    let id = match id { "First"=>"Start","Cancel"=>"Return",_=>id };
     match id {
+        "Two" => &[
+            ("A", "a", [0,0,0,0,30,1,30,30,30,0,1], &[30,60,215]),
+            ("B", "bcde", [0,0,0,0,1600,4,120,1600,120,1480,4], &[120,240,860]),
+            ("Total", "", [0,0,0,0,1630,5,150,1630,150,1480,5], &[]),
+        ],
+        "Every" => &[
+            ("A", "acegikmoq", [0,0,0,0,1935,9,270,1935,270,1665,9], &[270,540,1935]),
+            ("B", "bdfhjlnpr", [0,0,0,0,3600,9,270,3600,270,3330,9], &[270,540,1935]),
+            ("Total", "", [0,0,0,0,5535,18,540,5535,540,4995,18], &[]),
+        ],
         "Start" => &[
             ("A", "a", [0,0,0,0,30,1,30,30,30,0,1], &[30, 60, 215]),
             ("B", "bc", [0,0,0,0,800,2,60,800,60,740,2], &[60, 120, 430]),
@@ -126,7 +137,11 @@ fn tested(findings: &[Finding], part: Part) -> Vec<Comparison> {
 }
 
 fn ledger(id: &str, c: &Causes) -> Ledger {
-    let (total, rows) = lines(id).split_last().unwrap();
+    listed(c, lines(id))
+}
+
+pub(super) fn listed(c: &Causes, lines: &[Line]) -> Ledger {
+    let (total, rows) = lines.split_last().unwrap();
     let mut acts = vec![];
     let mut authors = vec![];
     for &(who, letters, row, _) in rows {
@@ -142,6 +157,7 @@ fn ledger(id: &str, c: &Causes) -> Ledger {
             });
         }
     }
+    acts.sort_by_key(|x| x.act.clone());
     Ledger {
         acts,
         authors,
@@ -155,7 +171,10 @@ fn rejected(id: &str) -> bool {
 
 #[rustfmt::skip]
 fn totals(id:&str)->[&'static str;4]{
+    let id = match id { "First"=>"Start","Cancel"=>"Return",_=>id };
     match id {
+        "Two"=>["9585/2042","1917/2042","2240/1021","0"],
+        "Every"=>["27/2","3/4","9/2","0"],
         "Start"=>["402/161","134/161","321/322","1"],
         "Return"|"LateFinish"=>["707/1110","707/1110","76/555","3"],
         "Third"=>["1/2","1/2","0","3"],
@@ -176,7 +195,10 @@ type Traits = (&'static str, [&'static str; 5], &'static str);
 
 #[rustfmt::skip]
 fn rates(id:&str)->&'static [Traits]{
+    let id = match id { "First"=>"Start","Cancel"=>"Return",_=>id };
     match id {
+        "Two" => &[("A",["0","0","0","1","1417/2042"],"-++"),("B",["1","1","1","1","1"],"+++")],
+        "Every" => &[("A",["1/2","1","1/2","1/2","1/2"],"+++"),("B",["1","1","1","1","1"],"+++")],
         "Start"|"Quiet" => &[("A",["0","0","0","1","80/161"],"-+-"),("B",["1","1","1","1","1"],"+++")],
         "Return"|"LateFinish" => &[("A",["0","0","0","0","0"],"---"),("B",["707/1110","1","707/1110","707/1110","707/1110"],"+++")],
         "Third" => &[("A",["1/2","1","1/2","1/2","1/2"],"+++"),("B",["707/1110","1","707/1110","707/1110","707/1110"],"+++")],
@@ -195,7 +217,7 @@ fn rates(id:&str)->&'static [Traits]{
 fn rung(id: &str) -> &'static str {
     match id {
         "Eighth" => "1/8",
-        "Start" | "Late" | "Quiet" => "0",
+        "Two" | "First" | "Start" | "Late" | "Quiet" => "0",
         _ => "1",
     }
 }
@@ -236,7 +258,10 @@ fn require_books(id: &str, c: &Causes, a: &Assessment) {
     assert_eq!(a.ledger, want);
     let [_, _, _, slack] = totals(id);
     assert_eq!(a.slack, count(slack));
-    assert_eq!(a.capacity, test(None, want.total.added.clone(), LessEqual, count("4"), true));
+    assert_eq!(
+        a.capacity,
+        test(None, want.total.added.clone(), LessEqual, c.present.capacity.clone(), true)
+    );
     assert_eq!(
         a.policy,
         test(None, c.present.wall.clone(), LessEqual, c.present.policy.clone(), true)
@@ -270,7 +295,7 @@ fn require_books(id: &str, c: &Causes, a: &Assessment) {
 fn attempts(id: &str, r: &Record, findings: &[Finding], hand: bool) {
     use Verdict::{Fail, Pass};
     let (low, inside) = match id {
-        "Start" | "Late" => (31_427_275_053, 2_059_617_897_882_931),
+        "Two" | "First" | "Start" | "Late" => (31_427_275_053, 2_059_617_897_882_931),
         "Quiet" | "Eighth" => (28_559_032_800, 1_871_644_773_635_519),
         _ => (0, 0),
     };
@@ -308,9 +333,9 @@ fn attempts(id: &str, r: &Record, findings: &[Finding], hand: bool) {
 
 fn schedule(id: &str) -> Schedule {
     let (branch, w) = match id {
-        "Start" | "Late" => ("cap", "33/370"),
+        "Two" | "First" | "Start" | "Late" => ("cap", "33/370"),
         "Quiet" | "Eighth" => ("cap", "363/3700"),
-        "Return" | "LateFinish" | "Fall" | "Trio" => ("floor", "3/37"),
+        "Cancel" | "Return" | "LateFinish" | "Fall" | "Trio" => ("floor", "3/37"),
         _ => ("hold", "3/37"),
     };
     let next = |n| base::value(Quantity::AmountPerAct(name("U")), n, &s(), &s());
@@ -392,11 +417,14 @@ fn solution(id: &str, c: &Causes, a: &Admission) {
     }
     assert_eq!(sol.standing.len(), rates(id).len());
     assert_eq!(a.safety, safety);
+    if id == "Every" {
+        stamps.sort_by_key(|x| x.act.clone());
+    }
     assert_eq!(a.stamps, stamps);
     assert_eq!(a.thresholds, thresholds, "{id} displays");
 
     let [sum, mean, room, _] = totals(id);
-    let open = matches!(id, "Start" | "Late");
+    let open = matches!(id, "Two" | "First" | "Start" | "Late");
     proof(&a.stamp_sum, sum, open);
     proof(&a.headroom, room, open);
     if let Some(got) = &a.mean {
@@ -427,6 +455,9 @@ fn structure(id: &str) -> (Vec<Cell>, Vec<Source>, Vec<Hull>) {
 }
 
 fn expected_cells(id: &str) -> Vec<Cell> {
+    if matches!(id, "Two" | "Every" | "First" | "Cancel") {
+        return super::acts::epochs::expected(id);
+    }
     let mut cells = vec![];
     let home = |letter: &str, person: &str| opinion_cells::cell(person, &[letter], person, None);
     if !matches!(id, "Rest" | "Solo" | "Early") {
@@ -490,7 +521,7 @@ fn delivery(id: &str, c: &Causes) -> Vec<Comparison> {
     let plan = schedule(id);
     let le = |x, y, pass| test(None, q(x), LessEqual, q(y), pass);
     let mut v = match id {
-        "Start" | "Late" => vec![
+        "Two" | "First" | "Start" | "Late" => vec![
             replay::gain("63/740", LessEqual, "16/75", Fail),
             le("3/370", "3/740", false),
             replay::gain("33/370", GreaterEqual, "16/75", Pass),
@@ -514,7 +545,7 @@ fn delivery(id: &str, c: &Causes) -> Vec<Comparison> {
                 gain("363/3700", 362_731_759_565_825, GreaterEqual, Pass),
             ]
         }
-        "Return" | "LateFinish" | "Fall" | "Trio" => vec![
+        "Cancel" | "Return" | "LateFinish" | "Fall" | "Trio" => vec![
             le("627/7400", "3/37", false),
             le("3/37", "693/7400", true),
             le("297/3700", "3/37", true),
@@ -526,9 +557,9 @@ fn delivery(id: &str, c: &Causes) -> Vec<Comparison> {
     v
 }
 
-fn gates(id: &str, c: &Causes, findings: &[Finding]) {
+fn gates(id: &str, c: &Causes, findings: &[Finding], hand: bool) {
     let (wall, policy) = (&c.present.wall, &c.present.policy);
-    let capacity = test(None, ledger(id, c).total.added, LessEqual, count("4"), true);
+    let capacity = test(None, ledger(id, c).total.added, LessEqual, c.present.capacity.clone(), true);
     assert_eq!(tested(findings, Part::Capacity), [capacity]);
     assert_eq!(
         tested(findings, Part::Policy),
@@ -550,14 +581,18 @@ fn gates(id: &str, c: &Causes, findings: &[Finding]) {
         assert_eq!(door.evidence, [Comparison::Empty("no acts")]);
         return;
     }
-    let open = matches!(id, "Start" | "Late");
+    let open = matches!(id, "Two" | "First" | "Start" | "Late");
     for &(who, letters, _, _) in lines(id).iter().filter(|x| !x.1.is_empty()) {
         let f = safe.next().unwrap();
         let [Comparison::Tested(x)] = f.evidence.as_slice() else {
             panic!("{f:?}")
         };
         let rate = rates(id).iter().find(|x| x.0 == who).unwrap().1[4];
-        proof(&x.left, rate, open && who == "A");
+        if hand && who == "A" {
+            assert_eq!(x.left, hand_a(id));
+        } else {
+            proof(&x.left, rate, open && who == "A");
+        }
         assert_eq!(f.subject, Some(actor(who)));
         assert_eq!(f.evidence, [reaches(Some(who), &x.left, &wall.number.0, id != "Between")]);
         if id == "Between" {
@@ -578,11 +613,24 @@ fn gates(id: &str, c: &Causes, findings: &[Finding]) {
     let [Comparison::Tested(d)] = gates.as_slice() else {
         panic!("{gates:?}")
     };
-    proof(&d.left, totals(id)[0], open);
+    if hand {
+        assert_eq!(
+            d.left,
+            if id == "Two" {
+                write::range("469/100", "47/10")
+            } else {
+                write::range("249/100", "5/2")
+            }
+        );
+    } else {
+        proof(&d.left, totals(id)[0], open);
+    }
     let target = match id {
         "Early" => "4/5",
         "Late" => "2/5",
-        "Start" => "3/2",
+        "Two" => "5/2",
+        "Every" => "9",
+        "First" | "Start" => "3/2",
         "Trio" => "1",
         _ => "1/2",
     };
@@ -617,7 +665,7 @@ fn allocation(id: &str, c: &Causes, findings: &[Finding]) {
 }
 
 // The standing of each person, which Check shows before its gates.
-fn people(id: &str, findings: &[Finding]) -> Vec<Standing> {
+fn people(id: &str, findings: &[Finding], hand: bool) -> Vec<Standing> {
     let proofs = findings.iter().filter(|f| f.part == Part::Equilibrium);
     let shown = |f: &Finding| {
         let Some(Detail::Equilibrium(x)) = &f.detail else {
@@ -630,12 +678,33 @@ fn people(id: &str, findings: &[Finding]) -> Vec<Standing> {
     assert_eq!(found.len(), rates(id).len());
     for (person, (who, [_, _, low, high, r], _)) in found.iter().zip(rates(id)) {
         assert_eq!(person.actor, actor(who));
-        standing(id, who, low, high, r, person);
+        if hand && *who == "A" {
+            assert_eq!(person.reduced, hand_a(id));
+            let Support::Range(v) = hand_a(id) else { unreachable!() };
+            let mut full = v;
+            full.quantity = Quantity::Amount(name("U"));
+            assert_eq!(person.full, Support::Range(full));
+        } else {
+            standing(id, who, low, high, r, person);
+        }
     }
     found
 }
 
+fn hand_a(id: &str) -> Support {
+    if id == "Two" {
+        write::range("69/100", "7/10")
+    } else {
+        write::range("49/100", "1/2")
+    }
+}
+
 fn results(id: &str, c: &Causes, r: &Record) {
+    verify_record(id, c, r, false);
+}
+
+// The caller chooses the manuscript bounds before either route has run.
+pub(super) fn verify_record(id: &str, c: &Causes, r: &Record, hand: bool) {
     let verdict = check::run(c, r, AMPLE).result;
     let book = ledger(id, c);
     let dates = verdict::declaration_evidence(c);
@@ -672,9 +741,9 @@ fn results(id: &str, c: &Causes, r: &Record) {
     );
     assert!(entries.next().is_none());
     allocation(id, c, &verdict.findings);
-    attempts(id, r, &verdict.findings, false);
-    let proved = people(id, &verdict.findings);
-    gates(id, c, &verdict.findings);
+    attempts(id, r, &verdict.findings, hand);
+    let proved = people(id, &verdict.findings, hand);
+    gates(id, c, &verdict.findings, hand);
     if rejected(id) {
         negative(id, &verdict);
         return;
@@ -777,14 +846,17 @@ fn transfer(id: &str, c: &Causes, book: &Ledger, plan: &Schedule) {
 }
 
 fn epoch(id: &str) {
-    let c = example(id);
-    let answer = evaluate::run(&c, AMPLE);
+    epoch_input(id, &example(id));
+}
+
+pub(super) fn epoch_input(id: &str, c: &Causes) {
+    let answer = evaluate::run(c, AMPLE);
     match answer.result {
         Evaluation::Delivered(a, schedule, r) => {
             assert!(!rejected(id));
-            assert_eq!(r.causes, c);
-            results(id, &c, &r);
-            view(id, &c, &a);
+            assert_eq!(&r.causes, c);
+            results(id, c, &r);
+            view(id, c, &a);
             assert_eq!(*schedule, self::schedule(id));
             let AfterSolvency::Judged(g) = &a.after else { unreachable!() };
             assert_eq!(r.attempts, g.solution.attempts);
@@ -792,8 +864,8 @@ fn epoch(id: &str) {
         }
         Evaluation::Rejected(a) => {
             assert!(rejected(id));
-            results(id, &c, &record(&c));
-            view(id, &c, &a);
+            results(id, c, &record(c));
+            view(id, c, &a);
         }
         x => panic!("{id} {x:?}"),
     }

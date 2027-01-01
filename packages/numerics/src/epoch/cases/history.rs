@@ -18,7 +18,7 @@ use inputs::{act, actor, anchor, gross, leg, name, note, profile, registration, 
 fn time_key() -> Key {
     key(0, "y")
 }
-fn old() -> Key {
+pub(super) fn old() -> Key {
     key(0, "t")
 }
 
@@ -140,7 +140,7 @@ fn complete(id: &str, mut causes: Causes, past: &str) -> Causes {
     causes
 }
 
-fn pair(c: &Causes, r: &Record, copy: bool) -> (Option<Fault>, Vec<Finding>, Result<(), Conclusion>) {
+pub(super) fn pair(c: &Causes, r: &Record, copy: bool) -> (Option<Fault>, Vec<Finding>, Result<(), Conclusion>) {
     let mut a = opened(Evaluate, ROOM, ROOM);
     let made = if copy {
         None
@@ -151,7 +151,7 @@ fn pair(c: &Causes, r: &Record, copy: bool) -> (Option<Fault>, Vec<Finding>, Res
     (made, findings, end)
 }
 
-fn success(c: &Causes, r: &Record, copy: bool) {
+pub(super) fn success(c: &Causes, r: &Record, copy: bool) {
     let mut want = replay::opening();
     want[1].evidence = verdict::declaration_evidence(c);
     assert_eq!(pair(c, r, copy), (None, want, Ok(())));
@@ -521,7 +521,7 @@ fn priced() -> Causes {
     c
 }
 
-fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> (Usage, Option<Fault>) {
+pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> (Usage, Option<Fault>) {
     let mut r = record(&c);
     if op == Evaluate {
         if bad {
@@ -654,7 +654,7 @@ fn extra(c: &mut Causes, endpoint: &str) {
 }
 
 type Books = (Result<Vec<Cell>, Fault>, Vec<Finding>, Result<Vec<Cell>, Conclusion>);
-fn books(c: &Causes) -> Books {
+pub(super) fn books(c: &Causes) -> Books {
     let made = evaluate::tests::history_books(&mut opened(Evaluate, ROOM, ROOM), c);
     let (findings, end) = check::probe::history_books(opened(Check, ROOM, ROOM), c, &record(c)).result;
     (made, findings, end)

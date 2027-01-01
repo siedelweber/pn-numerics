@@ -393,3 +393,10 @@ fn spread_joined() {
     }
     runs.finish();
 }
+
+/// Compare the visible scores (´tab:pnacts:one´).
+pub(super) fn act_bases(bits: u32, cells: &[Cell], scores: &str) {
+    for half in [Evaluate, Check] {
+        assert_eq!(run(half, bits, Bases(2, cells)), Scores(edges(scores)), "{half:?}");
+    }
+}

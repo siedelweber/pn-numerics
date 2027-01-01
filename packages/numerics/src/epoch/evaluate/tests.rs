@@ -1210,3 +1210,9 @@ pub(in crate::epoch) fn history_books(a: &mut Account, c: &Causes) -> Result<Vec
     let subject = prepare(a, c)?;
     Ok(accounts::account(a, &subject)?.frozen.unwrap().cells)
 }
+
+/// The paid columns alone (´ex:pnacts:two´).
+pub(in crate::epoch) fn family_ledger(a: &mut Account, c: &Causes) -> super::super::values::Ledger {
+    let subject = prepare(a, c).unwrap();
+    accounts::account(a, &subject).unwrap().ledger
+}
