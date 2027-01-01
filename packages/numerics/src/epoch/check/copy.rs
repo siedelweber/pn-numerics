@@ -22,36 +22,20 @@ pub(super) struct Copied<'a> {
 
 impl<'a> Copied<'a> {
     pub(super) fn associate(&mut self, own: &Maps<'a>) -> Checked {
-        let entering = &self.copy.entering;
-        for (extra, path) in [
-            (
-                self.copy.frame.overrides.first().map(|r| &r.name),
-                "Record.causes.Frame.overrides",
-            ),
-            (
-                entering.persistent_settlements.first().map(|r| &r.accept),
-                "Record.causes.Entering.persistent-settlements",
-            ),
-            (
-                entering.new_settlements.first().map(|r| &r.accept),
-                "Record.causes.Entering.new-settlements",
-            ),
-        ] {
-            if let Some(key) = extra {
-                self.account.row::<Witness>()?;
-                let shown = Shown::Both {
-                    expected: None,
-                    actual: Some(Operand::Key(self.account.keep(key)?)),
-                };
-                return Err(refusal(
-                    self.account,
-                    at(record(path), 0),
-                    "binding",
-                    FindingState::Contradicted,
-                    None,
-                    shown,
-                ));
-            }
+        if let Some(extra) = self.copy.frame.overrides.first() {
+            self.account.row::<Witness>()?;
+            let shown = Shown::Both {
+                expected: None,
+                actual: Some(Operand::Key(self.account.keep(&extra.name)?)),
+            };
+            return Err(refusal(
+                self.account,
+                at(record("Record.causes.Frame.overrides"), 0),
+                "binding",
+                FindingState::Contradicted,
+                None,
+                shown,
+            ));
         }
         let copy = Maps::index(self.account, self.copy)?;
         self.paired(&own.anchors, &copy.anchors, leaves::anchors)?;
@@ -79,6 +63,8 @@ impl<'a> Copied<'a> {
         self.catalogue(&own.prior, &copy.prior, true)?;
         self.catalogue(&own.acts, &copy.acts, false)?;
         self.paired(&own.amounts, &copy.amounts, leaves::prior_amounts)?;
+        self.paired(&own.persistent, &copy.persistent, leaves::persistent_settlements)?;
+        self.paired(&own.fresh, &copy.fresh, leaves::new_settlements)?;
         self.paired(&own.rules, &copy.rules, leaves::rules)?;
         self.paired(&own.families, &copy.families, leaves::families)?;
         self.paired(&own.coordinates, &copy.coordinates, leaves::coordinates)?;
@@ -336,6 +322,8 @@ fn difference(
             Field::PriorIdentity(_) => "Record.causes.Entering.prior",
             Field::ActIdentity(_) => "Record.causes.Entering.current",
             Field::PriorActor(_) => "Record.causes.Entering.prior-amounts",
+            Field::PersistentAccept(_) => "Record.causes.Entering.persistent-settlements",
+            Field::NewAccept(_) => "Record.causes.Entering.new-settlements",
             _ => place.field,
         };
     }

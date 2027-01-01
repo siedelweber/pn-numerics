@@ -234,6 +234,29 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             ));
         }
     }
+    event_keys(account, maps)
+}
+
+// Both keys within each list come before either across the two (´tab:pntrade:tests´).
+fn event_keys(account: &mut Account, maps: &Maps<'_>) -> Checked {
+    let keys = [(&maps.persistent, &maps.fresh), (&maps.old_ratify, &maps.new_ratify)];
+    for (column, (old, new)) in keys.into_iter().enumerate() {
+        for (persistent, list) in [(true, old), (false, new)] {
+            unrepeated(account, list, |_, (index, _)| Ok(places(persistent, index)[column]))?;
+        }
+    }
+    for (column, (old, new)) in keys.into_iter().enumerate() {
+        for &(index, sale) in new.rows() {
+            account.visit()?;
+            if let Some((first, _)) = old.find(account, new.key(sale))? {
+                // The persistent position stands first, even if it is the greater one.
+                account.row::<Witness>()?;
+                let shown = Shown::Positions(position(first), position(index));
+                let place = places(false, index)[column];
+                return Err(refusal(account, place, "duplicate", FindingState::Defective, None, shown));
+            }
+        }
+    }
     Ok(())
 }
 

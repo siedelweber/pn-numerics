@@ -400,9 +400,12 @@ struct Maps<'a> {
     amounts: Index<'a, super::values::PriorAmounts>,
     acts: Index<'a, Act>,
 
-    // The events of either list by Accept (´tab:pntrade:tests´).
+    // The events of either list by Accept, and again by Ratify, since each of the two names one event alone
+    // (´tab:pntrade:tests´). The copy is never asked for the latter.
     persistent: Index<'a, Settlement>,
     fresh: Index<'a, Settlement>,
+    old_ratify: Index<'a, Settlement>,
+    new_ratify: Index<'a, Settlement>,
 
     rules: Index<'a, Rule>,
     families: Index<'a, Key>,
@@ -424,6 +427,8 @@ impl<'a> Maps<'a> {
             acts: sorted(account, &causes.entering.current, |row| (&row.identity, None))?,
             persistent: sorted(account, &causes.entering.persistent_settlements, |row| (&row.accept, None))?,
             fresh: sorted(account, &causes.entering.new_settlements, |row| (&row.accept, None))?,
+            old_ratify: sorted(account, &causes.entering.persistent_settlements, |row| (&row.ratify, None))?,
+            new_ratify: sorted(account, &causes.entering.new_settlements, |row| (&row.ratify, None))?,
             rules: sorted(account, &causes.controller.rules, |row| (&row.name, None))?,
             families: sorted(account, &profile.families, |key| (key, None))?,
             coordinates: sorted(account, &profile.coordinates, |row| (&row.family, Some(&row.name)))?,
@@ -547,25 +552,26 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
     };
     match leaf.field {
         Field::Override(row) => Held::Excluded(&row.name),
-        Field::PersistentAccept(x)
-        | Field::PersistentRatify(x)
-        | Field::PersistentItem(x)
+        Field::PersistentItem(x) | Field::NewItem(x) => K(x, Key::ITEM, Free),
+        Field::PersistentBoundary(x) | Field::NewBoundary(x) => K(x, boundary, Free),
+        Field::AnchorActor(x)
+        | Field::PriorActor(x)
+        | Field::CompletedActor(x)
+        | Field::PriorAuthor(x)
+        | Field::ActAuthor(x)
         | Field::PersistentSeller(x)
         | Field::PersistentBuyer(x)
-        | Field::PersistentBoundary(x)
-        | Field::NewAccept(x)
-        | Field::NewRatify(x)
-        | Field::NewItem(x)
         | Field::NewSeller(x)
-        | Field::NewBuyer(x)
-        | Field::NewBoundary(x) => Held::Excluded(x),
-        Field::AnchorActor(x) | Field::PriorActor(x) | Field::CompletedActor(x) | Field::PriorAuthor(x) | Field::ActAuthor(x) => {
-            K(x, Key::ACTOR, Free)
-        }
+        | Field::NewBuyer(x) => K(x, Key::ACTOR, Free),
         Field::AnchorProfile(x) | Field::ProfileReference(x) => K(x, Key::PROFILE, Free),
-        Field::AnchorRegistration(x) | Field::PriorIdentity(x) | Field::ActIdentity(x) | Field::ActReference(x) => {
-            K(x, Key::ACT, Free)
-        }
+        Field::AnchorRegistration(x)
+        | Field::PriorIdentity(x)
+        | Field::ActIdentity(x)
+        | Field::ActReference(x)
+        | Field::PersistentAccept(x)
+        | Field::PersistentRatify(x)
+        | Field::NewAccept(x)
+        | Field::NewRatify(x) => K(x, Key::ACT, Free),
         Field::PriorFamily(x) | Field::ActFamily(x) => K(x, decl, Allowed(FAMILIES)),
         Field::PriorSource(x) | Field::PriorTarget(x) | Field::ActSource(x) | Field::ActTarget(x) | Field::LegEndpoint(x) => {
             conditional(causes, leaf, x)
@@ -839,13 +845,14 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     for entry in entries {
         account.visit()?;
         match &entry.held {
-            Held::Excluded(key) => {
-                // Until events are admitted, refuse the list at its first Accept (´tab:pntrade:pieces´).
+            Held::Excluded(key) => return one(account, entry.place, "form", FindingState::Unresolved, key),
+            // Until events are admitted, refuse the list at its first Accept (´tab:pntrade:pieces´).
+            Held::Key(key, ..) if matches!(entry.leaf.field, Field::PersistentAccept(_) | Field::NewAccept(_)) => {
                 let mut place = entry.place;
-                place.field = match entry.leaf.field {
-                    Field::PersistentAccept(_) => "Entering.persistent-settlements",
-                    Field::NewAccept(_) => "Entering.new-settlements",
-                    _ => place.field,
+                place.field = if matches!(entry.leaf.field, Field::PersistentAccept(_)) {
+                    "Entering.persistent-settlements"
+                } else {
+                    "Entering.new-settlements"
                 };
                 return one(account, place, "form", FindingState::Unresolved, key);
             }

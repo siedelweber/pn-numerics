@@ -2185,3 +2185,146 @@ fn event_boundaries() {
     c.entering.prior[3].completion = Completion::Complete(c.frame.current.clone());
     assert_eq!(judged(&c), refused);
 }
+
+// The fields of an event in order, written down a second time to notice a slip in any list of them.
+type Slot = fn(&mut crate::epoch::values::Settlement) -> &mut Key;
+const PARTS: [(&str, Slot); 6] = [
+    ("accept", |row| &mut row.accept),
+    ("ratify", |row| &mut row.ratify),
+    ("item", |row| &mut row.item),
+    ("seller", |row| &mut row.seller),
+    ("buyer", |row| &mut row.buyer),
+    ("boundary", |row| &mut row.boundary),
+];
+
+/// Claim: Each field of an event has its kind, which is asked for before any repeated key (´tab:pntrade:tests´).
+/// Evidence: A second row repeats both keys of the first and has one field of a wrong kind. A field that is left out, or
+/// allowed any kind, shows a repeated key or the refusal of a later step instead.
+/// ´claim:pntrade:event-kinds´
+/// ´test:unit:event-kinds´
+#[test]
+fn event_kinds() {
+    for (name, part) in PARTS {
+        for list in ["persistent", "new"] {
+            let mut c = sale(true);
+            let mut row = c.entering.new_settlements[0].clone();
+            part(&mut row).tag = Key::DECLARATION;
+            if list == "new" {
+                c.entering.new_settlements.push(row);
+            } else {
+                c.entering.persistent_settlements.push(row);
+            }
+            let place = format!("Entering.{list}-settlements.{name}");
+            assert_eq!(reading(&c), Some((place.as_str(), "kind")));
+        }
+    }
+}
+
+/// Claim: Accept and Ratify each name one event alone in both lists together (´tab:pntrade:tests´).
+/// Evidence: The first row sorts last, so a place in the order of the keys is not the supplied one. Each key is repeated
+/// alone, within either list and across both. Then a Ratify within the new list comes before an Accept across the two,
+/// and an Accept across them before the Ratify of the same rows.
+/// ´claim:pntrade:event-keys´
+/// ´test:unit:event-keys´
+#[test]
+fn event_keys() {
+    use crate::epoch::values::Settlement;
+    let c = sale(true);
+    let check = |old: &[&Settlement], new: &[&Settlement]| {
+        let mut changed = c.clone();
+        changed.entering.persistent_settlements = old.iter().map(|&row| row.clone()).collect();
+        changed.entering.new_settlements = new.iter().map(|&row| row.clone()).collect();
+        let mut check = Check::new(AMPLE);
+        check.account.open().unwrap();
+        let maps = Maps::index(&mut check.account, &changed).ok().unwrap();
+        let fault = maps.unique(&mut check.account).err().unwrap().fault;
+        assert_eq!(fault.predicate, "duplicate");
+        let Shown::Positions(left, right) = fault.witness.unwrap().shown else {
+            panic!("expected two positions");
+        };
+        (fault.place.field, fault.place.row, [left, right])
+    };
+    let event = |accept, ratify| {
+        let mut row = c.entering.new_settlements[0].clone();
+        row.accept = key(Key::ACT, accept);
+        row.ratify = key(Key::ACT, ratify);
+        row
+    };
+    let (far, first) = (event("z", "z"), event("a", "r"));
+    for (same, old, new) in [
+        (
+            event("a", "0"),
+            "Entering.persistent-settlements.accept",
+            "Entering.new-settlements.accept",
+        ),
+        (
+            event("0", "r"),
+            "Entering.persistent-settlements.ratify",
+            "Entering.new-settlements.ratify",
+        ),
+    ] {
+        assert_eq!(check(&[&far, &first, &same], &[]), (old, Some(2), [1, 2]));
+        assert_eq!(check(&[], &[&far, &first, &same]), (new, Some(2), [1, 2]));
+        assert_eq!(check(&[&far, &same], &[&first]), (new, Some(0), [1, 0]));
+    }
+    let twice = check(&[&event("a", "0")], &[&first, &event("1", "r")]);
+    assert_eq!(twice, ("Entering.new-settlements.ratify", Some(1), [0, 1]));
+    let moved = check(&[&first], &[&first]);
+    assert_eq!(moved, ("Entering.new-settlements.accept", Some(0), [0, 0]));
+}
+
+/// Claim: The copy has the same events in the same lists, in any order, and they follow P (´alg:pntrade:order´).
+/// Evidence: An event that moves shows at the persistent list in both directions, where only one side has it. Each other
+/// field shows itself, so a field that the comparison forgets passes. A difference in P comes before one in the events.
+/// ´claim:pntrade:event-copy´
+/// ´test:unit:event-copy´
+#[test]
+fn event_copy() {
+    use super::{Account, Copied, Operation};
+    use crate::epoch::values::Entering;
+    let mut c = sale(true);
+    for (list, id) in [(false, "b"), (true, "c")] {
+        let mut row = c.entering.new_settlements[0].clone();
+        row.accept = key(Key::ACT, id);
+        if list {
+            c.entering.persistent_settlements.push(row);
+        } else {
+            c.entering.new_settlements.push(row);
+        }
+    }
+    let check = |change: &dyn Fn(&mut Entering)| {
+        let mut copy = c.clone();
+        change(&mut copy.entering);
+        let mut account = Account::new(Operation::Check, AMPLE);
+        account.open().unwrap();
+        let own = Maps::index(&mut account, &c).ok().unwrap();
+        let mut reader = Copied {
+            account: &mut account,
+            causes: &c,
+            copy: &copy,
+        };
+        let fault = reader.associate(&own).err()?.fault;
+        assert_eq!(fault.predicate, "binding");
+        Some((fault.place.field, fault.place.row))
+    };
+    assert_eq!(check(&|e| e.new_settlements.reverse()), None);
+    let old = "Record.causes.Entering.persistent-settlements";
+    let forth = check(&|e| e.persistent_settlements.push(e.new_settlements[1].clone()));
+    assert_eq!(forth, Some((old, Some(1))));
+    let back = check(&|e| e.new_settlements.append(&mut e.persistent_settlements));
+    assert_eq!(back, Some((old, Some(0))));
+    let gone = check(&|e| e.new_settlements.truncate(1));
+    assert_eq!(gone, Some(("Record.causes.Entering.new-settlements", Some(1))));
+    for (name, part) in &PARTS[1..] {
+        let place = |list| format!("Record.causes.Entering.{list}-settlements.{name}");
+        let changed = check(&|e| part(&mut e.persistent_settlements[0]).bytes.push(b'x'));
+        assert_eq!(changed, Some((place("persistent").as_str(), Some(0))));
+        let changed = check(&|e| part(&mut e.new_settlements[1]).bytes.push(b'x'));
+        assert_eq!(changed, Some((place("new").as_str(), Some(1))));
+    }
+    let first = check(&|e| {
+        e.persistent_settlements.clear();
+        e.prior_amounts[0].debit.number.0 = "0".into();
+    });
+    assert_eq!(first, Some(("Record.causes.Entering.prior-amounts.debit", Some(0))));
+}
