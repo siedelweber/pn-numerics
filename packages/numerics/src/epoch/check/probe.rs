@@ -251,3 +251,33 @@ pub(in crate::epoch) fn factor(account: &mut Account, depth: usize, width: &Numb
 pub(in crate::epoch) fn target(account: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
     super::price::target(account, depth, width).map_err(|error| *error.fault)
 }
+
+pub(in crate::epoch) fn history_runs(a: &mut Account, c: &Causes) -> Vec<Vec<(Key, bool, usize)>> {
+    super::books::runs(a, &c.entering.prior, &c.entering.current)
+        .ok()
+        .unwrap()
+        .iter()
+        .map(|run| run.iter().map(|m| (m.act.identity.clone(), m.prior, m.row)).collect())
+        .collect()
+}
+
+pub(in crate::epoch) fn history_books(account: Account, c: &Causes, r: &Record) -> Examined<Vec<Cell>> {
+    let mut check = Check {
+        account,
+        ..Check::new(Limits::default())
+    };
+    let result = (|| -> Checked<_> {
+        let maps = check.through_settings(c, r)?;
+        let books = check.books(c, &maps)?;
+        check.allocation(c, &books)?;
+        let mut cells = vec![];
+        for finding in &check.findings {
+            if let Some(super::Detail::Allocation(group, _, _)) = &finding.detail {
+                cells.extend_from_slice(group);
+            }
+        }
+        Ok(cells)
+    })()
+    .map_err(|error| check.stop(error));
+    check.account.reply((check.findings, result))
+}

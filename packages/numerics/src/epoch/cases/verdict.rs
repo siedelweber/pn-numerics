@@ -498,6 +498,11 @@ pub(super) fn declaration_evidence(c: &Causes) -> Vec<Comparison> {
         positive(&c.controller.next_numeraire),
         holds(None, &c.controller.floor, Relation::LessEqual, &c.present.wall),
     ];
+    let history: std::collections::BTreeMap<_, _> = c.entering.prior_amounts.iter().map(|p| (&p.actor, p)).collect();
+    for (actor, p) in history {
+        expected.push(holds(Some(actor), &p.debit, Relation::Greater, &zero_like(&p.debit)));
+        expected.push(holds(Some(actor), &p.gross, Relation::GreaterEqual, &p.debit));
+    }
     let people: std::collections::BTreeMap<_, _> = c.entering.completed.iter().map(|row| (&row.actor, &row.amount)).collect();
     for (person, amount) in people {
         expected.push(holds(Some(person), amount, Relation::GreaterEqual, &zero_like(amount)));

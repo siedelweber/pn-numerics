@@ -1197,3 +1197,16 @@ fn evaluate_rung_entry() -> Result<(), Fault> {
 }
 
 mod history;
+
+pub(in crate::epoch) fn history_groups(a: &mut Account, c: &Causes) -> Vec<Vec<(Key, bool, usize)>> {
+    accounts::groups(a, &c.entering.prior, &c.entering.current)
+        .unwrap()
+        .iter()
+        .map(|run| run.iter().map(|m| (m.act.identity.clone(), m.prior, m.row)).collect())
+        .collect()
+}
+
+pub(in crate::epoch) fn history_books(a: &mut Account, c: &Causes) -> Result<Vec<super::super::values::Cell>, Fault> {
+    let subject = prepare(a, c)?;
+    Ok(accounts::account(a, &subject)?.frozen.unwrap().cells)
+}
