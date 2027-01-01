@@ -151,7 +151,8 @@ pub(crate) use rows;
 
 // Alternatives that no route of this portion reads or produces join with the portion that does.
 choices! {
-    /// What a number counts or measures, with the unit for amounts. A count has no unit (´def:pnfirst:subjects´).
+    // (´def:pnfirst:subjects´)
+    /// What a number counts or measures, with the unit for amounts. A count has no unit.
     #[non_exhaustive]
     pub Quantity {
         /// A whole number of acts, steps or the like.
@@ -189,7 +190,8 @@ choices! {
         /// Any rational number.
         Rational,
     }
-    /// Whether a price is stated exactly or rounded to a grid (´alg:pnwidth:declare´).
+    // (´alg:pnwidth:declare´)
+    /// Whether a price is stated exactly or rounded to a grid.
     #[non_exhaustive]
     pub Delivery {
         /// As a fraction without any error. Where the rule gives no fraction there is no next price.
@@ -237,7 +239,8 @@ choices! {
         /// This one applies from the next boundary.
         Announced(policy, other_policy: Value)
     }
-    /// The evidence for the standings at the selected strength (´def:pnwidth:trial-rows´).
+    // (´def:pnwidth:trial-rows´)
+    /// The evidence for the standings at the selected strength.
     #[non_exhaustive]
     pub Image {
         /// Nothing is needed, because both ends of every hull are equal and the standings follow from them.
@@ -347,7 +350,8 @@ rows! {
         /// The bounds on the result, per unit of numeraire.
         range: RangeSupport,
     }
-    /// Bounds on what the rules make of a standing of zero for everybody, for one person (´def:pnwidth:constant´).
+    // (´def:pnwidth:constant´)
+    /// Bounds on what the rules make of a standing of zero for everybody, for one person.
     pub ZeroRow {
         /// The person, as an `ACTOR` key.
         actor: Key,
@@ -411,7 +415,8 @@ rows! {
         /// Which of two equally near points is taken, the `DECLARATION` key `wall-then-lower`.
         tie: Key,
     }
-    /// A wall without a fraction of its own. It is the one at which the gain equals the target (´alg:pnwidth:schedule´).
+    // (´alg:pnwidth:schedule´)
+    /// A wall without a fraction of its own. It is the one at which the gain equals the target.
     #[non_exhaustive]
     pub InverseIdeal {
         /// What the number measures.
@@ -625,8 +630,9 @@ rows! {
         identity: Key,
         /// Who made the act and pays for it, as an `ACTOR` key.
         author: Key,
+        // (´tab:pnacts:families´)
         /// What kind of act it is, as a `DECLARATION` key from `StandingRules::families`. The family decides which legs,
-        /// coordinates and references the act has (´tab:pnacts:families´).
+        /// coordinates and references the act has. The [first page](crate) links to the list of all families.
         family: Key,
         /// Where the act starts, which is always its author.
         source: Key,
@@ -683,7 +689,8 @@ rows! {
         /// Anything else that the writer added.
         aids: Aids,
     }
-    /// The eleven numbers in the books of one person or, in the total, of everybody (´alg:pnfirst:books´).
+    // (´alg:pnfirst:books´)
+    /// The eleven numbers in the books of one person or, in the total, of everybody.
     #[non_exhaustive]
     pub Columns {
         /// What was received before this epoch.
@@ -727,8 +734,8 @@ rows! {
         /// What this person received, paid and wrote.
         columns: Columns,
     }
-    /// The books of the epoch. Both lists stand in the order of their keys, and the total is there even without people
-    /// (´tab:pnfirst:output´).
+    // (´tab:pnfirst:output´)
+    /// The books of the epoch. Both lists stand in the order of their keys, and the total is there even without people.
     #[non_exhaustive]
     pub Ledger {
         /// One row for each current act.
@@ -738,8 +745,9 @@ rows! {
         /// The sum of these rows, column by column.
         total: Columns,
     }
+    // (´dec:pnfirst:weights´), (´tab:pnacts:families´)
     /// The acts that one person directed at another, taken together. Who registers a profile directs the act at themselves. Some
-    /// families have no coordinates (´dec:pnfirst:weights´), (´tab:pnacts:families´).
+    /// families have no coordinates.
     #[non_exhaustive]
     pub Cell {
         /// Who wrote these acts, as an `ACTOR` key.
@@ -875,8 +883,9 @@ rows! {
         /// Whether this was shown, refuted or left open.
         verdict: Verdict,
     }
-    /// A comparison of the gain at one wall with a fixed number (´alg:pnwidth:show´). The gain bounds how strongly influence
-    /// reacts to a change of standing.
+    // (´alg:pnwidth:show´)
+    /// A comparison of the gain at one wall with a fixed number. The gain bounds how strongly influence reacts to a change of
+    /// standing.
     #[non_exhaustive]
     pub GainComparison {
         /// The wall at which the gain is taken.
@@ -1057,7 +1066,8 @@ pub enum Shown {
         step: &'static str,
         /// The field that the result was for, mostly one of `Columns`.
         column: Option<&'static str>,
-        /// The person at whose row a sum over everybody stopped (´tab:pnfirst:stops´).
+        // (´tab:pnfirst:stops´)
+        /// The person at whose row a sum over everybody stopped.
         term: Option<Key>,
     },
 }
@@ -1098,7 +1108,8 @@ pub enum Operand {
     Quantity(Quantity),
 }
 
-/// The numbers behind a finding. Each alternative belongs to one part (´tab:pnfirst:findings´).
+// (´tab:pnfirst:findings´)
+/// The numbers behind a finding. Each alternative belongs to one part.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum Detail {
@@ -1124,8 +1135,9 @@ pub enum Detail {
     },
     /// For the part Allocation: the greatest distance between the two ends of a hull.
     Width(Support),
+    // (´alg:pnwidth:prefix´)
     /// For the part Attempts: the strength selected. It stands with the attempt that decides. If no attempt could be proved it is
-    /// zero (´alg:pnwidth:prefix´).
+    /// zero.
     Selected(Value),
     /// For the part Equilibrium: the standing of one person.
     Equilibrium(Standing),
@@ -1184,7 +1196,8 @@ pub enum Evaluation {
     },
 }
 
-/// The opening of Check and then its parts, in the order in which it goes through them (´tab:pninside:check´).
+// (´tab:pninside:check´)
+/// The opening of Check and then its parts, in the order in which it goes through them.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[non_exhaustive]
 pub enum Part {
@@ -1318,8 +1331,9 @@ pub(crate) enum Choice {
     Undecided(Comparison),
 }
 
+// (´tab:pnwidth:price´)
 /// Why an epoch ends without a next price. With `grid` and `next policy` there cannot be one under these declarations, and with
-/// `branch`, `selection` and `no exact price` none could be proved (´tab:pnwidth:price´).
+/// `branch`, `selection` and `no exact price` none could be proved.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Barrier {
@@ -1341,11 +1355,12 @@ pub enum Projection {
     Epoch,
 }
 
+// (´conv:pnwidth:attempt´)
 /// Where something was refused or tested. Follow the names of the fields from `Causes` or `Record`.
 /// A bracket holds the key of an entry that is missing, as in `controller.rules[deadband]`,
 /// `standing_rules.coordinates[Opinion,reaction]` or, without a domain, `standing_rules.masses[Opinion]`.
 /// What the copy in a record lacks stands at its position in your own list. A missing weight stands at the row of `masses` that
-/// needs it, and a missing attempt at the position where it should stand (´conv:pnwidth:attempt´).
+/// needs it, and a missing attempt at the position where it should stand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Place {
@@ -1381,7 +1396,8 @@ pub struct Exhausted {
     pub requested: u64,
 }
 
-/// Who can do something about a fault (´expl:pnapi:class´).
+// (´expl:pnapi:class´)
+/// Who can do something about a fault.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum FaultKind {
@@ -1393,8 +1409,8 @@ pub enum FaultKind {
     PremiseNotEstablished,
     /// A limit was too small, so raise it and ask again.
     ResourceExhausted(Exhausted),
-    /// The highest precision, which stands here in bits, left the question open. Larger limits do not help
-    /// (´alg:pnwidth:scalar´).
+    // (´alg:pnwidth:scalar´)
+    /// The highest precision, which stands here in bits, left the question open. Larger limits do not help.
     PrecisionExhausted(u32),
     /// The arithmetic was interrupted, so ask again.
     Interrupted,

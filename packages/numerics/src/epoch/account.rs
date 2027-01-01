@@ -8,7 +8,8 @@ use super::values::{
     Category, Exhausted, Fault, FaultKind, Fraction, Key, Operation, Origin, Place, Projection, Quantity, Subject, Value,
 };
 
-/// What a call was charged under its tariff. These are no measurements (´tab:pnfirst:charges´).
+// (´tab:pnfirst:charges´)
+/// What a call was charged under its tariff. These are no measurements.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Usage {
@@ -30,8 +31,8 @@ impl Usage {
     }
 }
 
-/// What you are willing to spend on one call. There is no default, because only you know what you can spare
-/// (´alg:pnapi:limits´).
+// (´alg:pnapi:limits´)
+/// What you are willing to spend on one call. There is no default, because only you know what you can spare.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(test, derive(Default))]
 pub struct Limits {
