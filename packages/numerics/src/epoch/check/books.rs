@@ -897,22 +897,34 @@ impl Check {
 
     // Certificate, individual safety and door, after capacity and policy (´alg:pnfirst:gates´).
     pub(super) fn gates(&mut self, causes: &Causes, books: &Books, standing: &[Standing], certificate: &Value) -> Checked {
-        if books.ledger.acts.is_empty() {
+        let now = &causes.frame.current;
+        // A selected strength needs its proof as long as anybody participates, also without new acts (´alg:pnsecond:gates´).
+        if books.ledger.authors.is_empty() {
             self.empty(Part::Certificate, epoch("Epoch.certificate"), "no acts")?;
+        } else {
+            self.begin(Part::Certificate, 1)?;
+            let place = epoch("Epoch.certificate");
+            let one = literal(&mut self.account, place, "1")?.into_fraction();
+            let maximum = self.account.value(&Quantity::Ratio, now, now, one)?;
+            self.gate(place, certificate, Relation::LessEqual, &maximum, "certificate")?;
+            self.establish(place);
+        }
+        if books.ledger.acts.is_empty() {
             self.begin(Part::Safety, 1)?;
             self.finding(epoch("Epoch.safety"), FindingState::Inapplicable, Some("no acts"));
             return self.empty(Part::Door, epoch("Epoch.door"), "no acts");
         }
-        self.begin(Part::Certificate, 1)?;
-        let place = epoch("Epoch.certificate");
-        let one = literal(&mut self.account, place, "1")?.into_fraction();
-        let now = &causes.frame.current;
-        let maximum = self.account.value(&Quantity::Ratio, now, now, one)?;
-        self.gate(place, certificate, Relation::LessEqual, &maximum, "certificate")?;
-        self.establish(place);
-        self.begin(Part::Safety, standing.len())?;
+        let mut writers = 0;
+        for group in &books.groups {
+            self.account.visit()?;
+            writers += usize::from(!group.is_empty());
+        }
+        self.begin(Part::Safety, writers)?;
 
         for ((person, &index), group) in standing.iter().zip(&books.offsets).zip(&books.groups) {
+            if group.is_empty() {
+                continue;
+            }
             self.person(&person.actor)?;
             let place = at(field("Entering.F"), index);
             let account = &mut self.account;
@@ -934,10 +946,13 @@ impl Check {
         let account = &mut self.account;
         // Paid before the first product, even beside the scratch of a gain (´alg:pnwidth:start´).
         let permit = verifier::reserve_wide(account)?;
-        // Every author has a current act (´alg:pnfirst:coverage´), so each row is a writer and its count is positive.
-        let mut rows = keep_list(account, standing.len())?;
-        for (row, person) in books.ledger.authors.iter().zip(standing) {
+        // The ledger has already grouped the charges by writer (´tab:pnsecond:who´).
+        let mut rows = keep_list(account, writers)?;
+        for ((row, person), group) in books.ledger.authors.iter().zip(standing).zip(&books.groups) {
             account.visit()?;
+            if group.is_empty() {
+                continue;
+            }
             rows.push((&person.actor, &person.reduced, &row.columns.added));
         }
         let total = &books.ledger.total.added;

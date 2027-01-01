@@ -1614,6 +1614,51 @@ fn attempt_paid_first() {
     }
 }
 
+/// Two old Registrations whose charges consume the whole entering gross (´alg:pnsecond:books´).
+fn carried_registrations() -> Causes {
+    use crate::epoch::{fixtures::value, values::PriorAmounts};
+    let mut causes = registrations();
+    let now = &causes.frame.current;
+    causes.entering.prior = std::mem::take(&mut causes.entering.current);
+    for row in &mut causes.entering.completed {
+        row.amount.number.0 = "3/37".into();
+        causes.entering.prior_amounts.push(PriorAmounts {
+            actor: row.actor.clone(),
+            gross: value(Quantity::Amount(causes.frame.unit.clone()), "3/37", now, now),
+            debit: row.amount.clone(),
+        });
+    }
+    causes
+}
+
+/// Claim: The certificate still applies with no fresh acts (´alg:pnsecond:gates´).
+/// Evidence: Both registrants have exhausted their funds. Charging either again fails solvency, testing safety
+/// refuses their zero rates, and declaring the whole suffix empty loses the certificate comparison.
+/// ´claim:pnsecond:silent-certificate´
+/// ´test:unit:silent-certificate´
+#[test]
+fn silent_certificate() {
+    let causes = carried_registrations();
+    let now = &causes.frame.current;
+    let (mut check, books, _) = prepared(&causes);
+    let total = &books.ledger.total;
+    assert_eq!(total.count.number.0, "2");
+    assert_eq!(total.added.number.0, "0");
+    assert_eq!(total.balance.number.0, "0");
+    assert_eq!(books.ledger.acts.len(), 0);
+    let (points, width) = check.allocation(&causes, &books).ok().unwrap();
+    assert!(width.is_none());
+    check.begin(Part::Equilibrium, 2).unwrap();
+    let rows = check.equilibrium(&causes, &books, &points).ok().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(check.gates(&causes, &books, &rows, &ratio("1", now)).is_ok());
+    let end = &check.findings[check.findings.len() - 3..];
+    assert_eq!(end[0].part, Part::Certificate);
+    assert!(matches!(end[0].evidence.as_slice(), [Comparison::Tested(_)]));
+    assert_eq!(end[1].reason, Some("no acts"));
+    assert!(matches!(end[2].evidence.as_slice(), [Comparison::Empty("no acts")]));
+}
+
 /// Write the separate declarations of (´ex:pnsecond:causes´), including the carried price at the later instant.
 fn taking_back(later: bool) -> Causes {
     use crate::epoch::{
