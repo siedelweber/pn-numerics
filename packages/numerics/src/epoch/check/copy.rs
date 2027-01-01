@@ -29,11 +29,11 @@ impl<'a> Copied<'a> {
                 "Record.causes.Frame.overrides",
             ),
             (
-                entering.persistent_settlements.first().map(|r| &r.item),
+                entering.persistent_settlements.first().map(|r| &r.accept),
                 "Record.causes.Entering.persistent-settlements",
             ),
             (
-                entering.new_settlements.first().map(|r| &r.item),
+                entering.new_settlements.first().map(|r| &r.accept),
                 "Record.causes.Entering.new-settlements",
             ),
         ] {

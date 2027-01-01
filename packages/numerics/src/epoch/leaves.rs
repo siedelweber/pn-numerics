@@ -348,12 +348,6 @@ leaves! {
         CompletedActor "Entering.F" => Key(actor);
         CompletedAmount "Entering.F" => Value(amount);
     }
-    for entering.persistent_settlements: Settlement as (row) {
-        Persistent "Entering.persistent-settlements" => Settlement(row);
-    }
-    for entering.new_settlements: Settlement as (row) {
-        New "Entering.new-settlements" => Settlement(row);
-    }
     for entering.prior: Act as (Act { identity, author, family, source, target, completion, incidence, mandatory, contextual, act_references, profile_references }) {
         PriorIdentity "Entering.prior.identity" => Key(identity);
         PriorAuthor "Entering.prior.author" => Key(author);
@@ -372,6 +366,23 @@ leaves! {
         ActCompletion "Entering.current.completion" => Completion(completion);
     } with (incidence => incidence, mandatory => mandatory, contextual => contextual,
         act_references => act_references, profile_references => profile_references)
+    // The kinds of an event are tested after those of both act lists (´tab:pntrade:tests´).
+    for entering.persistent_settlements: Settlement as (Settlement { accept, ratify, item, seller, buyer, boundary }) {
+        PersistentAccept "Entering.persistent-settlements.accept" => Key(accept);
+        PersistentRatify "Entering.persistent-settlements.ratify" => Key(ratify);
+        PersistentItem "Entering.persistent-settlements.item" => Key(item);
+        PersistentSeller "Entering.persistent-settlements.seller" => Key(seller);
+        PersistentBuyer "Entering.persistent-settlements.buyer" => Key(buyer);
+        PersistentBoundary "Entering.persistent-settlements.boundary" => Key(boundary);
+    }
+    for entering.new_settlements: Settlement as (Settlement { accept, ratify, item, seller, buyer, boundary }) {
+        NewAccept "Entering.new-settlements.accept" => Key(accept);
+        NewRatify "Entering.new-settlements.ratify" => Key(ratify);
+        NewItem "Entering.new-settlements.item" => Key(item);
+        NewSeller "Entering.new-settlements.seller" => Key(seller);
+        NewBuyer "Entering.new-settlements.buyer" => Key(buyer);
+        NewBoundary "Entering.new-settlements.boundary" => Key(boundary);
+    }
     for controller.rules: Rule as (Rule { name, relation }) {
         RuleName "Controller.rules" => Key(name);
         RuleRelation "Controller.rules" => Relation(relation);

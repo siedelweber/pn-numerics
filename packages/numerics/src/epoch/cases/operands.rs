@@ -108,7 +108,7 @@ fn keys(id: &str, i: u32) -> Option<Shown> {
         "D05" | "U10" | "D34" | "U4" | "U5" | "A4" => One(K(actor("A"))),
         "C15" | "C16" | "D35" | "A1" | "A2" => One(K(actor("C"))),
         "A5" => One(K(act("a"))),
-        "U6" | "U7" => One(K(key(4, "i"))),
+        "U6" | "U7" => One(K(act("x"))),
         "U8" => One(K(key(7, "w"))),
         "X2" => pair(act("a"), act("b")),
         "X3" | "X6" => pair(key(2, "PA"), key(2, "PB")),
@@ -405,7 +405,7 @@ fn form(id: &str, mode: &str, w: &Witness) {
         "I24" => (7, "w"),
         "I25" => (3, "z"),
         "I26" => (1, "A"),
-        _ => (4, "i"),
+        _ => (3, "x"),
     };
     let shown = if mode == "duplicate" && matches!(id, "I25" | "I26") {
         Positions(0, 1)

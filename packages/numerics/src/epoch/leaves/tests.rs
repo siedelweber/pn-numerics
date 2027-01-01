@@ -69,25 +69,16 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
         amount: named_amount("Entering.F amount"),
     });
     let settlement = Settlement {
-        item: tag.clone(),
-        accept: tag.clone(),
-        ratify: tag.clone(),
-        buyer: tag.clone(),
-        seller: tag.clone(),
-        boundary: tag,
+        accept: tagged(3, "a"),
+        ratify: tagged(3, "r"),
+        item: tagged(4, "i"),
+        seller: tagged(1, "s"),
+        buyer: tagged(1, "b"),
+        boundary: tagged(0, "t"),
     };
     input.persistent_settlements.push(settlement.clone());
     input.new_settlements.push(settlement);
-    for (field, bytes) in [
-        ("Frame.overrides", &mut c.frame.overrides[0].name.bytes),
-        (
-            "Entering.persistent-settlements",
-            &mut input.persistent_settlements[0].item.bytes,
-        ),
-        ("Entering.new-settlements", &mut input.new_settlements[0].item.bytes),
-    ] {
-        *bytes = field.as_bytes().to_vec();
-    }
+    c.frame.overrides[0].name.bytes = b"Frame.overrides".to_vec();
     for (list, rows) in [("prior", &mut input.prior), ("current", &mut input.current)] {
         for (i, a) in rows.iter_mut().enumerate() {
             let own = |field: &str, offset: usize| tagged(3, &format!("Entering.{list}.{field} {i} {offset}"));
@@ -115,15 +106,10 @@ pub(in crate::epoch) fn populated(c: &mut super::Causes) {
 
 // The labels on the data are independent of the leaf declaration.
 fn check_name(leaf: &super::Leaf<'_>) {
-    let opaque = match leaf.field {
-        Field::Override(row) => Some(&row.name),
-        Field::Persistent(row) | Field::New(row) => Some(&row.item),
-        _ => None,
-    };
-    if let Some(name) = opaque {
+    if let Field::Override(row) = leaf.field {
         assert_eq!(leaf.place.row, Some(0));
         assert_eq!(leaf.inner, None);
-        assert_eq!(name.bytes, leaf.place.field.as_bytes());
+        assert_eq!(row.name.bytes, leaf.place.field.as_bytes());
         return;
     }
     let (word, key) = match leaf.field {
@@ -379,4 +365,98 @@ fn history_reading() {
         work: 11,
     };
     assert_eq!(account.usage(), cost);
+}
+
+/// Claim: Each sale lends six keys in order at its supplied position, after the fields of all acts (´tab:pntrade:tests´).
+/// Evidence: Two rows share an Item. Distinct Accepts expose a lost sale or a borrowed row.
+/// Matching each key by address catches a swap even between equal keys on the two lists.
+/// If an act followed an event, both calls would name a wrong kind in the event first.
+/// ´claim:pntrade:event-places´
+/// ´test:unit:event-places´
+#[test]
+fn event_places() {
+    let mut c = empty_causes();
+    populated(&mut c);
+    for rows in [&mut c.entering.persistent_settlements, &mut c.entering.new_settlements] {
+        rows.push(Settlement {
+            accept: tagged(3, "z"),
+            ..rows[0].clone()
+        });
+    }
+    let mut account = Account::new(Operation::Check, AMPLE);
+    let mut events = Vec::new();
+    walk(&mut account, &c, |_, leaf| {
+        let field = leaf.place.field;
+        if field.contains("-settlements") {
+            events.push(leaf);
+        } else if field.starts_with("Entering.prior.") || field.starts_with("Entering.current.") {
+            assert!(events.is_empty(), "{field} after an event");
+        }
+        Ok(())
+    })
+    .unwrap();
+    let mut leaves = events.iter();
+    for (list, rows) in [
+        ("persistent-settlements", &c.entering.persistent_settlements),
+        ("new-settlements", &c.entering.new_settlements),
+    ] {
+        for (i, row) in rows.iter().enumerate() {
+            for (field, key) in [
+                ("accept", &row.accept),
+                ("ratify", &row.ratify),
+                ("item", &row.item),
+                ("seller", &row.seller),
+                ("buyer", &row.buyer),
+                ("boundary", &row.boundary),
+            ] {
+                let leaf = leaves.next().unwrap();
+                assert_eq!(leaf.place.field, format!("Entering.{list}.{field}"));
+                assert_eq!(leaf.copy.field, format!("Record.causes.Entering.{list}.{field}"));
+                assert_eq!(leaf.place.row, Some(u32::try_from(i).unwrap()));
+                assert_eq!(leaf.copy.row, leaf.place.row);
+                assert_eq!(leaf.inner, None);
+                let bytes = leaf.field.measure(&mut Account::new(Operation::Check, AMPLE)).unwrap();
+                assert_eq!(bytes.start, std::ptr::from_ref(key).addr(), "{leaf:?}");
+            }
+        }
+    }
+    assert!(leaves.next().is_none());
+}
+
+/// Claim: One event pays for six one-byte keys on each import (´verif:pntrade:cost´).
+/// Evidence: A whole-row charge or a missing payload changes the exact bill. Each
+/// limit one short must stop on its own resource.
+/// ´claim:pntrade:event-reading´
+/// ´test:unit:event-reading´
+#[test]
+fn event_reading() {
+    use crate::epoch::{
+        account::Usage,
+        values::{Category, Exhausted, FaultKind},
+    };
+    let mut c = empty_causes();
+    populated(&mut c);
+    let cost = Usage {
+        read: 102,
+        storage: size_of::<Settlement>() as u64 + 6,
+        work: 6,
+    };
+    let row = &c.entering.new_settlements[0];
+    let mut exact = Account::new(Operation::Check, cost);
+    exact.import(row).unwrap();
+    assert_eq!(exact.usage(), cost);
+    for (limit, category) in [
+        (Usage { read: 101, ..cost }, Category::Read),
+        (
+            Usage {
+                storage: cost.storage - 1,
+                ..cost
+            },
+            Category::Storage,
+        ),
+        (Usage { work: 5, ..cost }, Category::Work),
+    ] {
+        let fault = Account::new(Operation::Check, limit).import(row).unwrap_err();
+        assert!(matches!(fault.kind, FaultKind::ResourceExhausted(Exhausted { category: found, .. }) if found == category));
+    }
 }

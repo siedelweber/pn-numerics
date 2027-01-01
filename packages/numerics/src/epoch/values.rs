@@ -233,7 +233,7 @@ rows! {
     Anchor { actor: Key, profile: Key, registration: Key }
     PriorAmounts { actor: Key, gross: Value, debit: Value }
     Completed { actor: Key, amount: Value }
-    Settlement { item: Key, accept: Key, ratify: Key, buyer: Key, seller: Key, boundary: Key }
+    Settlement { accept: Key, ratify: Key, item: Key, seller: Key, buyer: Key, boundary: Key }
     Incidence { role: Key, endpoint: Key, position: u32 }
     #[expect(clippy::struct_field_names, reason = "act_references pairs with profile_references at the supplied place")]
     Act {

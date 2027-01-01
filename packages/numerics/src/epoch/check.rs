@@ -513,6 +513,22 @@ fn hop_setting(leaf: &Leaf<'_>, four: [&'static str; 4]) -> Option<&'static str>
     four.get(leaf.place.row? as usize).copied()
 }
 
+fn conditional<'a>(causes: &'a Causes, leaf: &Leaf<'_>, key: &'a Key) -> Held<'a> {
+    let old = leaf.prior_child() || matches!(leaf.field, Field::PriorSource(_) | Field::PriorTarget(_));
+    let list = if old {
+        &causes.entering.prior
+    } else {
+        &causes.entering.current
+    };
+    let act = leaf.place.row.and_then(|row| list.get(row as usize));
+    let tag = match leaf.field {
+        Field::ActSource(_) | Field::PriorSource(_) => Key::ACTOR,
+        Field::LegEndpoint(_) => Key::ROLE,
+        _ => Key::PROFILE,
+    };
+    Held::Conditional(key, act, tag)
+}
+
 /// What the guide lets each leaf hold (´tab:pnfirst:input´). A new leaf does not compile without an answer.
 fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
     use Held::{Key as K, Value as V};
@@ -525,7 +541,18 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
     };
     match leaf.field {
         Field::Override(row) => Held::Excluded(&row.name),
-        Field::Persistent(row) | Field::New(row) => Held::Excluded(&row.item),
+        Field::PersistentAccept(x)
+        | Field::PersistentRatify(x)
+        | Field::PersistentItem(x)
+        | Field::PersistentSeller(x)
+        | Field::PersistentBuyer(x)
+        | Field::PersistentBoundary(x)
+        | Field::NewAccept(x)
+        | Field::NewRatify(x)
+        | Field::NewItem(x)
+        | Field::NewSeller(x)
+        | Field::NewBuyer(x)
+        | Field::NewBoundary(x) => Held::Excluded(x),
         Field::AnchorActor(x) | Field::PriorActor(x) | Field::CompletedActor(x) | Field::PriorAuthor(x) | Field::ActAuthor(x) => {
             K(x, Key::ACTOR, Free)
         }
@@ -535,19 +562,7 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         }
         Field::PriorFamily(x) | Field::ActFamily(x) => K(x, decl, Allowed(FAMILIES)),
         Field::PriorSource(x) | Field::PriorTarget(x) | Field::ActSource(x) | Field::ActTarget(x) | Field::LegEndpoint(x) => {
-            let old = leaf.prior_child() || matches!(leaf.field, Field::PriorSource(_) | Field::PriorTarget(_));
-            let list = if old {
-                &causes.entering.prior
-            } else {
-                &causes.entering.current
-            };
-            let act = leaf.place.row.and_then(|row| list.get(row as usize));
-            let tag = match leaf.field {
-                Field::ActSource(_) | Field::PriorSource(_) => Key::ACTOR,
-                Field::LegEndpoint(_) => Key::ROLE,
-                _ => Key::PROFILE,
-            };
-            Held::Conditional(x, act, tag)
+            conditional(causes, leaf, x)
         }
         Field::PriorCompletion(x) | Field::ActCompletion(x) => Held::Complete(x),
         Field::LegRole(x) => K(x, Key::ROLE, Free),
@@ -818,7 +833,16 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     for entry in entries {
         account.visit()?;
         match &entry.held {
-            Held::Excluded(key) => return one(account, entry.place, "form", FindingState::Unresolved, key),
+            Held::Excluded(key) => {
+                // Until events are admitted, refuse the list at its first Accept (´tab:pntrade:pieces´).
+                let mut place = entry.place;
+                place.field = match entry.leaf.field {
+                    Field::PersistentAccept(_) => "Entering.persistent-settlements",
+                    Field::NewAccept(_) => "Entering.new-settlements",
+                    _ => place.field,
+                };
+                return one(account, place, "form", FindingState::Unresolved, key);
+            }
             Held::Key(key, _, Allowed(choices)) => known(account, key, choices, entry.place)?,
             Held::Endpoint(relation) => {
                 let same = account.same(*relation, &LessEqual)?;

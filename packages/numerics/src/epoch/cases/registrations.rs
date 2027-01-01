@@ -310,10 +310,10 @@ pub(super) const ROWS: &[Row] = &[
     Row::new("U4", "C4", "C4", "Entering.prior-amounts", &[None], "A", "missing"),
     // R · prior-amounts + A 1 1
     Row::new("U5", "C4", "C4", "Entering.prior-amounts", &[Some(0)], "A", "extra"),
-    // R · persistent-settlements + i x y A B t
-    Row::new("U6", "U3", "U3", "Entering.persistent-settlements", &[Some(0)], "i", "form"),
-    // R · new-settlements + i x y A B t
-    Row::new("U7", "U3", "U3", "Entering.new-settlements", &[Some(0)], "i", "form"),
+    // R · persistent-settlements + x y i B A t
+    Row::new("U6", "U3", "U3", "Entering.persistent-settlements", &[Some(0)], "x", "form"),
+    // R · new-settlements + x y i B A t
+    Row::new("U7", "U3", "U3", "Entering.new-settlements", &[Some(0)], "x", "form"),
     // R · overrides + w 1
     Row::new("U8", "U3", "U3", "Frame.overrides", &[Some(0)], "w", "form"),
     // R · anchors + C→PC,a

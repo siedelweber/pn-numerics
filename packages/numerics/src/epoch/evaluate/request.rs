@@ -283,16 +283,20 @@ fn fixed_rung(leaf: &Leaf<'_>, causes: &Causes) -> Option<&'static str> {
     }
 }
 
+fn grid_value<'a>(v: &'a Value, metric: &Metric, price: &'a Quantity, boundary: &'a Key) -> Expect<'a> {
+    let quantity = match metric {
+        Metric::Price => price,
+        Metric::Wall => &Quantity::Ratio,
+    };
+    Expect::Magnitude(v, quantity, boundary, None)
+}
+
 // What each leaf may hold (´def:pnfirst:subjects´), including the sole admitted settings (´dec:pnfirst:settings´).
 fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -> Expect<'a> {
-    use Expect::{Elsewhere, Magnitude};
+    use Expect::{Elsewhere, Magnitude, Roles};
     use Field as F;
     let per_act = &quantities.per_act;
     let (now, next) = (&causes.frame.current, &causes.frame.successor);
-    let limit = |metric: &Metric| match metric {
-        Metric::Price => per_act,
-        Metric::Wall => &Quantity::Ratio,
-    };
     match leaf.field {
         F::PriorActor(k) | F::PriorAuthor(k) | F::AnchorActor(k) | F::CompletedActor(k) | F::ActAuthor(k) => {
             Expect::Key(k, Key::ACTOR)
@@ -300,9 +304,7 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         F::AnchorProfile(k) | F::ProfileReference(k) => Expect::Key(k, Key::PROFILE),
         F::PriorIdentity(k) | F::ActIdentity(k) | F::AnchorRegistration(k) | F::ActReference(k) => Expect::Key(k, Key::ACT),
         F::LegRole(k) => Expect::Key(k, Key::ROLE),
-        F::PriorCompletion(Completion::Incomplete(roles)) | F::ActCompletion(Completion::Incomplete(roles)) => {
-            Expect::Roles(roles)
-        }
+        F::PriorCompletion(Completion::Incomplete(roles)) | F::ActCompletion(Completion::Incomplete(roles)) => Roles(roles),
         F::PriorGross(v) | F::PriorDebit(v) | F::CompletedAmount(v) => Magnitude(v, &quantities.amount, now, None),
         F::PriorSource(k) | F::ActSource(k) => Expect::Endpoint(k, Key::ACTOR),
         F::PriorTarget(k) | F::ActTarget(k) | F::LegEndpoint(k) => Expect::Endpoint(k, Key::PROFILE),
@@ -340,8 +342,18 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::ThresholdName(k) => Expect::Key(k, Key::DECLARATION),
         F::WeightName(k) | F::MassDomain(k) => Expect::Key(k, Key::DOMAIN),
         F::Override(_)
-        | F::Persistent(_)
-        | F::New(_)
+        | F::PersistentAccept(_)
+        | F::PersistentRatify(_)
+        | F::PersistentItem(_)
+        | F::PersistentSeller(_)
+        | F::PersistentBuyer(_)
+        | F::PersistentBoundary(_)
+        | F::NewAccept(_)
+        | F::NewRatify(_)
+        | F::NewItem(_)
+        | F::NewSeller(_)
+        | F::NewBuyer(_)
+        | F::NewBoundary(_)
         | F::LegPosition(_)
         | F::Price(PriceForm::RecoverFromProduct)
         | F::NextPolicy(NextPolicy::Carry)
@@ -362,10 +374,10 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         }
         F::Capacity(v) => Magnitude(v, &Quantity::Count, now, None),
         F::RepresentationLimit(v) | F::RepresentationOrigin(v) | F::RepresentationQuantum(v) => {
-            Magnitude(v, limit(&causes.present.representation.metric), now, None)
+            grid_value(v, &causes.present.representation.metric, per_act, now)
         }
         F::NextLimit(v) | F::NextOrigin(v) | F::NextQuantum(v) => {
-            Magnitude(v, limit(&causes.controller.next_representation.metric), next, None)
+            grid_value(v, &causes.controller.next_representation.metric, per_act, next)
         }
         F::NextNumeraire(v) => Magnitude(v, per_act, next, None),
         F::NextPolicy(NextPolicy::Announced(v)) => Magnitude(v, &Quantity::Ratio, next, None),
@@ -645,9 +657,9 @@ fn forms(a: &mut Account, c: &Causes) -> Result<bool, Fault> {
         ("Frame.overrides", c.frame.overrides.first().map(|r| &r.name)),
         (
             "Entering.persistent-settlements",
-            e.persistent_settlements.first().map(|r| &r.item),
+            e.persistent_settlements.first().map(|r| &r.accept),
         ),
-        ("Entering.new-settlements", e.new_settlements.first().map(|r| &r.item)),
+        ("Entering.new-settlements", e.new_settlements.first().map(|r| &r.accept)),
     ] {
         if let Some(key) = key {
             a.visit()?;

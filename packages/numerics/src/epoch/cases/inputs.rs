@@ -1162,11 +1162,11 @@ fn forms(i: usize, mode: &str, c: &mut Causes) {
     let e = &mut c.entering;
     let tag = if mode == "unknown" { 9 } else { 8 };
     macro_rules! row {
-        ($items:expr,$field:ident) => {
+        ($items:expr,$($field:ident),+) => {
             if mode == "duplicate" {
                 $items.push($items[0].clone());
             } else {
-                $items[0].$field.tag = tag;
+                $($items[0].$field.tag = tag;)+
             }
         };
     }
@@ -1174,8 +1174,9 @@ fn forms(i: usize, mode: &str, c: &mut Causes) {
         24 => row!(c.frame.overrides, name),
         25 => row!(e.prior, identity),
         26 => row!(e.prior_amounts, actor),
-        27 => row!(e.persistent_settlements, item),
-        28 => row!(e.new_settlements, item),
+        // No wrong kind in a refused row takes the place of `form` (´tab:pnfirst:priority´).
+        27 => row!(e.persistent_settlements, accept, ratify, item, seller, buyer, boundary),
+        28 => row!(e.new_settlements, accept, ratify, item, seller, buyer, boundary),
         _ => unreachable!(),
     }
 }
