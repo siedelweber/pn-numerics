@@ -1,7 +1,7 @@
 //! Whole charges (´alg:pnfirst:books´), then the frozen sources, cells and edges of transport (´alg:pnfirst:cells´).
 use super::super::ordering::{CellKey, cells, compare_cell, sorted};
 use super::super::values::{Act, AuthorColumns, Cell, Charge, Key, Named, Source};
-use super::request::{Family, PRIOR, act_field, family, row_for};
+use super::request::{Family, PRIOR, Sales, act_field, family, row_for};
 use super::{
     Account, CURRENT, Columns, FUNDS, Fault, FaultKind, Input, Ledger, Ordering, Personal, Quantity, Subject, Value, at,
     calculate, count_value, current, integer, literal, minimum, place, producer, rows, zero,
@@ -385,9 +385,23 @@ fn fold(a: &mut Account, s: &Subject<'_>, members: &[Member<'_>], names: &[&'sta
     Ok(result)
 }
 
-// A shared cell reaches the person of its target with two positive coordinates (´alg:pnfirst:recipient´). The anchors name
-// only Profiles, so the whole Key of any other node finds none (´alg:pnacts:recipient´).
-fn recipient(a: &mut Account, s: &Subject<'_>, member: Member<'_>, coordinates: &[Named]) -> Result<Key, Fault> {
+// The event that names an act sends an Accept to its buyer and a Ratify to its seller, and an act without one stays at home
+// (´alg:pntrade:events´). Both lists are asked in every epoch, because the event of an earlier Accept can be new
+// (´alg:pntrade:later´).
+pub(super) fn sale_recipient(a: &mut Account, sales: &Sales<'_>, act: &Act, accept: bool) -> Result<Key, Fault> {
+    let lists = if accept { &sales.accepts } else { &sales.ratifies };
+    for list in lists {
+        if let Some((_, row)) = list.find(a, (&act.identity, None))? {
+            return a.keep(if accept { &row.buyer } else { &row.seller });
+        }
+    }
+    a.keep(&act.author)
+}
+
+// With two positive coordinates a shared cell reaches the person of its target (´alg:pnfirst:recipient´), and an Accept or
+// Ratify the person of its event, each by its own two signs. The anchors name only Profiles, so the whole Key of any other
+// node finds none (´alg:pnacts:recipient´).
+fn recipient(a: &mut Account, s: &Subject<'_>, member: Member<'_>, family: &Family, coordinates: &[Named]) -> Result<Key, Fault> {
     let act = member.act;
     let loc = at(place(Input, act_field!(member.prior, "target")), member.row);
     let nil = literal(a, loc, "0")?;
@@ -397,6 +411,9 @@ fn recipient(a: &mut Account, s: &Subject<'_>, member: Member<'_>, coordinates: 
         if !producer::order(loc, &term, &nil, a)?.is_gt() {
             return a.keep(&act.author);
         }
+    }
+    if !family.shared {
+        return sale_recipient(a, &s.maps.sales, act, family.name == "Accept");
     }
     if let Some((_, anchor)) = s.profiles.find(a, (&act.target, None))? {
         return a.keep(&anchor.actor);
@@ -416,8 +433,8 @@ fn allocation(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault
         let family = family(a, act)?;
         let coordinates = fold(a, subject, &group, family.names)?;
         // Every other family stays at home, whatever its signs and its target (´alg:pnacts:recipient´).
-        let recipient = if family.shared {
-            recipient(a, subject, group[0], &coordinates)?
+        let recipient = if family.shared || matches!(family.name, "Accept" | "Ratify") {
+            recipient(a, subject, group[0], family, &coordinates)?
         } else {
             a.keep(&act.author)?
         };

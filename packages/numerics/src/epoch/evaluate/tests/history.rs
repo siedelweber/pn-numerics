@@ -430,3 +430,357 @@ fn evaluate_carry() {
     assert_eq!(same.ledger, answer.ledger);
     assert_eq!(same.after, AfterSolvency::Judged(two));
 }
+
+// Declare one domain for every row, including those absent from both lists (´dec:pnacts:declared´).
+fn full_profile(c: &mut Causes) {
+    let profile = &mut c.standing;
+    for (name, columns) in [
+        ("Reference", "enthusiasm effort"),
+        ("Invitation", "urgency formality"),
+        ("Publish", "attachment"),
+        ("Owner", "attachment"),
+        ("Affinity", "association attraction"),
+        ("Join Request", "urgency formality"),
+        ("Tag", "relevance confidence"),
+        ("Review", "enthusiasm effort"),
+        ("Send", "importance"),
+        ("Bid", "generosity urgency"),
+        ("Participant", "interactivity responsibility"),
+        ("Withdraw", ""),
+        ("Rescind", ""),
+        ("Leave", ""),
+        ("De-invite", ""),
+    ] {
+        let family = key(Key::DECLARATION, name);
+        let mut mass = profile.masses[0].clone();
+        mass.family.clone_from(&family);
+        profile.masses.push(mass);
+        for column in columns.split_whitespace() {
+            let mut row = profile.coordinates[0].clone();
+            row.family.clone_from(&family);
+            row.name = key(Key::DECLARATION, column);
+            profile.coordinates.push(row);
+        }
+        profile.families.push(family);
+    }
+    profile.coordinates.reverse();
+    profile.families.reverse();
+}
+
+fn contains_value(s: &Support, text: &str) -> Result<(), Fault> {
+    let (low, high) = match s {
+        Support::Exact(value) => (&value.number, &value.number),
+        Support::Range(range) => (&range.lower, &range.upper),
+    };
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let loc = place(Epoch, "Epoch.trial");
+    let left = producer::Number::paid(&low.0, &mut a)?;
+    let right = producer::Number::paid(&high.0, &mut a)?;
+    let expected = producer::Number::paid(text, &mut a)?;
+    assert!(!producer::order(loc, &left, &expected, &mut a)?.is_gt(), "{s:?} above {text}");
+    assert!(
+        !producer::order(loc, &right, &expected, &mut a)?.is_lt(),
+        "{s:?} below {text}"
+    );
+    Ok(())
+}
+
+fn invitation(act: &mut Act) {
+    act.family = key(Key::DECLARATION, "Invitation");
+    act.incidence[0].role = key(Key::ROLE, "T");
+    act.incidence[0].position = 1;
+    act.incidence.push(Incidence {
+        role: key(Key::ROLE, "A"),
+        endpoint: key(Key::CHAT, "C"),
+        position: 0,
+    });
+    for (row, name) in act.mandatory.iter_mut().zip(["urgency", "formality"]) {
+        row.name = key(Key::DECLARATION, name);
+    }
+    act.mandatory.reverse();
+    let mut relevance = act.mandatory[0].clone();
+    relevance.name = key(Key::DECLARATION, "relevance");
+    relevance.value.number = fraction("0");
+    act.contextual.push(relevance);
+}
+
+// The seller A answers the Bid d of B with the Accept e, and B completes the sale with the Ratify f, all in one epoch.
+fn handshake() -> Causes {
+    use crate::epoch::values::Settlement;
+    let mut c = first();
+    full_profile(&mut c);
+    let mut bid = c.entering.current.pop().unwrap();
+    bid.identity = key(Key::ACT, "d");
+    invitation(&mut bid);
+    bid.family = key(Key::DECLARATION, "Bid");
+    bid.contextual.clear();
+    for (row, name) in bid.mandatory.iter_mut().zip(["generosity", "urgency"]) {
+        row.name = key(Key::DECLARATION, name);
+    }
+    bid.target = key(Key::OFFER, "O");
+    bid.incidence[0].endpoint.clone_from(&bid.target);
+    let item = key(Key::ITEM, "I");
+    bid.incidence[1].endpoint.clone_from(&item);
+    let mut accept = opinion(&c, "e", "PB", "1/4", "1/4");
+    let mut ratify = opinion(&c, "f", "PA", "1", "1");
+    ratify.author.clone_from(&bid.author);
+    ratify.source.clone_from(&bid.author);
+    let row = Settlement {
+        accept: accept.identity.clone(),
+        ratify: ratify.identity.clone(),
+        seller: accept.author.clone(),
+        buyer: bid.author.clone(),
+        item,
+        boundary: c.frame.current.clone(),
+    };
+    accept.target.clone_from(&row.buyer);
+    ratify.target.clone_from(&row.seller);
+    for (act, family) in [(&mut accept, "Accept"), (&mut ratify, "Ratify")] {
+        act.family = key(Key::DECLARATION, family);
+        for (row, name) in act.mandatory.iter_mut().zip(["comfort", "equity"]) {
+            row.name = key(Key::DECLARATION, name);
+        }
+        act.incidence[0].endpoint.clone_from(&act.target);
+        act.act_references.push(bid.identity.clone());
+    }
+    ratify.act_references.push(row.accept.clone());
+    c.entering.current.extend([bid, accept, ratify]);
+    c.entering.new_settlements.push(row);
+    c
+}
+
+/// Claim: All six kinds of either event precede a repeated act (´tab:pntrade:tests´).
+/// Evidence: Each wrong key competes with the same repeated registration and the first row of the other list.
+/// ´claim:pntrade:evaluate-event-kinds´
+/// ´test:unit:evaluate-event-kinds´
+#[test]
+fn evaluate_event_kinds() {
+    let mut c = handshake();
+    let repeated = c.entering.current[0].clone();
+    c.entering.current.push(repeated);
+    for old in [false, true] {
+        for field in ["accept", "ratify", "item", "seller", "buyer", "boundary"] {
+            let mut sample = c.clone();
+            let list = if old {
+                &mut sample.entering.persistent_settlements
+            } else {
+                &mut sample.entering.new_settlements
+            };
+            let mut wrong = c.entering.new_settlements[0].clone();
+            match field {
+                "accept" => wrong.accept.tag = Key::PROFILE,
+                "ratify" => wrong.ratify.tag = Key::PROFILE,
+                "item" => wrong.item.tag = Key::PROFILE,
+                "seller" => wrong.seller.tag = Key::PROFILE,
+                "buyer" => wrong.buyer.tag = Key::PROFILE,
+                _ => wrong.boundary.tag = Key::PROFILE,
+            }
+            list.push(wrong);
+            let fault = invalid(&sample);
+            assert_eq!(fault.predicate, "kind");
+            let name = if old { "persistent" } else { "new" };
+            assert_eq!(fault.place.field, format!("Entering.{name}-settlements.{field}"));
+        }
+    }
+}
+
+/// Claim: Repeated Accept and Ratify keys are independent within and across lists (´tab:pntrade:tests´).
+/// Evidence: Changing one key leaves the other repeated. A cross-list collision always belongs to the new row and shows
+/// the persistent position first, even if it is the larger. A Ratify repeated in one list comes before an Accept in both.
+/// ´claim:pntrade:evaluate-event-duplicates´
+/// ´test:unit:evaluate-event-duplicates´
+#[test]
+fn evaluate_event_duplicates() {
+    let mut c = handshake();
+    for (old, new) in [(true, false), (false, true), (true, true)] {
+        for accept in [true, false] {
+            let mut sample = c.clone();
+            let e = &mut sample.entering;
+            let mut row = e.new_settlements[0].clone();
+            if !new {
+                e.persistent_settlements.append(&mut e.new_settlements);
+            }
+            if accept {
+                row.ratify = key(Key::ACT, "x");
+            } else {
+                row.accept = key(Key::ACT, "x");
+            }
+            if old {
+                e.persistent_settlements.push(row);
+            } else {
+                e.new_settlements.push(row);
+            }
+            let fault = invalid(&sample);
+            assert_eq!(fault.predicate, "duplicate");
+            let list = if new { "new" } else { "persistent" };
+            let field = if accept { "accept" } else { "ratify" };
+            assert_eq!(fault.place.field, format!("Entering.{list}-settlements.{field}"));
+        }
+    }
+    let e = &mut c.entering;
+    let row = e.new_settlements[0].clone();
+    let mut other = row.clone();
+    other.accept = key(Key::ACT, "x");
+    other.ratify = key(Key::ACT, "y");
+    e.persistent_settlements.extend([other, row.clone()]);
+    let fault = invalid(&c);
+    assert_eq!(fault.place.field, "Entering.new-settlements.accept");
+    assert_eq!(fault.witness.unwrap().shown, Shown::Positions(1, 0));
+    let mut reply = row;
+    reply.accept = key(Key::ACT, "z");
+    c.entering.new_settlements.push(reply);
+    let fault = invalid(&c);
+    assert_eq!(fault.place.field, "Entering.new-settlements.ratify");
+    assert_eq!(fault.witness.unwrap().shown, Shown::Positions(0, 1));
+}
+
+/// Claim: Either list can route a prior Accept and only its recorded reply (´alg:pntrade:later´).
+/// Evidence: A second Ratify has a smaller key. Replacing the event changes both replies while the Accept still travels.
+/// ´claim:pntrade:evaluate-event-search´
+/// ´test:unit:evaluate-event-search´
+#[test]
+fn evaluate_event_search() -> Result<(), Fault> {
+    let mut c = handshake();
+    let mut other = c.entering.current[4].clone();
+    other.identity = key(Key::ACT, "c");
+    c.entering.current.push(other);
+    let mut a = Account::new(Operation::Evaluate, wide());
+    a.open()?;
+    for old in [false, true] {
+        let mut sample = c.clone();
+        let e = &mut sample.entering;
+        if old {
+            e.persistent_settlements.append(&mut e.new_settlements);
+        }
+        let mut acts = e.current.split_off(3);
+        if old {
+            e.prior.append(&mut acts);
+        } else {
+            e.prior.push(acts.remove(0));
+            e.current.extend(acts);
+        }
+        for chosen in ["c", "f"] {
+            let e = &mut sample.entering;
+            let row = if old {
+                &mut e.persistent_settlements[0]
+            } else {
+                &mut e.new_settlements[0]
+            };
+            row.ratify = key(Key::ACT, chosen);
+            let sales = request::event_keys(&mut a, &sample)?;
+            let accept = &sample.entering.prior[0];
+            assert_eq!(accounts::sale_recipient(&mut a, &sales, accept, true)?, key(Key::ACTOR, "B"));
+            let replies = if old {
+                &sample.entering.prior[1..]
+            } else {
+                &sample.entering.current[3..]
+            };
+            for act in replies {
+                let expected = if act.identity == key(Key::ACT, chosen) { "A" } else { "B" };
+                assert_eq!(
+                    accounts::sale_recipient(&mut a, &sales, act, false)?,
+                    key(Key::ACTOR, expected)
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn checked_events(c: &Causes) -> Result<(), Fault> {
+    let mut a = Account::new(Operation::Evaluate, wide());
+    a.open()?;
+    request::check_events(&mut a, c)
+}
+
+/// Claim: The shared Bid need not be the first reference of either act (´conv:pntrade:links´).
+/// Evidence: A second Bid names another Item. Losing just one shared reference rules out only its own Item.
+/// ´claim:pntrade:evaluate-links´
+/// ´test:unit:evaluate-links´
+#[test]
+fn evaluate_links() {
+    let mut c = handshake();
+    let mut other = c.entering.current[2].clone();
+    other.identity = key(Key::ACT, "g");
+    other.incidence[1].endpoint = key(Key::ITEM, "J");
+    for act in &mut c.entering.current[3..] {
+        act.act_references.insert(0, other.identity.clone());
+    }
+    c.entering.current.push(other);
+    checked_events(&c).unwrap();
+    c.entering.new_settlements[0].item = key(Key::ITEM, "J");
+    checked_events(&c).unwrap();
+    c.entering.current[4].act_references.remove(0);
+    let fault = checked_events(&c).unwrap_err();
+    assert_eq!(fault.predicate, "bid");
+    assert_eq!(fault.place.field, "Entering.new-settlements.item");
+    c.entering.current[4].act_references.pop();
+    let fault = checked_events(&c).unwrap_err();
+    assert_eq!(fault.predicate, "missing");
+    assert_eq!(fault.place.field, "Entering.current.act-references");
+}
+
+/// Claim: A new event can have a Ratify of an earlier epoch, which completes only now (´alg:pnsecond:completion´).
+/// Evidence: The sale passes. Without the Accept among its references the Ratify is named in its own list. Taking the
+/// list from the event would name another act there, or none (´tab:pntrade:tests´).
+/// ´claim:pntrade:evaluate-late-ratify´
+/// ´test:unit:evaluate-late-ratify´
+#[test]
+fn evaluate_late_ratify() {
+    let mut c = handshake();
+    let mut ratify = c.entering.current.pop().unwrap();
+    for row in &mut ratify.mandatory {
+        row.value.vintage = key(Key::BOUNDARY, "past");
+    }
+    c.entering.prior.push(ratify);
+    let funds = &c.entering.completed[0];
+    let mut debit = funds.amount.clone();
+    debit.number = fraction("3/37");
+    c.entering.prior_amounts.push(PriorAmounts {
+        actor: funds.actor.clone(),
+        gross: funds.amount.clone(),
+        debit,
+    });
+    checked_events(&c).unwrap();
+    c.entering.prior[0].act_references.pop();
+    let fault = checked_events(&c).unwrap_err();
+    assert_eq!(fault.predicate, "missing");
+    assert_eq!(fault.place.field, "Entering.prior.act-references");
+    assert_eq!(fault.place.row, Some(0));
+    assert_eq!(fault.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACT, "e"))));
+}
+
+/// Claim: The list boundary precedes completion and follows both parties (´tab:pntrade:tests´).
+/// Evidence: Moving the same row changes its place. A persistent event of now shows its boundary alone, and with an earlier
+/// one the completion of its Ratify stands before it. An act of another family comes before both parties and dates.
+/// ´claim:pntrade:evaluate-event-order´
+/// ´test:unit:evaluate-event-order´
+#[test]
+fn evaluate_event_order() {
+    let mut c = handshake();
+    let mut row = c.entering.new_settlements.pop().unwrap();
+    std::mem::swap(&mut row.seller, &mut row.buyer);
+    c.entering.persistent_settlements.push(row);
+    let fault = checked_events(&c).unwrap_err();
+    assert_eq!(fault.predicate, "party");
+    assert_eq!(fault.place.field, "Entering.persistent-settlements.seller");
+    let row = &mut c.entering.persistent_settlements[0];
+    std::mem::swap(&mut row.seller, &mut row.buyer);
+    let now = Operand::Key(c.frame.current.clone());
+    let fault = checked_events(&c).unwrap_err();
+    assert_eq!(fault.predicate, "boundary");
+    assert_eq!(fault.witness.unwrap().shown, Shown::One(now.clone()));
+    let before = key(Key::BOUNDARY, "old");
+    c.entering.persistent_settlements[0].boundary.clone_from(&before);
+    let fault = checked_events(&c).unwrap_err();
+    assert_eq!(fault.predicate, "boundary");
+    assert_eq!(
+        fault.witness.unwrap().shown,
+        Shown::Both {
+            expected: Some(now),
+            actual: Some(Operand::Key(before)),
+        }
+    );
+    c.entering.persistent_settlements[0].ratify = c.entering.current[2].identity.clone();
+    assert_eq!(checked_events(&c).unwrap_err().predicate, "family");
+}

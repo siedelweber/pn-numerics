@@ -9,8 +9,8 @@ use super::super::ordering::{Index, compare, compare_leg, legs, sorted};
 use super::super::values::Projection::Causes as Input;
 use super::super::values::{
     Act, Anchor, Causes, Completed, Completion, Coordinate, Fault, FaultKind, Fraction, Granularity, Incidence, Key, Mass,
-    Metric, Named, NextPolicy, Operand, Place, PriceForm, PriorAmounts, Profile, Quantity, Relation, Representation, Rule, Shown,
-    Value, Within,
+    Metric, Named, NextPolicy, Operand, Place, PriceForm, PriorAmounts, Profile, Quantity, Relation, Representation, Rule,
+    Settlement, Shown, Value, Within,
 };
 use super::refusal::{
     both, compared, context, coordinate, inside, key_stop, leg_stop, position, positions, show, unequal, unit, value_failure,
@@ -19,10 +19,12 @@ use super::{CURRENT, FUNDS, current_zero, literal};
 
 // One row of (´tab:pnacts:families´). `first` is the kind at the end of Binary or of A, and only a paired row has a T and so
 // a `last`. `names` stand in the order in which they are added and looked for. The other three are places of a refusal.
-// `shared` says two things, because the same three families form one cell of several acts and can reach a person.
+// `shared` says two things, because the same three families form one cell of several acts and can reach the person of a
+// Profile. Only Accept and Ratify reach somebody through an event, so `allocation` asks for these two by name and no other
+// row carries a column for it (´alg:pntrade:events´).
 pub(super) struct Family {
     pub(super) shared: bool,
-    name: &'static str,
+    pub(super) name: &'static str,
     first: u8,
     last: Option<u8>,
     pub(super) names: &'static [&'static str],
@@ -207,6 +209,7 @@ pub(super) struct Maps<'a> {
     families: Index<'a, Key>,
     weights: Index<'a, Named>,
     masses: Index<'a, Mass>,
+    pub(super) sales: Sales<'a>,
 }
 
 pub(super) struct Quantities {
@@ -270,7 +273,7 @@ enum Expect<'a> {
     Roles(&'a [Key]),
     Magnitude(&'a Value, &'a Quantity, &'a Key, Option<&'static str>),
     // Read elsewhere: editions in `prepare`, relations and forms in `declarations`, metrics in `expect` itself.
-    // The form pass reads unsupported lists. Leg positions are scalars checked in incidence.
+    // The form pass reads the overrides. Leg positions are scalars checked in incidence.
     Elsewhere,
 }
 
@@ -302,7 +305,14 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
             Expect::Key(k, Key::ACTOR)
         }
         F::AnchorProfile(k) | F::ProfileReference(k) => Expect::Key(k, Key::PROFILE),
-        F::PriorIdentity(k) | F::ActIdentity(k) | F::AnchorRegistration(k) | F::ActReference(k) => Expect::Key(k, Key::ACT),
+        F::PriorIdentity(k)
+        | F::ActIdentity(k)
+        | F::AnchorRegistration(k)
+        | F::ActReference(k)
+        | F::PersistentAccept(k)
+        | F::PersistentRatify(k)
+        | F::NewAccept(k)
+        | F::NewRatify(k) => Expect::Key(k, Key::ACT),
         F::LegRole(k) => Expect::Key(k, Key::ROLE),
         F::PriorCompletion(Completion::Incomplete(roles)) | F::ActCompletion(Completion::Incomplete(roles)) => Roles(roles),
         F::PriorGross(v) | F::PriorDebit(v) | F::CompletedAmount(v) => Magnitude(v, &quantities.amount, now, None),
@@ -315,6 +325,8 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::Boundary(k)
         | F::NextBoundary(k)
         | F::RepresentationBoundary(k)
+        | F::PersistentBoundary(k)
+        | F::NewBoundary(k)
         | F::NextRepresentationBoundary(k) => Expect::Key(k, Key::BOUNDARY),
         F::MandatoryName(k)
         | F::ContextualName(k)
@@ -341,19 +353,9 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         | F::ParameterName(k)
         | F::ThresholdName(k) => Expect::Key(k, Key::DECLARATION),
         F::WeightName(k) | F::MassDomain(k) => Expect::Key(k, Key::DOMAIN),
+        F::PersistentItem(k) | F::NewItem(k) => Expect::Key(k, Key::ITEM),
+        F::PersistentSeller(k) | F::PersistentBuyer(k) | F::NewSeller(k) | F::NewBuyer(k) => Expect::Key(k, Key::ACTOR),
         F::Override(_)
-        | F::PersistentAccept(_)
-        | F::PersistentRatify(_)
-        | F::PersistentItem(_)
-        | F::PersistentSeller(_)
-        | F::PersistentBuyer(_)
-        | F::PersistentBoundary(_)
-        | F::NewAccept(_)
-        | F::NewRatify(_)
-        | F::NewItem(_)
-        | F::NewSeller(_)
-        | F::NewBuyer(_)
-        | F::NewBoundary(_)
         | F::LegPosition(_)
         | F::Price(PriceForm::RecoverFromProduct)
         | F::NextPolicy(NextPolicy::Carry)
@@ -456,6 +458,7 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
             }
         }
     }
+    let sales = event_keys(account, causes)?;
     if let Some((leaf, key)) = waiting {
         let fault = account.fault(FaultKind::Unsupported, leaf.place, "kind");
         let operand = Operand::Key(account.keep(key)?);
@@ -473,6 +476,7 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
         families,
         weights,
         masses,
+        sales,
     })
 }
 
@@ -565,6 +569,54 @@ fn endpoint_kind(a: &mut Account, c: &Causes, leaf: &Leaf<'_>, tag: u8, key: &Ke
         ANY => Key::PROFILE,
         _ => kind,
     }))
+}
+
+// The list of the event gives the place, whichever list its acts stand in (´tab:pntrade:tests´).
+macro_rules! event_field {
+    ($old:expr, $field:literal) => {
+        if $old {
+            concat!("Entering.persistent-settlements.", $field)
+        } else {
+            concat!("Entering.new-settlements.", $field)
+        }
+    };
+}
+
+// The events by either key, the persistent list first.
+pub(super) struct Sales<'a> {
+    pub(super) accepts: [Index<'a, Settlement>; 2],
+    pub(super) ratifies: [Index<'a, Settlement>; 2],
+}
+
+// Both keys within each list and only then across the two, the persistent list first and the Accept before the Ratify
+// (´tab:pntrade:tests´).
+pub(super) fn event_keys<'a>(a: &mut Account, c: &'a Causes) -> Result<Sales<'a>, Fault> {
+    let old = &c.entering.persistent_settlements;
+    let new = &c.entering.new_settlements;
+    let accepts = [
+        unique(a, event_field!(true, "accept"), old, |r| (&r.accept, None))?,
+        unique(a, event_field!(false, "accept"), new, |r| (&r.accept, None))?,
+    ];
+    let ratifies = [
+        unique(a, event_field!(true, "ratify"), old, |r| (&r.ratify, None))?,
+        unique(a, event_field!(false, "ratify"), new, |r| (&r.ratify, None))?,
+    ];
+    for ([before, after], field) in [
+        (&accepts, event_field!(false, "accept")),
+        (&ratifies, event_field!(false, "ratify")),
+    ] {
+        if before.rows().is_empty() {
+            continue;
+        }
+        for &(j, row) in after.rows() {
+            a.visit()?;
+            if let Some((i, _)) = before.find(a, after.key(row))? {
+                let fault = a.fault(FaultKind::InvalidRequest, at(place(Input, field), j), "duplicate");
+                return Err(show(a, fault, None, Shown::Positions(position(i), position(j)))?);
+            }
+        }
+    }
+    Ok(Sales { accepts, ratifies })
 }
 
 fn unique<'a, T>(
@@ -1002,11 +1054,12 @@ fn act_coverage(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
 }
 
 impl<'a> Maps<'a> {
-    fn lookup(&self, a: &mut Account, key: &Key) -> Result<Option<(usize, &'a Act)>, Fault> {
-        if let Some(row) = self.history.find(a, (key, None))? {
-            return Ok(Some(row));
+    // With the list and the row of the act, as in `catalogue`.
+    fn lookup(&self, a: &mut Account, key: &Key) -> Result<Option<(bool, usize, &'a Act)>, Fault> {
+        if let Some((i, act)) = self.history.find(a, (key, None))? {
+            return Ok(Some((true, i, act)));
         }
-        self.acts.find(a, (key, None))
+        Ok(self.acts.find(a, (key, None))?.map(|(i, act)| (false, i, act)))
     }
 }
 
@@ -1173,6 +1226,7 @@ fn bounds_and_identities<'a>(
     funds_not_negative(account, &maps)?;
     ranges(account, causes)?;
     let profiles = bindings(account, causes, &maps)?;
+    events(account, causes, &maps)?;
     // The product comes last, so that a size that cannot be calculated hides no proved defect (´tab:pnfirst:priority´).
     let expected = producer::product(place(Input, "Present.price"), &u, &w, account)?;
 
@@ -1352,7 +1406,7 @@ fn bindings<'a>(a: &mut Account, c: &'a Causes, m: &Maps<'_>) -> Result<Index<'a
     for &(i, row) in m.anchors.rows() {
         a.visit()?;
         let loc = at(place(Input, ANCHORS), i);
-        let (_, act) = m
+        let (_, _, act) = m
             .lookup(a, &row.registration)?
             .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
         if !a.equal(&act.family.bytes, b"Registration")?
@@ -1400,6 +1454,111 @@ fn bindings<'a>(a: &mut Account, c: &'a Causes, m: &Maps<'_>) -> Result<Index<'a
         incidence(a, prior, i, act)?;
     }
     Ok(by_profile)
+}
+
+// The act that an event names, of the family that has to stand there.
+fn event_act<'a>(a: &mut Account, m: &Maps<'a>, loc: Place, id: &Key, name: &[u8]) -> Result<(bool, usize, &'a Act), Fault> {
+    let Some((prior, i, act)) = m.lookup(a, id)? else {
+        return Err(key_stop(a, loc, "missing", id)?);
+    };
+    if !a.equal(&act.family.bytes, name)? {
+        a.text(name.len())?;
+        let expected = Key {
+            tag: Key::DECLARATION,
+            bytes: name.to_vec(),
+        };
+        let fault = a.fault(FaultKind::InvalidRequest, loc, "family");
+        let actual = a.keep(&act.family)?;
+        return Err(both(a, fault, Operand::Key(expected), Operand::Key(actual))?);
+    }
+    Ok((prior, i, act))
+}
+
+// One Bid of the buyer for the Item that both acts name is enough. Whatever else they name is no defect, and no number
+// depends on which Bid it was (´conv:pntrade:links´).
+fn shared_bid(
+    a: &mut Account,
+    m: &Maps<'_>,
+    row: &Settlement,
+    accept: &Act,
+    named: &Index<'_, Key>,
+    loc: Place,
+) -> Result<(), Fault> {
+    for id in &accept.act_references {
+        a.visit()?;
+        if named.find(a, (id, None))?.is_none() {
+            continue;
+        }
+        let Some((_, _, bid)) = m.lookup(a, id)? else {
+            return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
+        };
+        if a.equal(&bid.family.bytes, b"Bid")? && a.same(&bid.author, &row.buyer)? {
+            for leg in &bid.incidence {
+                a.visit()?;
+                if a.equal(&leg.role.bytes, b"A")? && a.same(&leg.endpoint, &row.item)? {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Err(key_stop(a, loc, "bid", &row.item)?)
+}
+
+// Every event against its acts, in the order of (´tab:pntrade:tests´). Acts that look like a sale without an event are no
+// defect, so nothing starts from them (´conv:pntrade:complete´).
+fn events(a: &mut Account, c: &Causes, m: &Maps<'_>) -> Result<(), Fault> {
+    for (old, index) in [true, false].into_iter().zip(&m.sales.accepts) {
+        for &(i, row) in index.rows() {
+            a.visit()?;
+            let here = |field| at(place(Input, field), i);
+            let (_, _, accept) = event_act(a, m, here(event_field!(old, "accept")), &row.accept, b"Accept")?;
+            let (prior, j, ratify) = event_act(a, m, here(event_field!(old, "ratify")), &row.ratify, b"Ratify")?;
+            let seller = here(event_field!(old, "seller"));
+            let buyer = here(event_field!(old, "buyer"));
+            binding(a, seller, &accept.author, &row.seller, "party")?;
+            binding(a, seller, &ratify.target, &row.seller, "party")?;
+            binding(a, buyer, &ratify.author, &row.buyer, "party")?;
+            binding(a, buyer, &accept.target, &row.buyer, "party")?;
+
+            // A new event is of now and a persistent one neither of now nor of the successor.
+            let loc = here(event_field!(old, "boundary"));
+            if a.same(&row.boundary, &c.frame.current)? == old || (old && a.same(&row.boundary, &c.frame.successor)?) {
+                return Err(key_stop(a, loc, "boundary", &row.boundary)?);
+            }
+            let Completion::Complete(date) = &ratify.completion else {
+                return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
+            };
+            binding(a, loc, date, &row.boundary, "boundary")?;
+            // An Accept that completes now cannot belong to an earlier sale, and the two dates differ by then.
+            if old
+                && let Completion::Complete(start) = &accept.completion
+                && a.same(start, &c.frame.current)?
+            {
+                binding(a, loc, start, &row.boundary, "boundary")?;
+            }
+
+            // The Ratify of a new event can be a prior act that completes only now (´alg:pnsecond:completion´), so its own
+            // list gives the place and not that of the event.
+            let named = sorted(a, &ratify.act_references, |k| (k, None))?;
+            if named.find(a, (&row.accept, None))?.is_none() {
+                let loc = at(place(Input, act_field!(prior, "act-references")), j);
+                return Err(key_stop(a, loc, "missing", &row.accept)?);
+            }
+            shared_bid(a, m, row, accept, &named, here(event_field!(old, "item")))?;
+        }
+    }
+    Ok(())
+}
+
+// The entry refuses every event until both halves of a sale are built, so the control comes in here (´tab:pntrade:pieces´).
+#[cfg(test)]
+pub(super) fn check_events(a: &mut Account, c: &Causes) -> Result<(), Fault> {
+    let quantities = Quantities {
+        amount: Quantity::Amount(a.keep(&c.frame.unit)?),
+        per_act: Quantity::AmountPerAct(a.keep(&c.frame.unit)?),
+    };
+    let maps = kinds_and_duplicates(a, c, &quantities)?;
+    events(a, c, &maps)
 }
 
 // Nothing in the act says where a missing A would end, so both roles show alone (´conv:pnacts:missing´).
