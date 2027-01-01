@@ -1,6 +1,7 @@
 //! Supplied positions and literal predicates (´conv:pnfirst:places´).
 use super::super::account::{Phase, Receipt};
 use super::*;
+use crate::epoch::reason::Reason;
 use Part::*;
 use inputs::input;
 use replay::recovered;
@@ -616,7 +617,7 @@ fn fault(row: &Row, f: &Fault, r: &Receipt) {
         FaultKind::Unsupported
     };
     assert_eq!(f.kind, kind);
-    problem(row, row.id, row.part(), f.place, f.predicate, f.witness.as_deref());
+    problem(row, row.id, row.part(), f.place, f.predicate.code(), f.witness.as_deref());
 }
 
 fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
@@ -637,7 +638,7 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
         assert_eq!(f.kind, FaultKind::Unsupported);
         repeats(row, f, r);
         assert_eq!(f.place, last.place);
-        assert_eq!(f.predicate, row.word);
+        assert_eq!(f.predicate.code(), row.word);
         assert_eq!(f.witness, None, "the finding shows it");
         assert_eq!(last.state, FindingState::Unresolved);
     } else {
@@ -661,7 +662,7 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
     };
     let mut before = last.evidence.as_slice();
     if row.check == "CT" {
-        assert_eq!(last.reason, Some(row.word));
+        assert_eq!(last.reason.map(Reason::code), Some(row.word));
         row.accepts(last.place);
         assert_eq!(detail, None);
         // Both ends are compared. A support that excludes the range is not asked for its rung.
@@ -677,10 +678,17 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
             within: detail.and_then(|w| w.within.clone()),
             shown: Shown::Compared(vec![failed.clone()]),
         };
-        problem(row, row.id, last.part, last.place, last.reason.unwrap(), Some(&comparison));
+        problem(
+            row,
+            row.id,
+            last.part,
+            last.place,
+            last.reason.unwrap().code(),
+            Some(&comparison),
+        );
         before = others;
     } else {
-        problem(row, row.id, last.part, last.place, last.reason.unwrap(), detail);
+        problem(row, row.id, last.part, last.place, last.reason.unwrap().code(), detail);
     }
     assert_eq!(last.subject, row.subject(), "{} deciding subject", row.id);
     // Beside its reason the finding keeps what it had decided before (´conv:pnfirst:witness´).

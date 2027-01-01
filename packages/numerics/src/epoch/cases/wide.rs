@@ -5,6 +5,7 @@ use super::super::arithmetic::questions::stop;
 use super::super::arithmetic::{Permit, producer, verifier};
 use super::super::leaves::place;
 use super::*;
+use crate::epoch::reason::Reason;
 use Operation::{Check, Evaluate};
 use base::power;
 use fence::{ACCOUNT, bill, charged, opened, requested, short, too_large};
@@ -232,7 +233,7 @@ fn stops(runs: &mut Runs, half: &mut Half<'_>) {
             let want = if work == 0 {
                 short(&r, 0, requested(&fault), at)
             } else {
-                stop(&r, FaultKind::InvalidRequest, at, "nonzero divisor", Origin::Input)
+                stop(&r, FaultKind::InvalidRequest, at, Reason::NONZERO_DIVISOR, Origin::Input)
             };
             assert_eq!(fault, want);
             assert_eq!(spent(&r), [RESERVE, 0, 0]);
@@ -248,7 +249,7 @@ fn stops(runs: &mut Runs, half: &mut Half<'_>) {
             let want = if used == 0 {
                 bill(&r, left, RESERVE)
             } else {
-                stop(&r, FaultKind::Unsupported, ACCOUNT, "u64 overflow", Origin::Input)
+                stop(&r, FaultKind::Unsupported, ACCOUNT, Reason::U64_OVERFLOW, Origin::Input)
             };
             assert_eq!(fault, want);
             assert_eq!(spent(&r), [used, 0, 0]);

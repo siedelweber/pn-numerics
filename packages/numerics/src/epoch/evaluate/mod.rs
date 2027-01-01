@@ -8,6 +8,7 @@
 //! hint.rs, on which nothing rests (´req:pninside:hint´). A Trial needs the residual bound in recover.rs.
 //! A `ZeroAnchor` needs only the intersection with the hulls (´arg:pnwidth:constant-path´).
 
+use crate::epoch::reason::Reason;
 pub(super) mod accounts;
 pub(super) mod digits;
 pub(super) mod door;
@@ -71,7 +72,7 @@ const CURRENT: &str = "entering.current";
 const FUNDS: &str = "entering.gross";
 
 fn integer(a: &mut Account, loc: Place, count: usize) -> Result<producer::Number, Fault> {
-    let n = u64::try_from(count).map_err(|_| a.fault(FaultKind::Unsupported, loc, "u64 overflow"))?;
+    let n = u64::try_from(count).map_err(|_| a.fault(FaultKind::Unsupported, loc, Reason::U64_OVERFLOW))?;
     a.text(n.checked_ilog10().map_or(1, |x| x as usize + 1))?;
     producer::read(loc, &Fraction(n.to_string()), a)
 }
@@ -158,10 +159,10 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
         return Ok(Evaluation::Rejected(Box::new(assessment)));
     }
     let AfterSolvency::Judged(answer) = &assessment.admission else {
-        return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
+        return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), Reason::IDENTITY));
     };
     let Support::Exact(width) = &answer.solution.width else {
-        return Err(account.fault(FaultKind::BackendFailure, place(Input, "present.wall"), "identity"));
+        return Err(account.fault(FaultKind::BackendFailure, place(Input, "present.wall"), Reason::IDENTITY));
     };
     let controller = &subject.causes.controller;
     let grid = controller.next_representation.delivery.grid();
@@ -181,8 +182,8 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     let (proof, price) = match choice {
         Choice::Undecided(evidence) => {
             let predicate = match &evidence {
-                Comparison::Gain(gain) if gain.verdict == Verdict::Fail => "target",
-                _ => "branch",
+                Comparison::Gain(gain) if gain.verdict == Verdict::Fail => Reason::TARGET,
+                _ => Reason::BRANCH,
             };
             account.row::<Barrier>()?;
             return Ok(Evaluation::Undelivered {
@@ -227,7 +228,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
         } => {
             // Exact has ended at its last probe (´alg:pnwidth:show´).
             let Some(grid) = grid else {
-                return Err(account.fault(FaultKind::BackendFailure, place(Input, "present.wall"), "identity"));
+                return Err(account.fault(FaultKind::BackendFailure, place(Input, "present.wall"), Reason::IDENTITY));
             };
             let question = Branch::Inverse(Inverse {
                 direction,
@@ -256,10 +257,10 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
 // The search has paid for its comparison, so only the reason beside it is due (´conv:pnwidth:cuts´).
 fn refused_grid(a: &mut Account, assessment: Assessment, evidence: Comparison) -> Result<Evaluation, Fault> {
     let predicate = match &evidence {
-        Comparison::Tested(_) => "grid",
-        _ => "selection",
+        Comparison::Tested(_) => Reason::GRID,
+        _ => Reason::SELECTION,
     };
-    a.row::<&'static str>()?;
+    a.row::<Reason>()?;
     Ok(Evaluation::Undelivered {
         assessment: Box::new(assessment),
         barrier: Barrier { predicate, evidence },
@@ -285,7 +286,11 @@ fn equation(a: &mut Account, causes: &Causes, target: Fraction) -> Result<Ideal,
     let profile = &causes.standing;
     // Admission proves the single parameter e.
     let [bleed] = profile.parameters.as_slice() else {
-        return Err(a.fault(FaultKind::BackendFailure, place(Input, "standing.parameters"), "identity"));
+        return Err(a.fault(
+            FaultKind::BackendFailure,
+            place(Input, "standing.parameters"),
+            Reason::IDENTITY,
+        ));
     };
     a.row::<InverseIdeal>()?;
     Ok(Ideal::Inverse(Box::new(InverseIdeal {
@@ -348,7 +353,7 @@ fn field<T: Measure + Clone>(
     expected: &T,
     actual: &T,
     operand: fn(T) -> Operand,
-    reason: &'static str,
+    reason: Reason,
 ) -> Result<(), Fault> {
     if a.same(expected, actual)? {
         return Ok(());
@@ -365,21 +370,21 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
     let frame = &causes.frame;
     let next = &frame.successor;
     let controller = &causes.controller;
-    let moved = if proof.side.is_eq() { "hold" } else { "identity" };
+    let moved = if proof.side.is_eq() { Reason::HOLD } else { Reason::IDENTITY };
     field(account, next, &schedule.boundary, Operand::Key, moved)?;
-    field(account, &proof.branch, &schedule.branch, Operand::Key, "identity")?;
-    field(account, &proof.ideal, &schedule.ideal, Operand::Ideal, "identity")?;
+    field(account, &proof.branch, &schedule.branch, Operand::Key, Reason::IDENTITY)?;
+    field(account, &proof.ideal, &schedule.ideal, Operand::Ideal, Reason::IDENTITY)?;
     field(account, &proof.wall, &schedule.wall, Operand::Value, moved)?;
     field(
         account,
         &controller.next_numeraire,
         &schedule.numeraire,
         Operand::Value,
-        "identity",
+        Reason::IDENTITY,
     )?;
     let fixed = account.keep(&controller.floor.number)?;
     let expected_floor = account.value(&Quantity::Ratio, next, &proof.wall.vintage, fixed)?;
-    field(account, &expected_floor, &schedule.floor, Operand::Value, "identity")?;
+    field(account, &expected_floor, &schedule.floor, Operand::Value, Reason::IDENTITY)?;
     let carried;
     let (expected_policy, policy_place) = match &controller.next_policy {
         NextPolicy::Carry => {
@@ -389,14 +394,14 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
         }
         NextPolicy::Announced(d) => (d, place(Input, "controller.next_policy")),
     };
-    field(account, expected_policy, &schedule.policy, Operand::Value, "identity")?;
+    field(account, expected_policy, &schedule.policy, Operand::Value, Reason::IDENTITY)?;
     let amount = account.keep(&schedule.price.number)?;
     let tagged = account.value(&subject.quantities.per_act, next, next, amount)?;
-    field(account, &tagged, &schedule.price, Operand::Value, "identity")?;
+    field(account, &tagged, &schedule.price, Operand::Value, Reason::IDENTITY)?;
     let wall = producer::read(place(Epoch, "Epoch.schedule.wall"), &schedule.wall.number, account)?;
     let floor = producer::read(place(Epoch, "Epoch.schedule.floor"), &schedule.floor.number, account)?;
     if producer::order(place(Epoch, "Epoch.schedule.floor"), &floor, &wall, account)? == Ordering::Greater {
-        let fault = account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule.floor"), "floor");
+        let fault = account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule.floor"), Reason::FLOOR);
         return Err(compared(
             account,
             fault,
@@ -415,12 +420,12 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
         &schedule.boundary,
         expected.into_fraction(),
     )?;
-    if let Err(fault) = unequal(account, loc, "identity", &schedule.price, &value) {
-        if fault.predicate != "identity" {
+    if let Err(fault) = unequal(account, loc, Reason::IDENTITY, &schedule.price, &value) {
+        if fault.predicate != Reason::IDENTITY {
             return Err(fault);
         }
         // Only a mistake of this call fails here, so neither the kind nor the origin is that of an input.
-        let own = account.fault(FaultKind::BackendFailure, loc, "identity");
+        let own = account.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY);
         return Err(Fault {
             witness: fault.witness,
             ..own
@@ -436,7 +441,7 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
     };
     let limit = producer::read(loc, &rep.limit.number, account)?;
     if producer::order(loc, &error, &limit, account)?.is_gt() {
-        return Err(account.fault(FaultKind::BackendFailure, loc, "identity"));
+        return Err(account.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY));
     }
     let policy = producer::read(policy_place, &schedule.policy.number, account)?;
     Ok(producer::order(policy_place, &wall, &policy, account)?.is_le())
@@ -454,7 +459,7 @@ fn motion(a: &mut Account, subject: &Subject<'_>, proof: &Proof, given: &Value, 
         } else {
             Relation::LessEqual
         };
-        let fault = a.fault(FaultKind::BackendFailure, loc, "identity");
+        let fault = a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY);
         return Err(compared(a, fault, None, given, required, &subject.causes.present.wall)?);
     }
     let step = if side.is_lt() {
@@ -469,7 +474,7 @@ fn motion(a: &mut Account, subject: &Subject<'_>, proof: &Proof, given: &Value, 
         if producer::order(loc, &step, &limit, a)? == Ordering::Greater {
             let step = current(a, subject, &Quantity::Ratio, &step)?;
             let bound = a.value(&cap.quantity, &cap.boundary, &cap.vintage, limit.into_fraction())?;
-            let fault = a.fault(FaultKind::BackendFailure, loc, "cap");
+            let fault = a.fault(FaultKind::BackendFailure, loc, Reason::CAP);
             return Err(compared(a, fault, None, &step, Relation::LessEqual, &bound)?);
         }
     }
@@ -495,13 +500,13 @@ fn deliver(
         return Ok(Evaluation::Undelivered {
             assessment: Box::new(assessment),
             barrier: Barrier {
-                predicate: "next policy",
+                predicate: Reason::NEXT_POLICY,
                 evidence: evidence(account, &schedule.wall, &schedule.policy, Verdict::Fail)?,
             },
         });
     }
     let AfterSolvency::Judged(answer) = &assessment.admission else {
-        return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), "identity"));
+        return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), Reason::IDENTITY));
     };
     account.row::<Record>()?;
     let record = Record {
@@ -525,10 +530,10 @@ fn deliver(
 // The copies travel in the record, so they are compared with the proved originals (´alg:pnwidth:release´).
 fn check_record(a: &mut Account, solution: &Solution, record: &Record) -> Result<(), Fault> {
     if !a.same(&solution.attempts, &record.attempts)? {
-        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.fence"), "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.fence"), Reason::IDENTITY));
     }
     if !a.same(&solution.image, &record.image)? {
-        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.trial"), "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.trial"), Reason::IDENTITY));
     }
     Ok(())
 }

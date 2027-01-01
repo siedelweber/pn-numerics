@@ -36,6 +36,7 @@ pub(crate) mod evaluate;
 pub(crate) mod grid;
 mod leaves;
 mod ordering;
+pub(crate) mod reason;
 pub(crate) mod values;
 
 const _: () = {

@@ -2,6 +2,7 @@
 //! The trial asks for a root at each weight that is not plain and for one activation at each clamped coordinate
 //! (´alg:pnwidth:bases´), (´alg:pnwidth:tilt´).
 
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
 
 use super::{Permit, lend, lend_question, lend_wide};
@@ -120,7 +121,7 @@ pub(crate) fn wide_quotient(
     account: &mut Account,
 ) -> Result<Number, Fault> {
     if b.text() == "0" {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "nonzero divisor"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::NONZERO_DIVISOR));
     }
     wide_number(place, a, b, permit, account, Rational::div)
 }
@@ -184,10 +185,10 @@ pub(crate) fn failure(place: Place, account: &Account, fault: NrzFault, used: u6
         NrzCause::Exhausted {
             budget: BudgetKind::ComponentBits | BudgetKind::IntermediateBits | BudgetKind::LiteralBytes,
             ..
-        } => account.fault(FaultKind::Unsupported, place, "size"),
+        } => account.fault(FaultKind::Unsupported, place, Reason::SIZE),
         NrzCause::Invalid(_) | NrzCause::Exhausted { .. } => match fault_class(fault.kind) {
             FaultClass::InvalidPair | FaultClass::Invalid | FaultClass::Exhausted => {
-                account.fault(FaultKind::BackendFailure, place, "nrz refusal")
+                account.fault(FaultKind::BackendFailure, place, Reason::NRZ_REFUSAL)
             }
         },
     };
@@ -202,37 +203,37 @@ fn print(
 ) -> Result<Number, Fault> {
     let loan = lend(account, |budget| call(budget)?.exact_string(budget))?;
     let text = loan.answer.map_err(|fault| failure(place, account, fault, loan.used))?;
-    let bytes = u64::try_from(text.len()).map_err(|_| account.fault(FaultKind::Unsupported, place, "text length"))?;
+    let bytes = u64::try_from(text.len()).map_err(|_| account.fault(FaultKind::Unsupported, place, Reason::TEXT_LENGTH))?;
     account.debit(0, bytes, 0)?;
     Ok(Number(text))
 }
 
 pub(crate) fn read(place: Place, text: &Fraction, account: &mut Account) -> Result<Number, Fault> {
     if !well_formed(&text.0) {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "spelling"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::SPELLING));
     }
     if text.0.len() > 2470 {
-        return Err(account.fault(FaultKind::Unsupported, place, "size"));
+        return Err(account.fault(FaultKind::Unsupported, place, Reason::SIZE));
     }
     let canonical = print(place, account, |budget| Rational::parse(&text.0, budget))?;
     if canonical.0 != text.0 {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "spelling"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::SPELLING));
     }
     Ok(canonical)
 }
 
 pub(crate) fn natural(place: Place, value: &Value, account: &Account) -> Result<u64, Fault> {
     if value.quantity != Quantity::Count {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "quantity"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::QUANTITY));
     }
     if !decimal(value.number.0.as_bytes()) {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "spelling"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::SPELLING));
     }
     value
         .number
         .0
         .parse()
-        .map_err(|_| account.fault(FaultKind::Unsupported, place, "size"))
+        .map_err(|_| account.fault(FaultKind::Unsupported, place, Reason::SIZE))
 }
 
 pub(crate) fn sum(place: Place, a: &Number, b: &Number, account: &mut Account) -> Result<Number, Fault> {
@@ -255,7 +256,7 @@ pub(crate) fn product(place: Place, a: &Number, b: &Number, account: &mut Accoun
 
 pub(crate) fn quotient(place: Place, a: &Number, b: &Number, account: &mut Account) -> Result<Number, Fault> {
     if b.0 == "0" {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "nonzero divisor"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::NONZERO_DIVISOR));
     }
     print(place, account, |budget| {
         Rational::parse(&a.0, budget)?.div(&Rational::parse(&b.0, budget)?, budget)
@@ -297,7 +298,7 @@ impl From<NrzFault> for Stop {
 }
 
 fn identity(account: &Account) -> Fault {
-    account.fault(FaultKind::BackendFailure, EXPRESSION, "identity")
+    account.fault(FaultKind::BackendFailure, EXPRESSION, Reason::IDENTITY)
 }
 
 /// An empty node list stops before the visits are paid and a wrong link only after them (´alg:pnfirst:admission-stop´).
@@ -327,12 +328,12 @@ pub(super) fn admit<T>(
     loan.answer.map_err(|stop| match stop {
         Stop::Nrz(fault) => failure(EXPRESSION, account, fault, loan.used),
         Stop::Identity => identity(account),
-        Stop::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, "nrz refusal"),
+        Stop::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, Reason::NRZ_REFUSAL),
         Stop::Unsupported => Fault {
             origin: Origin::Backend,
-            ..account.fault(FaultKind::Unsupported, EXPRESSION, "nrz refusal")
+            ..account.fault(FaultKind::Unsupported, EXPRESSION, Reason::NRZ_REFUSAL)
         },
-        Stop::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, "precision"),
+        Stop::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, Reason::PRECISION),
     })
 }
 
@@ -823,7 +824,7 @@ mod tests {
             assert_eq!(receipt.usage.work - receipt.child_work, 49);
             let mut short = Account::new(Operation::Check, Usage { storage: 1, ..limits });
             let stop = activation(&input, precision, &mut short).unwrap_err();
-            assert_eq!(stop.predicate, "limit");
+            assert_eq!(stop.predicate.code(), "limit");
             assert_eq!(short.usage().storage, 1);
             assert!(short.usage().work > 0);
         }
@@ -880,7 +881,7 @@ mod tests {
                 goal: Goal::Width,
             };
             let fault = admit(&question, &mut account, |_, _, _, _| Ok(())).unwrap_err();
-            assert_eq!(fault.predicate, "identity");
+            assert_eq!(fault.predicate.code(), "identity");
             fault.child_work
         };
         let context = used(Node::Negate(0));

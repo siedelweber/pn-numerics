@@ -10,6 +10,7 @@ use super::{
     Account, Attempt, Epoch, FUNDS, Fault, Image, Input, Ledger, Phase, Place, Quantity, RangeSupport, Solution, Subject,
     Support, Value, Verdict, at, calculate, current, literal, place, producer, rows, zero,
 };
+use crate::epoch::reason::Reason;
 
 fn order(a: &mut Account, left: &Value, right: &Value) -> Result<std::cmp::Ordering, Fault> {
     let loc = place(Epoch, "Epoch.width");
@@ -128,14 +129,14 @@ pub(super) fn verify_attempt(
 ) -> Result<(), Fault> {
     a.phase(Phase::Verification);
     if solution.attempts.len() != prefix.len() || prefix.len() >= rungs.len() {
-        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
     }
     for ((out, (pair, _)), rung) in solution.attempts.iter().zip(prefix).zip(rungs) {
         a.visit()?;
         a.visit()?;
         a.visit()?;
         let Support::Range(range) = &out.support else {
-            return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+            return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
         };
         if !a.same(&out.rung, rung)?
             || !a.same(&range.quantity, &rung.quantity)?
@@ -144,12 +145,12 @@ pub(super) fn verify_attempt(
             || !a.same(&range.lower, &pair.lower)?
             || !a.same(&range.upper, &pair.upper)?
         {
-            return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+            return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
         }
     }
     let passed = prefix.iter().position(|(_, verdict)| *verdict == Verdict::Pass);
     if !a.same(&solution.rung, &rungs[passed.unwrap_or(rungs.len() - 1)])? {
-        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
     }
     Ok(())
 }
@@ -196,7 +197,7 @@ fn anchored(
     let rungs = &s.causes.standing.rungs;
     let prefix = fence(a, s.depth(), &w, &s.wall, rungs)?;
     let Some((pair, verdict)) = prefix.last() else {
-        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
     };
     a.visit()?;
     let count = hulls.len();
@@ -346,13 +347,13 @@ pub(super) fn compare_rows<'a>(
     expected: impl ExactSizeIterator<Item = &'a Standing>,
 ) -> Result<(), Fault> {
     if rows.len() != expected.len() {
-        return Err(a.fault(FaultKind::BackendFailure, ANCHOR, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, ANCHOR, Reason::IDENTITY));
     }
     for (row, original) in rows.iter().zip(expected) {
         a.visit()?;
         a.visit()?;
         if !a.same(row, original)? {
-            return Err(a.fault(FaultKind::BackendFailure, ANCHOR, "identity"));
+            return Err(a.fault(FaultKind::BackendFailure, ANCHOR, Reason::IDENTITY));
         }
     }
     Ok(())
@@ -425,7 +426,7 @@ mod tests {
         }
         s.u = Number::paid(&power(4095), &mut a)?;
         let stop = recovered(&mut a, &s, &actors, &ranges("1", "2")).unwrap_err();
-        assert_eq!((stop.place, stop.predicate), (at(place(Input, FUNDS), 0), "size"));
+        assert_eq!((stop.place, stop.predicate.code()), (at(place(Input, FUNDS), 0), "size"));
         let product = Shown::Calculation {
             operation: "multiply",
             column: Some("full"),
@@ -440,7 +441,7 @@ mod tests {
         a.phase(Phase::Verification);
         compare_rows(&mut a, &original, original.iter())?;
         let fault = compare_rows(&mut a, &sent, original.iter()).unwrap_err();
-        assert_eq!((fault.place, fault.predicate), (ANCHOR, "identity"));
+        assert_eq!((fault.place, fault.predicate.code()), (ANCHOR, "identity"));
         Ok(())
     }
 }

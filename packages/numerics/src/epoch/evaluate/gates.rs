@@ -1,5 +1,6 @@
 //! Displays, stamps and admission (´alg:pnfirst:gates´), (´alg:pnfirst:views´). Who counts where says (´tab:pnsecond:who´).
 
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
 
 use super::super::account::Account;
@@ -133,7 +134,7 @@ fn standing_minimum(
 // strength needs its proof without new acts too, so only an epoch without participants has none (´alg:pnsecond:gates´).
 fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(bool, Comparison), Fault> {
     if s.maps.funding.rows().is_empty() {
-        return Ok((true, Comparison::Empty("no acts")));
+        return Ok((true, Comparison::Empty(Reason::NO_ACTS)));
     }
     let loc = place(Input, CURRENT);
     let one = literal(a, loc, "1")?;
@@ -157,7 +158,7 @@ fn certify(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<(boo
         let nil = literal(a, loc, "0")?;
         return at_most(a, loc, (&solution.rung, &nil), (&unit, &one));
     }
-    Err(a.fault(FaultKind::BackendFailure, loc, "identity"))
+    Err(a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY))
 }
 
 // Sum, mean and headroom are current ratios without a person (´def:pnwidth:aggregates´).
@@ -173,7 +174,7 @@ fn stamps_for(a: &mut Account, s: &Subject<'_>, solution: &Solution) -> Result<V
         a.visit()?;
         let (_, person) = ordered
             .find(a, (&act.author, None))?
-            .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))?;
+            .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY))?;
         stamps.push(Stamp {
             act: a.keep(&act.identity)?,
             author: a.keep(&act.author)?,
@@ -222,7 +223,7 @@ pub(super) fn gates(
     let (stamp_sum, headroom, mean, door) = if stamps.is_empty() {
         let nil = literal(a, loc, "0")?;
         let zero = aggregate(a, now, nil, None)?;
-        (a.keep(&zero)?, zero, None, Comparison::Empty("no acts"))
+        (a.keep(&zero)?, zero, None, Comparison::Empty(Reason::NO_ACTS))
     } else {
         // Both tables follow funding keys. Only the private sum forms weighted products (´alg:pnwidth:start´).
         let permit = producer::reserve_wide(a)?;

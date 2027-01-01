@@ -1,6 +1,7 @@
 //! Controls across the two lists (´tab:pnsecond:variants´).
 use super::*;
 use crate::epoch::fixtures::{fraction, key};
+use crate::epoch::reason::Reason;
 use crate::epoch::values::PriorAmounts;
 
 fn history() -> Causes {
@@ -40,16 +41,16 @@ fn evaluate_offsets() {
     assert_eq!(stop.place.row, Some(0));
     assert_eq!(stop.witness.unwrap().shown, Shown::Positions(1, 0));
     c.entering.current.clear();
-    assert_eq!(invalid(&c).predicate, "kind");
+    assert_eq!(invalid(&c).predicate.code(), "kind");
     c.entering.prior[0].author.tag = Key::ACTOR;
-    assert_eq!(invalid(&c).predicate, "positive");
+    assert_eq!(invalid(&c).predicate.code(), "positive");
     c.entering.prior_amounts[0].debit.number = fraction("3/37");
     c.entering.prior_amounts[0].gross.number = fraction("0");
-    assert_eq!(invalid(&c).predicate, "order");
+    assert_eq!(invalid(&c).predicate.code(), "order");
     c.entering.prior_amounts[0].debit.number = fraction("0");
     c.entering.prior_amounts[1].gross.number = fraction("0");
     let stop = invalid(&c);
-    assert_eq!((stop.predicate, stop.place.row), ("order", Some(1)));
+    assert_eq!((stop.predicate.code(), stop.place.row), ("order", Some(1)));
 }
 
 /// Claim: Coverage reports the least missing Actor before an extra (´conv:pnsecond:defects´).
@@ -76,7 +77,7 @@ fn evaluate_people() {
     c.entering.current.push(newcomer);
     c.entering.prior_amounts.truncate(1);
     let stop = invalid(&c);
-    assert_eq!((stop.predicate, stop.place.field), ("missing", "entering.gross"));
+    assert_eq!((stop.predicate.code(), stop.place.field), ("missing", "entering.gross"));
     assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACTOR, "A"))));
 }
 
@@ -216,7 +217,7 @@ fn evaluate_silence() -> Result<(), Fault> {
     assert_eq!(result.stamp_sum, aggregate(&c, "0"));
     assert_eq!(result.headroom, aggregate(&c, "0"));
     assert_eq!(result.mean, None);
-    assert_eq!(result.door, Comparison::Empty("no acts"));
+    assert_eq!(result.door, Comparison::Empty(Reason::NO_ACTS));
     Ok(())
 }
 
@@ -594,7 +595,7 @@ fn evaluate_event_kinds() {
             }
             list.push(wrong);
             let fault = invalid(&sample);
-            assert_eq!(fault.predicate, "kind");
+            assert_eq!(fault.predicate.code(), "kind");
             let name = if old { "persistent" } else { "new" };
             assert_eq!(fault.place.field, format!("entering.{name}_settlements.{field}"));
         }
@@ -628,7 +629,7 @@ fn evaluate_event_duplicates() {
                 e.new_settlements.push(row);
             }
             let fault = invalid(&sample);
-            assert_eq!(fault.predicate, "duplicate");
+            assert_eq!(fault.predicate.code(), "duplicate");
             let list = if new { "new" } else { "persistent" };
             let field = if accept { "accept" } else { "ratify" };
             assert_eq!(fault.place.field, format!("entering.{list}_settlements.{field}"));
@@ -728,11 +729,11 @@ fn evaluate_links() {
     checked_events(&c).unwrap();
     c.entering.current[4].act_references.remove(0);
     let fault = checked_events(&c).unwrap_err();
-    assert_eq!(fault.predicate, "bid");
+    assert_eq!(fault.predicate.code(), "bid");
     assert_eq!(fault.place.field, "entering.new_settlements.item");
     c.entering.current[4].act_references.pop();
     let fault = checked_events(&c).unwrap_err();
-    assert_eq!(fault.predicate, "missing");
+    assert_eq!(fault.predicate.code(), "missing");
     assert_eq!(fault.place.field, "entering.current.act_references");
 }
 
@@ -760,7 +761,7 @@ fn evaluate_late_ratify() {
     checked_events(&c).unwrap();
     c.entering.prior[0].act_references.pop();
     let fault = checked_events(&c).unwrap_err();
-    assert_eq!(fault.predicate, "missing");
+    assert_eq!(fault.predicate.code(), "missing");
     assert_eq!(fault.place.field, "entering.prior.act_references");
     assert_eq!(fault.place.row, Some(0));
     assert_eq!(fault.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACT, "e"))));
@@ -778,18 +779,18 @@ fn evaluate_event_order() {
     std::mem::swap(&mut row.seller, &mut row.buyer);
     c.entering.persistent_settlements.push(row);
     let fault = checked_events(&c).unwrap_err();
-    assert_eq!(fault.predicate, "party");
+    assert_eq!(fault.predicate.code(), "party");
     assert_eq!(fault.place.field, "entering.persistent_settlements.seller");
     let row = &mut c.entering.persistent_settlements[0];
     std::mem::swap(&mut row.seller, &mut row.buyer);
     let now = Operand::Key(c.frame.current.clone());
     let fault = checked_events(&c).unwrap_err();
-    assert_eq!(fault.predicate, "boundary");
+    assert_eq!(fault.predicate.code(), "boundary");
     assert_eq!(fault.witness.unwrap().shown, Shown::One(now.clone()));
     let before = key(Key::BOUNDARY, "old");
     c.entering.persistent_settlements[0].boundary.clone_from(&before);
     let fault = checked_events(&c).unwrap_err();
-    assert_eq!(fault.predicate, "boundary");
+    assert_eq!(fault.predicate.code(), "boundary");
     assert_eq!(
         fault.witness.unwrap().shown,
         Shown::Both {
@@ -798,7 +799,7 @@ fn evaluate_event_order() {
         }
     );
     c.entering.persistent_settlements[0].ratify = c.entering.current[2].identity.clone();
-    assert_eq!(checked_events(&c).unwrap_err().predicate, "family");
+    assert_eq!(checked_events(&c).unwrap_err().predicate.code(), "family");
 }
 
 // The first epoch of (´ex:pntrade:wait´), where nobody has ratified the Accept yet.

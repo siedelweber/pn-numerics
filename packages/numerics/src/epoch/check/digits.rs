@@ -7,6 +7,7 @@
 use super::super::arithmetic::verifier as exact;
 use super::super::values::{Origin, Pair};
 use super::{Account, Fault, FaultKind, Number, epoch, mistake};
+use crate::epoch::reason::Reason;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
@@ -211,7 +212,7 @@ fn round(a: &mut Account, powers: &mut Powers, b: u32, x: &Number, up: bool) -> 
     if k < -4095 {
         return Err(Fault {
             origin: Origin::Backend,
-            ..a.fault(FaultKind::Unsupported, place, "size")
+            ..a.fault(FaultKind::Unsupported, place, Reason::SIZE)
         });
     }
     prove(a, powers, b, x, (k, &multiple), up)
@@ -326,7 +327,7 @@ mod tests {
                 Ok(end) => assert_eq!(Some(end.text()), expected, "{multiple} for {x}"),
                 Err(fault) => {
                     assert_eq!(expected, None, "{multiple} for {x}");
-                    assert_eq!((fault.place, fault.predicate), (place, "identity"));
+                    assert_eq!((fault.place, fault.predicate.code()), (place, "identity"));
                 }
             }
         }
@@ -334,6 +335,6 @@ mod tests {
         let Err(refusal) = enclose(a, powers, 4, (&one, &zero)) else {
             panic!("accepted [1,0]");
         };
-        assert_eq!((refusal.place, refusal.predicate), (place, "identity"));
+        assert_eq!((refusal.place, refusal.predicate.code()), (place, "identity"));
     }
 }

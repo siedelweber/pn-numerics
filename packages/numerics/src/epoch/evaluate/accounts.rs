@@ -6,6 +6,7 @@ use super::{
     Account, CURRENT, Columns, FUNDS, Fault, FaultKind, Input, Ledger, Ordering, Personal, Quantity, Subject, Value, at,
     calculate, count_value, current, integer, literal, minimum, place, producer, rows, zero,
 };
+use crate::epoch::reason::Reason;
 
 pub(super) struct Books {
     pub(super) ledger: Ledger,
@@ -187,7 +188,7 @@ pub(super) fn account(a: &mut Account, subject: &Subject<'_>) -> Result<Books, F
     // call fails here.
     a.order(1, size_of::<(usize, usize)>())?;
     if (offset, previous) != (acts.len(), maps.history.rows().len()) {
-        return Err(a.fault(FaultKind::BackendFailure, total, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, total, Reason::IDENTITY));
     }
     let gross = current(a, subject, unit, &gross_sum)?;
     let debit = current(a, subject, unit, &debit_sum)?;
@@ -280,7 +281,7 @@ pub(super) fn groups<'a>(a: &mut Account, prior: &'a [Act], current: &'a [Act]) 
             a.visit()?;
             if act.incidence.len() != row_for(a, act)?.map_or(1, Family::legs) {
                 let loc = place(Input, if old { PRIOR } else { CURRENT });
-                return Err(a.fault(FaultKind::BackendFailure, loc, "identity"));
+                return Err(a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY));
             }
             members.push(Member { prior: old, row, act });
         }
@@ -311,7 +312,7 @@ pub(super) fn groups<'a>(a: &mut Account, prior: &'a [Act], current: &'a [Act]) 
 // Both names are present and distinct after step three (´tab:pnfirst:places´).
 fn pair<'a>(a: &mut Account, member: Member<'a>, names: &[&str]) -> Result<[&'a Named; 2], Fault> {
     let [first, second] = member.act.mandatory.as_slice() else {
-        return Err(a.fault(FaultKind::BackendFailure, member.mandatory(), "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, member.mandatory(), Reason::IDENTITY));
     };
     a.visit()?;
     a.visit()?;
@@ -469,7 +470,7 @@ pub(super) fn accumulate(a: &mut Account, authors: &[AuthorColumns], cells: &[Ce
             actors
                 .find(a, (key, None))?
                 .map(|(offset, _)| offset)
-                .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, "identity"))
+                .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY))
         };
         let from = lookup(&cell.author)?;
         let to = lookup(&cell.recipient)?;

@@ -14,6 +14,7 @@ use super::{
     Account, Check, Checked, Fault, FindingState, Fraction, Key, Number, Verdict, at, computed, computed_range, epoch, invalid,
     mistake, record,
 };
+use crate::epoch::reason::Reason;
 
 /// One validated row in Actor order (´alg:pnwidth:trial-values´).
 pub(in crate::epoch) struct Claim<'a> {
@@ -128,7 +129,7 @@ impl Check {
             ];
             if verdicts.contains(&Verdict::Fail) {
                 self.show_image(now, claim, pair, verdicts)?;
-                return Err(invalid(&self.account, place, "support", FindingState::Contradicted));
+                return Err(invalid(&self.account, place, Reason::SUPPORT, FindingState::Contradicted));
             }
             if open.is_none() && verdicts.contains(&Verdict::Indecisive) {
                 open = Some((claim, pair, verdicts));
@@ -279,12 +280,12 @@ mod tests {
         let now = key(Key::BOUNDARY, "t");
         let short = check.judge(&now, None, &claims, Some(&hulls[..1]));
         assert!(
-            short.is_err_and(|stop| stop.fault.predicate == "identity"),
+            short.is_err_and(|stop| stop.fault.predicate == Reason::IDENTITY),
             "B passed without a pair"
         );
         let missing = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims[..1]);
         assert!(
-            missing.is_err_and(|stop| stop.fault.predicate == "identity"),
+            missing.is_err_and(|stop| stop.fault.predicate == Reason::IDENTITY),
             "B dropped out without a claim"
         );
         let Ok(proved) = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims) else {

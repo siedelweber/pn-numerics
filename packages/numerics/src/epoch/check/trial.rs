@@ -7,6 +7,7 @@ use super::{
     Shown, Tested, Value, Verdict, Witness, at, compare, computed, holds, invalid, judge_subject, one, range_subject, record,
     refusal, sorted, subject, unrepeated, value_kinds, verifier, witness,
 };
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
 
 const DEFECT: FindingState = FindingState::Defective;
@@ -116,9 +117,9 @@ pub(super) fn read<'a>(
     // Unique in place of a ZeroAnchor claims an exact recovery that this reader lacks, which proves no defect
     // (´alg:pnwidth:constant-form´).
     let (why, state) = match required {
-        ImageTag::ZeroAnchor if actual == ImageTag::Unique => ("exact", FindingState::Unresolved),
-        ImageTag::Trial => ("missing", DEFECT),
-        _ => ("extra", DEFECT),
+        ImageTag::ZeroAnchor if actual == ImageTag::Unique => (Reason::EXACT, FindingState::Unresolved),
+        ImageTag::Trial => (Reason::MISSING, DEFECT),
+        _ => (Reason::EXTRA, DEFECT),
     };
     account.row::<Witness>()?;
     let shown = Shown::Both {
@@ -145,16 +146,16 @@ fn actors<'a>(account: &mut Account, rows: &[impl Row], mut hulls: impl Iterator
     for (i, row) in rows.iter().enumerate() {
         account.visit()?;
         let Some(hull) = hulls.next() else {
-            return one(account, actor(i), "extra", DEFECT, row.actor());
+            return one(account, actor(i), Reason::EXTRA, DEFECT, row.actor());
         };
         match compare(account, (row.actor(), None), (&hull.actor, None))? {
             Ordering::Equal => {}
-            Ordering::Less => return one(account, actor(i), "extra", DEFECT, row.actor()),
-            Ordering::Greater => return one(account, actor(i), "missing", DEFECT, &hull.actor),
+            Ordering::Less => return one(account, actor(i), Reason::EXTRA, DEFECT, row.actor()),
+            Ordering::Greater => return one(account, actor(i), Reason::MISSING, DEFECT, &hull.actor),
         }
     }
     if let Some(hull) = hulls.next() {
-        return one(account, actor(rows.len()), "missing", DEFECT, &hull.actor);
+        return one(account, actor(rows.len()), Reason::MISSING, DEFECT, &hull.actor);
     }
     Ok(())
 }
@@ -198,11 +199,11 @@ fn comparisons<'a>(
     use Relation::{GreaterEqual, LessEqual};
     for (i, (row, hull)) in rows.iter().zip(hulls).enumerate() {
         account.visit()?;
-        let order = (range(i), &row.range().lower, LessEqual, &row.range().upper, "order");
+        let order = (range(i), &row.range().lower, LessEqual, &row.range().upper, Reason::ORDER);
         let tests = row.point().map(|value| {
             [
-                (point(i), &value.number, GreaterEqual, &hull.least.number, "hull"),
-                (point(i), &value.number, LessEqual, &hull.greatest.number, "hull"),
+                (point(i), &value.number, GreaterEqual, &hull.least.number, Reason::HULL),
+                (point(i), &value.number, LessEqual, &hull.greatest.number, Reason::HULL),
             ]
         });
         for (place, left, relation, right, why) in std::iter::once(order).chain(tests.into_iter().flatten()) {

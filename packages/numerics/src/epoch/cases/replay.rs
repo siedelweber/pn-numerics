@@ -1,6 +1,7 @@
 //! Ordered independent replay (´tab:pnfirst:findings´).
 use super::super::grid::Direction;
 use super::*;
+use crate::epoch::reason::Reason;
 use Part::*;
 use amounts::Numbers;
 use assessment::{assessment, point, q, schedule, test};
@@ -192,7 +193,7 @@ fn gates(id: &str, data: &Numbers, a: &Assessment, b: &Admission, findings: &mut
 /// What stands in the way of a price repeats the last comparison.
 pub(super) fn barrier(id: &str) -> Barrier {
     Barrier {
-        predicate: registrations::named(id).word,
+        predicate: Reason::expected(registrations::named(id).word),
         evidence: evidence(id).pop().expect("a comparison"),
     }
 }
@@ -214,7 +215,7 @@ fn finish(id: &str, mut j: Judgment) -> Judgment {
     j.findings
         .retain(|f| part != Equilibrium || f.part < part || f.subject == subject);
     let last = j.findings.last_mut().expect("the deciding finding");
-    last.reason = Some(row.word);
+    last.reason = Some(Reason::expected(row.word));
     last.state = if row.check == "Open" {
         FindingState::Unresolved
     } else {
@@ -367,7 +368,10 @@ pub(super) fn undecided(id: &str) -> Barrier {
         "" => "branch",
         word => word,
     };
-    Barrier { predicate, evidence }
+    Barrier {
+        predicate: Reason::expected(predicate),
+        evidence,
+    }
 }
 
 /// Rows whose comparisons in Delivery stand in `evidence`. The others hold at zero width, where `verdict` expects them.

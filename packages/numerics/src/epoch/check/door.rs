@@ -10,6 +10,7 @@ use super::{
     Account, Check, Checked, Comparison, Fraction, Key, Number, Relation, Support, Tested, Value, Verdict, computed,
     computed_range, field, literal, mistake, number, prove,
 };
+use crate::epoch::reason::Reason;
 
 type Row<'a> = (&'a Key, &'a Support, &'a Value);
 
@@ -211,7 +212,7 @@ impl Check {
             right,
             verdict,
         }))?;
-        prove(&self.account, passes, place, "door")
+        prove(&self.account, passes, place, Reason::DOOR)
     }
 }
 

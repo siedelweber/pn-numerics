@@ -5,6 +5,7 @@ use super::super::arithmetic::questions::stop;
 use super::super::arithmetic::{producer, verifier};
 use super::super::leaves::{at, place};
 use super::*;
+use crate::epoch::reason::Reason;
 use Input::{Rounded, Whole};
 use Operation::{Check, Evaluate};
 use Verdict::{Fail, Indecisive, Pass};
@@ -164,11 +165,17 @@ fn half_cell() -> Support {
 /// No precision is left on this side (´tab:pnwidth:stops´).
 pub(super) fn exhausted(r: &Receipt, place: Place) -> Fault {
     let last = if r.operation == Evaluate { 96 } else { 160 };
-    stop(r, FaultKind::PrecisionExhausted(last), place, "precision", Origin::Limit)
+    stop(
+        r,
+        FaultKind::PrecisionExhausted(last),
+        place,
+        Reason::PRECISION,
+        Origin::Limit,
+    )
 }
 
 pub(super) fn too_large(r: &Receipt, place: Place) -> Fault {
-    stop(r, FaultKind::Unsupported, place, "size", Origin::Backend)
+    stop(r, FaultKind::Unsupported, place, Reason::SIZE, Origin::Backend)
 }
 
 /// A refused payment of storage where `left` was left.
@@ -178,7 +185,7 @@ pub(super) fn bill(r: &Receipt, left: u64, requested: u64) -> Fault {
         limit: OPENING.storage + left,
         requested,
     });
-    stop(r, kind, ACCOUNT, "limit", Origin::Limit)
+    stop(r, kind, ACCOUNT, Reason::LIMIT, Origin::Limit)
 }
 
 /// A refused payment of work where `left` was left, at `account` or by nrz at the place of its loan.
@@ -189,7 +196,7 @@ pub(super) fn short(r: &Receipt, left: u64, requested: u64, at: Place) -> Fault 
         requested,
     });
     let origin = if at == ACCOUNT { Origin::Limit } else { Origin::Backend };
-    stop(r, kind, at, "limit", origin)
+    stop(r, kind, at, Reason::LIMIT, origin)
 }
 
 /// Only nrz knows how much it still needed, so that number comes from the answer.
@@ -229,7 +236,7 @@ pub(super) fn comparisons(s: &Support, h: &Pair, verdicts: &[Verdict]) -> Vec<Co
         .collect()
 }
 
-pub(super) fn finding(place: Place, state: FindingState, reason: Option<&'static str>, evidence: Vec<Comparison>) -> Finding {
+pub(super) fn finding(place: Place, state: FindingState, reason: Option<Reason>, evidence: Vec<Comparison>) -> Finding {
     Finding {
         part: Part::Attempts,
         place,
@@ -246,7 +253,7 @@ fn judged(s: &Support, h: &Pair, verdicts: &[Verdict]) -> Judged {
     let position = at(place(Projection::Record, "record.attempts.support"), 0);
     let evidence = comparisons(s, h, verdicts);
     let Some(third) = verdicts.get(2) else {
-        let excluded = finding(position, FindingState::Contradicted, Some("support"), evidence);
+        let excluded = finding(position, FindingState::Contradicted, Some(Reason::SUPPORT), evidence);
         return (vec![excluded], Err(Conclusion::Invalid));
     };
     let one = *third == Pass;

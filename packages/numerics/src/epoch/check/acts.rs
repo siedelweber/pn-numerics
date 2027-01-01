@@ -9,6 +9,7 @@ use super::{
     Relation, Shown, Witness, at, compare_values, count, distinct, field, key_pair, leaves, mistake, one, position, prove,
     refusal, repeated, sorted, unrepeated, zero_like,
 };
+use crate::epoch::reason::Reason;
 
 /// One row of (´tab:pnacts:families´).
 pub(super) struct Family {
@@ -150,7 +151,7 @@ const BINDINGS: &str = "frame.anchors";
 const MONEY: &str = "entering.gross";
 const LEGS: &str = "entering.current.incidence";
 
-fn both(account: &mut Account, place: Place, why: &'static str, expected: &Key, actual: &Key) -> Checked {
+fn both(account: &mut Account, place: Place, why: Reason, expected: &Key, actual: &Key) -> Checked {
     if account.same(expected, actual)? {
         return Ok(());
     }
@@ -229,7 +230,7 @@ pub(super) fn unique(account: &mut Account, maps: &Maps<'_>) -> Checked {
             return Err(refusal(
                 account,
                 at(field(ACTS), index),
-                "duplicate",
+                Reason::DUPLICATE,
                 FindingState::Defective,
                 None,
                 shown,
@@ -255,7 +256,14 @@ fn event_keys(account: &mut Account, maps: &Maps<'_>) -> Checked {
                 account.row::<Witness>()?;
                 let shown = Shown::Positions(position(first), position(index));
                 let place = places(false, index)[column];
-                return Err(refusal(account, place, "duplicate", FindingState::Defective, None, shown));
+                return Err(refusal(
+                    account,
+                    place,
+                    Reason::DUPLICATE,
+                    FindingState::Defective,
+                    None,
+                    shown,
+                ));
             }
         }
     }
@@ -268,7 +276,7 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
             account.visit()?;
             let Some(row) = family(account, TABLE, &act.family)? else {
                 let place = at(field(path(prior, "entering.current.family")), index);
-                return one(account, place, "name", FindingState::Unresolved, &act.family);
+                return one(account, place, Reason::NAME, FindingState::Unresolved, &act.family);
             };
             for leg in &act.incidence {
                 account.visit()?;
@@ -279,7 +287,7 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
                 };
                 if !admitted {
                     let role = at(field(path(prior, "entering.current.incidence.role")), index);
-                    return leg_error(account, role, leg, "name", FindingState::Unresolved, None);
+                    return leg_error(account, role, leg, Reason::NAME, FindingState::Unresolved, None);
                 }
             }
             if let Completion::Incomplete(_) = &act.completion {
@@ -288,7 +296,7 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
                 return Err(refusal(
                     account,
                     at(field(path(prior, "entering.current.completion")), index),
-                    "form",
+                    Reason::FORM,
                     FindingState::Unresolved,
                     None,
                     shown,
@@ -304,14 +312,20 @@ fn exactly<T>(account: &mut Account, authors: &Index<'_, &Act>, list: &Index<'_,
     for (_, act) in authors.rows() {
         account.visit()?;
         if list.find(account, (&act.author, None))?.is_none() {
-            return one(account, field(name), "missing", FindingState::Contradicted, &act.author);
+            return one(account, field(name), Reason::MISSING, FindingState::Contradicted, &act.author);
         }
     }
     for &(index, row) in list.rows() {
         account.visit()?;
         let (actor, _) = list.key(row);
         if authors.find(account, (actor, None))?.is_none() {
-            return one(account, at(field(name), index), "extra", FindingState::Contradicted, actor);
+            return one(
+                account,
+                at(field(name), index),
+                Reason::EXTRA,
+                FindingState::Contradicted,
+                actor,
+            );
         }
     }
     Ok(())
@@ -325,7 +339,7 @@ pub(super) fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) 
             return one(
                 account,
                 at(field(BINDINGS), i),
-                "missing",
+                Reason::MISSING,
                 FindingState::Contradicted,
                 &anchor.registration,
             );
@@ -353,7 +367,7 @@ pub(super) fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) 
                 return Err(refusal(
                     account,
                     at(field(path(prior, "entering.current.act_references")), index),
-                    "missing",
+                    Reason::MISSING,
                     FindingState::Contradicted,
                     Some(row),
                     Shown::Row,
@@ -368,7 +382,7 @@ fn leg_error(
     account: &mut Account,
     place: Place,
     row: &Incidence,
-    why: &'static str,
+    why: Reason,
     state: FindingState,
     target: Option<&Key>,
 ) -> Checked {
@@ -404,7 +418,7 @@ fn anchors(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
             return one(
                 account,
                 at(field(BINDINGS), i),
-                "anchor",
+                Reason::ANCHOR,
                 FindingState::Contradicted,
                 &anchor.registration,
             );
@@ -419,7 +433,7 @@ fn anchors(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
             return Err(refusal(
                 account,
                 at(field(BINDINGS), pair[1].0),
-                "anchor",
+                Reason::ANCHOR,
                 FindingState::Contradicted,
                 None,
                 shown,
@@ -439,7 +453,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
                     return one(
                         account,
                         location(path(prior, "entering.current.completion")),
-                        "boundary",
+                        Reason::BOUNDARY,
                         FindingState::Contradicted,
                         boundary,
                     );
@@ -448,7 +462,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
                 both(
                     account,
                     location(path(prior, "entering.current.completion")),
-                    "boundary",
+                    Reason::BOUNDARY,
                     &causes.frame.current,
                     boundary,
                 )?;
@@ -457,7 +471,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
         both(
             account,
             location(path(prior, "entering.current.source")),
-            "source",
+            Reason::SOURCE,
             &act.author,
             &act.source,
         )?;
@@ -467,7 +481,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             let Some((_, anchor)) = maps.anchors.find(account, (&act.author, None))? else {
                 return Err(mistake(account, target));
             };
-            both(account, target, "target", &anchor.profile, &act.target)?;
+            both(account, target, Reason::TARGET, &anchor.profile, &act.target)?;
         }
         let place = location(path(prior, LEGS));
         if listed(account, &act.family, place)?.last.is_some() {
@@ -488,7 +502,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             return Err(refusal(
                 account,
                 location(path(prior, LEGS)),
-                "missing",
+                Reason::MISSING,
                 FindingState::Contradicted,
                 Some(ActField::Leg(required)),
                 Shown::Row,
@@ -502,7 +516,7 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
                         account,
                         location(path(prior, LEGS)),
                         row,
-                        "extra",
+                        Reason::EXTRA,
                         FindingState::Contradicted,
                         None,
                     );
@@ -515,14 +529,14 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
                 account,
                 place,
                 first,
-                "endpoint",
+                Reason::ENDPOINT,
                 FindingState::Contradicted,
                 Some(&act.target),
             );
         }
         if first.position != 0 {
             let place = location(path(prior, "entering.current.incidence.position"));
-            return leg_error(account, place, first, "position", FindingState::Contradicted, None);
+            return leg_error(account, place, first, Reason::POSITION, FindingState::Contradicted, None);
         }
     }
     Ok(())
@@ -539,7 +553,7 @@ fn paired_legs(account: &mut Account, prior: bool, index: usize, act: &Act) -> C
         for &(_, row) in order.rows() {
             account.visit()?;
             if account.equal(&row.role.bytes, role.as_bytes())? && slot.replace(row).is_some() {
-                return leg_error(account, place, row, "extra", FindingState::Contradicted, None);
+                return leg_error(account, place, row, Reason::EXTRA, FindingState::Contradicted, None);
             }
         }
         if slot.is_none() {
@@ -551,7 +565,14 @@ fn paired_legs(account: &mut Account, prior: bool, index: usize, act: &Act) -> C
                 bytes: role.as_bytes().to_vec(),
             };
             let shown = Shown::One(Operand::Key(key));
-            return Err(refusal(account, place, "missing", FindingState::Contradicted, None, shown));
+            return Err(refusal(
+                account,
+                place,
+                Reason::MISSING,
+                FindingState::Contradicted,
+                None,
+                shown,
+            ));
         }
     }
     let [Some(a), Some(t)] = ends else {
@@ -559,13 +580,20 @@ fn paired_legs(account: &mut Account, prior: bool, index: usize, act: &Act) -> C
     };
     if !account.same(&t.endpoint, &act.target)? {
         let here = location("entering.current.incidence.endpoint");
-        return leg_error(account, here, t, "endpoint", FindingState::Contradicted, Some(&act.target));
+        return leg_error(
+            account,
+            here,
+            t,
+            Reason::ENDPOINT,
+            FindingState::Contradicted,
+            Some(&act.target),
+        );
     }
     for (row, position) in [(a, 0), (t, 1)] {
         account.visit()?;
         if row.position != position {
             let here = location("entering.current.incidence.position");
-            return leg_error(account, here, row, "position", FindingState::Contradicted, None);
+            return leg_error(account, here, row, Reason::POSITION, FindingState::Contradicted, None);
         }
     }
     Ok(())
@@ -584,13 +612,13 @@ fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Compar
         let debit = at(field("entering.prior_amounts.debit"), i);
         let zero = zero_like(account, debit, &row.debit)?;
         for (place, left, relation, right, reason) in [
-            (debit, &row.debit, Relation::Greater, &zero, "positive"),
+            (debit, &row.debit, Relation::Greater, &zero, Reason::POSITIVE),
             (
                 at(field("entering.prior_amounts.gross"), i),
                 &row.gross,
                 Relation::GreaterEqual,
                 &row.debit,
-                "order",
+                Reason::ORDER,
             ),
         ] {
             let (valid, mut comparison) = compare_values(account, place, left, relation, right)?;
@@ -610,7 +638,7 @@ fn nonnegative(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Compar
             test.subject = Some(account.keep(&row.actor)?);
         }
         evidence.push(comparison);
-        prove(account, valid, location, "nonnegative")?;
+        prove(account, valid, location, Reason::NONNEGATIVE)?;
     }
     Ok(())
 }
@@ -635,7 +663,7 @@ pub(super) fn declared(account: &mut Account, name: &str) -> Checked<Key> {
 }
 
 // Every refusal of a coordinate shows its family and name (´tab:pnfirst:places´).
-pub(super) fn coordinate(account: &mut Account, place: Place, why: &'static str, family: &Key, name: &Key) -> Checked {
+pub(super) fn coordinate(account: &mut Account, place: Place, why: Reason, family: &Key, name: &Key) -> Checked {
     account.row::<Witness>()?;
     let within = Some(ActField::Coordinate {
         family: account.keep(family)?,
@@ -653,13 +681,13 @@ pub(super) fn mandatory(account: &mut Account, maps: &Maps<'_>) -> Checked {
         for row in &act.mandatory {
             account.visit()?;
             if !has(account, names, &row.name)? {
-                return coordinate(account, place, "extra", &act.family, &row.name);
+                return coordinate(account, place, Reason::EXTRA, &act.family, &row.name);
             }
         }
         for name in names {
             if count(account, act.mandatory.iter().map(|row| &row.name), name.as_bytes())? == 0 {
                 let name = declared(account, name)?;
-                return coordinate(account, place, "missing", &act.family, &name);
+                return coordinate(account, place, Reason::MISSING, &act.family, &name);
             }
         }
     }
@@ -681,7 +709,7 @@ fn ranges(account: &mut Account, maps: &Maps<'_>, evidence: &mut Vec<Comparison>
                 let (passes, test) = compare_values(account, place, left, Relation::LessEqual, right)?;
                 if !passes {
                     super::witness(account, evidence, test)?;
-                    return coordinate(account, place, "range", &act.family, &row.name);
+                    return coordinate(account, place, Reason::RANGE, &act.family, &row.name);
                 }
             }
         }
@@ -722,13 +750,20 @@ fn named<'a>(
     family: &'static str,
 ) -> Checked<(bool, usize, &'a Act)> {
     let Some(found) = maps.lookup(account, id)? else {
-        one(account, place, "missing", FindingState::Contradicted, id)?;
+        one(account, place, Reason::MISSING, FindingState::Contradicted, id)?;
         return Err(mistake(account, place));
     };
     let (.., act) = found;
     if !account.equal(&act.family.bytes, family.as_bytes())? {
         let expected = declared(account, family)?;
-        key_pair(account, place, "family", FindingState::Contradicted, &expected, &act.family)?;
+        key_pair(
+            account,
+            place,
+            Reason::FAMILY,
+            FindingState::Contradicted,
+            &expected,
+            &act.family,
+        )?;
     }
     Ok(found)
 }
@@ -763,29 +798,29 @@ pub(super) fn events(account: &mut Account, causes: &Causes, maps: &Maps<'_>) ->
             let [a, r, item, seller, buyer, boundary] = places(old, index);
             let (.., accept) = named(account, maps, a, &sale.accept, "Accept")?;
             let (prior, row, ratify) = named(account, maps, r, &sale.ratify, "Ratify")?;
-            both(account, seller, "party", &accept.author, &sale.seller)?;
-            both(account, seller, "party", &ratify.target, &sale.seller)?;
-            both(account, buyer, "party", &ratify.author, &sale.buyer)?;
-            both(account, buyer, "party", &accept.target, &sale.buyer)?;
+            both(account, seller, Reason::PARTY, &accept.author, &sale.seller)?;
+            both(account, seller, Reason::PARTY, &ratify.target, &sale.seller)?;
+            both(account, buyer, Reason::PARTY, &ratify.author, &sale.buyer)?;
+            both(account, buyer, Reason::PARTY, &accept.target, &sale.buyer)?;
             // The list dates an event: a new one now, a persistent one neither now nor at the next boundary.
             let when = &sale.boundary;
             if account.same(when, now)? == old || (old && account.same(when, &causes.frame.successor)?) {
-                return one(account, boundary, "boundary", FindingState::Contradicted, when);
+                return one(account, boundary, Reason::BOUNDARY, FindingState::Contradicted, when);
             }
             let (Completion::Complete(start), Completion::Complete(end)) = (&accept.completion, &ratify.completion) else {
                 return Err(mistake(account, boundary));
             };
-            both(account, boundary, "boundary", end, when)?;
+            both(account, boundary, Reason::BOUNDARY, end, when)?;
             if old && account.same(start, now)? {
-                return key_pair(account, boundary, "boundary", FindingState::Contradicted, start, when);
+                return key_pair(account, boundary, Reason::BOUNDARY, FindingState::Contradicted, start, when);
             }
             let links = sorted(account, &ratify.act_references, |id| (id, None))?;
             if links.find(account, (&sale.accept, None))?.is_none() {
                 let place = at(field(path(prior, "entering.current.act_references")), row);
-                return one(account, place, "missing", FindingState::Contradicted, &sale.accept);
+                return one(account, place, Reason::MISSING, FindingState::Contradicted, &sale.accept);
             }
             if !common_bid(account, maps, sale, accept, &links)? {
-                return one(account, item, "bid", FindingState::Contradicted, &sale.item);
+                return one(account, item, Reason::BID, FindingState::Contradicted, &sale.item);
             }
         }
     }

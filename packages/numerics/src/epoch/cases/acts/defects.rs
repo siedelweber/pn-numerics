@@ -1,5 +1,6 @@
 //! Which fault wins on the caller and on the supplied copy (´tab:pnacts:tests´).
 use super::*;
+use crate::epoch::reason::Reason;
 use FindingState::{Contradicted, Defective, Unresolved};
 use Operand::{Key as K, Position, Value as V};
 use Part::{Association, Declarations};
@@ -76,7 +77,7 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     if !copy {
         let f = fault.unwrap();
         assert_eq!(
-            (f.kind, f.predicate, f.origin, f.operation),
+            (f.kind, f.predicate.code(), f.origin, f.operation),
             (kind, why, Origin::Input, Evaluate)
         );
         let made = answer(&f.place, f.witness.as_deref());
@@ -84,7 +85,7 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     }
     assert_eq!(before, &replay::opening()[..usize::from(!early)]);
     assert_eq!(
-        (last.part, last.reason, last.state, last.subject.as_ref()),
+        (last.part, last.reason.map(Reason::code), last.state, last.subject.as_ref()),
         (part, Some(why), state, None)
     );
     let mut found = match &last.detail {
@@ -114,7 +115,7 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
             panic!("{end:?}")
         };
         assert_eq!(
-            (f.kind, f.predicate, f.origin, f.place, f.witness),
+            (f.kind, f.predicate.code(), f.origin, f.place, f.witness),
             (kind, why, Origin::Input, last.place, None)
         );
     } else {

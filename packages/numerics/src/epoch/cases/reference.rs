@@ -422,7 +422,7 @@ fn compare(id: &str) {
         // In S4 and S10 Evaluate has no room for a benchmark, which nobody else shows, and the closed gates pass
         // (´alg:pnfirst:views´).
         (Evaluation::Stopped { fault, .. }, Conclusion::Valid { schedule: next, .. }) => {
-            assert_eq!(fault.predicate, "size");
+            assert_eq!(fault.predicate.code(), "size");
             assert!(gates(id, &reference, &now.unwrap()).is_ok());
             price_pair(next, &successor(id, &causes, &reference).unwrap());
         }

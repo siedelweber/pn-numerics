@@ -1,6 +1,7 @@
 //! The whole answers, with two independent records (´verif:pntrade:pair´).
 use super::*;
 use crate::epoch::arithmetic::questions::ascending;
+use crate::epoch::reason::Reason;
 use Relation::{GreaterEqual as Ge, LessEqual as Le};
 use Verdict::{Fail, Pass};
 use assessment::test as comparison;
@@ -417,7 +418,7 @@ impl<'a> Sheet<'a> {
 
     fn failure(mut f: Finding, negative: bool) -> Finding {
         f.state = FindingState::Contradicted;
-        f.reason = Some(if negative { "solvency" } else { "safety" });
+        f.reason = Some(if negative { Reason::SOLVENCY } else { Reason::SAFETY });
         f.place = if negative {
             replay::place("entering.gross", Some(0))
         } else {

@@ -1,5 +1,6 @@
 //! Independent epochs and association controls (´tab:pnsecond:ask´), (´tab:pnsecond:order´).
 use super::*;
+use crate::epoch::reason::Reason;
 const ROOM: u64 = 1 << 62;
 pub(super) const AMPLE: Limits = Usage {
     read: ROOM,
@@ -234,7 +235,10 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
     let (last, before) = findings.split_last().unwrap();
     assert_eq!(before, &replay::opening()[..usize::from(!early)]);
     stands(last.place, copy, field, &rows);
-    assert_eq!((last.part, last.reason, last.state), (part, Some(reason), state));
+    assert_eq!(
+        (last.part, last.reason.map(Reason::code), last.state),
+        (part, Some(reason), state)
+    );
     assert_eq!(last.subject, None);
     // How many of the ten comparisons have passed by then. The tenth is the error limit, behind the bindings.
     let passed = match reason {
@@ -254,7 +258,10 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
 
     if let Some(f) = made {
         stands(f.place, false, field, &rows);
-        assert_eq!((f.operation, f.kind, f.origin, f.predicate), (Evaluate, kind, origin, reason));
+        assert_eq!(
+            (f.operation, f.kind, f.origin, f.predicate.code()),
+            (Evaluate, kind, origin, reason)
+        );
         assert_eq!(f.witness.as_deref(), Some(&witness));
     } else {
         assert!(copy);
@@ -264,7 +271,7 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
             panic!("{end:?}")
         };
         assert_eq!(
-            (f.kind, f.origin, f.place, f.predicate, f.witness),
+            (f.kind, f.origin, f.place, f.predicate.code(), f.witness),
             (kind, origin, last.place, reason, None)
         );
     } else {
@@ -559,7 +566,7 @@ pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> 
 // The wrong edition stops a call right behind its import, so this is what the import costs.
 pub(super) fn import(op: Operation, c: Causes) -> Usage {
     let (paid, fault) = spend(op, c, AMPLE, true);
-    assert_eq!(fault.unwrap().predicate, "edition");
+    assert_eq!(fault.unwrap().predicate.code(), "edition");
     paid
 }
 
@@ -578,7 +585,7 @@ pub(super) fn one_short(op: Operation, c: &Causes, cost: Usage) {
             panic!("{fault:?}")
         };
         assert_eq!(x.category, category);
-        assert_eq!((fault.operation, fault.predicate), (op, "limit"));
+        assert_eq!((fault.operation, fault.predicate.code()), (op, "limit"));
         if fault.origin == Origin::Limit {
             assert_eq!(fault.place, fence::ACCOUNT);
         } else {
@@ -611,7 +618,7 @@ fn history_prices() {
                 other.causes = crate::epoch::values::Claimed(c);
                 let charge = |x: &Record| {
                     let reply = check::run(&priced(), x, AMPLE);
-                    assert!(matches!(reply.result.conclusion,Conclusion::NotEstablished(ref f) if f.predicate=="edition"));
+                    assert!(matches!(reply.result.conclusion,Conclusion::NotEstablished(ref f) if f.predicate.code()=="edition"));
                     reply.receipt.usage
                 };
                 (charge(&other), charge(&r))
@@ -763,7 +770,7 @@ fn history_size() {
         let at = replay::place(field, Some(row));
         for f in [&made, &stop] {
             assert_eq!(
-                (f.kind, f.predicate, f.origin, f.place),
+                (f.kind, f.predicate.code(), f.origin, f.place),
                 (FaultKind::Unsupported, "size", Origin::Backend, at),
                 "{id}"
             );
@@ -779,7 +786,7 @@ fn history_size() {
         assert_eq!(made.witness.as_deref(), Some(&witness), "{id}");
         let last = findings.last().unwrap();
         assert_eq!(
-            (&last.subject, last.place, last.reason, last.state),
+            (&last.subject, last.place, last.reason.map(Reason::code), last.state),
             (&Some(actor("B")), at, Some("size"), FindingState::Unresolved)
         );
         assert_eq!(last.detail, Some(Detail::Refusal(Box::new(witness))));

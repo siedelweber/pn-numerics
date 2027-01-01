@@ -1,6 +1,7 @@
 //! Standing makes the image of the selected rung, on a positive one at a proposed point, and checks what goes out
 //! (´alg:pnwidth:goal´), (´alg:pnwidth:constant-out´).
 
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering::{self, Greater, Less};
 
 use super::super::values::{Cell, Pair, TrialRow, ZeroRow};
@@ -395,7 +396,7 @@ pub(in crate::epoch) fn outgoing(
     };
     let ranges = reduce(a, q, hulls, points, &pairs)?;
     if !unchanged(a, &ranges, &accepted.ranges)? {
-        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.anchor"), "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.anchor"), Reason::IDENTITY));
     }
     a.phase(Phase::Production);
     Ok(())

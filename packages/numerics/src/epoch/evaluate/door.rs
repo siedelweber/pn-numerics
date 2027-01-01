@@ -2,6 +2,7 @@
 //! Each side reads the size of every product and partial sum in its first pass. Only an excess leads to the second one on
 //! the grid (´alg:pnwidth:side´). The gates ask for both ends once in every epoch that has acts and is solvent.
 
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering::{self, Greater, Less};
 
 use super::super::arithmetic::Permit;
@@ -154,7 +155,7 @@ fn restart(a: &mut Account, calls: Calls<'_>, writers: &[Writer<'_>], k: &Number
             extreme = Some(end);
         }
     }
-    let extreme = extreme.ok_or_else(|| a.fault(FaultKind::BackendFailure, DOOR, "identity"))?;
+    let extreme = extreme.ok_or_else(|| a.fault(FaultKind::BackendFailure, DOOR, Reason::IDENTITY))?;
     let limit = calls.product(&extreme, k, a)?;
     let outside = side.extends(calls.order(&total, &limit, a)?);
     Ok(if outside { limit } else { total })
@@ -178,7 +179,7 @@ pub(in crate::epoch) fn sum_ends(
     let k = Number::paid(&k.number.0, account)?;
     let zero = calls.literal(account, "0")?;
     if calls.order(&k, &zero, account)? != Greater || rows.is_empty() {
-        return Err(account.fault(FaultKind::BackendFailure, DOOR, "identity"));
+        return Err(account.fault(FaultKind::BackendFailure, DOOR, Reason::IDENTITY));
     }
     let points = all_points(account, rows)?;
     let lower = match exact(account, calls, rows, Side::Lower)? {
@@ -199,7 +200,7 @@ pub(in crate::epoch) fn sum_ends(
         None => restart(account, calls, rows, &k, Side::Upper)?,
     };
     if calls.order(&lower, &upper, account)? == Greater {
-        return Err(account.fault(FaultKind::BackendFailure, DOOR, "identity"));
+        return Err(account.fault(FaultKind::BackendFailure, DOOR, Reason::IDENTITY));
     }
     Ok((lower, upper))
 }

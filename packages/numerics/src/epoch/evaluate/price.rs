@@ -1,5 +1,6 @@
 //! The next wall after the gates: hold, floor, cap or a proved inverse (´alg:pnwidth:probe´).
 
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
 
 use super::super::grid::Direction;
@@ -28,7 +29,7 @@ pub(in crate::epoch) fn compare(
             return Err(a.fault(
                 FaultKind::PrecisionExhausted(96),
                 place(Epoch, "Epoch.expression"),
-                "precision",
+                Reason::PRECISION,
             ));
         }
         return Ok(None);
@@ -36,13 +37,13 @@ pub(in crate::epoch) fn compare(
     let low = read(WALL, &pair.lower, a)?;
     let high = read(WALL, &pair.upper, a)?;
     if order(WALL, &low, &high, a)?.is_gt() {
-        return Err(a.fault(FaultKind::BackendFailure, WALL, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY));
     }
     // The test fails on the side of T named `beyond`.
     let (for_pass, for_fail, beyond) = match relation {
         Relation::LessEqual => (high, low, Ordering::Greater),
         Relation::GreaterEqual => (low, high, Ordering::Less),
-        _ => return Err(a.fault(FaultKind::BackendFailure, WALL, "identity")),
+        _ => return Err(a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY)),
     };
     if order(WALL, &for_pass, target, a)? != beyond {
         return Ok(Some(Verdict::Pass));
@@ -99,11 +100,11 @@ pub(super) fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Nu
             None => {}
             Some(Verdict::Pass) => return Ok(ChoiceProbe::Pass),
             Some(Verdict::Fail) => {
-                let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, "identity"))?;
+                let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY))?;
                 return Ok(ChoiceProbe::Fail(ends));
             }
             Some(Verdict::Indecisive) => {
-                let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, "identity"))?;
+                let ends = pair.ok_or_else(|| a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY))?;
                 a.row::<GainComparison>()?;
                 a.text(x.text().len())?;
                 let point = Fraction(x.text().into());
@@ -114,7 +115,7 @@ pub(super) fn probe(a: &mut Account, x: &Number, relation: Relation, target: &Nu
             }
         }
     }
-    Err(a.fault(FaultKind::BackendFailure, WALL, "identity"))
+    Err(a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY))
 }
 
 pub(super) enum ChoiceProbe {
@@ -313,9 +314,9 @@ mod tests {
         let target = literal(&mut a, WALL, "1").unwrap();
         for relation in [Relation::LessEqual, Relation::GreaterEqual] {
             let inverted = compare(&mut a, Some(&pair("2", "0")), &relation, &target, 32).unwrap_err();
-            assert_eq!(inverted, a.fault(FaultKind::BackendFailure, WALL, "identity"));
+            assert_eq!(inverted, a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY));
         }
         let negative = rounded(&mut a, &pair("-1/2", "-1/4"), "1/4").unwrap_err();
-        assert_eq!(negative, a.fault(FaultKind::BackendFailure, WALL, "identity"));
+        assert_eq!(negative, a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY));
     }
 }

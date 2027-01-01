@@ -3,6 +3,7 @@
 use super::super::values::Pair;
 use super::producer::{Number, difference, order, product, quotient, sum};
 use super::{Account, Epoch, Fault, FaultKind, Fraction, Place, place, rows};
+use crate::epoch::reason::Reason;
 
 const TRIAL: Place = place(Epoch, "Epoch.trial");
 type Recovery = ([Fraction; 3], Vec<Pair>);
@@ -55,7 +56,7 @@ pub(super) fn intersect(a: &mut Account, hull: &Pair, image: &Pair, expansion: &
         upper = ceiling;
     }
     if order(TRIAL, &lower, &upper, a)?.is_gt() {
-        return Err(a.fault(FaultKind::BackendFailure, TRIAL, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, TRIAL, Reason::IDENTITY));
     }
     Ok(Pair {
         lower: lower.into_fraction(),
@@ -101,7 +102,7 @@ mod tests {
         assert_eq!(receipt.usage.storage, 32 + 2 * slot);
         assert_eq!(receipt.usage.work - receipt.child_work, 6);
         let fault = recover(&mut budget(20 + 2 * slot - 1), &zero, &rows).unwrap_err();
-        assert_eq!((fault.place.field, fault.predicate), ("account", "limit"));
+        assert_eq!((fault.place.field, fault.predicate.code()), ("account", "limit"));
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (20 + slot, 3));
     }
 }

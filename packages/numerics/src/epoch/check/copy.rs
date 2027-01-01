@@ -1,5 +1,6 @@
 //! The record's copy beside the caller's causes (´dec:pnfirst:order´), (´conv:pnfirst:prefix´).
 
+use crate::epoch::reason::Reason;
 use std::{array::from_ref, cmp::Ordering};
 
 use super::super::{
@@ -31,7 +32,7 @@ impl<'a> Copied<'a> {
             return Err(refusal(
                 self.account,
                 at(record("record.causes.frame.overrides"), 0),
-                "binding",
+                Reason::BINDING,
                 FindingState::Contradicted,
                 None,
                 shown,
@@ -337,7 +338,7 @@ fn difference(
     Ok(refusal(
         account,
         place,
-        "binding",
+        Reason::BINDING,
         FindingState::Contradicted,
         within,
         Shown::Both { expected, actual },

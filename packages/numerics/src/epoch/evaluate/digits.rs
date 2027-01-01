@@ -2,6 +2,7 @@
 //! operation (´alg:pnwidth:round´). Each end stands on the grid of its own scale (´def:pnwidth:digits´). A long division
 //! proposes the scale and the neighbours, and exact calls alone prove them (´alg:pnwidth:digits´).
 
+use crate::epoch::reason::Reason;
 use std::borrow::Cow;
 use std::cmp::Ordering::{Equal, Greater, Less};
 
@@ -37,7 +38,7 @@ impl Digits {
 }
 
 pub(super) fn identity(a: &Account) -> Fault {
-    a.fault(FaultKind::BackendFailure, AT, "identity")
+    a.fault(FaultKind::BackendFailure, AT, Reason::IDENTITY)
 }
 
 /// Powers of two by exponent for one pass. A full table still answers and keeps nothing new (´conv:pnwidth:digits´).
@@ -227,7 +228,7 @@ fn round(a: &mut Account, p: &mut Powers, bits: i32, x: &Number, upper: bool) ->
     if order(AT, x, &least, a)? == Less {
         return Err(Fault {
             origin: Origin::Backend,
-            ..a.fault(FaultKind::Unsupported, AT, "size")
+            ..a.fault(FaultKind::Unsupported, AT, Reason::SIZE)
         });
     }
     let scale = p.get(a, bits)?;
@@ -345,7 +346,7 @@ mod tests {
             let index = Number::paid(digits, &mut a).unwrap();
             [false, true].map(|upper| match prove(&mut a, &mut p, 4, x, (k, &index), upper) {
                 Ok(end) => end.text().to_owned(),
-                Err(fault) => format!("{:?} {}", fault.kind, fault.predicate),
+                Err(fault) => format!("{:?} {}", fault.kind, fault.predicate.code()),
             })
         };
         assert_eq!(ends(&third, -2, "10"), ["5/16", "11/32"]);
@@ -359,7 +360,7 @@ mod tests {
             assert_eq!(ends(x, k, digits), ["BackendFailure identity"; 2], "{digits}");
         }
         let reversed = enclose(&mut a, &mut p, 4, (&one, &zero)).err().unwrap();
-        assert_eq!(reversed, a.fault(FaultKind::BackendFailure, AT, "identity"));
+        assert_eq!(reversed, a.fault(FaultKind::BackendFailure, AT, Reason::IDENTITY));
     }
 
     /// Claim: With its powers at hand an enclosure pays once for every text, lookup and probe.
@@ -406,7 +407,7 @@ mod tests {
         let refused = enclose(&mut a, &mut p, 4, (&zero, &below)).err().unwrap();
         assert_eq!(
             (refused.kind, refused.origin, refused.predicate),
-            (FaultKind::Unsupported, Origin::Backend, "size")
+            (FaultKind::Unsupported, Origin::Backend, Reason::SIZE)
         );
     }
 }

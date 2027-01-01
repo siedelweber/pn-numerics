@@ -4,6 +4,7 @@ use super::super::arithmetic::questions::gain::{OPENING, ROOM};
 use super::super::arithmetic::questions::stop;
 use super::super::arithmetic::{producer, verifier};
 use super::*;
+use crate::epoch::reason::Reason;
 use FindingState::{Contradicted, Defective, Unresolved};
 use Operand::{Key as Date, Length, Number, Value as Given};
 use Operation::{Check, Evaluate};
@@ -186,7 +187,7 @@ pub(super) fn refusal(
     };
     // A number that is too long is refused in the name of nrz (´alg:pnfirst:arithmetic´).
     let origin = if reason == "size" { Origin::Backend } else { Origin::Input };
-    let fault = |receipt| stop(receipt, kind, at, reason, origin);
+    let fault = |receipt| stop(receipt, kind, at, Reason::expected(reason), origin);
     let witness = Box::new(Witness { within: None, shown });
     let mut stopped = fault(made);
     stopped.witness = Some(witness.clone());
@@ -197,7 +198,7 @@ pub(super) fn refusal(
     let last = findings.last_mut().unwrap();
     last.place = at;
     last.state = state;
-    last.reason = Some(reason);
+    last.reason = Some(Reason::expected(reason));
     if matches!(reason, "setting" | "rungs" | "price") {
         last.evidence = verdict::declaration_evidence(c);
     }

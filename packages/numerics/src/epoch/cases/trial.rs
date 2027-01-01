@@ -6,6 +6,7 @@ use super::super::arithmetic::questions::stop;
 use super::super::arithmetic::{producer, verifier};
 use super::super::leaves::place;
 use super::*;
+use crate::epoch::reason::Reason;
 use Operation::{Check, Evaluate};
 use base::power;
 use fence::{ACCOUNT, EXPRESSION, bill, charged, opened, phase, requested, short, too_large};
@@ -95,7 +96,13 @@ fn activation_rows() {
         for g in [16, 80] {
             runs.row(&format!("{half:?} Guard at {g}"), || {
                 let Reply { result, receipt } = activation(half, large, g, ROOM, 0);
-                let wrong = stop(&receipt, FaultKind::BackendFailure, EXPRESSION, "identity", Origin::Backend);
+                let wrong = stop(
+                    &receipt,
+                    FaultKind::BackendFailure,
+                    EXPRESSION,
+                    Reason::IDENTITY,
+                    Origin::Backend,
+                );
                 assert_eq!(result, Err(wrong));
                 assert_eq!(receipt.usage, OPENING);
             });
@@ -215,7 +222,7 @@ fn radius_rows() {
         for (name, q, people) in apart {
             runs.row(&format!("{half:?} {name}"), || {
                 let Reply { result, receipt } = recover(half, q, people, ROOM, ROOM);
-                let empty = stop(&receipt, FaultKind::BackendFailure, TRIAL, "identity", Origin::Backend);
+                let empty = stop(&receipt, FaultKind::BackendFailure, TRIAL, Reason::IDENTITY, Origin::Backend);
                 assert_eq!(result, Err(empty));
             });
         }

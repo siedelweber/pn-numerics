@@ -343,7 +343,7 @@ fn epoch_answers(fault: Fault) {
         verifier::failure(place, &Account::new(Operation::Check, limits), fault, 5),
     ] {
         assert_eq!(answer.kind, kind, "{fault:?}");
-        assert_eq!(answer.predicate, reason, "{fault:?}");
+        assert_eq!(answer.predicate.code(), reason, "{fault:?}");
         assert_eq!(answer.place, place, "{fault:?}");
         assert_eq!(answer.origin, Origin::Backend, "{fault:?}");
     }

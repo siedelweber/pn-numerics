@@ -2,6 +2,7 @@
 //! (´verif:pnwidth:door-work´).
 use super::super::account::{Phase, Receipt};
 use super::*;
+use crate::epoch::reason::Reason;
 use Category::{Read, Storage, Work};
 use Operation::{Check, Evaluate};
 use fence::ACCOUNT;
@@ -86,7 +87,10 @@ fn stopped(id: &str, op: Operation, limits: Limits, part: Part, paid: &[Comparis
         let (last, before) = findings.split_last().expect("the unpaid finding");
         registrations::compare_prefix(&inputs::input(id).0, before, &known);
         assert_eq!((last.part, &last.subject, &last.detail), (part, &None, &None));
-        assert_eq!((last.state, last.reason), (FindingState::Unresolved, Some("limit")));
+        assert_eq!(
+            (last.state, last.reason.map(Reason::code)),
+            (FindingState::Unresolved, Some("limit"))
+        );
         assert_eq!((last.place, &fault.witness), (fault.place, &None));
         // An open door may leave out the comparison that it has paid (´alg:pnwidth:door-stop´).
         if part != Part::Door || !last.evidence.is_empty() {
@@ -212,7 +216,7 @@ fn inside_gain(id: &str, tests: usize, op: Operation, whole: Usage) {
     let (receipt, fault) = stopped(id, op, limits, Part::Delivery, &replay::evidence(id)[..tests]);
     assert_eq!(fault.place, replay::place("Epoch.expression", None));
     assert_eq!(
-        (fault.predicate, fault.origin, fault.phase),
+        (fault.predicate.code(), fault.origin, fault.phase),
         ("limit", Origin::Backend, phase(op))
     );
     assert_eq!(fault.spent, receipt.usage);

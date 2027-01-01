@@ -1,16 +1,21 @@
 //! The first tariff and a monotone account (´tab:pnfirst:charges´).
 //!
 
+use crate::epoch::reason::Reason;
 use std::mem::{size_of, size_of_val};
 
 use super::values::{
     Category, Exhausted, Fault, FaultKind, Fraction, Key, Operation, Origin, Place, Projection, Quantity, Subject, Value,
 };
 
+/// What a call was charged under its tariff. These are no measurements (´tab:pnfirst:charges´).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Usage {
+    /// Bytes read from the facts and the record.
     pub read: u64,
+    /// Bytes set aside for copies and results. What is given up again still counts.
     pub storage: u64,
+    /// Steps for visiting, comparing and calculating, including those of the exact arithmetic.
     pub work: u64,
 }
 
@@ -26,10 +31,14 @@ impl Usage {
 
 pub(crate) type Limits = Usage;
 
+/// What a call was doing when something was charged or when it stopped.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Phase {
+    /// Reading the facts and the record.
     Preparation,
+    /// Calculating an answer. Only Evaluate does this.
     Production,
+    /// Testing what was read or calculated.
     Verification,
 }
 
@@ -73,7 +82,7 @@ impl Walk<'_> {
             Price::Import => {
                 // A place holds its row, counted from zero, in u32. After this test every later place can.
                 if u32::try_from(rows.saturating_sub(1)).is_err() {
-                    return Err(self.account.fault(FaultKind::Unsupported, ACCOUNT, "row position"));
+                    return Err(self.account.fault(FaultKind::Unsupported, ACCOUNT, Reason::ROW_POSITION));
                 }
                 self.account.debit(0, as_u64(bytes), 0)
             }
@@ -136,23 +145,46 @@ impl Measure for &'static str {
     }
 }
 
+impl Measure for Reason {
+    fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
+        walk.field()
+    }
+    fn equal_paid(&self, other: &Self, account: &mut Account) -> Result<bool, Fault> {
+        account.equal(self.code().as_bytes(), other.code().as_bytes())
+    }
+}
+
+/// What the call was about, which library ran it and what it cost. Every call gives one, also one that stopped.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Receipt {
+    /// Which of the two calls.
     pub operation: Operation,
+    /// The question, if the limits sufficed to read the facts.
     pub subject: Option<Subject>,
+    /// What the call was doing last.
     pub phase: Phase,
+    /// The version of this library and the tariff by which it charges.
     pub implementation: &'static str,
+    /// The exact revision of the arithmetic library that it calculates with.
     pub dependency: &'static str,
+    /// The compiler release, revision and target, if whoever built the library stated them.
     pub toolchain: Option<&'static str>,
+    /// The whole cost, also of a call that stopped.
     pub usage: Usage,
+    /// The same cost by preparation, production and verification, in this order.
     pub phases: [Usage; 3],
+    /// How much of `usage.work` was spent in the exact arithmetic.
     pub child_work: u64,
+    /// Whether everything was calculated in this call. This release keeps nothing from one call to the next, so it is true.
     pub fresh: bool,
 }
 
+/// The answer of a call with its receipt.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Reply<T> {
+    /// The answer.
     pub result: T,
+    /// What the call was about and what it cost. It proves nothing about the answer.
     pub receipt: Receipt,
 }
 
@@ -219,7 +251,7 @@ impl Account {
         let next = self
             .total
             .plus(more)
-            .ok_or_else(|| self.fault(FaultKind::Unsupported, ACCOUNT, "u64 overflow"))?;
+            .ok_or_else(|| self.fault(FaultKind::Unsupported, ACCOUNT, Reason::U64_OVERFLOW))?;
         for (category, limit, after, requested) in [
             (Category::Read, self.limits.read, next.read, read),
             (Category::Storage, self.limits.storage, next.storage, storage),
@@ -231,19 +263,19 @@ impl Account {
                     limit,
                     requested,
                 });
-                return Err(self.fault(kind, ACCOUNT, "limit"));
+                return Err(self.fault(kind, ACCOUNT, Reason::LIMIT));
             }
         }
         let index = self.phase as usize;
         let phase = self.phases[index]
             .plus(more)
-            .ok_or_else(|| self.fault(FaultKind::Unsupported, ACCOUNT, "u64 overflow"))?;
+            .ok_or_else(|| self.fault(FaultKind::Unsupported, ACCOUNT, Reason::U64_OVERFLOW))?;
         self.total = next;
         self.phases[index] = phase;
         Ok(())
     }
 
-    pub fn fault(&self, kind: FaultKind, place: Place, predicate: &'static str) -> Fault {
+    pub fn fault(&self, kind: FaultKind, place: Place, predicate: Reason) -> Fault {
         let origin = match kind {
             FaultKind::ResourceExhausted(_) | FaultKind::PrecisionExhausted(_) => Origin::Limit,
             FaultKind::Interrupted | FaultKind::BackendFailure => Origin::Backend,
@@ -339,7 +371,7 @@ impl Account {
         let work = n
             .checked_mul(u64::from(n.bit_width()))
             .and_then(|comparisons| comparisons.checked_mul(blocks))
-            .ok_or_else(|| self.fault(FaultKind::Unsupported, ACCOUNT, "u64 overflow"))?;
+            .ok_or_else(|| self.fault(FaultKind::Unsupported, ACCOUNT, Reason::U64_OVERFLOW))?;
         self.debit(0, 0, work)
     }
 
@@ -363,7 +395,7 @@ impl Account {
         });
         Fault {
             origin: Origin::Backend,
-            ..self.fault(kind, place, "limit")
+            ..self.fault(kind, place, Reason::LIMIT)
         }
     }
 
@@ -421,6 +453,6 @@ fn import_bounds_row_positions() {
     let fault = walk.list(last_count + 1, 1).unwrap_err();
     assert_eq!(fault.kind, FaultKind::Unsupported);
     assert_eq!(fault.place, ACCOUNT);
-    assert_eq!(fault.predicate, "row position");
+    assert_eq!(fault.predicate.code(), "row position");
     assert_eq!(walk.account.usage(), before);
 }

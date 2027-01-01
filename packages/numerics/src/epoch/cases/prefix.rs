@@ -3,6 +3,7 @@ use super::super::account::Receipt;
 use super::super::arithmetic::producer;
 use super::super::arithmetic::questions::gain::ROOM;
 use super::*;
+use crate::epoch::reason::Reason;
 use Ending::{Date, Extra, Finer, High, Long, Low, Missing, Order, Rung, Size, Spelling};
 use FindingState::{Contradicted, Defective, Established, Unresolved};
 use Operand::{Length, Number, Value as Given};
@@ -559,7 +560,7 @@ fn ends(name: &str, text: &str, i: usize, ending: Ending, storage: u64) {
         };
         *date = s();
     }
-    let mut last = finding(position(field, i), state, Some(reason), evidence);
+    let mut last = finding(position(field, i), state, Some(Reason::expected(reason)), evidence);
     last.detail = shown.map(|shown| Detail::Refusal(Box::new(Witness { within: None, shown })));
     let mut findings = established(known, i);
     findings.push(last);

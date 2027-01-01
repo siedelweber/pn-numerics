@@ -2,6 +2,7 @@
 //! (´calc:pnwidth:activation-memory´).
 use super::super::{producer, verifier};
 use super::*;
+use crate::epoch::reason::Reason;
 use crate::epoch::{fixtures::power, tests::Runs};
 
 pub(in crate::epoch) const ROOM: u64 = 1 << 62;
@@ -84,7 +85,7 @@ fn gain_rows() {
         });
         runs.row(&format!("{half:?} SquareCeiling"), || {
             let (answer, receipt) = gain(half, &big, 48);
-            let expected = stop(&receipt, FaultKind::Unsupported, WALL, "size", Origin::Backend);
+            let expected = stop(&receipt, FaultKind::Unsupported, WALL, Reason::SIZE, Origin::Backend);
             assert_eq!(answer, Err(expected));
             assert!(receipt.usage.storage >= OPENING.storage + 617 + 1235);
             assert!(receipt.child_work > 0);
@@ -92,7 +93,13 @@ fn gain_rows() {
         runs.row(&format!("{half:?} GuardBeforeSquare"), || {
             let (answer, receipt) = gain(half, &big, 16);
             let expression = place(Projection::Epoch, "Epoch.expression");
-            let expected = stop(&receipt, FaultKind::BackendFailure, expression, "identity", Origin::Backend);
+            let expected = stop(
+                &receipt,
+                FaultKind::BackendFailure,
+                expression,
+                Reason::IDENTITY,
+                Origin::Backend,
+            );
             assert_eq!(answer, Err(expected));
             assert_eq!(receipt.usage, OPENING);
         });

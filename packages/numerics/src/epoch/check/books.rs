@@ -9,6 +9,7 @@ use super::{
     acts, at, compare_values, computed, computed_range, empty_ledger, epoch, exact, field, literal, mistake, number, prove,
     record, sorted, verifier, zero_columns, zero_like,
 };
+use crate::epoch::reason::Reason;
 use std::fmt::Write;
 
 pub(super) struct Books {
@@ -93,11 +94,14 @@ fn plus(account: &mut Account, place: Place, x: &Value, y: &Value, column: &'sta
 
 fn calculation(account: &mut Account, fault: Fault, operation: &'static str, name: &'static str, actor: Option<&Key>) -> Refusal {
     let mut error = Refusal::from(fault);
-    if matches!(error.fault.predicate, "size" | "text length" | "nonzero divisor") {
+    if matches!(
+        error.fault.predicate,
+        Reason::SIZE | Reason::TEXT_LENGTH | Reason::NONZERO_DIVISOR
+    ) {
         if let Err(stop) = account.row::<Witness>() {
             return stop.into();
         }
-        let actor = actor.filter(|_| error.fault.predicate == "size");
+        let actor = actor.filter(|_| error.fault.predicate == Reason::SIZE);
         let term = match actor.map(|key| account.keep(key)).transpose() {
             Ok(key) => key,
             Err(stop) => return stop.into(),
@@ -106,7 +110,7 @@ fn calculation(account: &mut Account, fault: Fault, operation: &'static str, nam
             within: None,
             shown: Shown::Calculation {
                 operation,
-                column: (error.fault.predicate == "size").then_some(name),
+                column: (error.fault.predicate == Reason::SIZE).then_some(name),
                 term,
             },
         }));
@@ -558,14 +562,7 @@ impl Check {
     }
 
     // Keep the comparison, also of a gate that fails. A failure contradicts the claim.
-    pub(super) fn gate(
-        &mut self,
-        place: Place,
-        left: &Value,
-        relation: Relation,
-        right: &Value,
-        reason: &'static str,
-    ) -> Checked {
+    pub(super) fn gate(&mut self, place: Place, left: &Value, relation: Relation, right: &Value, reason: Reason) -> Checked {
         let (pass, evidence) = compare_values(&mut self.account, place, left, relation, right)?;
         self.witness(evidence)?;
         prove(&self.account, pass, place, reason)
@@ -576,7 +573,7 @@ impl Check {
     fn safety(&mut self, rate: &Support, wall: &Value) -> Checked {
         let place = field("present.wall");
         let range = match rate {
-            Support::Exact(value) => return self.gate(place, value, Relation::GreaterEqual, wall, "safety"),
+            Support::Exact(value) => return self.gate(place, value, Relation::GreaterEqual, wall, Reason::SAFETY),
             Support::Range(range) => range,
         };
         let account = &mut self.account;
@@ -601,7 +598,7 @@ impl Check {
             verdict,
         });
         self.witness(evidence)?;
-        prove(&self.account, passes, place, "safety")
+        prove(&self.account, passes, place, Reason::SAFETY)
     }
 
     pub(super) fn books(&mut self, causes: &Causes, maps: &Maps<'_>) -> Checked<Books> {
@@ -673,7 +670,7 @@ impl Check {
                 columns,
             };
             let zero = zero_like(account, place, &row.columns.balance)?;
-            self.gate(place, &row.columns.balance, Relation::GreaterEqual, &zero, "solvency")?;
+            self.gate(place, &row.columns.balance, Relation::GreaterEqual, &zero, Reason::SOLVENCY)?;
             let detail = Detail::Ledger {
                 account: Box::new(self.account.copy(&row)?),
                 acts: ids,
@@ -686,7 +683,7 @@ impl Check {
             return Err(mistake(&self.account, field("entering.prior")));
         }
         if authors.is_empty() {
-            self.vacuous(epoch("Epoch.ledger"), "no authors")?;
+            self.vacuous(epoch("Epoch.ledger"), Reason::NO_AUTHORS)?;
         } else {
             self.totals(&mut ledger)?;
         }
@@ -826,7 +823,7 @@ impl Check {
     ) -> Checked<(Vec<Value>, Option<Number>)> {
         let account = &mut self.account;
         if columns.is_empty() {
-            self.vacuous(epoch("Epoch.width"), "no authors")?;
+            self.vacuous(epoch("Epoch.width"), Reason::NO_AUTHORS)?;
             return Ok((Vec::new(), None));
         }
         let hulls = reach(account, depth, &columns)?;
@@ -947,7 +944,7 @@ impl Check {
         }
         let mut result = keep_list(&mut self.account, authors.len())?;
         if authors.is_empty() {
-            self.vacuous(record("record.image"), "no authors")?;
+            self.vacuous(record("record.image"), Reason::NO_AUTHORS)?;
         }
         let units = Units {
             amount: Quantity::Amount(self.account.keep(&causes.frame.unit)?),
@@ -988,19 +985,19 @@ impl Check {
         let now = &causes.frame.current;
         // A selected strength needs its proof as long as anybody participates, also without new acts (´alg:pnsecond:gates´).
         if books.ledger.authors.is_empty() {
-            self.empty(Part::Certificate, epoch("Epoch.certificate"), "no acts")?;
+            self.empty(Part::Certificate, epoch("Epoch.certificate"), Reason::NO_ACTS)?;
         } else {
             self.begin(Part::Certificate, 1)?;
             let place = epoch("Epoch.certificate");
             let one = literal(&mut self.account, place, "1")?.into_fraction();
             let maximum = self.account.value(&Quantity::Ratio, now, now, one)?;
-            self.gate(place, certificate, Relation::LessEqual, &maximum, "certificate")?;
+            self.gate(place, certificate, Relation::LessEqual, &maximum, Reason::CERTIFICATE)?;
             self.establish(place);
         }
         if books.ledger.acts.is_empty() {
             self.begin(Part::Safety, 1)?;
-            self.finding(epoch("Epoch.safety"), FindingState::Inapplicable, Some("no acts"));
-            return self.empty(Part::Door, epoch("Epoch.door"), "no acts");
+            self.finding(epoch("Epoch.safety"), FindingState::Inapplicable, Some(Reason::NO_ACTS));
+            return self.empty(Part::Door, epoch("Epoch.door"), Reason::NO_ACTS);
         }
         let mut writers = 0;
         for group in &books.groups {

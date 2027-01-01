@@ -2,6 +2,7 @@
 
 use super::super::account::Receipt;
 use super::*;
+use crate::epoch::reason::Reason;
 use Part::{Association, Declarations, Delivery};
 use Relation::LessEqual;
 use assessment::test;
@@ -211,7 +212,7 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
             FaultKind::Unsupported
         }
     );
-    location(e, f.place, f.predicate);
+    location(e, f.place, f.predicate.code());
     if e.field.starts_with("standing.masses[") && e.reason == "setting" {
         assert_eq!(f.witness, None, "{e:?}");
     }
@@ -236,7 +237,10 @@ fn diagnostics_at_stop(e: Expect, f: &Fault, diagnostics: &[Finding]) {
         assert!(d.subject.is_none());
         if d.part == Part::Safety {
             // Without acts nobody's safety is at stake (´alg:pnfirst:finish´).
-            assert_eq!((d.state, d.reason), (FindingState::Inapplicable, Some("no acts")));
+            assert_eq!(
+                (d.state, d.reason.map(Reason::code)),
+                (FindingState::Inapplicable, Some("no acts"))
+            );
             assert_eq!(d.evidence, Vec::<Comparison>::new());
         } else if d.state == FindingState::Established {
             assert!(d.reason.is_none());
@@ -320,7 +324,7 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
         }
         (Conclusion::Undelivered { barrier: b }, Class::Impossible) => {
             barrier(c, e, b);
-            location(e, judgment.findings.last().unwrap().place, b.predicate);
+            location(e, judgment.findings.last().unwrap().place, b.predicate.code());
         }
         (Conclusion::NotEstablished(f), Class::Unsupported) => {
             fault(e, f, &answer.receipt);
@@ -332,7 +336,7 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
         }
         (Conclusion::Invalid, Class::Malformed | Class::Defective | Class::Binding | Class::Excluded | Class::Policy) => {
             let last = judgment.findings.last().unwrap();
-            location(e, last.place, last.reason.unwrap());
+            location(e, last.place, last.reason.unwrap().code());
             if e.class == Class::Malformed {
                 let state = request_state(e.reason);
                 assert_eq!(last.state, state, "{e:?}");
@@ -442,7 +446,7 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
             }
             if part == Safety {
                 assert_eq!(f.state, FindingState::Inapplicable);
-                assert_eq!(f.reason, Some("no acts"));
+                assert_eq!(f.reason.map(Reason::code), Some("no acts"));
                 assert_eq!(f.evidence, Vec::<Comparison>::new());
             } else if part != e.part || e.class == Class::Success || index + 1 < group.len() {
                 assert_eq!(f.state, FindingState::Established, "{f:?}");
@@ -464,7 +468,7 @@ fn prefix(input: &Record, judgment: &Judgment, e: Expect) {
                     let Conclusion::Undelivered { barrier: b } = &judgment.conclusion else {
                         unreachable!()
                     };
-                    assert_eq!(last.reason, Some(e.reason));
+                    assert_eq!(last.reason.map(Reason::code), Some(e.reason));
                     assert_eq!(last.state, FindingState::Contradicted);
                     assert_eq!(last.evidence.last(), Some(&b.evidence));
                     delivery_evidence(&input.causes.0, false, &evidence);
@@ -547,8 +551,8 @@ fn witnesses(input: &Record, part: Part, evidence: &[Comparison]) {
     match part {
         Part::Declarations => declarations(c, evidence),
         Part::Attempts => attempt_evidence(input, evidence),
-        Part::Door => assert_eq!(evidence, [Comparison::Empty("no acts")]),
-        Part::Ledger | Part::Allocation | Part::Equilibrium => assert_eq!(evidence, [Comparison::Empty("no authors")]),
+        Part::Door => assert_eq!(evidence, [Comparison::Empty(Reason::NO_ACTS)]),
+        Part::Ledger | Part::Allocation | Part::Equilibrium => assert_eq!(evidence, [Comparison::Empty(Reason::NO_AUTHORS)]),
         Part::Capacity => assert!(evidence.contains(&passed(count("0"), exact(c.present.capacity.clone())))),
         Part::Policy => assert!(evidence.contains(&policy_test(c, true))),
         Delivery => delivery_evidence(c, true, evidence),
@@ -744,7 +748,7 @@ pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
 }
 
 fn barrier(c: &Causes, e: Expect, b: &Barrier) {
-    assert_eq!(b.predicate, e.reason);
+    assert_eq!(b.predicate.code(), e.reason);
     assert_eq!(Some(&b.evidence), delivery(c, false).last());
 }
 
@@ -881,10 +885,10 @@ fn verify_assessment(c: &Causes, assessment: &Assessment, allowed: bool) {
         panic!("no solvency for the empty epoch");
     };
     assert_eq!(admission.mean, None);
-    assert_eq!(admission.certificate, Comparison::Empty("no acts"));
+    assert_eq!(admission.certificate, Comparison::Empty(Reason::NO_ACTS));
     assert_eq!(admission.headroom, exact(ratio("0", t)));
     assert_eq!(admission.stamp_sum, exact(ratio("0", t)));
-    assert_eq!(admission.door, Comparison::Empty("no acts"));
+    assert_eq!(admission.door, Comparison::Empty(Reason::NO_ACTS));
     assert_eq!(admission.solution.rung, ratio("1", t));
     compare_attempts(c, &admission.solution.attempts);
     assert_eq!(admission.solution.image, Image::Unique);

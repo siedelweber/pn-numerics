@@ -1,6 +1,7 @@
 //! Exact matrix powers for the untilted map (´def:pnnum:standing-map´). Entry i,j transports a unit from i to j.
 //! The rows give reduced balances, counts, emissions and directed scores before normalization.
 use super::*;
+use crate::epoch::reason::Reason;
 use Operation::{Check, Evaluate};
 use amounts::Numbers;
 use assessment::q;
@@ -542,7 +543,7 @@ impl Epoch {
             let last = &mut want.findings[at];
             last.detail = None;
             last.place = replay::place(field, None);
-            last.reason = Some(reason);
+            last.reason = Some(Reason::expected(reason));
             last.state = state;
             want.reached = part;
             want.conclusion = Conclusion::Invalid;

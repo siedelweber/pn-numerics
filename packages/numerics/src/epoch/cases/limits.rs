@@ -13,10 +13,10 @@ pub(super) fn exhausted(f: &Fault, r: &Receipt, category: Category, limits: Limi
         panic!("{f:?}")
     };
     match f.origin {
-        Origin::Limit => assert_eq!(f.predicate, "limit"),
+        Origin::Limit => assert_eq!(f.predicate.code(), "limit"),
         Origin::Backend => {
             assert_eq!(category, Work);
-            assert_eq!(f.predicate, "limit");
+            assert_eq!(f.predicate.code(), "limit");
         }
         Origin::Input => panic!("limit attributed to input"),
     }

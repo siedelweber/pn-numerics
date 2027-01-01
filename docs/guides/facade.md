@@ -225,29 +225,9 @@ fn exact(at: &Key) -> Representation {
 
 ## Reading a refusal · `sec:pnapi:refusal`
 
-**Procedure (Find what was refused)** · `alg:pnapi:diagnosis` After Stopped read the `Fault`. It has the place, the reason as `predicate` and the witness. In Check always read the last finding, which has the same three. A fault in NotEstablished repeats place and reason and adds class and spending, but no witness (`conv:pnfirst:witness`). Only a call whose limits do not even cover the opening has no finding. Then look up the reason (`tab:pnapi:reasons`). The place follows field names. A bracket holds the missing key, including both family and name for a coordinate. The record copy starts at `record.causes`. `row` is the position in your list, counted from zero, and `within` names the leg, coordinate or reference inside an act. Each call stops at the first refusal, so correcting it can uncover another. `reached` says how far Check came (`alg:pnfirst:findings`). The exact tests stand in (`tab:pnfirst:reasons`), (`tab:pnfirst:places`), (`tab:pnfirst:tests`), (`tab:pnfirst:stops`), (`tab:pnsecond:tests`), (`tab:pnacts:tests`), (`tab:pntrade:tests`) and (`tab:pnwidth:price`).
+**Procedure (Find what was refused)** · `alg:pnapi:diagnosis` After Stopped read the `Fault`. It has the place, the reason as `predicate` and the witness. In Check always read the last finding, which has the same three. A fault in NotEstablished repeats place and reason and adds class and spending, but no witness (`conv:pnfirst:witness`). Only a call whose limits do not even cover the opening has no finding. Read `predicate.code()` for the short word and `predicate.sentence()` for what is wrong and what to do. Read the optional `reason` of a finding the same way, also where a comparison had nothing to compare. The place follows field names. A bracket holds the missing key, including both family and name for a coordinate. The record copy starts at `record.causes`. `row` is the position in your list, counted from zero, and `within` names the leg, coordinate or reference inside an act. Each call stops at the first refusal, so correcting it can uncover another. `reached` says how far Check came (`alg:pnfirst:findings`). The exact tests stand in (`tab:pnfirst:reasons`), (`tab:pnfirst:places`), (`tab:pnfirst:tests`), (`tab:pnfirst:stops`), (`tab:pnsecond:tests`), (`tab:pnacts:tests`), (`tab:pntrade:tests`) and (`tab:pnwidth:price`).
 
 **Explanation (Whose turn it is)** · `expl:pnapi:class` The kind of a fault says who can do something. InvalidRequest means that the facts are malformed or contradict each other. Correct them. Unsupported means that they may be right, but this release cannot calculate them. ResourceExhausted names the limit to raise. PrecisionExhausted names a bound inside the library, so more work alone need not help. Interrupted means that the arithmetic broke off. Ask again. PremiseNotEstablished is not in use yet. BackendFailure is a mistake of the library. Nothing in your facts cures it, so report it with the causes, the record and the receipt.
-
-**Table (Reasons in plain words)** · `tab:pnapi:reasons`
-
-|Reason|In plain words|
-|------|--------------|
-|`missing`, `extra`, `duplicate`|A row is absent, was not asked for or stands there twice. At `record.attempts` or `record.image` this concerns the evidence in the record.|
-|`kind`|A Key has the tag of another kind of thing or a tag without a meaning.|
-|`quantity`, `unit`|The number counts something else or is in another unit.|
-|`use`, `vintage`, `boundary`, `successor`|A date is wrong: when the number is used, when it was declared, to which epoch a row belongs, or the next boundary equals the current one.|
-|`spelling`, `size`|The number is not a reduced fraction in plain digits, or it is too long to calculate with.|
-|`edition`, `name`, `relation`, `form`, `setting`|This release does not support what stands there. The witness shows your value and not the supported one, which is in (`listing:pnapi:example`) and (`tab:pnfirst:names`).|
-|`binding`|The record was made from other facts than yours. The witness shows yours first.|
-|`positive`, `nonnegative`, `order`, `range`, `floor`, `below floor`, `price`, `zero limit`|The comparison shown with the refusal has to hold and does not.|
-|`grid`|The present price is not one of the allowed points that you declared. At `controller.next_representation` no allowed point is left for the next price.|
-|`anchor`, `source`, `target`, `endpoint`, `position`, `family`, `party`, `bid`|An act does not fit its author, its target, its anchor or the sale that names it. In a `Barrier` `target` means that no next price follows.|
-|`solvency`, `capacity`, `policy`, `safety`, `door`|The facts are in order, but a gate refuses the epoch (`alg:pniface:gates`). Somebody cannot pay, there are too many acts, the wall lies above the policy, a writer stands below the wall, or the writers stand too low on average.|
-|`rung`, `support`, `exact`, `hull`|The evidence in the record is wrong.|
-|`branch`, `selection`, `target`, `next policy`|No next price follows (`tab:pnwidth:price`).|
-|`limit`, `precision`, `u64 overflow`, `row position`, `text length`|The call ran out of a limit, of precision or of room to count.|
-|`identity`, `nrz refusal`, `nonzero divisor`|The library contradicts itself or its arithmetic failed.|
 
 **Example (Ten changes to a history)** · `ex:pnapi:ten` Start from Return in the history cases and change causes and copy alike. The fields start at `entering`. Evaluate stops in preparation with InvalidRequest and cause Input, or with Unsupported where the last column has U. Check ends Invalid after a finding that is Defective (D) or Contradicted (C), and NotEstablished with the same kind and cause after an Unresolved one (U). The first three fail at Association and the others at Declarations (`tab:pnsecond:order`).
 
@@ -284,7 +264,7 @@ fn exact(at: &Key) -> Representation {
 |hand on|`Record`, `Claimed`, `Attempt`, `Support`, `RangeSupport`, `Image`, `TrialRow`, `ZeroRow`, `Aids`|
 |decide by|`Reply`, `Evaluation`, `Judgment`, `Conclusion`, `Barrier`, `Fault`, `FaultKind`, `Exhausted`, `Category`|
 |carry on|`Ledger`, `Charge`, `AuthorColumns`, `Columns`, `Standing`, `Schedule`, `Ideal`, `InverseIdeal`|
-|look into|`Assessment`, `AfterSolvency`, `Admission`, `Solution`, `Cell`, `Source`, `Hull`, `Stamp`, `Personal`, `Thresholds`, `Benchmarks`, `Comparison`, `Tested`, `GainComparison`, `Verdict`, `Finding`, `FindingState`, `Part`, `Place`, `Projection`, `Detail`, `Witness`, `ActField`, `Shown`, `Operand`, `DeliveryTag`, `ImageTag`, `Origin`, `Operation`, `Phase`, `Subject`, `Receipt`, `Usage`|
+|look into|`Assessment`, `AfterSolvency`, `Admission`, `Solution`, `Cell`, `Source`, `Hull`, `Stamp`, `Personal`, `Thresholds`, `Benchmarks`, `Comparison`, `Tested`, `GainComparison`, `Verdict`, `Finding`, `FindingState`, `Part`, `Place`, `Reason`, `Projection`, `Detail`, `Witness`, `ActField`, `Shown`, `Operand`, `DeliveryTag`, `ImageTag`, `Origin`, `Operation`, `Phase`, `Subject`, `Receipt`, `Usage`|
 
 **Convention (Room for change)** · `conv:pnapi:extend` Mark Reply `must_use` and all enums and output-only structs `non_exhaustive`. Then a new family, reason, variant or output field breaks no caller who stops at an unknown outcome and reads output fields by name. Removing or renaming a field or variant, changing its type or adding a required input field breaks callers. For an input that is intended. Whoever builds Causes learns from the compiler that another fact is needed, where a silent default would answer for them (`def:pniface:subject`). Treat an unfamiliar reason as information and never as proof. Changes of meaning and of the record’s grammar are a separate matter and need an edition of their own. Neither the version of the package nor the compiler nor the arithmetic revision selects one (`dec:pniface:versions`).
 

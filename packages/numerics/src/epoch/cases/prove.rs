@@ -5,6 +5,7 @@ use super::super::arithmetic::questions::gain::{OPENING, ROOM, steps};
 use super::super::arithmetic::questions::{ascending, stop};
 use super::super::leaves::{at, place};
 use super::*;
+use crate::epoch::reason::Reason;
 use FindingState::{Contradicted, Unresolved};
 use Operation::{Check, Evaluate};
 use Phase::{Production, Verification};
@@ -49,7 +50,7 @@ fn answers<T: std::fmt::Debug + PartialEq>(
     let mut a = opened(half, ROOM, ROOM);
     let result = call(&mut a);
     let r = &a.reply(()).receipt;
-    let identity = |place| stop(r, FaultKind::BackendFailure, place, "identity", Origin::Backend);
+    let identity = |place| stop(r, FaultKind::BackendFailure, place, Reason::IDENTITY, Origin::Backend);
     let want = want.map_err(|name| match name {
         "Identity" => identity(AT),
         "OtherRecovery" => identity(place(Projection::Epoch, "Epoch.anchor")),
@@ -116,7 +117,7 @@ fn ending<T>(fault: Option<Fault>, (who, claim, own): Judged<'_>, verdicts: &[Ve
     let evidence = comparisons(&support(interval(claim)), &interval(own), verdicts);
     let mut shown = match &fault {
         Some(fault) => fence::finding(fault.place, Unresolved, Some(fault.predicate), evidence),
-        None => fence::finding(at(IMAGE, who), Contradicted, Some("support"), evidence),
+        None => fence::finding(at(IMAGE, who), Contradicted, Some(Reason::SUPPORT), evidence),
     };
     shown.part = Part::Equilibrium;
     for comparison in &mut shown.evidence {
@@ -762,7 +763,7 @@ fn anchor_out() {
         loop {
             let mut a = opened(Evaluate, ROOM, work);
             let stop = with_map!(forward, "Loner", |map, hulls, _q| forward::constant(&mut a, &map, &hulls)).unwrap_err();
-            assert_eq!(stop.predicate, "limit");
+            assert_eq!(stop.predicate.code(), "limit");
             let FaultKind::ResourceExhausted(event) = stop.kind else {
                 panic!("{stop:?}")
             };
@@ -841,7 +842,7 @@ fn claim_counts(runs: &mut Runs) {
                     f,
                     Fault {
                         phase: Verification,
-                        ..stop(&r.receipt, FaultKind::BackendFailure, AT, "identity", Origin::Backend)
+                        ..stop(&r.receipt, FaultKind::BackendFailure, AT, Reason::IDENTITY, Origin::Backend)
                     }
                 );
             });
@@ -915,7 +916,7 @@ fn anchor_in() {
             let (_, Err(Conclusion::NotEstablished(f))) = check(space, left).result else {
                 panic!()
             };
-            assert_eq!(f.predicate, "limit");
+            assert_eq!(f.predicate.code(), "limit");
             if left == ROOM {
                 assert_eq!(f.place, ACCOUNT);
             } else {

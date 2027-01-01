@@ -7,6 +7,7 @@ use super::super::values::{Metric, Tested};
 use super::producer::{Number, difference, negate, order, product, quotient, read, sum};
 use super::{Account, Comparison, Fault, FaultKind, Fraction, Input, Key, Place, Quantity, Relation, Verdict, literal, place};
 use super::{fence, price, price::ChoiceProbe, standing};
+use crate::epoch::reason::Reason;
 
 /// Only a split and its question stand here (´tab:pnwidth:cut´).
 const WALL: Place = place(Input, "present.wall");
@@ -66,11 +67,11 @@ impl Grid {
 // either half smaller than the interval (´alg:pnwidth:halve´).
 fn split(a: &mut Account, low: &Number, high: &Number, k: &Number) -> Result<Number, Fault> {
     if k.text().contains('/') {
-        return Err(a.fault(FaultKind::BackendFailure, WALL, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY));
     }
     let j = sum(WALL, low, k, a)?;
     if order(WALL, low, &j, a)?.is_gt() || order(WALL, &j, high, a)?.is_ge() {
-        return Err(a.fault(FaultKind::BackendFailure, WALL, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY));
     }
     Ok(j)
 }
@@ -232,7 +233,11 @@ mod tests {
         for offset in ["1/2", "1", "-1"] {
             let k = literal(&mut a, WALL, offset).unwrap();
             let fault = split(&mut a, &low, &high, &k).unwrap_err();
-            assert_eq!(fault, a.fault(FaultKind::BackendFailure, WALL, "identity"), "k={offset}");
+            assert_eq!(
+                fault,
+                a.fault(FaultKind::BackendFailure, WALL, Reason::IDENTITY),
+                "k={offset}"
+            );
         }
         assert_eq!(split(&mut a, &low, &high, &low).unwrap(), low);
     }

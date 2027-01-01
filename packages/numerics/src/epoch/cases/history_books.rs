@@ -1,6 +1,7 @@
 //! Held amounts, displays and writer controls (´tab:pnsecond:who´).
 use super::history::{AMPLE, example};
 use super::*;
+use crate::epoch::reason::Reason;
 use Relation::{GreaterEqual, LessEqual};
 use assessment::{count, point, q, test};
 use inputs::{act, actor, gross, name, s};
@@ -457,7 +458,7 @@ fn solution(id: &str, c: &Causes, a: &Admission) {
         proof(got, mean, open);
         assert_eq!(a.door, reaches(None, got, &c.present.policy.number.0, !rejected(id)));
     } else {
-        assert_eq!((mean, &a.door), ("", &Comparison::Empty("no acts")));
+        assert_eq!((mean, &a.door), ("", &Comparison::Empty(Reason::NO_ACTS)));
     }
 }
 
@@ -523,7 +524,7 @@ fn negative(id: &str, j: &Judgment) {
     let at = j.findings.last().unwrap();
     let place = replay::place(field, row);
     assert_eq!(
-        (at.state, at.reason, at.place, &at.subject, &at.detail),
+        (at.state, at.reason.map(Reason::code), at.place, &at.subject, &at.detail),
         (FindingState::Contradicted, Some(reason), place, &who, &None)
     );
     let comparison = match reason {
@@ -602,15 +603,15 @@ fn gates(id: &str, c: &Causes, findings: &[Finding], hand: bool) {
     if totals(id)[3] == "4" {
         let f = safe.next().unwrap();
         assert_eq!(
-            (f.state, f.reason, f.place.field),
+            (f.state, f.reason.map(Reason::code), f.place.field),
             (FindingState::Inapplicable, Some("no acts"), "Epoch.safety")
         );
         let door = findings.iter().find(|f| f.part == Part::Door).unwrap();
         assert_eq!(
-            (door.state, door.reason, door.place.field),
+            (door.state, door.reason.map(Reason::code), door.place.field),
             (FindingState::Established, None, "Epoch.door")
         );
-        assert_eq!(door.evidence, [Comparison::Empty("no acts")]);
+        assert_eq!(door.evidence, [Comparison::Empty(Reason::NO_ACTS)]);
         return;
     }
     let open = matches!(id, "Two" | "First" | "Start" | "Late");
@@ -973,7 +974,7 @@ fn by_hand(id: &str, epoch: &str, range: &str, claim_a: &str, claim_b: &str) {
 
         assert_eq!(j.conclusion, Conclusion::Invalid);
         assert_eq!(
-            (f.state, f.reason, &f.subject),
+            (f.state, f.reason.map(Reason::code), &f.subject),
             (FindingState::Contradicted, Some("support"), &Some(row.actor.clone()))
         );
         assert_eq!(f.place, replay::place("record.image", Some(u32::from(who == "B"))));

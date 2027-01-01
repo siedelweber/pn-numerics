@@ -8,6 +8,7 @@ use super::{
     Account, Attempt, Check, Checked, Comparison, Fault, FaultKind, Number, Place, Refusal, Relation, Support, Tested, Verdict,
     at, computed, computed_range, epoch, exact, literal, mistake, prove, record, support_subject,
 };
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
 
 fn fence() -> Place {
@@ -84,7 +85,9 @@ pub(super) fn round_end(
 
 /// The end after the last precision (´tab:pnwidth:stops´).
 pub(super) fn precision(account: &Account, place: Place) -> Refusal {
-    account.fault(FaultKind::PrecisionExhausted(160), place, "precision").into()
+    account
+        .fault(FaultKind::PrecisionExhausted(160), place, Reason::PRECISION)
+        .into()
 }
 
 /// Whether left ≤ right holds for every two values of the ranges, for none or only for some (´alg:pnwidth:contain´).
@@ -218,7 +221,7 @@ impl Check {
         self.account.text(high.text().len())?;
         let upper = computed(&mut self.account, now, high.clone())?;
         self.less_equal(copy, upper, right)?;
-        prove(&self.account, !excluded, place, "support")?;
+        prove(&self.account, !excluded, place, Reason::SUPPORT)?;
         if overlap {
             return Err(precision(&self.account, fence()));
         }
@@ -281,7 +284,10 @@ mod tests {
             let before = check.account.usage().work;
             let answer = check.fence(&mut gains, strength, &record.attempts[0], (&zero, &four), 0);
             let fault = answer.err().unwrap().fault;
-            assert_eq!((fault.predicate, fault.place), ("precision", epoch("Epoch.expression")));
+            assert_eq!(
+                (fault.predicate.code(), fault.place),
+                ("precision", epoch("Epoch.expression"))
+            );
             check.account.usage().work - before
         };
         let (first, next) = (ask(&full), ask(&part));
@@ -319,6 +325,6 @@ mod tests {
         let Err(refusal) = outward(account, fence(), &end, &between, false) else {
             panic!("a gap of 1/4 passed for a step of 1/3");
         };
-        assert_eq!(refusal.fault.predicate, "identity");
+        assert_eq!(refusal.fault.predicate.code(), "identity");
     }
 }

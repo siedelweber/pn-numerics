@@ -298,7 +298,7 @@ fn altered(name: &str, id: &str, field: &'static str, reason: &'static str) {
             super::super::account::Phase::Verification
         )
     );
-    assert_eq!((fault.place, fault.predicate), (replay::place(field, None), reason));
+    assert_eq!((fault.place, fault.predicate.code()), (replay::place(field, None), reason));
     assert_eq!(
         fault.witness.as_deref(),
         Some(&Witness {

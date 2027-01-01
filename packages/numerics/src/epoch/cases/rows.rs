@@ -5,6 +5,7 @@ use super::super::account::{Phase, Receipt};
 use super::super::arithmetic::questions::gain::{OPENING, ROOM};
 use super::super::arithmetic::questions::stop;
 use super::*;
+use crate::epoch::reason::Reason;
 use FindingState::{Defective, Unresolved};
 use Operation::Check;
 use Part::{Association, Attempts, Equilibrium};
@@ -179,7 +180,7 @@ pub(super) fn finding(part: Part, (field, index, who, reason, text): Last) -> Fi
         place: if field == "account" { ACCOUNT } else { place(field, index) },
         subject,
         state: if waits { Unresolved } else { Defective },
-        reason: Some(reason),
+        reason: Some(Reason::expected(reason)),
         evidence,
         detail: witness.map(|shown| Detail::Refusal(Box::new(Witness { within: None, shown }))),
     }
@@ -194,8 +195,8 @@ fn ends(want: &Finding, end: &Conclusion, receipt: &Receipt, spent: Option<(Cate
     assert_eq!(want.state, Unresolved);
     let why = want.reason.unwrap();
     let origin = match why {
-        "kind" | "exact" => Origin::Input,
-        "limit" if want.place == ACCOUNT => Origin::Limit,
+        Reason::KIND | Reason::EXACT => Origin::Input,
+        Reason::LIMIT if want.place == ACCOUNT => Origin::Limit,
         _ => Origin::Backend,
     };
     // How much was requested is known only from the answer, and `exhausted` bounds it from below.
@@ -204,7 +205,7 @@ fn ends(want: &Finding, end: &Conclusion, receipt: &Receipt, spent: Option<(Cate
         fault.kind
     });
     assert_eq!(*fault, stop(receipt, kind, want.place, why, origin));
-    let import = want.part == Association && why == "limit";
+    let import = want.part == Association && why == Reason::LIMIT;
     assert_eq!(fault.phase, if import { Phase::Preparation } else { Phase::Verification });
 }
 
@@ -241,7 +242,7 @@ fn read(image: &Image, tag: ImageTag, hull: (&str, &str), work: u64, last: Last)
         work: OPENING.work + work,
         ..AMPLE
     };
-    let spent = (want.reason == Some("limit")).then_some((Category::Work, limits));
+    let spent = (want.reason == Some(Reason::LIMIT)).then_some((Category::Work, limits));
     ends(&want, &end.unwrap_err(), &reply.receipt, spent);
     paid
 }
@@ -332,7 +333,7 @@ fn trial_reader() {
             .map(|left| {
                 let [found]: [Finding; 1] = ask(&image, ImageTag::Trial, hull, left).result.0.try_into().unwrap();
                 let shown = (found.state, found.reason, found.evidence, found.detail);
-                assert_eq!(shown, (Unresolved, Some("limit"), vec![], None), "with {left} left");
+                assert_eq!(shown, (Unresolved, Some(Reason::LIMIT), vec![], None), "with {left} left");
                 found.subject
             })
             .collect();

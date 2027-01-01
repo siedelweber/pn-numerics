@@ -3,6 +3,7 @@
 use super::books::{Books, Column, Units, runs};
 use super::{Causes, Check, Comparison, FindingState, Maps, Quantity, Support, run};
 use crate::epoch::fixtures::{empty_causes, empty_record, key, ratio, with_grid};
+use crate::epoch::reason::Reason;
 use crate::epoch::{
     account::Limits,
     values::{Cell, Conclusion, DeliveryTag, Detail, Key, Operand, Part, Shown, Witness},
@@ -28,7 +29,7 @@ fn extra_trial() {
     let last = answer.findings.last().unwrap();
     assert_eq!(last.part, Part::Equilibrium);
     assert_eq!(last.place, super::record("record.image"));
-    assert_eq!(last.reason, Some("extra"));
+    assert_eq!(last.reason.map(Reason::code), Some("extra"));
     assert_eq!(last.state, FindingState::Defective);
     let Some(Detail::Refusal(proof)) = &last.detail else {
         panic!("expected both image tags");
@@ -57,7 +58,7 @@ fn binding_covers_every_field() {
     let check = |copy: &super::Record, field, row| {
         let result = run(&causes, copy, AMPLE).result;
         let finding = result.findings.last().unwrap();
-        assert_eq!(finding.reason, Some("binding"), "{field}");
+        assert_eq!(finding.reason.map(Reason::code), Some("binding"), "{field}");
         assert_eq!(finding.place.field, field);
         assert_eq!(finding.place.row, row);
     };
@@ -220,7 +221,7 @@ fn registration_refusal_order() {
         let result = run(causes, &empty_record(causes), AMPLE).result;
         let finding = result.findings.last().unwrap();
         assert_eq!(finding.state, state);
-        assert_eq!(finding.reason, Some(reason));
+        assert_eq!(finding.reason.map(Reason::code), Some(reason));
         assert_eq!(finding.place.field, field);
         assert_eq!(finding.place.row, row);
     };
@@ -257,7 +258,7 @@ fn lost_row_blames_nobody() {
         };
         assert_eq!(refusal.state, FindingState::Unresolved);
         assert_eq!(refusal.fault.kind, FaultKind::BackendFailure);
-        assert_eq!(refusal.fault.predicate, "identity");
+        assert_eq!(refusal.fault.predicate.code(), "identity");
         (refusal.fault.place.field, refusal.fault.place.row)
     };
     let mut causes = registrations();
@@ -285,7 +286,7 @@ fn unfinished_question_blames_nobody() {
         (FaultKind::PrecisionExhausted(64), Origin::Limit, Unresolved),
         (FaultKind::InvalidRequest, Origin::Input, Defective),
     ] {
-        let refusal = Refusal::from(account.fault(kind, epoch("Epoch.expression"), "stop"));
+        let refusal = Refusal::from(account.fault(kind, epoch("Epoch.expression"), Reason::LIMIT));
         assert_eq!((refusal.fault.origin, refusal.state), (origin, state), "{kind:?}");
     }
 }
@@ -332,7 +333,10 @@ fn wrong_rung_evidence() {
     record.attempts[0].rung.number.0 = "2".into();
     let wrong = run(&causes, &record, AMPLE).result;
     let last = wrong.findings.last().unwrap();
-    assert_eq!((last.state, last.reason), (FindingState::Defective, Some("rung")));
+    assert_eq!(
+        (last.state, last.reason.map(Reason::code)),
+        (FindingState::Defective, Some("rung"))
+    );
     let [Comparison::Tested(test)] = last.evidence.as_slice() else {
         panic!("expected the failed relation");
     };
@@ -347,7 +351,10 @@ fn wrong_rung_evidence() {
     range.lower.0 = large;
     let wrong = run(&causes, &record, AMPLE).result;
     let last = wrong.findings.last().unwrap();
-    assert_eq!((last.state, last.reason), (FindingState::Defective, Some("rung")));
+    assert_eq!(
+        (last.state, last.reason.map(Reason::code)),
+        (FindingState::Defective, Some("rung"))
+    );
     assert_eq!(last.evidence, []);
     let Some(Detail::Refusal(proof)) = &last.detail else {
         panic!("expected both rungs");
@@ -451,7 +458,7 @@ fn grid_copy_order() {
         ] {
             let result = run(&causes, &record, AMPLE).result;
             let finding = result.findings.last().unwrap();
-            assert_eq!(finding.reason, Some("binding"));
+            assert_eq!(finding.reason.map(Reason::code), Some("binding"));
             assert_eq!(finding.place.field, format!("{place}.delivery.{name}"));
         }
     }
@@ -471,13 +478,13 @@ fn policy_copy() {
     let Conclusion::Undelivered { barrier } = paid.result.conclusion else {
         panic!("expected a policy barrier");
     };
-    assert_eq!(barrier.predicate, "next policy");
+    assert_eq!(barrier.predicate.code(), "next policy");
     let work = paid.receipt.usage.work - 1;
     let short = run(&causes, &record, Limits { work, ..AMPLE }).result;
     let Conclusion::NotEstablished(stop) = short.conclusion else {
         panic!("the copy needs its own visit");
     };
-    assert_eq!(stop.predicate, "limit");
+    assert_eq!(stop.predicate.code(), "limit");
     let shown = &short.findings.last().unwrap().evidence;
     assert_eq!(shown.len(), 4);
     assert_eq!(shown.last(), Some(&barrier.evidence));
@@ -538,7 +545,7 @@ fn declaration_priority() {
         assert_eq!(result.conclusion, Conclusion::Invalid);
         let finding = result.findings.last().unwrap();
         assert_eq!(finding.part, Part::Declarations);
-        assert_eq!(finding.reason, Some(reason));
+        assert_eq!(finding.reason.map(Reason::code), Some(reason));
         assert_eq!(finding.place.field, field);
         assert_eq!(finding.place.row, row);
     };
@@ -553,7 +560,7 @@ fn declaration_priority() {
     let attempt = run(&causes, &recorded, AMPLE).result;
     for (result, state) in [(declaration, FindingState::Contradicted), (attempt, FindingState::Defective)] {
         let finding = result.findings.last().unwrap();
-        assert_eq!(finding.reason, Some("quantity"));
+        assert_eq!(finding.reason.map(Reason::code), Some("quantity"));
         assert_eq!(finding.state, state);
     }
 
@@ -610,7 +617,7 @@ fn check_competing_refusals() {
         let result = run(causes, record, AMPLE).result;
         let finding = result.findings.last().unwrap();
         assert_eq!(finding.state, state);
-        assert_eq!(finding.reason, Some(reason));
+        assert_eq!(finding.reason.map(Reason::code), Some(reason));
         assert_eq!(finding.place.field, field);
     };
 
@@ -660,7 +667,7 @@ fn reference_is_content() {
     let Err(refusal) = reader.paired(&first, &second, leaves::coordinates) else {
         panic!("changed reference accepted");
     };
-    assert_eq!(refusal.fault.predicate, "binding");
+    assert_eq!(refusal.fault.predicate.code(), "binding");
     assert_eq!(refusal.fault.place.row, Some(1));
 }
 
@@ -684,7 +691,7 @@ fn capacity_contradiction() {
     };
     assert_eq!(check.part, Part::Capacity);
     assert_eq!(refusal.state, FindingState::Contradicted);
-    assert_eq!(refusal.fault.predicate, "capacity");
+    assert_eq!(refusal.fault.predicate.code(), "capacity");
 }
 
 /// Claim: A second author in a part retains the first finding (´alg:pnfirst:findings´).
@@ -742,7 +749,7 @@ fn refusal_retains_both_positions() {
     let mut refusal = invalid(
         &check.account,
         super::at(field("entering.current"), 2),
-        "duplicate",
+        Reason::DUPLICATE,
         FindingState::Defective,
     );
     refusal.fault.witness = Some(Box::new(Witness {
@@ -771,7 +778,7 @@ fn stop_names_its_person() {
     for byte in [1, 2] {
         actor.bytes = vec![byte];
         midway.subject = Some(midway.account.keep(&actor).unwrap());
-        assert!(midway.witness(Comparison::Empty("test")).is_ok());
+        assert!(midway.witness(Comparison::Empty(Reason::NO_ACTS)).is_ok());
         if byte == 1 {
             midway.establish(field("present.wall"));
         }
@@ -985,7 +992,7 @@ fn point_and_certificate() {
     let Err(stop) = check.equilibrium(&causes, &books, &points) else {
         panic!("accepted another point");
     };
-    assert_eq!(stop.fault.predicate, "identity");
+    assert_eq!(stop.fault.predicate.code(), "identity");
 
     let mut record = empty_record(&causes);
     let Support::Range(range) = &mut record.attempts[0].support else {
@@ -1150,7 +1157,7 @@ fn own_coordinates() {
         causes.entering.current.push(act);
         let reply = run(&causes, &empty_record(&causes), AMPLE).result;
         let last = reply.findings.last().unwrap();
-        assert_eq!(last.reason, Some(reason));
+        assert_eq!(last.reason.map(Reason::code), Some(reason));
         assert_eq!(last.place, at(field("entering.current.mandatory"), 2));
         assert_eq!(last.evidence, expected);
         let within = Some(ActField::Coordinate {
@@ -1200,7 +1207,7 @@ fn fold_stop() {
             panic!("lost the intermediate sum");
         };
         assert_eq!(stop.fault.place, at(field("entering.current.mandatory"), 0));
-        assert_eq!(stop.fault.predicate, "size");
+        assert_eq!(stop.fault.predicate.code(), "size");
         let shown = stop.fault.witness.unwrap().shown;
         let Shown::Calculation { operation, column, term } = shown else {
             panic!("missing operation");
@@ -1243,7 +1250,7 @@ fn ordered_home_cell() {
     }
     let reply = run(&causes, &empty_record(&causes), AMPLE).result;
     // Five acts exceed capacity four although three cells would fit.
-    assert_eq!(reply.findings.last().unwrap().reason, Some("capacity"));
+    assert_eq!(reply.findings.last().unwrap().reason.map(Reason::code), Some("capacity"));
     let (mut check, books, _) = prepared(&causes);
     assert!(check.allocation(&causes, &books).is_ok());
     let first = check.findings.iter().find(|row| row.part == Part::Allocation).unwrap();
@@ -1399,7 +1406,7 @@ fn wall_contact() {
         let result = check.gates(&causes, &books, &rows, &ratio("0", now));
         assert_eq!(result.is_ok(), expected == Pass);
         let evidence = if let Err(stop) = result {
-            assert_eq!(stop.fault.predicate, "safety");
+            assert_eq!(stop.fault.predicate.code(), "safety");
             &check.evidence
         } else {
             &check.findings.iter().rev().find(|f| f.part == Part::Safety).unwrap().evidence
@@ -1491,7 +1498,7 @@ fn personal_pairs() {
     huge.present.numeraire.number.0 = format!("1{}", "0".repeat(1233));
     let (failed, result) = issue(&huge, u64::MAX, "10");
     let stop = result.err().unwrap();
-    assert_eq!(stop.fault.predicate, "size");
+    assert_eq!(stop.fault.predicate.code(), "size");
     assert_eq!(stop.fault.place.row, Some(0));
     let product = super::Shown::Calculation {
         operation: "multiply",
@@ -1523,7 +1530,7 @@ fn entry_rungs() {
     let last = |input: &Causes, storage| {
         let reply = run(input, &empty_record(input), Limits { storage, ..AMPLE });
         let finding = reply.result.findings.last().unwrap();
-        let seen = (finding.reason, finding.place.row, finding.evidence.len());
+        let seen = (finding.reason.map(Reason::code), finding.place.row, finding.evidence.len());
         (seen, reply.receipt.usage.storage)
     };
     let reply = run(&causes, &record, AMPLE);
@@ -1661,8 +1668,8 @@ fn silent_certificate() {
     let end = &check.findings[check.findings.len() - 3..];
     assert_eq!(end[0].part, Part::Certificate);
     assert!(matches!(end[0].evidence.as_slice(), [Comparison::Tested(_)]));
-    assert_eq!(end[1].reason, Some("no acts"));
-    assert!(matches!(end[2].evidence.as_slice(), [Comparison::Empty("no acts")]));
+    assert_eq!(end[1].reason.map(Reason::code), Some("no acts"));
+    assert!(matches!(end[2].evidence.as_slice(), [Comparison::Empty(Reason::NO_ACTS)]));
 }
 
 /// Claim: A held price may start a complete epoch without writers (´tab:pnsecond:who´).
@@ -1904,7 +1911,7 @@ fn lost_history() {
         panic!("the earlier acts of B were lost");
     };
     assert_eq!(stop.fault.place.field, "entering.prior");
-    assert_eq!(stop.fault.predicate, "identity");
+    assert_eq!(stop.fault.predicate.code(), "identity");
     assert_eq!(check.findings.last().unwrap().subject, Some(key(Key::ACTOR, "B")));
 }
 
@@ -1975,7 +1982,7 @@ fn reading(causes: &Causes) -> Option<(&'static str, &'static str)> {
     let mut check = Check::new(AMPLE);
     check.account.open().unwrap();
     let stop = check.through_settings(causes, &empty_record(causes)).err()?;
-    Some((stop.fault.place.field, stop.fault.predicate))
+    Some((stop.fault.place.field, stop.fault.predicate.code()))
 }
 
 // The causes at t and v of (´ex:pntrade:wait´) and (´ex:pntrade:reply´). B stands first in F.
@@ -2067,7 +2074,7 @@ fn judged(c: &Causes) -> Option<(&'static str, Option<u32>, &'static str)> {
     check.account.open().unwrap();
     let maps = Maps::index(&mut check.account, c).ok().unwrap();
     let fault = super::acts::events(&mut check.account, c, &maps).err()?.fault;
-    Some((fault.place.field, fault.place.row, fault.predicate))
+    Some((fault.place.field, fault.place.row, fault.predicate.code()))
 }
 
 /// Claim: The Ratify has to name the Accept, and both the Bid, whichever list holds the act (´conv:pntrade:links´).
@@ -2246,7 +2253,7 @@ fn event_keys() {
         check.account.open().unwrap();
         let maps = Maps::index(&mut check.account, &changed).ok().unwrap();
         let fault = maps.unique(&mut check.account).err().unwrap().fault;
-        assert_eq!(fault.predicate, "duplicate");
+        assert_eq!(fault.predicate.code(), "duplicate");
         let Shown::Positions(left, right) = fault.witness.unwrap().shown else {
             panic!("expected two positions");
         };
@@ -2312,7 +2319,7 @@ fn event_copy() {
             copy: &copy,
         };
         let fault = reader.associate(&own).err()?.fault;
-        assert_eq!(fault.predicate, "binding");
+        assert_eq!(fault.predicate.code(), "binding");
         Some((fault.place.field, fault.place.row))
     };
     assert_eq!(check(&|e| e.new_settlements.reverse()), None);
@@ -2400,7 +2407,7 @@ fn event_reached() {
     let result = run(&c, &record, AMPLE).result;
     let last = result.findings.last().unwrap();
     assert_eq!(last.place.field, "record.causes.entering.new_settlements");
-    assert_eq!(last.reason, Some("binding"));
+    assert_eq!(last.reason.map(Reason::code), Some("binding"));
 }
 
 /// Claim: The unanswered sale stays at home (´ex:pntrade:wait´).

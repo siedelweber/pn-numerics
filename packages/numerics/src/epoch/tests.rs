@@ -9,6 +9,7 @@ use super::{
         rows,
     },
 };
+use crate::epoch::reason::Reason;
 use std::{cmp::Ordering, mem::size_of};
 
 use super::fixtures::key as hand_key;
@@ -116,7 +117,7 @@ fn ground_number_spellings() {
         let fault = producer::read(WALL, &Fraction(bad.into()), &mut p).unwrap_err();
         assert_eq!(fault.kind, FaultKind::InvalidRequest, "producer {bad}");
         assert_eq!(fault.place, WALL);
-        assert_eq!(fault.predicate, "spelling");
+        assert_eq!(fault.predicate.code(), "spelling");
         assert_eq!(fault.operation, Operation::Evaluate);
         if bad != "2/2" {
             assert_eq!(fault.child_work, 0, "grammar precedes nrz for {bad}");
@@ -134,23 +135,23 @@ fn ground_number_spellings() {
     let bad = Fraction(format!("{}!", "9".repeat(2470)));
     let mut p = ample(Operation::Evaluate);
     let mut v = ample(Operation::Check);
-    assert_eq!(producer::read(WALL, &bad, &mut p).unwrap_err().predicate, "spelling");
-    assert_eq!(verifier::read(RUNG, &bad, &mut v).unwrap_err().predicate, "spelling");
+    assert_eq!(producer::read(WALL, &bad, &mut p).unwrap_err().predicate.code(), "spelling");
+    assert_eq!(verifier::read(RUNG, &bad, &mut v).unwrap_err().predicate.code(), "spelling");
     let oversized = Fraction("9".repeat(2471));
     let mut p = ample(Operation::Evaluate);
     let mut v = ample(Operation::Check);
-    assert_eq!(producer::read(WALL, &oversized, &mut p).unwrap_err().predicate, "size");
-    assert_eq!(verifier::read(RUNG, &oversized, &mut v).unwrap_err().predicate, "size");
+    assert_eq!(producer::read(WALL, &oversized, &mut p).unwrap_err().predicate.code(), "size");
+    assert_eq!(verifier::read(RUNG, &oversized, &mut v).unwrap_err().predicate.code(), "size");
     let bad = count("01");
     assert_eq!(
         producer::natural(WALL, &bad, &ample(Operation::Evaluate))
             .unwrap_err()
             .predicate,
-        "spelling"
+        Reason::SPELLING
     );
     assert_eq!(
         verifier::natural(WALL, &bad, &ample(Operation::Check)).unwrap_err().predicate,
-        "spelling"
+        Reason::SPELLING
     );
     assert_eq!(producer::natural(WALL, &count("0"), &ample(Operation::Evaluate)).unwrap(), 0);
     assert_eq!(verifier::natural(WALL, &count("0"), &ample(Operation::Check)).unwrap(), 0);
@@ -160,7 +161,7 @@ fn ground_number_spellings() {
         producer::natural(WALL, &wrong, &ample(Operation::Evaluate))
             .unwrap_err()
             .predicate,
-        "quantity"
+        Reason::QUANTITY
     );
 }
 
@@ -477,7 +478,7 @@ fn ground_debit_priority() {
     );
     overflow.debit(0, 0, u64::MAX).unwrap();
     let before = overflow.usage();
-    assert_eq!(overflow.debit(1, 0, 1).unwrap_err().predicate, "u64 overflow");
+    assert_eq!(overflow.debit(1, 0, 1).unwrap_err().predicate.code(), "u64 overflow");
     assert_eq!(overflow.usage(), before);
     for (limits, category) in [
         (
@@ -541,11 +542,17 @@ fn ground_component_boundary() {
         match operation {
             Operation::Evaluate => {
                 assert_eq!(producer::read(WALL, &admitted, &mut account).unwrap().text(), admitted.0);
-                assert_eq!(producer::read(WALL, &refused, &mut account).unwrap_err().predicate, "size");
+                assert_eq!(
+                    producer::read(WALL, &refused, &mut account).unwrap_err().predicate.code(),
+                    "size"
+                );
             }
             Operation::Check => {
                 assert_eq!(verifier::read(WALL, &admitted, &mut account).unwrap().text(), admitted.0);
-                assert_eq!(verifier::read(WALL, &refused, &mut account).unwrap_err().predicate, "size");
+                assert_eq!(
+                    verifier::read(WALL, &refused, &mut account).unwrap_err().predicate.code(),
+                    "size"
+                );
             }
         }
     }
@@ -565,7 +572,7 @@ fn ground_number_refusals() {
             Operation::Check => verifier::natural(WALL, &too_large, &account).unwrap_err(),
         };
         assert_eq!(fault.kind, FaultKind::Unsupported);
-        assert_eq!(fault.predicate, "size");
+        assert_eq!(fault.predicate.code(), "size");
         let fault = match operation {
             Operation::Evaluate => {
                 let one = producer::read(WALL, &Fraction("1".into()), &mut account).unwrap();
@@ -579,7 +586,7 @@ fn ground_number_refusals() {
             }
         };
         assert_eq!(fault.kind, FaultKind::InvalidRequest);
-        assert_eq!(fault.predicate, "nonzero divisor");
+        assert_eq!(fault.predicate.code(), "nonzero divisor");
         assert!(fault.child_work > 0);
     }
 }
@@ -719,9 +726,13 @@ fn node_tags_keep_gap() {
         let Evaluation::Stopped { fault, .. } = evaluate::run(&c, AMPLE).result else {
             panic!("Evaluate accepted a successor with tag {tag}");
         };
-        assert_eq!((fault.kind, fault.predicate), (kind, "kind"), "tag {tag}");
+        assert_eq!((fault.kind, fault.predicate.code()), (kind, "kind"), "tag {tag}");
         let found = check::run(&c, &record(&c), AMPLE).result.findings.pop().unwrap();
-        assert_eq!((found.state, found.reason), (state, Some("kind")), "tag {tag}");
+        assert_eq!(
+            (found.state, found.reason.map(Reason::code)),
+            (state, Some("kind")),
+            "tag {tag}"
+        );
     }
 }
 
@@ -755,7 +766,7 @@ fn cases_exact() {
     ] {
         halves!(runs, id, account, half, {
             let fault = half::read(WALL, &fraction(n), &mut account).unwrap_err();
-            assert_eq!(fault.predicate, "spelling");
+            assert_eq!(fault.predicate.code(), "spelling");
             assert_eq!(fault.kind, FaultKind::InvalidRequest);
             assert_eq!(fault.place, WALL);
         });
@@ -764,7 +775,7 @@ fn cases_exact() {
         let n = format!("1{}", "0".repeat(2470));
         let fault = half::read(WALL, &fraction(&n), &mut account).unwrap_err();
         assert_eq!(fault.kind, FaultKind::Unsupported);
-        assert_eq!(fault.predicate, "size");
+        assert_eq!(fault.predicate.code(), "size");
         assert_eq!(fault.child_work, 0);
     });
     runs.finish();
@@ -798,7 +809,7 @@ fn cases_loans() {
             assert!(
                 matches!(f.kind,FaultKind::ResourceExhausted(Exhausted{category:Category::Work,requested,..}) if requested>loan-f.child_work)
             );
-            assert_eq!(f.predicate, "limit");
+            assert_eq!(f.predicate.code(), "limit");
         });
     }
     halves!(runs, "L21", account, half, {
@@ -1000,7 +1011,7 @@ fn projection_events(runs: &mut Runs, op: Operation, size: u64, header: &TinyRow
                 requested: 16
             })
         );
-        assert_eq!(f.predicate, "limit");
+        assert_eq!(f.predicate.code(), "limit");
     });
     runs.row(&format!("L9 {op:?}"), || {
         let mut a = ample(op);
@@ -1045,7 +1056,7 @@ fn projection_events(runs: &mut Runs, op: Operation, size: u64, header: &TinyRow
                 );
                 assert_eq!(a.usage(), before);
                 assert_eq!(f.spent, before);
-                assert_eq!(f.predicate, "limit");
+                assert_eq!(f.predicate.code(), "limit");
             });
         }
     }
@@ -1167,7 +1178,7 @@ fn cases_divisor() {
         let zero = half::read(WALL, &fraction("0"), &mut account).unwrap();
         let before = account.usage();
         let f = half::quotient(WALL, &x, &zero, &mut account).unwrap_err();
-        assert_eq!(f.predicate, "nonzero divisor");
+        assert_eq!(f.predicate.code(), "nonzero divisor");
         assert_eq!(f.spent, before);
         assert_eq!(account.usage(), before);
     });
@@ -1213,7 +1224,7 @@ fn ground_scratch() {
                             let f = result.unwrap_err();
                             assert_eq!(f.kind, FaultKind::Unsupported);
                             assert_eq!(f.place, WALL);
-                            assert_eq!(f.predicate, "size");
+                            assert_eq!(f.predicate.code(), "size");
                         }
                     }
                 }

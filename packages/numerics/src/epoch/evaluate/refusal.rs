@@ -1,6 +1,7 @@
 //! Refusals with their evidence (´conv:pnfirst:witness´), and the comparisons that a passing test shows as well
 //! (´conv:pnfirst:comparisons´).
 
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
 
 use super::super::account::Account;
@@ -17,7 +18,7 @@ pub(super) fn position(index: usize) -> u32 {
     u32::try_from(index).expect("import accepts only offsets that fit in a place")
 }
 
-pub(super) fn positions(a: &mut Account, loc: Place, reason: &'static str, i: usize, j: usize) -> Result<Fault, Fault> {
+pub(super) fn positions(a: &mut Account, loc: Place, reason: Reason, i: usize, j: usize) -> Result<Fault, Fault> {
     let fault = a.fault(FaultKind::InvalidRequest, loc, reason);
     show(a, fault, None, Shown::Positions(position(i.min(j)), position(i.max(j))))
 }
@@ -29,9 +30,9 @@ pub(super) fn inside(a: &Account, mut fault: Fault, within: ActField) -> Fault {
     a.at_stop(fault)
 }
 
-pub(super) fn key_stop(a: &mut Account, loc: Place, reason: &'static str, key: &Key) -> Result<Fault, Fault> {
+pub(super) fn key_stop(a: &mut Account, loc: Place, reason: Reason, key: &Key) -> Result<Fault, Fault> {
     let kind = match reason {
-        "form" | "name" => FaultKind::Unsupported,
+        Reason::FORM | Reason::NAME => FaultKind::Unsupported,
         _ => FaultKind::InvalidRequest,
     };
     let fault = a.fault(kind, loc, reason);
@@ -64,7 +65,7 @@ pub(super) fn compared(
     show(a, fault, None, Shown::Compared(vec![test]))
 }
 
-pub(super) fn unequal(a: &mut Account, loc: Place, reason: &'static str, actual: &Value, expected: &Value) -> Result<(), Fault> {
+pub(super) fn unequal(a: &mut Account, loc: Place, reason: Reason, actual: &Value, expected: &Value) -> Result<(), Fault> {
     let x = producer::read(loc, &actual.number, a)?;
     let y = producer::read(loc, &expected.number, a)?;
     let failed = match producer::order(loc, &x, &y, a)? {
@@ -81,16 +82,16 @@ pub(super) fn leg_stop(
     prior: bool,
     i: usize,
     leg: &Incidence,
-    reason: &'static str,
+    reason: Reason,
     target: Option<&Key>,
 ) -> Result<Fault, Fault> {
     let field = match reason {
-        "position" => act_field!(prior, "incidence.position"),
-        "name" => act_field!(prior, "incidence.role"),
-        "endpoint" => act_field!(prior, "incidence.endpoint"),
+        Reason::POSITION => act_field!(prior, "incidence.position"),
+        Reason::NAME => act_field!(prior, "incidence.role"),
+        Reason::ENDPOINT => act_field!(prior, "incidence.endpoint"),
         _ => act_field!(prior, "incidence"),
     };
-    let kind = if reason == "name" {
+    let kind = if reason == Reason::NAME {
         FaultKind::Unsupported
     } else {
         FaultKind::InvalidRequest
@@ -113,10 +114,10 @@ pub(super) fn calculate<T>(
     calculate: impl FnOnce(&mut Account) -> Result<T, Fault>,
 ) -> Result<T, Fault> {
     calculate(a).or_else(|fault| {
-        if !matches!(fault.predicate, "size" | "text length" | "nonzero divisor") {
+        if !matches!(fault.predicate, Reason::SIZE | Reason::TEXT_LENGTH | Reason::NONZERO_DIVISOR) {
             return Err(fault);
         }
-        let column = (fault.predicate == "size").then_some(column);
+        let column = (fault.predicate == Reason::SIZE).then_some(column);
         let term = actor.filter(|_| column.is_some()).map(|k| a.keep(k)).transpose()?;
         Err(show(a, fault, None, Shown::Calculation { operation, column, term })?)
     })
@@ -143,13 +144,13 @@ pub(super) fn value_failure(
     date: &Key,
 ) -> Result<Fault, Fault> {
     let shown = match fault.predicate {
-        "spelling" => Shown::One(Operand::Number(a.keep(&value.number)?)),
-        "quantity" => {
+        Reason::SPELLING => Shown::One(Operand::Number(a.keep(&value.number)?)),
+        Reason::QUANTITY => {
             let left = Operand::Quantity(a.keep(quantity)?);
             let right = Operand::Quantity(a.keep(&value.quantity)?);
             return both(a, fault, left, right);
         }
-        "unit" => {
+        Reason::UNIT => {
             if let (Some(left), Some(right)) = (unit(quantity), unit(&value.quantity)) {
                 let expected = Operand::Key(a.keep(left)?);
                 let actual = Operand::Key(a.keep(right)?);
@@ -157,8 +158,8 @@ pub(super) fn value_failure(
             }
             return Ok(fault);
         }
-        "use" | "vintage" => {
-            let key = if fault.predicate == "use" {
+        Reason::USE | Reason::VINTAGE => {
+            let key = if fault.predicate == Reason::USE {
                 &value.boundary
             } else {
                 &value.vintage

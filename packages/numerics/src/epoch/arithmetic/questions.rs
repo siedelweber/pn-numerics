@@ -1,6 +1,7 @@
 //! The same fixed questions enter each route separately (´verif:pninside:exchange´).
 //! Only the account and loan are common to both calculations.
 
+use crate::epoch::reason::Reason;
 mod adapters;
 pub(in crate::epoch) mod gain;
 mod reports;
@@ -128,7 +129,7 @@ fn check_answer(expect: Expect, (ends, holds): &Answer) {
 }
 
 /// One comparison covers the whole stop, so that no field can differ unseen. No stop here shows evidence.
-pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: &'static str, origin: Origin) -> Fault {
+pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: Reason, origin: Origin) -> Fault {
     Fault {
         witness: None,
         kind,
@@ -157,17 +158,17 @@ fn check_fault(row: &Row, f: &Fault, receipt: &Receipt) {
     };
     let work = |requested| refused(Category::Work, 1 + row.work, requested);
     let (kind, predicate) = match row.expect {
-        Identity => (BackendFailure, "identity"),
-        Refusal => (BackendFailure, "nrz refusal"),
-        Size => (FaultKind::Unsupported, "size"),
-        Unsupported => (FaultKind::Unsupported, "nrz refusal"),
-        Interrupted => (FaultKind::Interrupted, "nrz refusal"),
-        Precision => (PrecisionExhausted(64), "precision"),
-        Storage => (refused(Category::Storage, 131_073, 2), "limit"),
-        Visits(debit) | Debit(debit) => (work(debit), "limit"),
-        Spent => (work(left + 1), "limit"),
+        Identity => (BackendFailure, Reason::IDENTITY),
+        Refusal => (BackendFailure, Reason::NRZ_REFUSAL),
+        Size => (FaultKind::Unsupported, Reason::SIZE),
+        Unsupported => (FaultKind::Unsupported, Reason::NRZ_REFUSAL),
+        Interrupted => (FaultKind::Interrupted, Reason::NRZ_REFUSAL),
+        Precision => (PrecisionExhausted(64), Reason::PRECISION),
+        Storage => (refused(Category::Storage, 131_073, 2), Reason::LIMIT),
+        Visits(debit) | Debit(debit) => (work(debit), Reason::LIMIT),
+        Spent => (work(left + 1), Reason::LIMIT),
         Loan => match f.kind {
-            ResourceExhausted(e) if e.requested > left => (work(e.requested), "limit"),
+            ResourceExhausted(e) if e.requested > left => (work(e.requested), Reason::LIMIT),
             _ => panic!("expected a debit above {left}, got {f:?}"),
         },
         _ => panic!("unexpected stop {f:?}"),

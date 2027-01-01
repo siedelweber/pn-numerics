@@ -1,5 +1,6 @@
 //! Attempts at positive width, from W and the wall through the first pass (´alg:pnwidth:reserve´).
 
+use crate::epoch::reason::Reason;
 use std::cmp::Ordering::{self, Equal, Greater, Less};
 
 use super::super::arithmetic::Permit;
@@ -90,7 +91,7 @@ fn measure(a: &mut Account, scaled: &Number, wall: &Number, gains: &mut Vec<Opti
 
 /// No finer precision is left. The limit names the last g and not b (´tab:pnwidth:stops´).
 pub(super) fn exhausted(a: &Account, at: Place) -> Fault {
-    a.fault(FaultKind::PrecisionExhausted(96), at, "precision")
+    a.fault(FaultKind::PrecisionExhausted(96), at, Reason::PRECISION)
 }
 
 // The factor would enlarge an earlier rounding, so both products come first (´alg:pnwidth:product´).
@@ -168,7 +169,7 @@ impl Calls<'_> {
     pub(super) fn outward(&self, a: &mut Account, x: &Number, step: &Number, upper: bool) -> Result<Number, Fault> {
         let mut lo = self.literal(a, "0")?;
         match self.order(x, &lo, a)? {
-            Less if upper => return Err(a.fault(FaultKind::BackendFailure, self.at, "identity")),
+            Less if upper => return Err(a.fault(FaultKind::BackendFailure, self.at, Reason::IDENTITY)),
             Less | Equal => return Ok(lo),
             Greater => {}
         }
@@ -185,7 +186,7 @@ impl Calls<'_> {
         loop {
             let gap = self.difference(&hi, &lo, a)?;
             match self.order(&gap, step, a)? {
-                Less => return Err(a.fault(FaultKind::BackendFailure, self.at, "identity")),
+                Less => return Err(a.fault(FaultKind::BackendFailure, self.at, Reason::IDENTITY)),
                 Equal => return Ok(if upper { hi } else { lo }),
                 Greater => {}
             }
@@ -207,7 +208,7 @@ pub(in crate::epoch) fn choose(a: &mut Account, pair: &Pair, b: u32) -> Result<O
     let low = producer::read(FENCE, &pair.lower, a)?;
     let high = producer::read(FENCE, &pair.upper, a)?;
     if order(FENCE, &low, &high, a)? == Greater {
-        return Err(a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
     }
     let one = literal(a, FENCE, "1")?;
     if order(FENCE, &high, &one, a)? != Greater {
@@ -374,9 +375,9 @@ mod tests {
             ];
             let texts = results.map(|result| match result {
                 Ok(number) => number.text().to_owned(),
-                Err(fault) => fault.predicate.to_owned(),
+                Err(fault) => fault.predicate.code().to_owned(),
             });
-            let order = calls.order(&large, &two, &mut a).map_err(|fault| fault.predicate);
+            let order = calls.order(&large, &two, &mut a).map_err(|fault| fault.predicate.code());
             (texts, order)
         };
         // 2⁴⁰⁹⁶ ends in 6.
@@ -395,10 +396,10 @@ mod tests {
     fn evaluate_impossible_pairs() {
         let mut a = open(1 << 10);
         let inverted = choose(&mut a, &pair("1", "0"), 32).unwrap_err();
-        assert_eq!(inverted, a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        assert_eq!(inverted, a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
         let one = literal(&mut a, FENCE, "1").unwrap();
         let below = read_ends(&mut a, &pair("-1/2", "-1/4")).unwrap();
         let negative = rounded(&mut a, &one, &below, "1/4294967296").unwrap_err();
-        assert_eq!(negative, a.fault(FaultKind::BackendFailure, FENCE, "identity"));
+        assert_eq!(negative, a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
     }
 }

@@ -3,6 +3,7 @@
 //! The trial asks for each weight (´alg:pnwidth:bases´) and, after clamping each standing, for its activation
 //! (´alg:pnwidth:one-activation´) at the selected strength (´alg:pnwidth:first-power´).
 
+use crate::epoch::reason::Reason;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
@@ -52,7 +53,7 @@ impl Number {
 }
 
 fn malformed(place: Place, account: &Account) -> Fault {
-    account.fault(FaultKind::InvalidRequest, place, "spelling")
+    account.fault(FaultKind::InvalidRequest, place, Reason::SPELLING)
 }
 
 fn digits(text: &str) -> bool {
@@ -95,10 +96,10 @@ pub(crate) fn nrz_fault(place: Place, account: &Account, fault: NrzFault, used: 
         NrzCause::Exhausted {
             budget: BudgetKind::ComponentBits | BudgetKind::IntermediateBits | BudgetKind::LiteralBytes,
             ..
-        } => account.fault(FaultKind::Unsupported, place, "size"),
+        } => account.fault(FaultKind::Unsupported, place, Reason::SIZE),
         NrzCause::Invalid(_) | NrzCause::Exhausted { .. } => match fault_class(fault.kind) {
             FaultClass::InvalidPair | FaultClass::Invalid | FaultClass::Exhausted => {
-                account.fault(FaultKind::BackendFailure, place, "nrz refusal")
+                account.fault(FaultKind::BackendFailure, place, Reason::NRZ_REFUSAL)
             }
         },
     };
@@ -115,7 +116,7 @@ fn exact(
     let text = loan.answer.map_err(|fault| nrz_fault(place, account, fault, loan.used))?;
     account.debit(
         0,
-        u64::try_from(text.len()).map_err(|_| account.fault(FaultKind::Unsupported, place, "text length"))?,
+        u64::try_from(text.len()).map_err(|_| account.fault(FaultKind::Unsupported, place, Reason::TEXT_LENGTH))?,
         0,
     )?;
     Ok(Number(text.into()))
@@ -126,7 +127,7 @@ pub(crate) fn read(place: Place, text: &Fraction, account: &mut Account) -> Resu
         return Err(malformed(place, account));
     }
     if text.0.len() > 2470 {
-        return Err(account.fault(FaultKind::Unsupported, place, "size"));
+        return Err(account.fault(FaultKind::Unsupported, place, Reason::SIZE));
     }
     let number = exact(place, account, |budget| Rational::parse(&text.0, budget))?;
     if number.0 != text.0 {
@@ -137,16 +138,16 @@ pub(crate) fn read(place: Place, text: &Fraction, account: &mut Account) -> Resu
 
 pub(crate) fn natural(place: Place, value: &Value, account: &Account) -> Result<u64, Fault> {
     if value.quantity != Quantity::Count {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "quantity"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::QUANTITY));
     }
     if !digits(&value.number.0) {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "spelling"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::SPELLING));
     }
     value
         .number
         .0
         .parse()
-        .map_err(|_| account.fault(FaultKind::Unsupported, place, "size"))
+        .map_err(|_| account.fault(FaultKind::Unsupported, place, Reason::SIZE))
 }
 
 pub(crate) fn sum(place: Place, a: &Number, b: &Number, account: &mut Account) -> Result<Number, Fault> {
@@ -169,7 +170,7 @@ pub(crate) fn product(place: Place, a: &Number, b: &Number, account: &mut Accoun
 
 pub(crate) fn quotient(place: Place, a: &Number, b: &Number, account: &mut Account) -> Result<Number, Fault> {
     if b.0 == "0" {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "nonzero divisor"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::NONZERO_DIVISOR));
     }
     exact(place, account, |budget| {
         Rational::parse(&a.0, budget)?.div(&Rational::parse(&b.0, budget)?, budget)
@@ -247,7 +248,7 @@ pub(crate) fn wide_quotient(
     account: &mut Account,
 ) -> Result<Number, Fault> {
     if b.0 == "0" {
-        return Err(account.fault(FaultKind::InvalidRequest, place, "nonzero divisor"));
+        return Err(account.fault(FaultKind::InvalidRequest, place, Reason::NONZERO_DIVISOR));
     }
     wide_exact(place, permit, account, |budget| {
         Rational::parse(&a.0, budget)?.div(&Rational::parse(&b.0, budget)?, budget)
@@ -328,13 +329,13 @@ impl Stop {
     fn into_fault(self, account: &Account, used: u64) -> Fault {
         match self {
             Self::Refused(fault) => nrz_fault(EXPRESSION, account, fault, used),
-            Self::Identity => account.fault(FaultKind::BackendFailure, EXPRESSION, "identity"),
-            Self::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, "nrz refusal"),
+            Self::Identity => account.fault(FaultKind::BackendFailure, EXPRESSION, Reason::IDENTITY),
+            Self::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, Reason::NRZ_REFUSAL),
             Self::Unsupported => Fault {
                 origin: Origin::Backend,
-                ..account.fault(FaultKind::Unsupported, EXPRESSION, "nrz refusal")
+                ..account.fault(FaultKind::Unsupported, EXPRESSION, Reason::NRZ_REFUSAL)
             },
-            Self::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, "precision"),
+            Self::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, Reason::PRECISION),
         }
     }
 }
@@ -982,7 +983,7 @@ mod tests {
         let fault = gain(&wall, 48, &mut ample(bytes - 1)).unwrap_err();
         assert_eq!(
             (fault.place.field, fault.predicate, fault.origin),
-            ("account", "limit", Origin::Limit)
+            ("account", Reason::LIMIT, Origin::Limit)
         );
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 1, 28));
     }
@@ -1007,7 +1008,7 @@ mod tests {
         let fault = activation(&one, 48, &mut ample(bytes - 1)).unwrap_err();
         assert_eq!(
             (fault.place.field, fault.predicate, fault.origin),
-            ("account", "limit", Origin::Limit)
+            ("account", Reason::LIMIT, Origin::Limit)
         );
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 3, 25));
     }
@@ -1021,7 +1022,7 @@ mod tests {
         let one = Number("1".into());
         let mut a = ample(0);
         let fault = activation(&one, 16, &mut a).unwrap_err();
-        assert_eq!(fault, a.fault(FaultKind::BackendFailure, EXPRESSION, "identity"));
+        assert_eq!(fault, a.fault(FaultKind::BackendFailure, EXPRESSION, Reason::IDENTITY));
         let fault = activation(&one, 48, &mut a).unwrap_err();
         assert_eq!(
             (fault.place.field, fault.origin, fault.spent),
@@ -1039,12 +1040,15 @@ mod tests {
         let one = Number("1".into());
         let mut account = ample(1);
         let refused = gain(&one, 47, &mut account).unwrap_err();
-        assert_eq!(refused, account.fault(FaultKind::BackendFailure, EXPRESSION, "identity"));
+        assert_eq!(
+            refused,
+            account.fault(FaultKind::BackendFailure, EXPRESSION, Reason::IDENTITY)
+        );
         assert_eq!(account.usage(), Usage::default());
         let paid = gain(&one, 48, &mut account).unwrap_err();
         assert_eq!(
             (paid.place.field, paid.origin, paid.predicate),
-            ("account", Origin::Limit, "limit")
+            ("account", Origin::Limit, Reason::LIMIT)
         );
         assert!(paid.child_work > 0);
         assert_eq!(paid.spent.work, paid.child_work);
@@ -1075,7 +1079,7 @@ mod tests {
             question.nodes.push(node);
             let mut account = ample(0);
             let fault = admit(&question, &mut account, |_, _, _, _| Ok(())).unwrap_err();
-            assert_eq!(fault.predicate, "identity");
+            assert_eq!(fault.predicate.code(), "identity");
             assert_eq!(fault.spent.work, prefix.usage().work + 1);
         }
     }

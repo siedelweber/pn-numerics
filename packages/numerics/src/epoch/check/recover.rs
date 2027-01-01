@@ -108,9 +108,12 @@ mod tests {
             (answer, receipt.usage.storage, receipt.usage.work - receipt.child_work)
         };
         let (refusal, storage, own) = run(20 + 2 * slot - 1);
-        assert_eq!((refusal.unwrap_err().predicate, storage, own), ("limit", 20 + slot, 3));
+        assert_eq!((refusal.unwrap_err().predicate.code(), storage, own), ("limit", 20 + slot, 3));
         let (refusal, storage, own) = run(20 + 2 * slot);
-        assert_eq!((refusal.unwrap_err().predicate, storage, own), ("limit", 20 + 2 * slot, 5));
+        assert_eq!(
+            (refusal.unwrap_err().predicate.code(), storage, own),
+            ("limit", 20 + 2 * slot, 5)
+        );
         let (answer, storage, own) = run(20 + 2 * slot + 12);
         assert_eq!(answer.unwrap(), ([q.clone(), q.clone(), q], vec![unit.clone(), unit]));
         assert_eq!((storage, own), (20 + 2 * slot + 12, 6));

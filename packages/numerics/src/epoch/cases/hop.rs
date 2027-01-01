@@ -1,5 +1,6 @@
 //! Limits between the closed ledger and the closing finding of Allocation (´dec:pnfirst:hop´).
 use super::*;
+use crate::epoch::reason::Reason;
 
 /// The answer of Check at one limit in work: its findings, what it spent, and the debit that did not fit any more.
 type Stop = (Vec<Finding>, u64, u64);
@@ -60,7 +61,11 @@ impl Seen {
         self.established = prior.len();
         assert_eq!(prior, &expected[..prior.len()], "ledger or allocation at {work}");
         assert_eq!((last.part, last.state), (Part::Allocation, FindingState::Unresolved));
-        assert_eq!((last.reason, &last.detail), (Some("limit"), &None), "{work}");
+        assert_eq!(
+            (last.reason.map(Reason::code), &last.detail),
+            (Some("limit"), &None),
+            "{work}"
+        );
         let lent = last.place.field == "Epoch.width";
         match (prior.len(), &last.subject) {
             (5 | 7, None) => {

@@ -3,6 +3,7 @@ use super::super::account::Receipt;
 use super::super::arithmetic::questions::gain::ROOM;
 use super::super::arithmetic::questions::stop;
 use super::*;
+use crate::epoch::reason::Reason;
 use Operation::{Check, Evaluate};
 use assessment::{count, point};
 use base::{doubled, halved, multiple, power};
@@ -163,7 +164,13 @@ fn stamp_rows() {
         for (name, stamps, k) in bad {
             runs.row(&format!("{side:?} {name}"), || {
                 let (answer, receipt) = ask(side, stamps, k, 1000, ROOM);
-                let want = stop(&receipt, FaultKind::BackendFailure, CURRENT, "identity", Origin::Backend);
+                let want = stop(
+                    &receipt,
+                    FaultKind::BackendFailure,
+                    CURRENT,
+                    Reason::IDENTITY,
+                    Origin::Backend,
+                );
                 assert_eq!(answer.unwrap_err(), want);
             });
         }

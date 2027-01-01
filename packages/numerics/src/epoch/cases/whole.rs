@@ -3,6 +3,7 @@
 //! `prove`, with a space between two ends.
 use super::super::account::Receipt;
 use super::*;
+use crate::epoch::reason::Reason;
 use Operation::{Check, Evaluate};
 use Verdict::{Fail, Indecisive, Pass};
 use amounts::Numbers;
@@ -521,7 +522,7 @@ fn still_open() {
     want.push(Finding {
         subject: Some(actor("B")),
         state: FindingState::Unresolved,
-        reason: Some("precision"),
+        reason: Some(Reason::PRECISION),
         ..replay::closed(Part::Equilibrium, "Epoch.trial", None, within(&claims[1], &mine))
     });
     registrations::compare_prefix(&c, &result.findings, &want);
