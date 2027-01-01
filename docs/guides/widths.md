@@ -200,7 +200,7 @@
 |Closing each loan, even on failure|Book work used once as child_work before reading the result. A refused payment wins over the child result|
 |Child refused work|ResourceExhausted, `limit`, Work, Backend, caller limit and requested total of the child less work used in this loan|
 |Child refused component bits, intermediate bits or literal bytes|Unsupported, `size`, Backend|
-|Other child fault|BackendFailure, `nrz refusal`, Backend (`tab:pnfirst:round`)|
+|Other child fault|BackendFailure, `backend refusal`, Backend (`tab:pnfirst:round`)|
 |Order|Less, equal or greater without storage|
 |Number|Pay its text length once in storage before keeping it, even for a result about to be discarded|
 |Size reading on request|Fits or exceeds, with no loan or storage. Only a completed excess can choose a restart|

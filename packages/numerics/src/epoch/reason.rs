@@ -4,6 +4,25 @@
 // texts, which take the room of one text, because a finding pays for the size of its reason (´tab:pnfirst:charges´).
 /// Why a call refused a place or left a comparison out. It has a code for a program and a sentence for a person. The sentence
 /// says what is wrong and what to do, and holds for every place that gives this reason.
+///
+/// The constants below are all reasons of this release, in groups by what they are about. The name of a constant is its code
+/// in capitals with `_` for a space, so `below floor` is [`Reason::BELOW_FLOOR`].
+///
+/// ```
+/// use pn_numerics::{Fault, Reason};
+///
+/// fn missing(fault: &Fault) -> bool {
+///     fault.reason == Reason::MISSING
+/// }
+///
+/// fn advice(reason: Reason) -> &'static str {
+///     match reason {
+///         Reason::MISSING => "Fill in the missing entry.",
+///         _ => reason.sentence(),
+///     }
+/// }
+/// assert_eq!(advice(Reason::MISSING), "Fill in the missing entry.");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Reason {
@@ -33,21 +52,27 @@ impl std::fmt::Display for Reason {
     }
 }
 
+// Each group is a block of its own, because its sentence then stands above its constants on the page.
 macro_rules! reasons {
-    ($($name:ident: $code:literal => $sentence:literal,)+) => {
-        impl Reason {
-            $(
-                #[doc = $sentence]
-                pub(crate) const $name: Self = Self {
-                    code: &$code,
-                    sentence: &$sentence,
-                };
-            )+
+    ($($(#[$group:meta])+ $($name:ident: $code:literal => $sentence:literal,)+)+) => {
+        $(
+            $(#[$group])+
+            impl Reason {
+                $(
+                    #[doc = concat!("`", $code, "`: ", $sentence)]
+                    pub const $name: Self = Self {
+                        code: &$code,
+                        sentence: &$sentence,
+                    };
+                )+
+            }
+        )+
 
-            #[cfg(test)]
+        #[cfg(test)]
+        impl Reason {
             pub(crate) fn expected(code: &str) -> Self {
                 match code {
-                    $($code => Self::$name,)+
+                    $($($code => Self::$name,)+)+
                     _ => panic!("unknown expected reason {code}"),
                 }
             }
@@ -56,7 +81,7 @@ macro_rules! reasons {
 }
 
 reasons! {
-    // Rows, keys and numbers, in the facts as in the record.
+    /// Rows, keys and numbers, in the facts as in the record.
     MISSING: "missing" =>
         "Something that is named or required here is missing, so supply what the brackets of the place or the witness show. The \
          description of the field says what belongs there.",
@@ -115,7 +140,7 @@ reasons! {
         "The present price or wall is no point of the declared grid, or the grid has no allowed point for the next price, so \
          check its `origin` and `quantum`.",
 
-    // The acts, the people and the sales.
+    /// The acts, the people and the sales.
     ANCHOR: "anchor" =>
         "The act named here does not register this profile for this person, or the profile has two people, so correct the row.",
     SOURCE: "source" =>
@@ -136,7 +161,7 @@ reasons! {
     BID: "bid" =>
         "Accept and Ratify must both refer to one Bid of this buyer for this item, so check their `act_references`.",
 
-    // The tests that decide whether an epoch can be written, and the next price.
+    /// The tests that decide whether an epoch can be written, and the next price.
     SOLVENCY: "solvency" =>
         "This person has received less than all their acts cost, so the epoch cannot be written with these acts.",
     CAPACITY: "capacity" =>
@@ -155,7 +180,7 @@ reasons! {
     NEXT_POLICY: "next policy" =>
         "The next wall would exceed the policy for the next epoch, so announce a higher one, or there is no next price.",
 
-    // The evidence in the record.
+    /// The evidence in the record.
     RUNG: "rung" =>
         "The record tries another strength here than `standing_rules.rungs` has at this position, so it proves nothing.",
     SUPPORT: "support" =>
@@ -168,7 +193,7 @@ reasons! {
     CERTIFICATE: "certificate" =>
         "The bound for the strength that the record selects is greater than one, so the record does not prove its standings.",
 
-    // The end of a budget, and mistakes of the library.
+    /// The end of a budget, and mistakes of the library.
     LIMIT: "limit" =>
         "The next step costs more than is left of the limit that the fault names, so raise this limit and ask again.",
     PRECISION: "precision" =>
@@ -181,7 +206,7 @@ reasons! {
         "A calculated number has more digits than the call can count, so use numbers with fewer digits.",
     IDENTITY: "identity" =>
         "The library contradicts itself here, which is no mistake in your facts, so please report it.",
-    NRZ_REFUSAL: "nrz refusal" =>
+    BACKEND_REFUSAL: "backend refusal" =>
         "The arithmetic library refused or was interrupted, so ask again and report it if that does not help.",
     NONZERO_DIVISOR: "nonzero divisor" =>
         "A calculation would divide by zero, which earlier tests should have prevented, so please report it.",
@@ -190,7 +215,7 @@ reasons! {
     CAP: "cap" =>
         "The library moved the wall further than a cap allows, which is no mistake in your facts, so please report it.",
 
-    // Where there is nothing to compare.
+    /// Where there is nothing to compare.
     NO_AUTHORS: "no authors" =>
         "Nobody takes part in this epoch, so there is nothing to compare here.",
     NO_ACTS: "no acts" =>

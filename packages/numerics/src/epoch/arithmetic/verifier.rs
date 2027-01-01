@@ -188,7 +188,7 @@ pub(crate) fn failure(place: Place, account: &Account, fault: NrzFault, used: u6
         } => account.fault(FaultKind::Unsupported, place, Reason::SIZE),
         NrzCause::Invalid(_) | NrzCause::Exhausted { .. } => match fault_class(fault.kind) {
             FaultClass::InvalidPair | FaultClass::Invalid | FaultClass::Exhausted => {
-                account.fault(FaultKind::BackendFailure, place, Reason::NRZ_REFUSAL)
+                account.fault(FaultKind::BackendFailure, place, Reason::BACKEND_REFUSAL)
             }
         },
     };
@@ -328,10 +328,10 @@ pub(super) fn admit<T>(
     loan.answer.map_err(|stop| match stop {
         Stop::Nrz(fault) => failure(EXPRESSION, account, fault, loan.used),
         Stop::Identity => identity(account),
-        Stop::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, Reason::NRZ_REFUSAL),
+        Stop::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, Reason::BACKEND_REFUSAL),
         Stop::Unsupported => Fault {
             origin: Origin::Backend,
-            ..account.fault(FaultKind::Unsupported, EXPRESSION, Reason::NRZ_REFUSAL)
+            ..account.fault(FaultKind::Unsupported, EXPRESSION, Reason::BACKEND_REFUSAL)
         },
         Stop::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, Reason::PRECISION),
     })

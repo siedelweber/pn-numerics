@@ -74,8 +74,8 @@
 //! # How to read a refusal
 //!
 //! A [`Fault`] says where, why and what to do. `place` follows the names of the fields from [`Causes`] on and gives the
-//! position in the list, counted from zero. `reason` has a short code for a program and a sentence for a person. `witness`
-//! shows what is wrong, and `kind` says who can do something about it.
+//! position in the list, counted from zero. `reason` has a short code for a program and a sentence for a person. Compare it with
+//! a constant such as [`Reason::MISSING`]. `witness` shows what is wrong, and `kind` says who can do something about it.
 //!
 //! Suppose the second row of `prior_amounts` gives its debit as `01`. Then `evaluate` stops at
 //! `entering.prior_amounts.debit`, row 1, with the code `spelling`. The witness shows `01`, and the kind is

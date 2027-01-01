@@ -99,7 +99,7 @@ pub(crate) fn nrz_fault(place: Place, account: &Account, fault: NrzFault, used: 
         } => account.fault(FaultKind::Unsupported, place, Reason::SIZE),
         NrzCause::Invalid(_) | NrzCause::Exhausted { .. } => match fault_class(fault.kind) {
             FaultClass::InvalidPair | FaultClass::Invalid | FaultClass::Exhausted => {
-                account.fault(FaultKind::BackendFailure, place, Reason::NRZ_REFUSAL)
+                account.fault(FaultKind::BackendFailure, place, Reason::BACKEND_REFUSAL)
             }
         },
     };
@@ -330,10 +330,10 @@ impl Stop {
         match self {
             Self::Refused(fault) => nrz_fault(EXPRESSION, account, fault, used),
             Self::Identity => account.fault(FaultKind::BackendFailure, EXPRESSION, Reason::IDENTITY),
-            Self::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, Reason::NRZ_REFUSAL),
+            Self::Interrupted => account.fault(FaultKind::Interrupted, EXPRESSION, Reason::BACKEND_REFUSAL),
             Self::Unsupported => Fault {
                 origin: Origin::Backend,
-                ..account.fault(FaultKind::Unsupported, EXPRESSION, Reason::NRZ_REFUSAL)
+                ..account.fault(FaultKind::Unsupported, EXPRESSION, Reason::BACKEND_REFUSAL)
             },
             Self::Precision => account.fault(FaultKind::PrecisionExhausted(64), EXPRESSION, Reason::PRECISION),
         }

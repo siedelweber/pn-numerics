@@ -159,10 +159,10 @@ fn check_fault(row: &Row, f: &Fault, receipt: &Receipt) {
     let work = |requested| refused(Category::Work, 1 + row.work, requested);
     let (kind, reason) = match row.expect {
         Identity => (BackendFailure, Reason::IDENTITY),
-        Refusal => (BackendFailure, Reason::NRZ_REFUSAL),
+        Refusal => (BackendFailure, Reason::BACKEND_REFUSAL),
         Size => (FaultKind::Unsupported, Reason::SIZE),
-        Unsupported => (FaultKind::Unsupported, Reason::NRZ_REFUSAL),
-        Interrupted => (FaultKind::Interrupted, Reason::NRZ_REFUSAL),
+        Unsupported => (FaultKind::Unsupported, Reason::BACKEND_REFUSAL),
+        Interrupted => (FaultKind::Interrupted, Reason::BACKEND_REFUSAL),
         Precision => (PrecisionExhausted(64), Reason::PRECISION),
         Storage => (refused(Category::Storage, 131_073, 2), Reason::LIMIT),
         Visits(debit) | Debit(debit) => (work(debit), Reason::LIMIT),

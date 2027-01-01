@@ -326,7 +326,7 @@ fn epoch_answers(fault: Fault) {
         Some(BudgetKind::ComponentBits | BudgetKind::IntermediateBits | BudgetKind::LiteralBytes) => {
             (Answer::Unsupported, "size")
         }
-        _ => (Answer::BackendFailure, "nrz refusal"),
+        _ => (Answer::BackendFailure, "backend refusal"),
     };
     let place = Place {
         projection: Projection::Causes,
