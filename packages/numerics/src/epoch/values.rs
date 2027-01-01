@@ -525,7 +525,7 @@ rows! {
         /// How the terms of the next epoch are set.
         controller: Controller,
         /// How acts turn into standing.
-        standing: StandingRules,
+        standing_rules: StandingRules,
     }
     /// Ties a person to their profile by the Registration that created the tie.
     Anchor {
@@ -720,9 +720,9 @@ rows! {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The least rate among those who contribute to this person.
-        least: Value,
+        lower: Value,
         /// The greatest rate among those who contribute to this person.
-        greatest: Value,
+        upper: Value,
     }
     /// The standing of one person. It is exact where one number is known, and otherwise has two bounds.
     Standing {
@@ -988,7 +988,7 @@ pub(crate) enum Shown {
     /// The calculation that stopped, mostly because its result was too long.
     Calculation {
         /// `add`, `subtract`, `multiply` or `divide`.
-        operation: &'static str,
+        step: &'static str,
         /// The field that the result was for, mostly one of `Columns`.
         column: Option<&'static str>,
         /// The person at whose row a sum over everybody stopped (´tab:pnfirst:stops´).
@@ -1072,8 +1072,11 @@ pub(crate) enum Evaluation {
         /// What was found out before it stopped.
         findings: Vec<Finding>,
     },
-    /// These acts cannot be written, and the failed test stands in here.
-    Rejected(Box<Assessment>),
+    /// These acts cannot be written.
+    Rejected {
+        /// What was found out about the epoch, with the tests that failed.
+        assessment: Box<Assessment>,
+    },
     /// The acts can be written, but there is no next price.
     Undelivered {
         /// What was found out about the epoch.
@@ -1190,7 +1193,10 @@ pub(crate) enum Conclusion {
         barrier: Barrier,
     },
     /// The call could not finish. This says nothing against the record.
-    NotEstablished(Fault),
+    NotEstablished {
+        /// Why it stopped and who can do something. Its witness, if there is one, stands in the last finding.
+        fault: Fault,
+    },
 }
 
 /// A completed choice. Each call spells the branch by itself, and only the Schedule dates the ideal, because its vintage
@@ -1219,8 +1225,8 @@ pub(crate) enum Choice {
 /// `branch`, `selection` and `target` none could be proved (´tab:pnwidth:price´).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Barrier {
-    /// The reason.
-    pub predicate: Reason,
+    /// Why there is none, as a code to match and a sentence to read.
+    pub reason: Reason,
     /// The comparison that failed or stayed open.
     pub evidence: Comparison,
 }
@@ -1238,7 +1244,7 @@ pub(crate) enum Projection {
 
 /// Where something was refused or tested. Follow the names of the fields from `Causes` or `Record`.
 /// A bracket holds the key of an entry that is missing, as in `controller.rules[deadband]`,
-/// `standing.coordinates[Opinion,reaction]` or, without a domain, `standing.masses[Opinion]`.
+/// `standing_rules.coordinates[Opinion,reaction]` or, without a domain, `standing_rules.masses[Opinion]`.
 /// What the copy in a record lacks stands at its position in your own list. A missing weight stands at the row of `masses` that
 /// needs it, and a missing attempt at the position where it should stand (´conv:pnwidth:attempt´).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1322,8 +1328,8 @@ pub(crate) struct Fault {
     pub operation: Operation,
     /// The field or the calculation at which it stopped.
     pub place: Place,
-    /// What was not met there.
-    pub predicate: Reason,
+    /// Why it stopped there, as a code to match and a sentence to read.
+    pub reason: Reason,
     /// How far the call had come.
     pub phase: Phase,
     /// Where the fault came from.

@@ -181,12 +181,12 @@ fn stamp_rows() {
 }
 
 /// The tariff demands the least work beside nrz. A second reservation would not stay below the bytes.
-fn cut(side: Operation, (name, stamps, k, ends): Row<'_>, least: u64, below: u64) {
+fn cut(side: Operation, (name, stamps, k, ends): Row<'_>, lower: u64, below: u64) {
     let (answer, full) = ask(side, stamps, k, ROOM, ROOM);
     assert_eq!(answer.unwrap(), ends);
     let Usage { storage, work, .. } = charged(&full);
     let bytes = storage - RESERVE;
-    assert!(work >= full.child_work + least, "{work}");
+    assert!(work >= full.child_work + lower, "{work}");
     assert!(bytes < below, "{bytes}");
 
     let (answer, again) = ask(side, stamps, k, bytes, work);

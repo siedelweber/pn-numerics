@@ -280,12 +280,12 @@ mod tests {
         let now = key(Key::BOUNDARY, "t");
         let short = check.judge(&now, None, &claims, Some(&hulls[..1]));
         assert!(
-            short.is_err_and(|stop| stop.fault.predicate == Reason::IDENTITY),
+            short.is_err_and(|stop| stop.fault.reason == Reason::IDENTITY),
             "B passed without a pair"
         );
         let missing = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims[..1]);
         assert!(
-            missing.is_err_and(|stop| stop.fault.predicate == Reason::IDENTITY),
+            missing.is_err_and(|stop| stop.fault.reason == Reason::IDENTITY),
             "B dropped out without a claim"
         );
         let Ok(proved) = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims) else {

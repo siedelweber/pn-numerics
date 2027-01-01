@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(receipt.usage.storage, 32 + 2 * slot);
         assert_eq!(receipt.usage.work - receipt.child_work, 6);
         let fault = recover(&mut budget(20 + 2 * slot - 1), &zero, &rows).unwrap_err();
-        assert_eq!((fault.place.field, fault.predicate.code()), ("account", "limit"));
+        assert_eq!((fault.place.field, fault.reason.code()), ("account", "limit"));
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (20 + slot, 3));
     }
 }

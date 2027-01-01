@@ -685,7 +685,7 @@ fn edit_from_c3(id: &str, c: &mut Causes) {
             c.present.numeraire.number = wide_denominator();
         }
         "C10" => {
-            c.standing.margin.number = fraction("3/2");
+            c.standing_rules.margin.number = fraction("3/2");
             c.entering.current[1].incidence[0].position = 1;
         }
         "S1" => {
@@ -764,18 +764,18 @@ fn edit_from_s9(id: &str, c: &mut Causes) {
 fn edit_from_c12(id: &str, c: &mut Causes) {
     match id {
         "C12" | "C13" => {
-            let mut extra = c.standing.coordinates[0].clone();
+            let mut extra = c.standing_rules.coordinates[0].clone();
             extra.family = name("Registration");
-            c.standing.coordinates.push(extra);
+            c.standing_rules.coordinates.push(extra);
             if id == "C12" {
-                let mut rule = c.standing.thresholds[2].clone();
+                let mut rule = c.standing_rules.thresholds[2].clone();
                 rule.name = name("zz");
-                c.standing.thresholds.push(rule);
+                c.standing_rules.thresholds.push(rule);
             } else {
                 c.present.representation.relation = Relation::Less;
             }
         }
-        "D48" => drop(c.standing.masses.remove(0)),
+        "D48" => drop(c.standing_rules.masses.remove(0)),
         "C14" => {
             drop(c.entering.gross.remove(0));
             drop(c.frame.anchors.remove(1));

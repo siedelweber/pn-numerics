@@ -129,8 +129,8 @@ impl<'a> Sheet<'a> {
                 });
                 hulls.push(Hull {
                     actor: who,
-                    least: ratio(low, &c.frame.current),
-                    greatest: ratio(if wide { "1" } else { rate }, &c.frame.current),
+                    lower: ratio(low, &c.frame.current),
+                    upper: ratio(if wide { "1" } else { rate }, &c.frame.current),
                 });
             }
         }
@@ -220,7 +220,7 @@ impl<'a> Sheet<'a> {
     }
     fn person(&self, i: usize, p: &Standing, manual: bool) {
         assert_eq!(p.actor, self.book.authors[i].actor);
-        let open = self.hulls[i].least != self.hulls[i].greatest;
+        let open = self.hulls[i].lower != self.hulls[i].upper;
         self.contains(&p.reduced, self.gates[i], open);
         if open {
             let Support::Range(r) = &p.reduced else { unreachable!() };
@@ -620,7 +620,7 @@ impl<'a> Sheet<'a> {
                 assert_eq!(r.image, g.solution.image);
                 self.read_record(&r, false);
             }
-            Evaluation::Rejected(a) => {
+            Evaluation::Rejected { assessment: a } => {
                 assert!(matches!(self.id, "Zero" | "Short"));
                 self.shown(&a);
             }

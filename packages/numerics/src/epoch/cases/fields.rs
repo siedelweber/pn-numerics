@@ -18,21 +18,21 @@ const MAGNITUDES:&[Slot<Value>]=&[
 ("controller.relative_cap",None, |c| &mut c.controller.relative_cap),
 ("controller.next_numeraire",None, |c| &mut c.controller.next_numeraire),
 ("controller.next_representation.limit",None, |c| &mut c.controller.next_representation.limit),
-("standing.coordinates.lower",Some(0), |c| &mut c.standing.coordinates[0].lower),
-("standing.coordinates.upper",Some(0), |c| &mut c.standing.coordinates[0].upper),
-("standing.coordinates.lower",Some(1), |c| &mut c.standing.coordinates[1].lower),
-("standing.coordinates.upper",Some(1), |c| &mut c.standing.coordinates[1].upper),
-("standing.masses",Some(0), |c| &mut c.standing.masses[0].value),
-("standing.masses",Some(1), |c| &mut c.standing.masses[1].value),
-("standing.weights",Some(0), |c| &mut c.standing.weights[0].value),
-("standing.self_base",None, |c| &mut c.standing.self_base),
-("standing.parameters",Some(0), |c| &mut c.standing.parameters[0].value),
-("standing.depth",None, |c| &mut c.standing.depth),
-("standing.depth_masses",Some(0), |c| &mut c.standing.depth_masses[0]),
-("standing.hop_shape",Some(0), |c| &mut c.standing.hop_shape[0]),
-("standing.rungs",Some(0), |c| &mut c.standing.rungs[0]),
-("standing.rungs",Some(1), |c| &mut c.standing.rungs[1]),
-("standing.margin",None, |c| &mut c.standing.margin),
+("standing_rules.coordinates.lower",Some(0), |c| &mut c.standing_rules.coordinates[0].lower),
+("standing_rules.coordinates.upper",Some(0), |c| &mut c.standing_rules.coordinates[0].upper),
+("standing_rules.coordinates.lower",Some(1), |c| &mut c.standing_rules.coordinates[1].lower),
+("standing_rules.coordinates.upper",Some(1), |c| &mut c.standing_rules.coordinates[1].upper),
+("standing_rules.masses",Some(0), |c| &mut c.standing_rules.masses[0].value),
+("standing_rules.masses",Some(1), |c| &mut c.standing_rules.masses[1].value),
+("standing_rules.weights",Some(0), |c| &mut c.standing_rules.weights[0].value),
+("standing_rules.self_base",None, |c| &mut c.standing_rules.self_base),
+("standing_rules.parameters",Some(0), |c| &mut c.standing_rules.parameters[0].value),
+("standing_rules.depth",None, |c| &mut c.standing_rules.depth),
+("standing_rules.depth_masses",Some(0), |c| &mut c.standing_rules.depth_masses[0]),
+("standing_rules.hop_shape",Some(0), |c| &mut c.standing_rules.hop_shape[0]),
+("standing_rules.rungs",Some(0), |c| &mut c.standing_rules.rungs[0]),
+("standing_rules.rungs",Some(1), |c| &mut c.standing_rules.rungs[1]),
+("standing_rules.margin",None, |c| &mut c.standing_rules.margin),
 ("controller.next_policy",None, |c| policy(c)),
 ];
 #[rustfmt::skip]
@@ -55,25 +55,25 @@ const KEYS:&[Slot<Key>]=&[
 ("controller.rules",Some(2), |c| &mut c.controller.rules[2].name),
 ("controller.rules",Some(3), |c| &mut c.controller.rules[3].name),
 ("controller.rules",Some(4), |c| &mut c.controller.rules[4].name),
-("standing.identity",None, |c| &mut c.standing.identity),
-("standing.families",Some(0), |c| &mut c.standing.families[0]),
-("standing.masses:family",Some(0), |c| &mut c.standing.masses[0].family),
-("standing.families",Some(1), |c| &mut c.standing.families[1]),
-("standing.masses:family",Some(1), |c| &mut c.standing.masses[1].family),
-("standing.coordinates:family",Some(0), |c| &mut c.standing.coordinates[0].family),
-("standing.coordinates:family",Some(1), |c| &mut c.standing.coordinates[1].family),
-("standing.coordinates:name",Some(0), |c| &mut c.standing.coordinates[0].name),
-("standing.coordinates:name",Some(1), |c| &mut c.standing.coordinates[1].name),
-("standing.masses:domain",Some(0), |c| &mut c.standing.masses[0].domain),
-("standing.masses:domain",Some(1), |c| &mut c.standing.masses[1].domain),
-("standing.weights",Some(0), |c| &mut c.standing.weights[0].name),
-("standing.activation",None, |c| &mut c.standing.activation),
-("standing.parameters",Some(0), |c| &mut c.standing.parameters[0].name),
-("standing.gain",None, |c| &mut c.standing.gain),
-("standing.cap_lemma",None, |c| &mut c.standing.cap_lemma),
-("standing.thresholds",Some(0), |c| &mut c.standing.thresholds[0].name),
-("standing.thresholds",Some(1), |c| &mut c.standing.thresholds[1].name),
-("standing.thresholds",Some(2), |c| &mut c.standing.thresholds[2].name),
+("standing_rules.identity",None, |c| &mut c.standing_rules.identity),
+("standing_rules.families",Some(0), |c| &mut c.standing_rules.families[0]),
+("standing_rules.masses:family",Some(0), |c| &mut c.standing_rules.masses[0].family),
+("standing_rules.families",Some(1), |c| &mut c.standing_rules.families[1]),
+("standing_rules.masses:family",Some(1), |c| &mut c.standing_rules.masses[1].family),
+("standing_rules.coordinates:family",Some(0), |c| &mut c.standing_rules.coordinates[0].family),
+("standing_rules.coordinates:family",Some(1), |c| &mut c.standing_rules.coordinates[1].family),
+("standing_rules.coordinates:name",Some(0), |c| &mut c.standing_rules.coordinates[0].name),
+("standing_rules.coordinates:name",Some(1), |c| &mut c.standing_rules.coordinates[1].name),
+("standing_rules.masses:domain",Some(0), |c| &mut c.standing_rules.masses[0].domain),
+("standing_rules.masses:domain",Some(1), |c| &mut c.standing_rules.masses[1].domain),
+("standing_rules.weights",Some(0), |c| &mut c.standing_rules.weights[0].name),
+("standing_rules.activation",None, |c| &mut c.standing_rules.activation),
+("standing_rules.parameters",Some(0), |c| &mut c.standing_rules.parameters[0].name),
+("standing_rules.gain",None, |c| &mut c.standing_rules.gain),
+("standing_rules.cap_lemma",None, |c| &mut c.standing_rules.cap_lemma),
+("standing_rules.thresholds",Some(0), |c| &mut c.standing_rules.thresholds[0].name),
+("standing_rules.thresholds",Some(1), |c| &mut c.standing_rules.thresholds[1].name),
+("standing_rules.thresholds",Some(2), |c| &mut c.standing_rules.thresholds[2].name),
 ];
 
 fn flip(k: &mut Key) {
@@ -87,10 +87,10 @@ pub(super) fn exchange_dates(c: &mut Causes) {
     for &(_, _, get) in &MAGNITUDES[..28] {
         exchange(get(c));
     }
-    for value in &mut c.standing.depth_masses[1..] {
+    for value in &mut c.standing_rules.depth_masses[1..] {
         exchange(value);
     }
-    for value in &mut c.standing.hop_shape[1..] {
+    for value in &mut c.standing_rules.hop_shape[1..] {
         exchange(value);
     }
     for &(_, _, get) in KEYS {
@@ -334,7 +334,7 @@ fn cases_one_side() {
         ("V11", "record.causes.present.numeraire"),
         ("V12", "record.causes.present.wall"),
         ("V13", "record.causes.frame.interpretation"),
-        ("V14", "record.causes.standing.identity"),
+        ("V14", "record.causes.standing_rules.identity"),
     ] {
         let (changed, copy) = sound::variant(id);
         let original = base();

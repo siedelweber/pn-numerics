@@ -95,13 +95,13 @@ fn plus(account: &mut Account, place: Place, x: &Value, y: &Value, column: &'sta
 fn calculation(account: &mut Account, fault: Fault, operation: &'static str, name: &'static str, actor: Option<&Key>) -> Refusal {
     let mut error = Refusal::from(fault);
     if matches!(
-        error.fault.predicate,
+        error.fault.reason,
         Reason::SIZE | Reason::TEXT_LENGTH | Reason::NONZERO_DIVISOR
     ) {
         if let Err(stop) = account.row::<Witness>() {
             return stop.into();
         }
-        let actor = actor.filter(|_| error.fault.predicate == Reason::SIZE);
+        let actor = actor.filter(|_| error.fault.reason == Reason::SIZE);
         let term = match actor.map(|key| account.keep(key)).transpose() {
             Ok(key) => key,
             Err(stop) => return stop.into(),
@@ -109,8 +109,8 @@ fn calculation(account: &mut Account, fault: Fault, operation: &'static str, nam
         error.fault.witness = Some(Box::new(Witness {
             within: None,
             shown: Shown::Calculation {
-                operation,
-                column: (error.fault.predicate == Reason::SIZE).then_some(name),
+                step: operation,
+                column: (error.fault.reason == Reason::SIZE).then_some(name),
                 term,
             },
         }));
@@ -505,8 +505,8 @@ pub(super) fn reach(a: &mut Account, hops: usize, columns: &[Column]) -> Checked
         let (least, greatest) = pair.ok_or_else(|| mistake(a, place))?;
         hulls.push(Hull {
             actor: a.keep(&source.actor)?,
-            least: a.keep(least)?,
-            greatest: a.keep(greatest)?,
+            lower: a.keep(least)?,
+            upper: a.keep(greatest)?,
         });
     }
     Ok(hulls)
@@ -759,7 +759,7 @@ impl Check {
             account.order(column.cells.len(), longest)?;
             column.cells.sort_unstable_by(|a, b| a.acts[0].cmp(&b.acts[0]));
         }
-        self.width(&units, columns, causes.standing.depth_masses.len())
+        self.width(&units, columns, causes.standing_rules.depth_masses.len())
     }
 
     // Each comparison waits in its column until the hull is known (´alg:pnfirst:width´). Until the emission stands it
@@ -831,7 +831,7 @@ impl Check {
         let start = self.findings.len();
         for hull in &hulls {
             account.visit()?;
-            points.push(account.keep(&hull.least)?);
+            points.push(account.keep(&hull.lower)?);
         }
         for (column, hull) in columns.into_iter().zip(hulls) {
             self.person(&column.source.actor)?;
@@ -858,11 +858,11 @@ impl Check {
             let Some(Detail::Allocation { hull, .. }) = &finding.detail else {
                 return Err(mistake(account, place));
             };
-            if account.same(&hull.least, &hull.greatest)? {
+            if account.same(&hull.lower, &hull.upper)? {
                 continue;
             }
-            let low = number(account, place, &hull.least)?;
-            let high = number(account, place, &hull.greatest)?;
+            let low = number(account, place, &hull.lower)?;
+            let high = number(account, place, &hull.upper)?;
             let gap = verifier::difference(place, &high, &low, account)?;
             if let Some(best) = &maximum
                 && verifier::order(place, &gap, best, account)?.is_le()

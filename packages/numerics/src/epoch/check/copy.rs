@@ -73,7 +73,7 @@ impl<'a> Copied<'a> {
         self.paired(&own.masses, &copy.masses, leaves::masses)?;
         self.paired(&own.parameters, &copy.parameters, leaves::parameters)?;
         self.paired(&own.thresholds, &copy.thresholds, leaves::thresholds)?;
-        let (own, copy) = (&self.causes.standing, &self.copy.standing);
+        let (own, copy) = (&self.causes.standing_rules, &self.copy.standing_rules);
         self.listed(&own.depth_masses, &copy.depth_masses, leaves::depth_masses)?;
         self.listed(&own.hop_shape, &copy.hop_shape, leaves::hop_shape)?;
         self.listed(&own.rungs, &copy.rungs, leaves::rungs)

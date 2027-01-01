@@ -183,7 +183,7 @@ impl Pending {
     fn parse(&mut self, account: &mut Account, point: Place, text: &Fraction) -> Checked<Option<Number>> {
         match verifier::read(point, text, account) {
             Ok(value) => Ok(Some(value)),
-            Err(fault) if fault.predicate == Reason::SIZE && fault.place == point => {
+            Err(fault) if fault.reason == Reason::SIZE && fault.place == point => {
                 if self.0.is_none() {
                     self.0 = Some(with_number(account, fault, text)?);
                 }
@@ -230,7 +230,11 @@ impl Check {
         self.part = Part::Association;
         self.findings.reserve_exact(1);
         account.import(causes)?;
-        account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
+        account.subject(
+            &causes.frame.interpretation,
+            &causes.standing_rules.identity,
+            &causes.frame.current,
+        )?;
         account.phase(Phase::Verification);
         edition(account, field("frame.math"), &causes.frame.math, b"FirstMath")?;
         edition(account, field("frame.form"), &causes.frame.form, b"FirstRecord")?;
@@ -301,7 +305,7 @@ impl Check {
         self.begin(Part::Delivery, 1)?;
         let choice = match width {
             Some(width) => self.choose(
-                causes.standing.depth_masses.len(),
+                causes.standing_rules.depth_masses.len(),
                 &width.into_fraction(),
                 &causes.present.wall,
             )?,
@@ -312,7 +316,7 @@ impl Check {
                 self.finding(field("present.wall"), FindingState::Unresolved, Some(Reason::BRANCH));
                 Ok(Conclusion::Undelivered {
                     barrier: Barrier {
-                        predicate: Reason::BRANCH,
+                        reason: Reason::BRANCH,
                         evidence,
                     },
                 })
@@ -377,10 +381,10 @@ impl Check {
 
     fn stop(&mut self, Refusal { mut fault, state }: Refusal) -> Conclusion {
         *fault = self.account.at_stop(*fault);
-        let finding = self.finding(fault.place, state, Some(fault.predicate));
+        let finding = self.finding(fault.place, state, Some(fault.reason));
         finding.detail = fault.witness.take().map(Detail::Refusal);
         if state == FindingState::Unresolved {
-            Conclusion::NotEstablished(*fault)
+            Conclusion::NotEstablished { fault: *fault }
         } else {
             Conclusion::Invalid
         }
@@ -390,7 +394,7 @@ impl Check {
 /// What the receipt says about a question left open. A proof and a refutation have no origin (´alg:pnapi:stamp´).
 fn origin(conclusion: &Conclusion) -> Option<Origin> {
     match conclusion {
-        Conclusion::NotEstablished(fault) => Some(fault.origin),
+        Conclusion::NotEstablished { fault } => Some(fault.origin),
         _ => None,
     }
 }
@@ -401,7 +405,7 @@ pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Jud
     // On a refused opening even one element in the findings vector would allocate.
     let conclusion = match check.account.open() {
         Ok(()) => check.verify(causes, record).unwrap_or_else(|refusal| check.stop(refusal)),
-        Err(fault) => Conclusion::NotEstablished(fault),
+        Err(fault) => Conclusion::NotEstablished { fault },
     };
     let origin = origin(&conclusion);
     check.account.finish(
@@ -440,7 +444,7 @@ struct Maps<'a> {
 
 impl<'a> Maps<'a> {
     fn index(account: &mut Account, causes: &'a Causes) -> Checked<Self> {
-        let profile = &causes.standing;
+        let profile = &causes.standing_rules;
         Ok(Self {
             anchors: sorted(account, &causes.frame.anchors, |row| (&row.actor, None))?,
             gross: sorted(account, &causes.entering.gross, |row| (&row.actor, None))?,
@@ -651,7 +655,7 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
             // Only the two ends have one supported number (´alg:pnwidth:fixed´).
             let setting = match leaf.place.row {
                 Some(0) => Some("1"),
-                Some(i) if i as usize + 1 == causes.standing.rungs.len() => Some("0"),
+                Some(i) if i as usize + 1 == causes.standing_rules.rungs.len() => Some("0"),
                 _ => None,
             };
             V(value, Ratio, now, setting)
@@ -786,7 +790,7 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
             && let Some(fault) = pending.0.take()
         {
             let refusal = located(account, causes, &entry.leaf, fault.into());
-            if refusal.fault.predicate != Reason::KIND {
+            if refusal.fault.reason != Reason::KIND {
                 return Err(refusal);
             }
             pending.0 = Some(*refusal.fault);
@@ -893,11 +897,11 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     let threshold = rules(
         account,
         maps.thresholds.rows(),
-        "standing.thresholds",
+        "standing_rules.thresholds",
         [
-            ("fence", LessEqual, "standing.thresholds[fence]"),
-            ("safety", GreaterEqual, "standing.thresholds[safety]"),
-            ("door", GreaterEqual, "standing.thresholds[door]"),
+            ("fence", LessEqual, "standing_rules.thresholds[fence]"),
+            ("safety", GreaterEqual, "standing_rules.thresholds[safety]"),
+            ("door", GreaterEqual, "standing_rules.thresholds[door]"),
         ],
     )?;
     if let Some(place) = rule {
@@ -909,7 +913,7 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     acts::mandatory(account, maps)?;
     for (index, row) in maps.coordinates.rows() {
         account.visit()?;
-        let place = at(field("standing.coordinates"), *index);
+        let place = at(field("standing_rules.coordinates"), *index);
         let names = acts::listed(account, &row.family, place)?.names;
         if !acts::has(account, names, &row.name)? {
             return acts::coordinate(account, place, Reason::EXTRA, &row.family, &row.name);
@@ -1055,19 +1059,19 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
     for (index, mass) in maps.masses.rows() {
         account.visit()?;
         if maps.weights.find(account, (&mass.domain, None))?.is_none() {
-            let place = at(field("standing.masses"), *index);
+            let place = at(field("standing_rules.masses"), *index);
             return one(account, place, Reason::MISSING, FindingState::Contradicted, &mass.domain);
         }
     }
     // The full mass key is already unique. This lookup asks only whether any family uses the domain.
-    let domains = sorted(account, &causes.standing.masses, |mass| (&mass.domain, None))?;
+    let domains = sorted(account, &causes.standing_rules.masses, |mass| (&mass.domain, None))?;
     for (index, weight) in maps.weights.rows() {
         account.visit()?;
         let used = domains.find(account, (&weight.name, None))?.is_some();
         if !used {
             return one(
                 account,
-                at(field("standing.weights"), *index),
+                at(field("standing_rules.weights"), *index),
                 Reason::EXTRA,
                 FindingState::Contradicted,
                 &weight.name,
@@ -1078,7 +1082,7 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
     prove(
         account,
         !maps.parameters.rows().is_empty(),
-        field("standing.parameters[e]"),
+        field("standing_rules.parameters[e]"),
         Reason::MISSING,
     )
 }
@@ -1193,7 +1197,7 @@ fn declarations(
     coverage(account, causes, maps)?;
     acts::coverage(account, causes, maps)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
-    descent(account, &causes.standing.rungs, evidence)?;
+    descent(account, &causes.standing_rules.rungs, evidence)?;
     settings(account, causes, maps, entries, evidence)
 }
 
@@ -1203,7 +1207,7 @@ fn descent(account: &mut Account, rungs: &[Value], evidence: &mut Vec<Comparison
     let between = rungs.len().saturating_sub(2);
     for (index, pair) in rungs.windows(2).take(between).enumerate() {
         account.visit()?;
-        let place = at(field("standing.rungs"), index + 1);
+        let place = at(field("standing_rules.rungs"), index + 1);
         let zero = zero_like(account, place, &pair[1])?;
         for (left, right) in [(&zero, &pair[1]), (&pair[1], &pair[0])] {
             let (passes, test) = compare_values(account, place, left, Relation::Less, right)?;
@@ -1237,13 +1241,13 @@ fn subjects_and_spelling(account: &mut Account, causes: &Causes, entries: &[Entr
                 Ok(()) => {}
                 Err(
                     fault @ Fault {
-                        predicate: Reason::SIZE, ..
+                        reason: Reason::SIZE, ..
                     },
                 ) if fault.place == place => {
                     if pending.0.is_none() {
                         let error = with_number(account, fault, &value.number)?;
                         let error = located(account, causes, &entry.leaf, error.into());
-                        if error.fault.predicate != Reason::SIZE {
+                        if error.fault.reason != Reason::SIZE {
                             return Err(error);
                         }
                         pending.0 = Some(*error.fault);
@@ -1433,11 +1437,11 @@ fn settings(
             return Err(account.fault(FaultKind::Unsupported, field(row.mass), Reason::SETTING).into());
         }
     }
-    let profile = &causes.standing;
+    let profile = &causes.standing_rules;
     for (name, size, supported) in [
-        ("standing.rungs", profile.rungs.len(), 2..=usize::MAX),
-        ("standing.depth_masses", profile.depth_masses.len(), 4..=4),
-        ("standing.hop_shape", profile.hop_shape.len(), 4..=4),
+        ("standing_rules.rungs", profile.rungs.len(), 2..=usize::MAX),
+        ("standing_rules.depth_masses", profile.depth_masses.len(), 4..=4),
+        ("standing_rules.hop_shape", profile.hop_shape.len(), 4..=4),
     ] {
         account.visit()?;
         if !supported.contains(&size) {
@@ -1466,7 +1470,7 @@ fn settings(
     let between = profile.rungs.len().saturating_sub(2);
     for (index, rung) in profile.rungs.iter().enumerate().skip(1).take(between) {
         account.visit()?;
-        let place = at(field("standing.rungs"), index);
+        let place = at(field("standing_rules.rungs"), index);
         if !supported_power(account, place, &rung.number)? {
             account.row::<Witness>()?;
             let shown = Shown::One(Operand::Number(account.keep(&rung.number)?));
@@ -1587,7 +1591,7 @@ fn read_support<'a>(
 }
 
 fn with_number(account: &mut Account, mut fault: Fault, number: &Fraction) -> Result<Fault, Fault> {
-    if matches!(fault.predicate, Reason::SIZE | Reason::SPELLING) {
+    if matches!(fault.reason, Reason::SIZE | Reason::SPELLING) {
         account.row::<Witness>()?;
         fault.witness = Some(Box::new(Witness {
             within: None,
@@ -1643,7 +1647,7 @@ impl Check {
         let readable = match spelling(account, rung, &row.rung, Magnitude::Ratio) {
             Ok(()) => true,
             Err(Fault {
-                predicate: Reason::SIZE, ..
+                reason: Reason::SIZE, ..
             }) => false,
             Err(fault) => return Err(with_number(account, fault, &row.rung.number)?.into()),
         };
@@ -1689,9 +1693,9 @@ impl Check {
     // the end that the certificate tests. Both are paid before the finding that shows the selection, so only a surplus
     // row can still stop behind it (´tab:pnfirst:findings´).
     fn attempts(&mut self, causes: &Causes, recorded: &Record, width: Option<&Number>) -> Checked<(Value, Fraction)> {
-        let rungs = &causes.standing.rungs;
+        let rungs = &causes.standing_rules.rungs;
         let Some((zero, strengths)) = rungs.split_last() else {
-            return Err(mistake(&self.account, field("standing.rungs")));
+            return Err(mistake(&self.account, field("standing_rules.rungs")));
         };
         let positive = strengths.len();
         let rows = &recorded.attempts;
@@ -1725,7 +1729,7 @@ impl Check {
                     cache
                 } else {
                     let wall = number(account, field("present.wall"), &causes.present.wall)?;
-                    let depth = causes.standing.depth_masses.len();
+                    let depth = causes.standing_rules.depth_masses.len();
                     gains.insert(fence::Gains::new(account, depth, width, wall)?)
                 };
                 self.fence(cache, &strength, row, (&lower, &upper), position)?
@@ -1750,7 +1754,7 @@ impl Check {
             }
             return Ok((selected, q));
         }
-        Err(mistake(&self.account, field("standing.rungs")))
+        Err(mistake(&self.account, field("standing_rules.rungs")))
     }
 
     // Width is zero and the declared gain cap is finite. Thus zero is an independent identity for mC, even when the
@@ -1847,8 +1851,8 @@ impl Check {
                 emission: &source.emission.number,
             });
             hulls.push(Pair {
-                lower: a.keep(&hull.least.number)?,
-                upper: a.keep(&hull.greatest.number)?,
+                lower: a.keep(&hull.lower.number)?,
+                upper: a.keep(&hull.upper.number)?,
             });
             images.push(Pair {
                 lower: a.keep(&row.range().lower)?,
@@ -1872,8 +1876,8 @@ impl Check {
                 points.push(a.keep(&value.number)?);
             }
         }
-        let mut hops = keep_list(a, causes.standing.depth_masses.len())?;
-        for mass in &causes.standing.depth_masses {
+        let mut hops = keep_list(a, causes.standing_rules.depth_masses.len())?;
+        for mass in &causes.standing_rules.depth_masses {
             a.visit()?;
             hops.push(a.keep(&mass.number)?);
         }
@@ -1929,11 +1933,11 @@ impl Check {
     }
 
     // A stop while paying for the Barrier preserves the listed test (´conv:pnfirst:witness´).
-    fn barrier(&mut self, place: Place, state: FindingState, predicate: Reason) -> Checked<Conclusion> {
+    fn barrier(&mut self, place: Place, state: FindingState, reason: Reason) -> Checked<Conclusion> {
         let evidence = self.copy_last(place)?;
-        self.finding(place, state, Some(predicate));
+        self.finding(place, state, Some(reason));
         Ok(Conclusion::Undelivered {
-            barrier: Barrier { predicate, evidence },
+            barrier: Barrier { reason, evidence },
         })
     }
 
@@ -1973,12 +1977,12 @@ impl Check {
             match self.select(&question)? {
                 Search::Ended(proof) => {
                     // An empty interval ends with its test of indices, an open split with one of gain.
-                    let (place, state, predicate) = match proof {
+                    let (place, state, reason) = match proof {
                         Comparison::Tested(_) => (field(NEXT), FindingState::Contradicted, Reason::GRID),
                         _ => (field("present.wall"), FindingState::Unresolved, Reason::SELECTION),
                     };
                     self.retain(proof);
-                    return self.barrier(place, state, predicate);
+                    return self.barrier(place, state, reason);
                 }
                 Search::Chosen((winner, cuts)) => {
                     for cut in cuts.lower.into_iter().chain(cuts.upper) {
@@ -2056,7 +2060,7 @@ impl Check {
                     quantity: Quantity::Ratio,
                     boundary: account.keep(next)?,
                     vintage: account.keep(next)?,
-                    gain: account.keep(&causes.standing.gain)?,
+                    gain: account.keep(&causes.standing_rules.gain)?,
                     bleed: Fraction(bleed.into()),
                     target,
                 };

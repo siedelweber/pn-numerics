@@ -193,7 +193,7 @@ fn gates(id: &str, data: &Numbers, a: &Assessment, b: &Admission, findings: &mut
 /// What stands in the way of a price repeats the last comparison.
 pub(super) fn barrier(id: &str) -> Barrier {
     Barrier {
-        predicate: Reason::expected(registrations::named(id).word),
+        reason: Reason::expected(registrations::named(id).word),
         evidence: evidence(id).pop().expect("a comparison"),
     }
 }
@@ -363,13 +363,13 @@ pub(super) fn undecided(id: &str) -> Barrier {
         "FloorInverse" => failed("3/37", 6_704_485_344, LessEqual, "31/20"),
         _ => contact(id, Operation::Evaluate),
     };
-    let predicate = match registrations::named(id).word {
+    let reason = match registrations::named(id).word {
         // Check decides Sharp, so that row names no reason.
         "" => "branch",
         word => word,
     };
     Barrier {
-        predicate: Reason::expected(predicate),
+        reason: Reason::expected(reason),
         evidence,
     }
 }

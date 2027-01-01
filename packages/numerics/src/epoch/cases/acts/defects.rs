@@ -77,7 +77,7 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     if !copy {
         let f = fault.unwrap();
         assert_eq!(
-            (f.kind, f.predicate.code(), f.origin, f.operation),
+            (f.kind, f.reason.code(), f.origin, f.operation),
             (kind, why, Origin::Input, Evaluate)
         );
         let made = answer(&f.place, f.witness.as_deref());
@@ -111,11 +111,11 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     assert_eq!(last.evidence, passed);
     assert!(answers.contains(&found), "{found:?} versus {answers:?}");
     if unknown {
-        let Err(Conclusion::NotEstablished(f)) = end else {
+        let Err(Conclusion::NotEstablished { fault: f }) = end else {
             panic!("{end:?}")
         };
         assert_eq!(
-            (f.kind, f.predicate.code(), f.origin, f.place, f.witness),
+            (f.kind, f.reason.code(), f.origin, f.place, f.witness),
             (kind, why, Origin::Input, last.place, None)
         );
     } else {
@@ -218,22 +218,22 @@ type Gap = (
 fn gaps() -> [Gap; 12] {
     let none = || (None, Row);
     let number = |x| (None, One(Operand::Number(fraction(x))));
-    let (reference, enthusiasm) = ("standing.families[Reference]", "standing.coordinates[Reference,enthusiasm]");
+    let (reference, enthusiasm) = ("standing_rules.families[Reference]", "standing_rules.coordinates[Reference,enthusiasm]");
     [
-        ("Neither", |p| { small(p); p.families.clear(); }, "standing.families[Registration]", None, "missing", none()),
+        ("Neither", |p| { small(p); p.families.clear(); }, "standing_rules.families[Registration]", None, "missing", none()),
         ("ByClips", |p| { small(p); p.families.push(name("Leave")); }, reference, None, "missing", none()),
         ("ByMass", |p| { let bid = p.masses.remove(11); small(p); p.masses.push(bid); }, reference, None, "missing", none()),
         ("ByCoordinate", |p| { let bid = p.coordinates.remove(18); small(p); p.coordinates.push(bid); }, reference, None, "missing", none()),
-        ("MassGap", |p| { p.families.reverse(); p.masses.remove(4); p.masses.remove(2); }, "standing.masses[Reference]", None, "setting", none()),
-        ("WrongMass", |p| p.masses[12].value = q("1/2"), "standing.masses", Some(12), "setting", number("1/2")),
-        ("NarrowClip low", |p| p.coordinates[13].lower = q("0"), "standing.coordinates.lower", Some(13), "setting", number("0")),
+        ("MassGap", |p| { p.families.reverse(); p.masses.remove(4); p.masses.remove(2); }, "standing_rules.masses[Reference]", None, "setting", none()),
+        ("WrongMass", |p| p.masses[12].value = q("1/2"), "standing_rules.masses", Some(12), "setting", number("1/2")),
+        ("NarrowClip low", |p| p.coordinates[13].lower = q("0"), "standing_rules.coordinates.lower", Some(13), "setting", number("0")),
         ("NarrowClip high", |p| { publish_first(p); p.coordinates[5].upper = q("1/2"); },
-            "standing.coordinates.upper", Some(5), "setting", number("1/2")),
+            "standing_rules.coordinates.upper", Some(5), "setting", number("1/2")),
         ("NoNames", |p| drop(p.coordinates.drain(2..4)), enthusiasm, None, "missing", none()),
         ("NoNames later", |p| { p.coordinates.drain(2..4); p.families.remove(16); p.masses.remove(16); }, enthusiasm, None, "missing", none()),
         ("ForeignName", |p| { publish_first(p); p.coordinates[5].name = name("relevance"); },
-            "standing.coordinates", Some(5), "extra", coord("Invitation", "relevance")),
-        ("Later", |p| { p.families.truncate(17); p.coordinates.truncate(21); }, "standing.families[Accept]", None, "missing", none()),
+            "standing_rules.coordinates", Some(5), "extra", coord("Invitation", "relevance")),
+        ("Later", |p| { p.families.truncate(17); p.coordinates.truncate(21); }, "standing_rules.families[Accept]", None, "missing", none()),
     ]
 }
 fn publish_first(p: &mut StandingRules) {
@@ -250,17 +250,17 @@ fn publish_first(p: &mut StandingRules) {
 fn act_declarations() {
     let mut runs = Runs::default();
     let fails = |mut c: Causes, edit: &dyn Fn(&mut StandingRules), field: &str, row, why: &str, proof: Proof| {
-        edit(&mut c.standing);
+        edit(&mut c.standing_rules);
         stop(&c, &record(&c), why, &[(field.to_owned(), row, proof)]);
     };
     runs.row("All", || {
         let mut c = empty();
-        let p = &mut c.standing;
+        let p = &mut c.standing_rules;
         p.families.reverse();
         p.masses.reverse();
         p.coordinates.reverse();
         good(&c);
-        let p = &mut c.standing;
+        let p = &mut c.standing_rules;
         for mass in &mut p.masses {
             mass.domain = key(5, std::str::from_utf8(&mass.family.bytes).unwrap());
         }
@@ -280,14 +280,14 @@ fn act_declarations() {
     }
     for old in [false, true] {
         runs.row(&format!("ByAct {old}"), || {
-            let field = "standing.families[Reference]";
+            let field = "standing_rules.families[Reference]";
             fails(either(old, now()), &small, field, None, "missing", (None, Row));
         });
     }
     runs.row("MassGap late", || {
         let mut c = now();
         c.entering.current[2].mandatory[0].value.number = fraction("2");
-        c.standing.masses.remove(4);
+        c.standing_rules.masses.remove(4);
         refuse(
             &c,
             false,
@@ -300,12 +300,16 @@ fn act_declarations() {
     for (i, &(f, _, names, _)) in FAMILIES.iter().enumerate().skip(2) {
         runs.row(&format!("Last {f}"), || {
             let lacks = |edit: &dyn Fn(&mut StandingRules), field: &str, why| fails(empty(), edit, field, None, why, (None, Row));
-            let clips = format!("standing.families[{f}]");
+            let clips = format!("standing_rules.families[{f}]");
             lacks(&|p| drop(p.families.remove(i)), &clips, "missing");
-            lacks(&|p| drop(p.masses.remove(i)), &format!("standing.masses[{f}]"), "setting");
+            lacks(
+                &|p| drop(p.masses.remove(i)),
+                &format!("standing_rules.masses[{f}]"),
+                "setting",
+            );
             for n in names.split_whitespace() {
                 let edit = |p: &mut StandingRules| p.coordinates.retain(|x| x.family != name(f) || x.name != name(n));
-                lacks(&edit, &format!("standing.coordinates[{f},{n}]"), "missing");
+                lacks(&edit, &format!("standing_rules.coordinates[{f},{n}]"), "missing");
             }
         });
     }
@@ -462,8 +466,8 @@ fn act_binding() {
         runs.row(&format!("{id} {old}"), || {
             let mut c = if id == "OldFirst" { two_lists() } else { either(old, now()) };
             if id == "ContextGap" {
-                c.standing.families.remove(16);
-                c.standing.masses.remove(16);
+                c.standing_rules.families.remove(16);
+                c.standing_rules.masses.remove(16);
             }
             if id == "NamesMoved" {
                 ca(&mut c, old, 2).mandatory[0].value.number = fraction("1/4");
@@ -490,7 +494,7 @@ fn act_node_changes() {
     let mut runs = Runs::default();
     let about = |i: usize, target: Option<&str>, end: Option<&str>| {
         let mut c = subject(1);
-        small(&mut c.standing);
+        small(&mut c.standing_rules);
         let a = &mut c.entering.current[i];
         a.target = target.map_or_else(|| a.target.clone(), node);
         a.incidence[0].endpoint = end.map_or_else(|| a.incidence[0].endpoint.clone(), node);

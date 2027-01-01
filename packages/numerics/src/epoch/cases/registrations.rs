@@ -462,7 +462,7 @@ pub(super) const ROWS: &[Row] = &[
     // S4 · u′ = {1/(10^1232+1)}
     Row::new("S12", "as S4", "Size N", "controller.next_numeraire", &[None], "–", "size"),
     // R · coordinates + Registration polarity; thresholds + zz ≥
-    Row::new("C12", "U3", "U3", "standing.thresholds", &[Some(3)], "zz", "name"),
+    Row::new("C12", "U3", "U3", "standing_rules.thresholds", &[Some(3)], "zz", "name"),
     // R · coordinates + Registration polarity; present relation = <
     Row::new("C13", "U3", "U3", "present.representation", &[None], "<", "relation"),
     // R · F - A; anchors - B
@@ -474,7 +474,7 @@ pub(super) const ROWS: &[Row] = &[
     // R · anchor B.profile = PA
     Row::new("D47", "C4", "C4", "frame.anchors", &[Some(1)], "b", "anchor"),
     // R · masses - Registration
-    Row::new("D48", "U4", "U4", "standing.masses[Registration]", &[None], "–", "setting"),
+    Row::new("D48", "U4", "U4", "standing_rules.masses[Registration]", &[None], "–", "setting"),
     // R · b.completion = Incomplete[(1,Binary)]
     Row::new("U11", "M2", "M2", "entering.current.completion", &[Some(1)], "(1,Binary)", "kind"),
     // R · b.completion = Incomplete[(9,Binary)]
@@ -559,7 +559,7 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
         "missing or extra" => "missing",
         only => only,
     };
-    assert_eq!(word, expected, "{id} predicate");
+    assert_eq!(word, expected, "{id} reason");
     row.accepts(place);
     assert_eq!(part, row.part());
     if row.operand == "–" {
@@ -617,7 +617,7 @@ fn fault(row: &Row, f: &Fault, r: &Receipt) {
         FaultKind::Unsupported
     };
     assert_eq!(f.kind, kind);
-    problem(row, row.id, row.part(), f.place, f.predicate.code(), f.witness.as_deref());
+    problem(row, row.id, row.part(), f.place, f.reason.code(), f.witness.as_deref());
 }
 
 fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
@@ -632,13 +632,13 @@ fn refusal(row: &Row, c: &Causes, j: &Judgment, r: &Receipt) {
     );
     let (last, previous) = j.findings.split_last().expect("deciding finding");
     if row.check.starts_with('U') || row.check.starts_with("Size") {
-        let Conclusion::NotEstablished(f) = &j.conclusion else {
+        let Conclusion::NotEstablished { fault: f } = &j.conclusion else {
             panic!("expected unresolved {j:?}")
         };
         assert_eq!(f.kind, FaultKind::Unsupported);
         repeats(row, f, r);
         assert_eq!(f.place, last.place);
-        assert_eq!(f.predicate.code(), row.word);
+        assert_eq!(f.reason.code(), row.word);
         assert_eq!(f.witness, None, "the finding shows it");
         assert_eq!(last.state, FindingState::Unresolved);
     } else {
@@ -791,7 +791,7 @@ pub(super) fn answer(id: &str, c: &Causes, assessment: Assessment) -> Evaluation
             assessment: a,
             barrier: replay::undecided(id),
         },
-        refused if refused.starts_with("rejects") => Evaluation::Rejected(a),
+        refused if refused.starts_with("rejects") => Evaluation::Rejected { assessment: a },
         _ => {
             let mut proof = record(c);
             if let Some(s) = write::fresh(id, Operation::Evaluate) {
@@ -1036,7 +1036,7 @@ const FINDINGS: &[Change<Judgment>] = &[
         let Some(Detail::Allocation { hull, .. }) = &mut j.findings[8].detail else {
             panic!("no hull of C")
         };
-        hull.greatest = assessment::q("3/2");
+        hull.upper = assessment::q("3/2");
     }),
 ];
 

@@ -474,8 +474,8 @@ fn structure(id: &str) -> (Vec<Cell>, Vec<Source>, Vec<Hull>) {
         });
         hulls.push(Hull {
             actor: actor.clone(),
-            least: q(low),
-            greatest: q(high),
+            lower: q(low),
+            upper: q(high),
         });
     }
     (expected_cells(id), sources, hulls)
@@ -894,7 +894,7 @@ pub(super) fn epoch_input(id: &str, c: &Causes) {
             assert_eq!(r.attempts, g.solution.attempts);
             assert_eq!(r.image, g.solution.image);
         }
-        Evaluation::Rejected(a) => {
+        Evaluation::Rejected { assessment: a } => {
             assert!(rejected(id));
             results(id, c, &record(c));
             view(id, c, &a);

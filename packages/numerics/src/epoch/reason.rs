@@ -154,7 +154,7 @@ reasons! {
 
     // The evidence in the record.
     RUNG: "rung" =>
-        "The record tries another strength here than `standing.rungs` has at this position, so it proves nothing.",
+        "The record tries another strength here than `standing_rules.rungs` has at this position, so it proves nothing.",
     SUPPORT: "support" =>
         "The bounds in the record do not contain what Check calculates, so the record is wrong.",
     EXACT: "exact" =>

@@ -202,8 +202,8 @@ fn comparisons<'a>(
         let order = (range(i), &row.range().lower, LessEqual, &row.range().upper, Reason::ORDER);
         let tests = row.point().map(|value| {
             [
-                (point(i), &value.number, GreaterEqual, &hull.least.number, Reason::HULL),
-                (point(i), &value.number, LessEqual, &hull.greatest.number, Reason::HULL),
+                (point(i), &value.number, GreaterEqual, &hull.lower.number, Reason::HULL),
+                (point(i), &value.number, LessEqual, &hull.upper.number, Reason::HULL),
             ]
         });
         for (place, left, relation, right, why) in std::iter::once(order).chain(tests.into_iter().flatten()) {

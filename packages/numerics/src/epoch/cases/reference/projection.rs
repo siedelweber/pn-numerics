@@ -86,9 +86,9 @@ pub(super) fn project(causes: &Causes, numeric: &mut NumericContext) -> Preparat
     let mut declaration = crate::tests::epoch::parameter_causes();
     declaration.input.numeraire = nu.clone();
     declaration.edition.numeraire = nu.clone();
-    let mut profile = causes.standing.clone();
+    let mut profile = causes.standing_rules.clone();
     super::super::depth::charter(&mut profile);
-    assert_eq!(profile, causes.standing);
+    assert_eq!(profile, causes.standing_rules);
     let mut names = vec![];
     for (name, value) in [("half", "1/2"), ("quarter", "1/4"), ("eighth", "1/8")] {
         declaration

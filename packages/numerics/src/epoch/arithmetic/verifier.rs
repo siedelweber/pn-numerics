@@ -824,7 +824,7 @@ mod tests {
             assert_eq!(receipt.usage.work - receipt.child_work, 49);
             let mut short = Account::new(Operation::Check, Limits { storage: 1, ..limits });
             let stop = activation(&input, precision, &mut short).unwrap_err();
-            assert_eq!(stop.predicate.code(), "limit");
+            assert_eq!(stop.reason.code(), "limit");
             assert_eq!(short.usage().storage, 1);
             assert!(short.usage().work > 0);
         }
@@ -881,7 +881,7 @@ mod tests {
                 goal: Goal::Width,
             };
             let fault = admit(&question, &mut account, |_, _, _, _| Ok(())).unwrap_err();
-            assert_eq!(fault.predicate.code(), "identity");
+            assert_eq!(fault.reason.code(), "identity");
             fault.child_work
         };
         let context = used(Node::Negate(0));

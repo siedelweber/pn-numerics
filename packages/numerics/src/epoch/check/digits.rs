@@ -327,7 +327,7 @@ mod tests {
                 Ok(end) => assert_eq!(Some(end.text()), expected, "{multiple} for {x}"),
                 Err(fault) => {
                     assert_eq!(expected, None, "{multiple} for {x}");
-                    assert_eq!((fault.place, fault.predicate.code()), (place, "identity"));
+                    assert_eq!((fault.place, fault.reason.code()), (place, "identity"));
                 }
             }
         }
@@ -335,6 +335,6 @@ mod tests {
         let Err(refusal) = enclose(a, powers, 4, (&one, &zero)) else {
             panic!("accepted [1,0]");
         };
-        assert_eq!((refusal.place, refusal.predicate.code()), (place, "identity"));
+        assert_eq!((refusal.place, refusal.reason.code()), (place, "identity"));
     }
 }

@@ -293,7 +293,7 @@ impl Epoch {
     }
     fn causes(&self) -> Causes {
         let mut c = base();
-        depth::charter(&mut c.standing);
+        depth::charter(&mut c.standing_rules);
         let data = self.books();
         c.entering.gross = data.people.iter().rev().map(|p| gross(p.who, p.books[0])).collect();
         c.present.capacity.number = fraction(self.capacity);
@@ -624,7 +624,7 @@ impl Epoch {
         let causes = self.causes();
         let reply = evaluate::run(&causes, AMPLE);
         verdict::receipt(&causes, &reply.receipt, Evaluate);
-        let (Evaluation::Delivered { assessment, .. } | Evaluation::Rejected(assessment)) = &reply.result else {
+        let (Evaluation::Delivered { assessment, .. } | Evaluation::Rejected { assessment }) = &reply.result else {
             panic!("{:?}", reply.result)
         };
         let AfterSolvency::Judged(found) = &assessment.admission else {
@@ -663,7 +663,9 @@ impl Epoch {
         proof.attempts[0].support = write::range(&f.lower.0, &f.upper.0);
         proof.image = image;
         let want = if matches!(self.id, "TrueEquality" | "MiddleFails" | "LastFails") {
-            Evaluation::Rejected(Box::new(expected))
+            Evaluation::Rejected {
+                assessment: Box::new(expected),
+            }
         } else {
             Evaluation::Delivered {
                 assessment: Box::new(expected),
@@ -730,20 +732,20 @@ fn old_request() {
             let second = find("Second").unwrap();
             let mut c = second.causes();
             if middle.is_empty() {
-                let profile = &mut c.standing;
+                let profile = &mut c.standing_rules;
                 profile.depth.number = fraction("1");
                 profile.depth_masses = vec![q("1")];
                 profile.hop_shape = vec![q("1")];
             } else {
-                c.standing.rungs.insert(1, q(middle));
+                c.standing_rules.rungs.insert(1, q(middle));
             }
             let mut r = record(&c);
             sound::range(&mut r, "3", "4");
             r.image = second.image(second.claims);
             let equal = assessment::test(None, q("1"), Relation::Less, q("1"), false);
             let (field, row, reason, shown) = match middle {
-                "" => ("standing.depth_masses", None, "setting", Shown::One(Operand::Length(1))),
-                _ => ("standing.rungs", Some(1), "order", Shown::Compared(vec![equal])),
+                "" => ("standing_rules.depth_masses", None, "setting", Shown::One(Operand::Length(1))),
+                _ => ("standing_rules.rungs", Some(1), "order", Shown::Compared(vec![equal])),
             };
             refused(&c, &r, (replay::place(field, row), reason, shown));
         });

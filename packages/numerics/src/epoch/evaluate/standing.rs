@@ -58,8 +58,8 @@ pub(in crate::epoch) fn reach(a: &mut Account, hops: usize, sources: &[Source], 
         let (least, greatest) = include(a, pair, (&source.rate, &source.rate))?;
         hulls.push(Hull {
             actor: a.keep(&source.actor)?,
-            least: a.keep(least)?,
-            greatest: a.keep(greatest)?,
+            lower: a.keep(least)?,
+            upper: a.keep(greatest)?,
         });
     }
     Ok(hulls)
@@ -81,8 +81,8 @@ pub(super) fn width(a: &mut Account, hulls: &[Hull]) -> Result<Option<Number>, F
     let mut widest = None;
     for hull in hulls {
         a.visit()?;
-        let low = producer::read(loc, &hull.least.number, a)?;
-        let high = producer::read(loc, &hull.greatest.number, a)?;
+        let low = producer::read(loc, &hull.lower.number, a)?;
+        let high = producer::read(loc, &hull.upper.number, a)?;
         if producer::order(loc, &low, &high, a)?.is_lt() {
             let span = producer::difference(loc, &high, &low, a)?;
             let wider = match &widest {
@@ -168,7 +168,7 @@ pub(super) fn solve(a: &mut Account, subject: &Subject<'_>, frozen: Frozen, ledg
         lower: literal(a, loc, "0")?.into_fraction(),
         upper: literal(a, loc, "0")?.into_fraction(),
     };
-    let first = &subject.causes.standing.rungs[0];
+    let first = &subject.causes.standing_rules.rungs[0];
     let mut attempts = rows::<Attempt>(a, 1)?;
     attempts.push(attempt(a, first, ends)?);
     let rung = a.keep(first)?;
@@ -194,7 +194,7 @@ fn anchored(
     w: Number,
 ) -> Result<Solution, Fault> {
     let now = &s.causes.frame.current;
-    let rungs = &s.causes.standing.rungs;
+    let rungs = &s.causes.standing_rules.rungs;
     let prefix = fence(a, s.depth(), &w, &s.wall, rungs)?;
     let Some((pair, verdict)) = prefix.last() else {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
@@ -215,8 +215,8 @@ fn anchored(
             emission: &source.emission.number,
         });
         bounds.push(Pair {
-            lower: a.keep(&hull.least.number)?,
-            upper: a.keep(&hull.greatest.number)?,
+            lower: a.keep(&hull.lower.number)?,
+            upper: a.keep(&hull.upper.number)?,
         });
     }
     let mut cells = rows::<&Cell>(a, frozen.cells.len())?;
@@ -226,7 +226,7 @@ fn anchored(
     }
     // The accepted masses in their order, one for each hop (´alg:pnwidth:map-four´).
     let mut hops = rows::<Fraction>(a, s.depth())?;
-    for mass in &s.causes.standing.depth_masses {
+    for mass in &s.causes.standing_rules.depth_masses {
         a.visit()?;
         hops.push(a.keep(&mass.number)?);
     }
@@ -296,7 +296,7 @@ pub(super) fn image(a: &mut Account, subject: &Subject<'_>, hulls: &[Hull]) -> R
     for (hull, (i, _)) in hulls.iter().zip(subject.maps.funding.rows()) {
         a.visit()?;
         let location = at(place(Input, FUNDS), *i);
-        let rate = producer::read(location, &hull.least.number, a)?;
+        let rate = producer::read(location, &hull.lower.number, a)?;
         let amount = calculate(a, "multiply", "full", None, |a| {
             producer::product(location, &subject.u, &rate, a)
         })?;
@@ -304,7 +304,7 @@ pub(super) fn image(a: &mut Account, subject: &Subject<'_>, hulls: &[Hull]) -> R
         let full = current(a, subject, &subject.quantities.amount, &amount)?;
         standing.push(Standing {
             actor: a.keep(&hull.actor)?,
-            reduced: exact(a, &hull.least)?,
+            reduced: exact(a, &hull.lower)?,
             full: Support::Exact(Box::new(full)),
         });
     }
@@ -426,9 +426,9 @@ mod tests {
         }
         s.u = Number::paid(&power(4095), &mut a)?;
         let stop = recovered(&mut a, &s, &actors, &ranges("1", "2")).unwrap_err();
-        assert_eq!((stop.place, stop.predicate.code()), (at(place(Input, FUNDS), 0), "size"));
+        assert_eq!((stop.place, stop.reason.code()), (at(place(Input, FUNDS), 0), "size"));
         let product = Shown::Calculation {
-            operation: "multiply",
+            step: "multiply",
             column: Some("full"),
             term: None,
         };
@@ -441,7 +441,7 @@ mod tests {
         a.phase(Phase::Verification);
         compare_rows(&mut a, &original, original.iter())?;
         let fault = compare_rows(&mut a, &sent, original.iter()).unwrap_err();
-        assert_eq!((fault.place, fault.predicate.code()), (ANCHOR, "identity"));
+        assert_eq!((fault.place, fault.reason.code()), (ANCHOR, "identity"));
         Ok(())
     }
 }

@@ -203,7 +203,7 @@ pub(super) fn receipt(c: &Causes, r: &Receipt, op: Operation) {
     let subject = r.subject.as_ref().expect("after full import");
     assert_eq!(subject.interpretation, c.frame.interpretation);
     assert_eq!(subject.current, c.frame.current);
-    assert_eq!(subject.standing_rules, c.standing.identity);
+    assert_eq!(subject.standing_rules, c.standing_rules.identity);
 }
 
 fn fault(e: Expect, f: &Fault, r: &Receipt) {
@@ -217,8 +217,8 @@ fn fault(e: Expect, f: &Fault, r: &Receipt) {
             FaultKind::Unsupported
         }
     );
-    location(e, f.place, f.predicate.code());
-    if e.field.starts_with("standing.masses[") && e.reason == "setting" {
+    location(e, f.place, f.reason.code());
+    if e.field.starts_with("standing_rules.masses[") && e.reason == "setting" {
         assert_eq!(f.witness, None, "{e:?}");
     }
     if e.part == Delivery {
@@ -257,7 +257,7 @@ fn diagnostics_at_stop(e: Expect, f: &Fault, diagnostics: &[Finding]) {
         } else {
             assert_eq!(d.part, e.part);
             assert_eq!(d.place, f.place);
-            assert_eq!(d.reason, Some(f.predicate));
+            assert_eq!(d.reason, Some(f.reason));
             let state = match e.class {
                 Class::Unsupported => FindingState::Unresolved,
                 Class::Malformed => request_state(e.reason),
@@ -303,7 +303,7 @@ pub(super) fn verify_eval(c: &Causes, e: Expect, answer: &Reply<Evaluation>) {
             compare_delivery(c, &assessment.ledger, schedule);
             verify_assessment(c, assessment, true);
         }
-        (Evaluation::Rejected(assessment), Class::Policy) => verify_assessment(c, assessment, false),
+        (Evaluation::Rejected { assessment }, Class::Policy) => verify_assessment(c, assessment, false),
         (Evaluation::Undelivered { assessment, barrier: b }, Class::Impossible) => {
             verify_assessment(c, assessment, true);
             barrier(c, e, b);
@@ -317,7 +317,7 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
     let judgment = &answer.result;
     // Opening precedes import. Refusals through binding reach Association (´alg:pnfirst:finish´).
     assert_eq!(judgment.reached, e.part, "{e:?}, {:?}", judgment.conclusion);
-    if !matches!(judgment.conclusion, Conclusion::NotEstablished(_)) {
+    if !matches!(judgment.conclusion, Conclusion::NotEstablished { .. }) {
         assert_eq!(answer.receipt.origin, None);
     }
     match (&judgment.conclusion, e.class) {
@@ -335,13 +335,13 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
         }
         (Conclusion::Undelivered { barrier: b }, Class::Impossible) => {
             barrier(c, e, b);
-            location(e, judgment.findings.last().unwrap().place, b.predicate.code());
+            location(e, judgment.findings.last().unwrap().place, b.reason.code());
         }
-        (Conclusion::NotEstablished(f), Class::Unsupported) => {
+        (Conclusion::NotEstablished { fault: f }, Class::Unsupported) => {
             fault(e, f, &answer.receipt);
             let deciding = judgment.findings.last().unwrap();
             assert_eq!(deciding.place, f.place);
-            if e.field.starts_with("standing.masses[") && e.reason == "setting" {
+            if e.field.starts_with("standing_rules.masses[") && e.reason == "setting" {
                 assert_eq!(deciding.detail, None);
             }
         }
@@ -759,7 +759,7 @@ pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
 }
 
 fn barrier(c: &Causes, e: Expect, b: &Barrier) {
-    assert_eq!(b.predicate.code(), e.reason);
+    assert_eq!(b.reason.code(), e.reason);
     assert_eq!(Some(&b.evidence), delivery(c, false).last());
 }
 

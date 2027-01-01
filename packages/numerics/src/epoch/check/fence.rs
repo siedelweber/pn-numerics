@@ -284,10 +284,7 @@ mod tests {
             let before = check.account.usage().work;
             let answer = check.fence(&mut gains, strength, &record.attempts[0], (&zero, &four), 0);
             let fault = answer.err().unwrap().fault;
-            assert_eq!(
-                (fault.predicate.code(), fault.place),
-                ("precision", epoch("Epoch.expression"))
-            );
+            assert_eq!((fault.reason.code(), fault.place), ("precision", epoch("Epoch.expression")));
             check.account.usage().work - before
         };
         let (first, next) = (ask(&full), ask(&part));
@@ -325,6 +322,6 @@ mod tests {
         let Err(refusal) = outward(account, fence(), &end, &between, false) else {
             panic!("a gap of 1/4 passed for a step of 1/3");
         };
-        assert_eq!(refusal.fault.predicate.code(), "identity");
+        assert_eq!(refusal.fault.reason.code(), "identity");
     }
 }

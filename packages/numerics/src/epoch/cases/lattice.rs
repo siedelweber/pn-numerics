@@ -141,7 +141,7 @@ fn refusal(rows: &[Row]) {
     let e = expect(field, None, why);
     let reply = check::run(&c, &r, AMPLE);
     verify_check(&c, &r, e, &reply);
-    if let Conclusion::NotEstablished(fault) = reply.result.conclusion {
+    if let Conclusion::NotEstablished { fault } = reply.result.conclusion {
         assert_eq!((fault.origin, fault.witness), (origin, None));
     }
     let last = reply.result.findings.last().expect("the refusal");

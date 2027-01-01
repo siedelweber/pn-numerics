@@ -114,12 +114,21 @@ pub(super) fn calculate<T>(
     calculate: impl FnOnce(&mut Account) -> Result<T, Fault>,
 ) -> Result<T, Fault> {
     calculate(a).or_else(|fault| {
-        if !matches!(fault.predicate, Reason::SIZE | Reason::TEXT_LENGTH | Reason::NONZERO_DIVISOR) {
+        if !matches!(fault.reason, Reason::SIZE | Reason::TEXT_LENGTH | Reason::NONZERO_DIVISOR) {
             return Err(fault);
         }
-        let column = (fault.predicate == Reason::SIZE).then_some(column);
+        let column = (fault.reason == Reason::SIZE).then_some(column);
         let term = actor.filter(|_| column.is_some()).map(|k| a.keep(k)).transpose()?;
-        Err(show(a, fault, None, Shown::Calculation { operation, column, term })?)
+        Err(show(
+            a,
+            fault,
+            None,
+            Shown::Calculation {
+                step: operation,
+                column,
+                term,
+            },
+        )?)
     })
 }
 
@@ -143,7 +152,7 @@ pub(super) fn value_failure(
     quantity: &Quantity,
     date: &Key,
 ) -> Result<Fault, Fault> {
-    let shown = match fault.predicate {
+    let shown = match fault.reason {
         Reason::SPELLING => Shown::One(Operand::Number(a.keep(&value.number)?)),
         Reason::QUANTITY => {
             let left = Operand::Quantity(a.keep(quantity)?);
@@ -159,7 +168,7 @@ pub(super) fn value_failure(
             return Ok(fault);
         }
         Reason::USE | Reason::VINTAGE => {
-            let key = if fault.predicate == Reason::USE {
+            let key = if fault.reason == Reason::USE {
                 &value.boundary
             } else {
                 &value.vintage

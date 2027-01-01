@@ -255,7 +255,12 @@ pub(super) fn compare(id: &str, place: Place, w: &Witness) -> bool {
 
 pub(super) fn calculation(id: &str, shown: &Shown) {
     if id == "S2" {
-        let Shown::Calculation { operation, column, term } = shown else {
+        let Shown::Calculation {
+            step: operation,
+            column,
+            term,
+        } = shown
+        else {
             panic!("{id} {shown:?}")
         };
         assert_eq!(*operation, "add");
@@ -275,7 +280,7 @@ pub(super) fn calculation(id: &str, shown: &Shown) {
     assert_eq!(
         *shown,
         Shown::Calculation {
-            operation,
+            step: operation,
             column: Some(column),
             term: None
         },

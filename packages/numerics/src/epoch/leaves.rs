@@ -271,7 +271,7 @@ leaves! {
                 relation: next_representation_relation,
             },
         },
-        standing: StandingRules {
+        standing_rules: StandingRules {
             identity, self_base, activation, gain, cap_lemma, depth, margin, families, coordinates, weights, masses, parameters,
             depth_masses, hop_shape, rungs, thresholds,
         },
@@ -311,13 +311,13 @@ leaves! {
         NextMetric "controller.next_representation" => Metric(next_representation_metric);
         NextLimit "controller.next_representation.limit" => Value(next_representation_limit);
         NextRelation "controller.next_representation" => Relation(next_representation_relation);
-        Identity "standing.identity" => Key(identity);
-        SelfBase "standing.self_base" => Value(self_base);
-        Activation "standing.activation" => Key(activation);
-        Gain "standing.gain" => Key(gain);
-        Lemma "standing.cap_lemma" => Key(cap_lemma);
-        Depth "standing.depth" => Value(depth);
-        Margin "standing.margin" => Value(margin);
+        Identity "standing_rules.identity" => Key(identity);
+        SelfBase "standing_rules.self_base" => Value(self_base);
+        Activation "standing_rules.activation" => Key(activation);
+        Gain "standing_rules.gain" => Key(gain);
+        Lemma "standing_rules.cap_lemma" => Key(cap_lemma);
+        Depth "standing_rules.depth" => Value(depth);
+        Margin "standing_rules.margin" => Value(margin);
     }
     if present.representation: Grid as (Grid { origin, quantum, selection, tie }) {
         RepresentationOrigin "present.representation.delivery.origin" => Value(origin);
@@ -387,40 +387,40 @@ leaves! {
         RuleName "controller.rules" => Key(name);
         RuleRelation "controller.rules" => Relation(relation);
     }
-    for standing.families: Key as (family) {
-        Family "standing.families" => Key(family);
+    for standing_rules.families: Key as (family) {
+        Family "standing_rules.families" => Key(family);
     }
-    for standing.coordinates: Coordinate as (Coordinate { family, name, lower, upper }) {
-        CoordinateFamily "standing.coordinates" => Key(family);
-        CoordinateName "standing.coordinates" => Key(name);
-        Lower "standing.coordinates.lower" => Value(lower);
-        Upper "standing.coordinates.upper" => Value(upper);
+    for standing_rules.coordinates: Coordinate as (Coordinate { family, name, lower, upper }) {
+        CoordinateFamily "standing_rules.coordinates" => Key(family);
+        CoordinateName "standing_rules.coordinates" => Key(name);
+        Lower "standing_rules.coordinates.lower" => Value(lower);
+        Upper "standing_rules.coordinates.upper" => Value(upper);
     }
-    for standing.weights: Named as (Named { name, value }) {
-        WeightName "standing.weights" => Key(name);
-        Weight "standing.weights" => Value(value);
+    for standing_rules.weights: Named as (Named { name, value }) {
+        WeightName "standing_rules.weights" => Key(name);
+        Weight "standing_rules.weights" => Value(value);
     }
-    for standing.masses: Mass as (Mass { family, domain, value }) {
-        MassFamily "standing.masses" => Key(family);
-        MassDomain "standing.masses" => Key(domain);
-        MassValue "standing.masses" => Value(value);
+    for standing_rules.masses: Mass as (Mass { family, domain, value }) {
+        MassFamily "standing_rules.masses" => Key(family);
+        MassDomain "standing_rules.masses" => Key(domain);
+        MassValue "standing_rules.masses" => Value(value);
     }
-    for standing.parameters: Named as (Named { name, value }) {
-        ParameterName "standing.parameters" => Key(name);
-        Parameter "standing.parameters" => Value(value);
+    for standing_rules.parameters: Named as (Named { name, value }) {
+        ParameterName "standing_rules.parameters" => Key(name);
+        Parameter "standing_rules.parameters" => Value(value);
     }
-    for standing.depth_masses: Value as (mass) {
-        DepthMass "standing.depth_masses" => Value(mass);
+    for standing_rules.depth_masses: Value as (mass) {
+        DepthMass "standing_rules.depth_masses" => Value(mass);
     }
-    for standing.hop_shape: Value as (hop) {
-        Hop "standing.hop_shape" => Value(hop);
+    for standing_rules.hop_shape: Value as (hop) {
+        Hop "standing_rules.hop_shape" => Value(hop);
     }
-    for standing.rungs: Value as (rung) {
-        Rung "standing.rungs" => Value(rung);
+    for standing_rules.rungs: Value as (rung) {
+        Rung "standing_rules.rungs" => Value(rung);
     }
-    for standing.thresholds: Rule as (Rule { name, relation }) {
-        ThresholdName "standing.thresholds" => Key(name);
-        ThresholdRelation "standing.thresholds" => Relation(relation);
+    for standing_rules.thresholds: Rule as (Rule { name, relation }) {
+        ThresholdName "standing_rules.thresholds" => Key(name);
+        ThresholdRelation "standing_rules.thresholds" => Relation(relation);
     }
     inside incidence, prior_incidence: Incidence as (Incidence { role, endpoint, position }) {
         LegRole "incidence.role" => Key(role);

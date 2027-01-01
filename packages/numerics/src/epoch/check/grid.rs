@@ -254,7 +254,7 @@ mod tests {
             let Err(stop) = guarded(account, &low, &high, &offset) else {
                 panic!("accepted offset {text} in [0,1]");
             };
-            assert_eq!(stop.fault.predicate.code(), "identity", "offset {text}");
+            assert_eq!(stop.fault.reason.code(), "identity", "offset {text}");
             assert_eq!(stop.fault.place, place, "offset {text}");
         }
     }

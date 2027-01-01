@@ -160,7 +160,7 @@ fn check_name(leaf: &super::Leaf<'_>) {
 fn leaves_cover_import() {
     let mut c = empty_causes();
     populated(&mut c);
-    let p = &mut c.standing;
+    let p = &mut c.standing_rules;
     p.weights.push(p.weights[0].clone());
     p.parameters.push(p.parameters[0].clone());
     p.depth_masses.push(p.depth_masses[0].clone());
@@ -218,8 +218,8 @@ fn leaves_cover_import() {
                     assert_eq!(leaf.place.field, "controller.next_representation.limit");
                     witnessed[1] = true;
                 }
-                Field::Upper(x) if std::ptr::eq(x, &raw const c.standing.coordinates[1].upper) => {
-                    assert_eq!(leaf.copy.field, "record.causes.standing.coordinates.upper");
+                Field::Upper(x) if std::ptr::eq(x, &raw const c.standing_rules.coordinates[1].upper) => {
+                    assert_eq!(leaf.copy.field, "record.causes.standing_rules.coordinates.upper");
                     assert_eq!(leaf.copy.row, Some(1));
                     witnessed[2] = true;
                 }
@@ -252,7 +252,7 @@ fn leaves_cover_import() {
 /// ´test:unit:place-retains-position´
 #[test]
 fn place_retains_position() {
-    let location = place(Projection::Causes, "standing.rungs");
+    let location = place(Projection::Causes, "standing_rules.rungs");
     let last = u32::MAX as usize;
     assert_eq!(at(location, last).row, Some(u32::MAX));
 }
@@ -269,7 +269,7 @@ fn paired_rules_retain_their_positions() {
     copy.controller.rules.reverse();
     let mut account = Account::new(Operation::Check, AMPLE);
     let before = count(&mut account, &c).unwrap();
-    copy.standing.coordinates.clear();
+    copy.standing_rules.coordinates.clear();
     assert_eq!(count(&mut account, &copy), Ok(before - 8));
     let before_rows = account.usage().work;
     let left = rules(&mut account, (0, &c.controller.rules[0])).unwrap();

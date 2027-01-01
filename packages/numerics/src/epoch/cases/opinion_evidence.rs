@@ -60,7 +60,7 @@ fn range(left: &str, right: &str) -> Shown {
 
 fn calculation(operation: &'static str, column: &'static str) -> Shown {
     Shown::Calculation {
-        operation,
+        step: operation,
         column: Some(column),
         term: None,
     }

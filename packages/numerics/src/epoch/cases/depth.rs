@@ -27,7 +27,11 @@ fn pairs(text: &str) -> impl Iterator<Item = (Key, Value, Value)> {
 }
 
 fn hulls(text: &str) -> Vec<Hull> {
-    let hull = |(actor, least, greatest)| Hull { actor, least, greatest };
+    let hull = |(actor, least, greatest)| Hull {
+        actor,
+        lower: least,
+        upper: greatest,
+    };
     pairs(text).map(hull).collect()
 }
 
@@ -167,7 +171,7 @@ pub(super) fn charter(p: &mut StandingRules) {
 fn causes() -> Causes {
     let mut c = inputs::input("PriceCap").0;
     declared::declare(&mut c.present.representation, &declared::GRID);
-    charter(&mut c.standing);
+    charter(&mut c.standing_rules);
     c
 }
 
@@ -210,7 +214,7 @@ pub(super) fn refusal(
         last.detail = Some(Detail::Refusal(witness));
     }
     let conclusion = if state == Unresolved {
-        Conclusion::NotEstablished(fault(seen))
+        Conclusion::NotEstablished { fault: fault(seen) }
     } else {
         Conclusion::Invalid
     };
@@ -221,7 +225,7 @@ pub(super) fn refusal(
 pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut StandingRules), want: Option<(Place, &'static str, Shown)>) {
     let mut r = record(c);
     sound::range(&mut r, "0", "4");
-    change(&mut r.causes.0.standing);
+    change(&mut r.causes.0.standing_rules);
     let mut a = opened(Evaluate, SPACE, WORK);
     a.phase(Phase::Preparation);
     let answer = evaluate::request::settings(&mut a, c);
@@ -251,17 +255,17 @@ pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut StandingRules), want
 fn four_settings() {
     type Row = (&'static str, fn(&mut Causes), &'static str, Option<u32>, &'static str, Shown);
     type Copied = (&'static str, fn(&mut StandingRules), &'static str, u32, [Option<Operand>; 2]);
-    const DEPTH: &str = "standing.depth";
-    const MASSES: &str = "standing.depth_masses";
-    const SHAPE: &str = "standing.hop_shape";
-    const RUNGS: &str = "standing.rungs";
+    const DEPTH: &str = "standing_rules.depth";
+    const MASSES: &str = "standing_rules.depth_masses";
+    const SHAPE: &str = "standing_rules.hop_shape";
+    const RUNGS: &str = "standing_rules.rungs";
     fn old(c: &mut Causes) {
-        c.standing.depth.number = fraction("1");
+        c.standing_rules.depth.number = fraction("1");
     }
     fn cut(c: &mut Causes) {
         old(c);
-        c.standing.depth_masses.truncate(3);
-        c.standing.hop_shape.truncate(3);
+        c.standing_rules.depth_masses.truncate(3);
+        c.standing_rules.hop_shape.truncate(3);
     }
     let number = |x| Shown::One(Number(fraction(x)));
     let len = |n| Shown::One(Length(n));
@@ -271,43 +275,43 @@ fn four_settings() {
     later.vintage = s();
     #[rustfmt::skip]
     let table: [Row; 28] = [
-        ("EachNumberFixed", |c| c.standing.depth.number = fraction("2"), DEPTH, None, "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.depth_masses[0] = q("2"), MASSES, Some(0), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.depth_masses[1] = q("2"), MASSES, Some(1), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.depth_masses[2] = q("2"), MASSES, Some(2), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.depth_masses[3] = q("2"), MASSES, Some(3), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.hop_shape[0] = q("2"), SHAPE, Some(0), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.hop_shape[1] = q("2"), SHAPE, Some(1), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.hop_shape[2] = q("2"), SHAPE, Some(2), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.hop_shape[3] = q("2"), SHAPE, Some(3), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.rungs[0] = q("2"), RUNGS, Some(0), "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.rungs[1] = q("2"), RUNGS, Some(1), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.depth.number = fraction("2"), DEPTH, None, "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.depth_masses[0] = q("2"), MASSES, Some(0), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.depth_masses[1] = q("2"), MASSES, Some(1), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.depth_masses[2] = q("2"), MASSES, Some(2), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.depth_masses[3] = q("2"), MASSES, Some(3), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.hop_shape[0] = q("2"), SHAPE, Some(0), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.hop_shape[1] = q("2"), SHAPE, Some(1), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.hop_shape[2] = q("2"), SHAPE, Some(2), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.hop_shape[3] = q("2"), SHAPE, Some(3), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.rungs[0] = q("2"), RUNGS, Some(0), "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.rungs[1] = q("2"), RUNGS, Some(1), "setting", number("2")),
         ("EachNumberFixed", |c| c.controller.full_strength.number = fraction("2"),
             "controller.full_strength", None, "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.self_base.number = fraction("2"), "standing.self_base", None, "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing.weights[0].value.number = fraction("2"),
-            "standing.weights", Some(0), "setting", number("2")),
-        ("SameNumbersExchanged", |c| c.standing.depth_masses.swap(0, 1), MASSES, Some(0), "setting", number("1/4")),
-        ("SameNumbersExchanged", |c| c.standing.hop_shape.swap(2, 3), SHAPE, Some(2), "setting", number("1/8")),
-        ("LadderFirst", |c| { cut(c); c.standing.rungs.insert(1, q("2/3")); }, MASSES, None, "setting", len(3)),
+        ("EachNumberFixed", |c| c.standing_rules.self_base.number = fraction("2"), "standing_rules.self_base", None, "setting", number("2")),
+        ("EachNumberFixed", |c| c.standing_rules.weights[0].value.number = fraction("2"),
+            "standing_rules.weights", Some(0), "setting", number("2")),
+        ("SameNumbersExchanged", |c| c.standing_rules.depth_masses.swap(0, 1), MASSES, Some(0), "setting", number("1/4")),
+        ("SameNumbersExchanged", |c| c.standing_rules.hop_shape.swap(2, 3), SHAPE, Some(2), "setting", number("1/8")),
+        ("LadderFirst", |c| { cut(c); c.standing_rules.rungs.insert(1, q("2/3")); }, MASSES, None, "setting", len(3)),
         ("MassesBeforeShape", cut, MASSES, None, "setting", len(3)),
-        ("ShapeBeforeDepth", |c| { old(c); c.standing.hop_shape.truncate(3); }, SHAPE, None, "setting", len(3)),
+        ("ShapeBeforeDepth", |c| { old(c); c.standing_rules.hop_shape.truncate(3); }, SHAPE, None, "setting", len(3)),
         ("DepthLast", old, DEPTH, None, "setting", number("1")),
-        ("ShortLadder", |c| { old(c); c.standing.rungs.truncate(1); }, RUNGS, None, "setting", len(1)),
-        ("ShortLadder at depth 4", |c| c.standing.rungs.truncate(1), RUNGS, None, "setting", len(1)),
-        ("FifthEntry", |c| c.standing.depth_masses.push(q("0")), MASSES, None, "setting", len(5)),
-        ("FifthEntry", |c| c.standing.hop_shape.push(q("1/16")), SHAPE, None, "setting", len(5)),
-        ("OldProfile", |c| { old(c); (c.standing.depth_masses, c.standing.hop_shape) = (vec![q("1")], vec![q("1")]); },
+        ("ShortLadder", |c| { old(c); c.standing_rules.rungs.truncate(1); }, RUNGS, None, "setting", len(1)),
+        ("ShortLadder at depth 4", |c| c.standing_rules.rungs.truncate(1), RUNGS, None, "setting", len(1)),
+        ("FifthEntry", |c| c.standing_rules.depth_masses.push(q("0")), MASSES, None, "setting", len(5)),
+        ("FifthEntry", |c| c.standing_rules.hop_shape.push(q("1/16")), SHAPE, None, "setting", len(5)),
+        ("OldProfile", |c| { old(c); (c.standing_rules.depth_masses, c.standing_rules.hop_shape) = (vec![q("1")], vec![q("1")]); },
             MASSES, None, "setting", len(1)),
-        ("SpellingFirst", |c| c.standing.rungs.push(q("2/2")), RUNGS, Some(2), "spelling", number("2/2")),
-        ("DateOfTheFourth", |c| c.standing.depth_masses[3].vintage = s(), MASSES, Some(3), "vintage", dates()),
-        ("DateOfTheFourth", |c| c.standing.hop_shape[3].boundary = s(), SHAPE, Some(3), "use", dates()),
+        ("SpellingFirst", |c| c.standing_rules.rungs.push(q("2/2")), RUNGS, Some(2), "spelling", number("2/2")),
+        ("DateOfTheFourth", |c| c.standing_rules.depth_masses[3].vintage = s(), MASSES, Some(3), "vintage", dates()),
+        ("DateOfTheFourth", |c| c.standing_rules.hop_shape[3].boundary = s(), SHAPE, Some(3), "use", dates()),
     ];
     #[rustfmt::skip]
     let copies: [Copied; 3] = [
-        ("MissingInTheCopy", |p| p.depth_masses.truncate(3), "record.causes.standing.depth_masses", 3, [eighth(), None]),
-        ("ExtraInTheCopy", |p| p.depth_masses.push(q("1/8")), "record.causes.standing.depth_masses", 4, [None, eighth()]),
-        ("DateInTheCopy", |p| p.hop_shape[3].vintage = s(), "record.causes.standing.hop_shape", 3, [eighth(), Some(Given(later))]),
+        ("MissingInTheCopy", |p| p.depth_masses.truncate(3), "record.causes.standing_rules.depth_masses", 3, [eighth(), None]),
+        ("ExtraInTheCopy", |p| p.depth_masses.push(q("1/8")), "record.causes.standing_rules.depth_masses", 4, [None, eighth()]),
+        ("DateInTheCopy", |p| p.hop_shape[3].vintage = s(), "record.causes.standing_rules.hop_shape", 3, [eighth(), Some(Given(later))]),
     ];
     let mut runs = Runs::default();
     runs.row("FourAccepted", || settings(&causes(), |_| (), None));

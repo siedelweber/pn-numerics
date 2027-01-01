@@ -340,7 +340,7 @@ mod tests {
         let Err(stop) = last_cell(&mut unpaid, &now) else {
             panic!("the comparison was not paid in full");
         };
-        assert_eq!((stop.fault.predicate.code(), stop.fault.spent.storage), ("limit", calculated));
+        assert_eq!((stop.fault.reason.code(), stop.fault.spent.storage), ("limit", calculated));
         assert_eq!(unpaid.evidence, []);
 
         let mut short = opened(copied - 1 + 131_072);
@@ -348,7 +348,7 @@ mod tests {
         let Err(stop) = short.undecided() else {
             panic!("one byte short paid for a second gain");
         };
-        assert_eq!(stop.fault.predicate.code(), "limit");
+        assert_eq!(stop.fault.reason.code(), "limit");
         assert_eq!(short.evidence.len(), 1);
     }
 }

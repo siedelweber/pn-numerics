@@ -59,7 +59,7 @@ pub(super) fn example(id: &str) -> Causes {
         c.present.policy.number = fraction("2/5");
     }
     if id == "Eighth" {
-        c.standing.rungs.insert(1, q("1/8"));
+        c.standing_rules.rungs.insert(1, q("1/8"));
     }
     for letter in format!("{past}{now}").chars() {
         let n = &letter.to_string();
@@ -259,7 +259,7 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
     if let Some(f) = made {
         stands(f.place, false, field, &rows);
         assert_eq!(
-            (f.operation, f.kind, f.origin, f.predicate.code()),
+            (f.operation, f.kind, f.origin, f.reason.code()),
             (Evaluate, kind, origin, reason)
         );
         assert_eq!(f.witness.as_deref(), Some(&witness));
@@ -267,11 +267,11 @@ fn verify(id: &str, c: &Causes, r: &Record, (field, row, reason, shown): Stop) {
         assert!(copy);
     }
     if unresolved {
-        let Err(Conclusion::NotEstablished(f)) = end else {
+        let Err(Conclusion::NotEstablished { fault: f }) = end else {
             panic!("{end:?}")
         };
         assert_eq!(
-            (f.kind, f.origin, f.place, f.predicate.code(), f.witness),
+            (f.kind, f.origin, f.place, f.reason.code(), f.witness),
             (kind, origin, last.place, reason, None)
         );
     } else {
@@ -338,7 +338,7 @@ fn edit(id:&str,input:&mut Causes)->Stop{
         "SpareFunds"=>{funds.push(gross("C","0"));(F,at,"extra",other())}
         "ZeroDebit"|"DebitFirst"=>{prior_funds[1].debit.number=zero();if id=="DebitFirst"{prior_funds[1].gross.number=fraction("-1/370");}(D,row,"positive",positive("A"))}
         "LowGross"|"PersonFirst"|"BeforeSettings"=>{prior_funds[1].gross.number=zero();if id=="PersonFirst"{prior_funds[0].debit.number=zero();}
-            if id=="BeforeSettings"{input.standing.rungs[0]=q("2");}(G,row,"order",Shown::Compared(vec![test(Some(actor("A")),nil(),GreaterEqual,gross("A","3/37").amount,false)]))}
+            if id=="BeforeSettings"{input.standing_rules.rungs[0]=q("2");}(G,row,"order",Shown::Compared(vec![test(Some(actor("A")),nil(),GreaterEqual,gross("A","3/37").amount,false)]))}
         "PastKind"=>{prior_funds[1].actor=pa();("entering.prior_amounts.actor",row,"kind",One(K(pa())))}
         "PastTwice"=>{prior_funds.push(prior_funds[1].clone());(P,row,"duplicate",Shown::Positions(1,2))}
         "PastText"=>{prior_funds[1].debit.number=fraction("01");(D,row,"spelling",One(Operand::Number(fraction("01"))))}
@@ -555,7 +555,7 @@ pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> 
         }
         let ans = check::run(&c, &r, limits);
         let fault = match ans.result.conclusion {
-            Conclusion::NotEstablished(f) => Some(f),
+            Conclusion::NotEstablished { fault: f } => Some(f),
             Conclusion::Valid { .. } => None,
             x => panic!("{x:?}"),
         };
@@ -566,7 +566,7 @@ pub(super) fn spend(op: Operation, mut c: Causes, limits: Limits, bad: bool) -> 
 // The wrong edition stops a call right behind its import, so this is what the import costs.
 pub(super) fn import(op: Operation, c: Causes) -> Usage {
     let (paid, fault) = spend(op, c, AMPLE, true);
-    assert_eq!(fault.unwrap().predicate.code(), "edition");
+    assert_eq!(fault.unwrap().reason.code(), "edition");
     paid
 }
 
@@ -585,7 +585,7 @@ pub(super) fn one_short(op: Operation, c: &Causes, cost: Usage) {
             panic!("{fault:?}")
         };
         assert_eq!(x.category, category);
-        assert_eq!((fault.operation, fault.predicate.code()), (op, "limit"));
+        assert_eq!((fault.operation, fault.reason.code()), (op, "limit"));
         if fault.origin == Origin::Limit {
             assert_eq!(fault.place, fence::ACCOUNT);
         } else {
@@ -618,7 +618,9 @@ fn history_prices() {
                 other.causes = crate::epoch::values::Claimed(c);
                 let charge = |x: &Record| {
                     let reply = check::run(&priced(), x, AMPLE);
-                    assert!(matches!(reply.result.conclusion,Conclusion::NotEstablished(ref f) if f.predicate.code()=="edition"));
+                    assert!(
+                        matches!(reply.result.conclusion,Conclusion::NotEstablished { fault: ref f } if f.reason.code()=="edition")
+                    );
                     reply.receipt.usage
                 };
                 (charge(&other), charge(&r))
@@ -763,14 +765,14 @@ fn history_size() {
             c.entering.prior_amounts[0] = prior("B", if id == "Residual" { &big } else { "34/37" }, "34/37");
         }
         let (made, findings, end) = books(&c);
-        let Err(Conclusion::NotEstablished(stop)) = end else {
+        let Err(Conclusion::NotEstablished { fault: stop }) = end else {
             panic!("{id} {end:?}")
         };
         let made = made.unwrap_err();
         let at = replay::place(field, Some(row));
         for f in [&made, &stop] {
             assert_eq!(
-                (f.kind, f.predicate.code(), f.origin, f.place),
+                (f.kind, f.reason.code(), f.origin, f.place),
                 (FaultKind::Unsupported, "size", Origin::Backend, at),
                 "{id}"
             );
@@ -778,7 +780,7 @@ fn history_size() {
         let witness = Witness {
             within: None,
             shown: Shown::Calculation {
-                operation,
+                step: operation,
                 column: Some(column),
                 term: None,
             },

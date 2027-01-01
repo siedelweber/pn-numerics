@@ -83,7 +83,7 @@ fn dates(c:&mut Causes,day:&Key,next:&Key) {
     c.frame.current=day.clone();
     c.frame.successor=next.clone();
     set(supplied(c),day);
-    let (present,controller,standing)=(&mut c.present,&mut c.controller,&mut c.standing);
+    let (present,controller,standing)=(&mut c.present,&mut c.controller,&mut c.standing_rules);
     present.boundary=day.clone();
     present.representation.boundary=day.clone();
     controller.next_boundary=next.clone();
@@ -210,9 +210,9 @@ fn sale_columns() {
 }
 
 fn omit(c: &mut Causes, i: usize) {
-    c.standing.families.truncate(i);
-    c.standing.coordinates.truncate(21 + (i - 17) * 2);
-    c.standing.masses.truncate(i);
+    c.standing_rules.families.truncate(i);
+    c.standing_rules.coordinates.truncate(21 + (i - 17) * 2);
+    c.standing_rules.masses.truncate(i);
 }
 /// Claim: Even an unused family must be declared in Full (´dec:pnacts:declared´).
 /// Evidence: Remove the last rows independently of the acts.
@@ -225,27 +225,27 @@ fn sale_profile() {
     let gap=|c:&Causes,field|stop(c,&record(c),field,None,"missing",(None,Row));
     let setting=|c:&Causes,field,i,x|stop(c,&record(c),field,Some(i),"setting",(None,One(Operand::Number(fraction(x)))));
     for id in ["Sale","Start"]{
-        runs.row("NoneOfTwo",||{let mut c=epoch(id);omit(&mut c,17);gap(&c,"standing.families[Accept]");});
-        runs.row("NoMass",||{let mut c=epoch(id);c.standing.masses.truncate(17);stop(&c,&record(&c),"standing.masses[Accept]",None,"setting",(None,Row));});
+        runs.row("NoneOfTwo",||{let mut c=epoch(id);omit(&mut c,17);gap(&c,"standing_rules.families[Accept]");});
+        runs.row("NoMass",||{let mut c=epoch(id);c.standing_rules.masses.truncate(17);stop(&c,&record(&c),"standing_rules.masses[Accept]",None,"setting",(None,Row));});
     }
-    runs.row("NoMass",||{let mut c=epoch("Empty");c.standing.masses.pop();stop(&c,&record(&c),"standing.masses[Ratify]",None,"setting",(None,Row));});
-    runs.row("RatifyMissing",||{let mut c=epoch("Empty");omit(&mut c,18);gap(&c,"standing.families[Ratify]");});
+    runs.row("NoMass",||{let mut c=epoch("Empty");c.standing_rules.masses.pop();stop(&c,&record(&c),"standing_rules.masses[Ratify]",None,"setting",(None,Row));});
+    runs.row("RatifyMissing",||{let mut c=epoch("Empty");omit(&mut c,18);gap(&c,"standing_rules.families[Ratify]");});
 
-    runs.row("HalfMass",||for i in [17,18]{let mut c=epoch("Empty");c.standing.masses[i].value=ratio("1/2",&date("t"));setting(&c,"standing.masses",u32::try_from(i).unwrap(),"1/2");});
+    runs.row("HalfMass",||for i in [17,18]{let mut c=epoch("Empty");c.standing_rules.masses[i].value=ratio("1/2",&date("t"));setting(&c,"standing_rules.masses",u32::try_from(i).unwrap(),"1/2");});
     runs.row("NarrowClip",||for i in 21..=24{
-        let mut c=epoch("Empty");c.standing.coordinates[i].lower=ratio("0",&date("t"));setting(&c,"standing.coordinates.lower",u32::try_from(i).unwrap(),"0");
-        let mut c=epoch("Empty");c.standing.coordinates[i].upper=ratio("1/2",&date("t"));setting(&c,"standing.coordinates.upper",u32::try_from(i).unwrap(),"1/2");
+        let mut c=epoch("Empty");c.standing_rules.coordinates[i].lower=ratio("0",&date("t"));setting(&c,"standing_rules.coordinates.lower",u32::try_from(i).unwrap(),"0");
+        let mut c=epoch("Empty");c.standing_rules.coordinates[i].upper=ratio("1/2",&date("t"));setting(&c,"standing_rules.coordinates.upper",u32::try_from(i).unwrap(),"1/2");
     });
-    runs.row("NoName",||{let mut c=epoch("Empty");c.standing.coordinates.pop();gap(&c,"standing.coordinates[Ratify,equity]");});
-    let reference="standing.families[Reference]";
+    runs.row("NoName",||{let mut c=epoch("Empty");c.standing_rules.coordinates.pop();gap(&c,"standing_rules.coordinates[Ratify,equity]");});
+    let reference="standing_rules.families[Reference]";
     runs.row("ByAct",||for id in ["a","r"]{
-        let mut c=epoch("Wait");small(&mut c.standing);c.entering.current.truncate(2);
+        let mut c=epoch("Wait");small(&mut c.standing_rules);c.entering.current.truncate(2);
         let mut a=letter(id,&date("t"),&date("t"),false);links(&mut a,"");c.entering.current.push(a);gap(&c,reference);
     });
     runs.row("ByProfile",||for clips in [true,false]{
-        let mut c=epoch("Empty");let full=c.standing.clone();small(&mut c.standing);
-        if clips{c.standing.families.push(name("Accept"));c.standing.coordinates.extend_from_slice(&full.coordinates[21..23]);}
-        else{c.standing.masses.push(full.masses[18].clone());}
+        let mut c=epoch("Empty");let full=c.standing_rules.clone();small(&mut c.standing_rules);
+        if clips{c.standing_rules.families.push(name("Accept"));c.standing_rules.coordinates.extend_from_slice(&full.coordinates[21..23]);}
+        else{c.standing_rules.masses.push(full.masses[18].clone());}
         gap(&c,reference);
     });
     runs.finish();

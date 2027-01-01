@@ -126,10 +126,7 @@ impl<'a> Answer<'a> {
             );
             let range = &view.support.ranges[actor];
             assert_eq!(text(&hull.actor), actor);
-            assert_eq!(
-                (&hull.least.number.0, &hull.greatest.number.0),
-                (&range.minimum, &range.maximum)
-            );
+            assert_eq!((&hull.lower.number.0, &hull.upper.number.0), (&range.minimum, &range.maximum));
             // The self base makes the entry at home positive, a recipient the one that goes outward.
             let mut reached = BTreeSet::from([actor.to_owned()]);
             for cell in cells {
@@ -343,7 +340,7 @@ fn price_pair(next: &Schedule, (successor, branch): &(Effective, &'static str)) 
 }
 
 fn unpaid(address: &str, evaluation: &Evaluation, judgment: &Judgment) {
-    let Evaluation::Rejected(assessment) = evaluation else {
+    let Evaluation::Rejected { assessment } = evaluation else {
         panic!("{evaluation:?}")
     };
     let first = assessment.solvency.iter().find(|row| failed(&row.comparison));
@@ -422,11 +419,11 @@ fn compare(id: &str) {
         // In S4 and S10 Evaluate has no room for a benchmark, which nobody else shows, and the closed gates pass
         // (´alg:pnfirst:views´).
         (Evaluation::Stopped { fault, .. }, Conclusion::Valid { schedule: next, .. }) => {
-            assert_eq!(fault.predicate.code(), "size");
+            assert_eq!(fault.reason.code(), "size");
             assert!(gates(id, &reference, &now.unwrap()).is_ok());
             price_pair(next, &successor(id, &causes, &reference).unwrap());
         }
-        (Evaluation::Rejected(assessment), Conclusion::Invalid) => judged(id, assessment, &reference, now),
+        (Evaluation::Rejected { assessment }, Conclusion::Invalid) => judged(id, assessment, &reference, now),
         (Evaluation::Undelivered { assessment, .. }, Conclusion::Undelivered { .. }) => {
             judged(id, assessment, &reference, now);
             refused(id, &causes, &reference);
@@ -495,7 +492,7 @@ fn reference_stops() {
     };
     limits::exhausted(&f, &evaluation.receipt, Category::Work, low);
     let judgment = check::run(&causes, &copy, low);
-    let Conclusion::NotEstablished(f) = judgment.result.conclusion else {
+    let Conclusion::NotEstablished { fault: f } = judgment.result.conclusion else {
         panic!("Check decided")
     };
     limits::exhausted(&f, &judgment.receipt, Category::Work, low);

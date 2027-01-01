@@ -489,7 +489,7 @@ mod tests {
         let Err(fault) = refused else {
             panic!("expected the refusal by the account");
         };
-        assert_eq!(fault.predicate.code(), "limit");
+        assert_eq!(fault.reason.code(), "limit");
         assert_eq!((fault.spent.work, fault.child_work), (17, 15));
     }
 }

@@ -23,7 +23,7 @@ mod epochs;
 
 const GRID: &str = "1 2/3 1/3 0";
 const FLOOR: &str = "3/37";
-const RUNGS: &str = "standing.rungs";
+const RUNGS: &str = "standing_rules.rungs";
 const FENCE: Place = super::super::leaves::place(Projection::Epoch, "Epoch.fence");
 const ROW: &str = "record.attempts";
 const STRENGTH: &str = "record.attempts.rung";
@@ -79,13 +79,13 @@ const LISTS: &[List] = &[
 type Changed = (Text, Text, fn(&mut Causes), Option<u32>, Text, Text);
 #[rustfmt::skip]
 const CHANGED: &[Changed] = &[
-    ("OrderBeforeLength", "1 2/3 2/3 0", |c| c.standing.depth_masses.truncate(3), Some(2), "order", "2/3 < 2/3"),
+    ("OrderBeforeLength", "1 2/3 2/3 0", |c| c.standing_rules.depth_masses.truncate(3), Some(2), "order", "2/3 < 2/3"),
     ("FixedFirst", "1 25/32 0", |c| c.controller.full_strength.number = fraction("2"), None, "setting", "2"),
-    ("LengthsInOrder", "1", |c| c.standing.depth_masses.truncate(3), None, "setting", "1"),
+    ("LengthsInOrder", "1", |c| c.standing_rules.depth_masses.truncate(3), None, "setting", "1"),
     ("PriceBeforeOrder", "1 2/3 2/3 0", |c| supplied(c).number = fraction("1/10"), None, "price", "1/10 ≤ 3/37"),
-    ("TextBeforeLength", "1 2/3 01 0", |c| c.standing.hop_shape.truncate(3), Some(2), "spelling", "01"),
-    ("DateInside", GRID, |c| c.standing.rungs[1].vintage = s(), Some(1), "vintage", ""),
-    ("DateInside", GRID, |c| c.standing.rungs[2].boundary = s(), Some(2), "use", ""),
+    ("TextBeforeLength", "1 2/3 01 0", |c| c.standing_rules.hop_shape.truncate(3), Some(2), "spelling", "01"),
+    ("DateInside", GRID, |c| c.standing_rules.rungs[1].vintage = s(), Some(1), "vintage", ""),
+    ("DateInside", GRID, |c| c.standing_rules.rungs[2].boundary = s(), Some(2), "use", ""),
 ];
 
 /// Rungs of the caller and of the copy, the position and both Values there, where one may be missing.
@@ -106,8 +106,8 @@ fn rungs(list: &str) -> Vec<Value> {
 fn epoch(list: &str) -> Causes {
     let mut c = inputs::input("R").0;
     opinion_inputs::opinion(&mut c, "c", "A", "PB", "1", "1");
-    depth::charter(&mut c.standing);
-    c.standing.rungs = rungs(list);
+    depth::charter(&mut c.standing_rules);
+    c.standing_rules.rungs = rungs(list);
     c
 }
 
@@ -162,7 +162,7 @@ fn prefix_lists() {
         runs.row(name, || {
             let [expected, actual] = values.map(|n| (!n.is_empty()).then(|| Given(q(n))));
             let shown = Shown::Both { expected, actual };
-            let want = (place("record.causes.standing.rungs", Some(at)), "binding", shown);
+            let want = (place("record.causes.standing_rules.rungs", Some(at)), "binding", shown);
             depth::settings(&epoch(list), |profile| profile.rungs = rungs(copy), Some(want));
         });
     }
@@ -356,8 +356,8 @@ fn prefix_walk() {
 
 /// The findings before a stop, then the unresolved one with what was paid for.
 fn stopped(reply: &Followed, mut findings: Vec<Finding>, fault: Fault, evidence: Vec<Comparison>) {
-    findings.push(finding(fault.place, Unresolved, Some(fault.predicate), evidence));
-    assert_eq!(reply.result, (findings, Err(Conclusion::NotEstablished(fault))));
+    findings.push(finding(fault.place, Unresolved, Some(fault.reason), evidence));
+    assert_eq!(reply.result, (findings, Err(Conclusion::NotEstablished { fault })));
 }
 
 /// Both sides end at the first strength. The comparisons that Check shows are the answer.
@@ -432,7 +432,7 @@ fn prefix_stops() {
         let work = followed("ContactFirst", ROOM, ROOM);
         followed("ContactFirst", ROOM, work);
         let cut = follow("1/5", FLOOR, GRID, claims(known, "P,Q"), ROOM, work - 1);
-        let Err(Conclusion::NotEstablished(fault)) = &cut.result.1 else {
+        let Err(Conclusion::NotEstablished { fault }) = &cut.result.1 else {
             panic!("{:?}", cut.result)
         };
         unpaid(&cut.receipt, fault, work - 1, position(CELL, 1));
@@ -566,7 +566,9 @@ fn ends(name: &str, text: &str, i: usize, ending: Ending, storage: u64) {
     findings.push(last);
     let reply = follow(known.1, FLOOR, known.2, attempts, storage, ROOM);
     let conclusion = if state == Unresolved {
-        Conclusion::NotEstablished(fence::too_large(&reply.receipt, position(field, i)))
+        Conclusion::NotEstablished {
+            fault: fence::too_large(&reply.receipt, position(field, i)),
+        }
     } else {
         Conclusion::Invalid
     };

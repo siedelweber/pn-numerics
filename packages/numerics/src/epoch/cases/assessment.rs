@@ -248,8 +248,8 @@ fn solution(id: &str, data: &Numbers, u: &Key, fence: Option<&str>) -> Solution 
         let [least, greatest] = outward_books::ends(id, p.who, rate);
         hulls.push(Hull {
             actor: a.clone(),
-            least: q(least),
-            greatest: q(greatest),
+            lower: q(least),
+            upper: q(greatest),
         });
         standing.push(Standing {
             actor: a,

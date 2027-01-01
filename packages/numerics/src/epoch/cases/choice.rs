@@ -36,7 +36,7 @@ pub(super) fn ask<T>(
         Evaluate => {
             let result = produce(&mut a);
             let origin = result.as_ref().err().map(|fault| fault.origin);
-            a.finish((vec![], result.map_err(NotEstablished)), origin)
+            a.finish((vec![], result.map_err(|fault| NotEstablished { fault })), origin)
         }
         Check => examine(a),
     };
@@ -251,7 +251,7 @@ impl Row {
             }
             Open(_) => Ok(Choice::Undecided(tests[tests.len() - 1].clone())),
         };
-        assert_eq!(result, (shown(half, &tests), want.map_err(NotEstablished)));
+        assert_eq!(result, (shown(half, &tests), want.map_err(|fault| NotEstablished { fault })));
         charged(&receipt)
     }
 }
@@ -286,7 +286,9 @@ fn comparisons(runs: &mut Runs, half: Operation) {
                     let want = if verdict == Indecisive && b != precisions(half)[2] {
                         Ok(None)
                     } else if pair.is_none() {
-                        Err(NotEstablished(exhausted(&receipt, EXPRESSION)))
+                        Err(NotEstablished {
+                            fault: exhausted(&receipt, EXPRESSION),
+                        })
                     } else {
                         Ok(Some(verdict.clone()))
                     };
@@ -300,13 +302,29 @@ fn comparisons(runs: &mut Runs, half: Operation) {
 fn stops(runs: &mut Runs, half: Operation) {
     runs.row(&format!("{half:?} TargetTooLarge"), || {
         let Reply { result, receipt } = choose(half, &power(4095), F, (ROOM, ROOM));
-        assert_eq!(result, (vec![], Err(NotEstablished(too_large(&receipt, WALL)))));
+        assert_eq!(
+            result,
+            (
+                vec![],
+                Err(NotEstablished {
+                    fault: too_large(&receipt, WALL)
+                })
+            )
+        );
     });
     // The wall 1/2⁴⁰ and 21/20 of it. Less work than the three gains cost alone would show that one was left out.
     runs.row(&format!("{half:?} NeverEnough"), || {
         let gains = alone(half, "21/21990232555520", false);
         let Reply { result, receipt } = choose(half, "1/2", "1/1099511627776", (ROOM, ROOM));
-        assert_eq!(result, (vec![], Err(NotEstablished(exhausted(&receipt, EXPRESSION)))));
+        assert_eq!(
+            result,
+            (
+                vec![],
+                Err(NotEstablished {
+                    fault: exhausted(&receipt, EXPRESSION)
+                })
+            )
+        );
         assert!(receipt.child_work > gains, "{} after {gains}", receipt.child_work);
     });
 }
@@ -316,7 +334,7 @@ fn cut_in_last_gain(half: Operation, row: &Row) {
     let left = row.verify(half).work - 30_000_000;
     let Reply { result, receipt } = row.run(half, ROOM, left);
     let want = loan_spent(&receipt, left, &result.1);
-    assert_eq!(result, (shown(half, &row.tests()[..2]), Err(NotEstablished(want))));
+    assert_eq!(result, (shown(half, &row.tests()[..2]), Err(NotEstablished { fault: want })));
 }
 
 /// One byte is missing for the last payment of the run before. The comparisons paid by then stay as they are.
@@ -330,7 +348,7 @@ fn paid_in_order(row: &Row) {
         let paid = charged(&receipt).storage;
         let count = result.0.len();
         let want = bill(&receipt, left, bytes - paid);
-        assert_eq!(result, (tests[..count].to_vec(), Err(NotEstablished(want))));
+        assert_eq!(result, (tests[..count].to_vec(), Err(NotEstablished { fault: want })));
         kept.push(count);
         bytes = paid;
     }

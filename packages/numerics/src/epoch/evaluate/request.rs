@@ -42,9 +42,9 @@ macro_rules! family {
             first: $first,
             last: $last,
             names: &[$($column),*],
-            clip: concat!("standing.families[", $name, "]"),
-            mass: concat!("standing.masses[", $name, "]"),
-            gaps: &[$(concat!("standing.coordinates[", $name, ",", $column, "]")),*],
+            clip: concat!("standing_rules.families[", $name, "]"),
+            mass: concat!("standing_rules.masses[", $name, "]"),
+            gaps: &[$(concat!("standing_rules.coordinates[", $name, ",", $column, "]")),*],
         }
     };
 }
@@ -195,7 +195,7 @@ pub(super) struct Subject<'a> {
 impl Subject<'_> {
     /// The accepted list of masses answers for reach, fence, image and price alike (´alg:pnwidth:join-four´).
     pub(super) fn depth(&self) -> usize {
-        self.causes.standing.depth_masses.len()
+        self.causes.standing_rules.depth_masses.len()
     }
 }
 
@@ -237,7 +237,11 @@ pub(in crate::epoch) fn settings(a: &mut Account, causes: &Causes) -> Result<(),
 
 fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>, Fault> {
     account.import(causes)?;
-    account.subject(&causes.frame.interpretation, &causes.standing.identity, &causes.frame.current)?;
+    account.subject(
+        &causes.frame.interpretation,
+        &causes.standing_rules.identity,
+        &causes.frame.current,
+    )?;
     for (field, key, edition) in [
         ("frame.math", &causes.frame.math, b"FirstMath".as_slice()),
         ("frame.form", &causes.frame.form, b"FirstRecord".as_slice()),
@@ -261,7 +265,7 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>
 
     subject_and_spelling(account, causes, &quantities)?;
     act_coverage(account, &maps)?;
-    profile_coverage(account, &causes.standing, &families, &maps)?;
+    profile_coverage(account, &causes.standing_rules, &families, &maps)?;
     let subject = bounds_and_identities(account, causes, maps, quantities)?;
     supported(account, &subject)?;
     Ok(subject)
@@ -284,7 +288,7 @@ enum Expect<'a> {
 fn fixed_rung(leaf: &Leaf<'_>, causes: &Causes) -> Option<&'static str> {
     match leaf.place.row {
         Some(0) => Some("1"),
-        Some(i) if i as usize + 1 == causes.standing.rungs.len() => Some("0"),
+        Some(i) if i as usize + 1 == causes.standing_rules.rungs.len() => Some("0"),
         _ => None,
     }
 }
@@ -428,14 +432,14 @@ fn kinds_and_duplicates<'a>(account: &mut Account, causes: &'a Causes, quantitie
         Ok(())
     })?;
     // The compiler does not notice a missing call. Every list that is a map needs one (´dec:pnfirst:order´).
-    let p = &causes.standing;
-    let families = unique(account, "standing.families", &p.families, |k| (k, None))?;
+    let p = &causes.standing_rules;
+    let families = unique(account, "standing_rules.families", &p.families, |k| (k, None))?;
     unique(account, "controller.rules", &causes.controller.rules, |r| (&r.name, None))?;
-    unique(account, "standing.thresholds", &p.thresholds, |r| (&r.name, None))?;
-    unique(account, "standing.parameters", &p.parameters, |r| (&r.name, None))?;
-    let weights = unique(account, "standing.weights", &p.weights, |r| (&r.name, None))?;
-    let masses = unique(account, "standing.masses", &p.masses, |r| (&r.family, Some(&r.domain)))?;
-    unique(account, "standing.coordinates", &p.coordinates, |r| {
+    unique(account, "standing_rules.thresholds", &p.thresholds, |r| (&r.name, None))?;
+    unique(account, "standing_rules.parameters", &p.parameters, |r| (&r.name, None))?;
+    let weights = unique(account, "standing_rules.weights", &p.weights, |r| (&r.name, None))?;
+    let masses = unique(account, "standing_rules.masses", &p.masses, |r| (&r.family, Some(&r.domain)))?;
+    unique(account, "standing_rules.coordinates", &p.coordinates, |r| {
         (&r.family, Some(&r.name))
     })?;
     let entering = &causes.entering;
@@ -757,26 +761,26 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         (b"policy", Relation::LessEqual, "controller.rules[policy]"),
     ];
     const THRESHOLDS: [(&[u8], Relation, &str); 3] = [
-        (b"fence", Relation::LessEqual, "standing.thresholds[fence]"),
-        (b"safety", Relation::GreaterEqual, "standing.thresholds[safety]"),
-        (b"door", Relation::GreaterEqual, "standing.thresholds[door]"),
+        (b"fence", Relation::LessEqual, "standing_rules.thresholds[fence]"),
+        (b"safety", Relation::GreaterEqual, "standing_rules.thresholds[safety]"),
+        (b"door", Relation::GreaterEqual, "standing_rules.thresholds[door]"),
     ];
     let frame = &causes.frame;
     let controller = &causes.controller;
-    let profile = &causes.standing;
+    let profile = &causes.standing_rules;
     name(account, &controller.law, b"InterimWall", place(Input, "controller.law"))?;
     name(
         account,
         &profile.activation,
         b"ClampedModel",
-        place(Input, "standing.activation"),
+        place(Input, "standing_rules.activation"),
     )?;
-    name(account, &profile.gain, b"WallGain", place(Input, "standing.gain"))?;
+    name(account, &profile.gain, b"WallGain", place(Input, "standing_rules.gain"))?;
     name(
         account,
         &profile.cap_lemma,
         b"ReferenceCap",
-        place(Input, "standing.cap_lemma"),
+        place(Input, "standing_rules.cap_lemma"),
     )?;
     if !account.same(&frame.granularity, &Granularity::Rational)? {
         let fault = account.fault(FaultKind::Unsupported, place(Input, "frame.granularity"), Reason::FORM);
@@ -789,7 +793,7 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
     };
     for &(index, key) in family_order {
         account.visit()?;
-        let location = at(place(Input, "standing.families"), index);
+        let location = at(place(Input, "standing_rules.families"), index);
         let row = declared(account, key, location)?;
         families.clips[row] = true;
         families.all |= row >= BASIC;
@@ -810,7 +814,7 @@ fn declarations(account: &mut Account, causes: &Causes, family_order: &[(usize, 
         }
     }
     let controller_gap = ruled(account, "controller.rules", &controller.rules, &RULES)?;
-    let threshold_gap = ruled(account, "standing.thresholds", &profile.thresholds, &THRESHOLDS)?;
+    let threshold_gap = ruled(account, "standing_rules.thresholds", &profile.thresholds, &THRESHOLDS)?;
     if let Some((location, surplus)) = coordinate_gap {
         let Some(row) = surplus else {
             return Err(account.fault(FaultKind::InvalidRequest, location, Reason::MISSING));
@@ -849,19 +853,19 @@ type Gap<'a> = (Place, Option<&'a Coordinate>);
 fn profile_names<'a>(account: &mut Account, profile: &'a StandingRules, listed: &mut Listed) -> Result<Option<Gap<'a>>, Fault> {
     for (index, parameter) in profile.parameters.iter().enumerate() {
         account.visit()?;
-        let location = at(place(Input, "standing.parameters"), index);
+        let location = at(place(Input, "standing_rules.parameters"), index);
         name(account, &parameter.name, b"e", location)?;
     }
     for (index, mass) in profile.masses.iter().enumerate() {
         account.visit()?;
-        let location = at(place(Input, "standing.masses"), index);
+        let location = at(place(Input, "standing_rules.masses"), index);
         listed.all |= declared(account, &mass.family, location)? >= BASIC;
     }
     let mut seen = [[false; 2]; TABLE.len()];
     let mut extra = None;
     for (index, coordinate) in profile.coordinates.iter().enumerate() {
         account.visit()?;
-        let location = at(place(Input, "standing.coordinates"), index);
+        let location = at(place(Input, "standing_rules.coordinates"), index);
         let i = declared(account, &coordinate.family, location)?;
         listed.all |= i >= BASIC;
         if let Some(column) = TABLE[i].column(account, &coordinate.name)? {
@@ -965,10 +969,10 @@ fn subject_and_spelling(account: &mut Account, causes: &Causes, quantities: &Qua
         if let Expect::Magnitude(value, quantity, date, _) = expect(&leaf, causes, quantities)
             && let Err(fault) = check_value(account, &leaf, value, quantity, date, causes)
         {
-            if fault.kind == FaultKind::Unsupported && fault.predicate == Reason::SIZE {
+            if fault.kind == FaultKind::Unsupported && fault.reason == Reason::SIZE {
                 oversized.get_or_insert((fault, leaf, value));
             } else {
-                let fault = if leaf.prior_child() && fault.predicate == Reason::VINTAGE {
+                let fault = if leaf.prior_child() && fault.reason == Reason::VINTAGE {
                     let operand = Operand::Key(account.keep(&value.vintage)?);
                     show(account, fault, None, Shown::One(operand))?
                 } else {
@@ -1119,7 +1123,7 @@ fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &L
     if profile.parameters.is_empty() {
         return Err(account.fault(
             FaultKind::InvalidRequest,
-            place(Input, "standing.parameters[e]"),
+            place(Input, "standing_rules.parameters[e]"),
             Reason::MISSING,
         ));
     }
@@ -1129,7 +1133,7 @@ fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &L
         if !found {
             return Err(key_stop(
                 account,
-                at(place(Input, "standing.masses"), index),
+                at(place(Input, "standing_rules.masses"), index),
                 Reason::MISSING,
                 &mass.domain,
             )?);
@@ -1148,7 +1152,7 @@ fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &L
         if !found {
             return Err(key_stop(
                 account,
-                at(place(Input, "standing.weights"), index),
+                at(place(Input, "standing_rules.weights"), index),
                 Reason::EXTRA,
                 &weight.name,
             )?);
@@ -1263,7 +1267,7 @@ fn bounds_and_identities<'a>(
         unequal(account, loc, Reason::PRICE, value, &amount)?;
     }
     membership(account, here, &expected, &w)?;
-    interior(account, &causes.standing.rungs)?;
+    interior(account, &causes.standing_rules.rungs)?;
     Ok(Subject {
         profiles,
         causes,
@@ -1674,8 +1678,8 @@ fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> 
             }
         }
     }
-    supporting_domains(account, &subject.maps.masses, causes.standing.families.len())?;
-    list_lengths(account, &causes.standing)?;
+    supporting_domains(account, &subject.maps.masses, causes.standing_rules.families.len())?;
+    list_lengths(account, &causes.standing_rules)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
         if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
@@ -1695,11 +1699,11 @@ fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> 
         }
         Ok(())
     })?;
-    for (i, triple) in causes.standing.rungs.windows(3).enumerate() {
+    for (i, triple) in causes.standing_rules.rungs.windows(3).enumerate() {
         account.visit()?;
         let number = &triple[1].number;
         if !supported_power(account, &number.0)? {
-            let loc = at(place(Input, "standing.rungs"), i + 1);
+            let loc = at(place(Input, "standing_rules.rungs"), i + 1);
             let fault = account.fault(FaultKind::Unsupported, loc, Reason::SETTING);
             let operand = Operand::Number(account.keep(number)?);
             return Err(show(account, fault, None, Shown::One(operand))?);
@@ -1752,9 +1756,9 @@ fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>, clips: us
 // Four hops ask for the rungs first. Only the header bounds their number (´alg:pnwidth:settings´), (´alg:pnwidth:rungs´).
 fn list_lengths(account: &mut Account, profile: &StandingRules) -> Result<(), Fault> {
     for (field, actual, supported) in [
-        ("standing.rungs", profile.rungs.len(), 2..=usize::MAX),
-        ("standing.depth_masses", profile.depth_masses.len(), DEPTH..=DEPTH),
-        ("standing.hop_shape", profile.hop_shape.len(), DEPTH..=DEPTH),
+        ("standing_rules.rungs", profile.rungs.len(), 2..=usize::MAX),
+        ("standing_rules.depth_masses", profile.depth_masses.len(), DEPTH..=DEPTH),
+        ("standing_rules.hop_shape", profile.hop_shape.len(), DEPTH..=DEPTH),
     ] {
         if !supported.contains(&actual) {
             let fault = account.fault(FaultKind::Unsupported, place(Input, field), Reason::SETTING);
@@ -1772,7 +1776,7 @@ fn interior(a: &mut Account, rungs: &[Value]) -> Result<(), Fault> {
         let before = &triple[0];
         let rung = &triple[1];
         a.visit()?;
-        let loc = at(place(Input, "standing.rungs"), i + 1);
+        let loc = at(place(Input, "standing_rules.rungs"), i + 1);
         let number = producer::read(loc, &rung.number, a)?;
         let zero = literal(a, loc, "0")?;
         if !producer::order(loc, &zero, &number, a)?.is_lt() {

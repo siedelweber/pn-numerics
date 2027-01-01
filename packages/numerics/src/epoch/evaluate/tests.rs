@@ -36,23 +36,26 @@ fn fault_with_limits(causes: &Causes, budget: Limits) -> Fault {
 #[test]
 fn evaluate_family_order() {
     let mut causes = empty_causes();
-    causes.standing.families.retain(|family| family.bytes != b"Registration");
+    causes
+        .standing_rules
+        .families
+        .retain(|family| family.bytes != b"Registration");
     causes.present.wall.number.0 = "2/2".into();
     let stopped = fault(&causes);
     assert!(matches!(stopped.kind, FaultKind::InvalidRequest));
-    assert_eq!((stopped.predicate.code(), stopped.place.field), ("spelling", "present.wall"));
+    assert_eq!((stopped.reason.code(), stopped.place.field), ("spelling", "present.wall"));
 
     causes.present.wall.number.0 = "1".repeat(2471);
     let stopped = fault(&causes);
     assert_eq!(stopped.kind, FaultKind::Unsupported);
-    assert_eq!((stopped.predicate.code(), stopped.place.field), ("size", "present.wall"));
+    assert_eq!((stopped.reason.code(), stopped.place.field), ("size", "present.wall"));
 
     causes.present.wall.number.0 = "3/37".into();
     causes.controller.rules.retain(|rule| rule.name.bytes != b"deadband");
     let stopped = fault(&causes);
     assert!(matches!(stopped.kind, FaultKind::InvalidRequest));
     assert_eq!(
-        (stopped.predicate.code(), stopped.place.field),
+        (stopped.reason.code(), stopped.place.field),
         ("missing", "controller.rules[deadband]")
     );
 
@@ -60,8 +63,8 @@ fn evaluate_family_order() {
     let stopped = fault(&causes);
     assert!(matches!(stopped.kind, FaultKind::InvalidRequest));
     assert_eq!(
-        (stopped.predicate.code(), stopped.place.field),
-        ("missing", "standing.families[Registration]")
+        (stopped.reason.code(), stopped.place.field),
+        ("missing", "standing_rules.families[Registration]")
     );
 }
 
@@ -72,16 +75,16 @@ fn evaluate_family_order() {
 #[test]
 fn evaluate_map_order() {
     let mut causes = empty_causes();
-    let mut second_weight = causes.standing.weights[0].clone();
+    let mut second_weight = causes.standing_rules.weights[0].clone();
     second_weight.name.bytes = b"Y".to_vec();
-    causes.standing.weights.push(second_weight);
-    causes.standing.masses[1].domain.bytes = b"Y".to_vec();
-    causes.standing.families.reverse();
-    causes.standing.coordinates.reverse();
-    causes.standing.masses.reverse();
-    causes.standing.weights.reverse();
+    causes.standing_rules.weights.push(second_weight);
+    causes.standing_rules.masses[1].domain.bytes = b"Y".to_vec();
+    causes.standing_rules.families.reverse();
+    causes.standing_rules.coordinates.reverse();
+    causes.standing_rules.masses.reverse();
+    causes.standing_rules.weights.reverse();
     causes.controller.rules.reverse();
-    causes.standing.thresholds.reverse();
+    causes.standing_rules.thresholds.reverse();
     assert!(matches!(run(&causes, limits()).result, Evaluation::Delivered { .. }));
 }
 
@@ -102,7 +105,7 @@ fn evaluate_size_places() {
     price.number.0 = wall;
     let stopped = fault_with_limits(&causes, budget);
     assert_eq!(stopped.kind, FaultKind::Unsupported);
-    assert_eq!((stopped.predicate.code(), stopped.place.field), ("size", "present.wall"));
+    assert_eq!((stopped.reason.code(), stopped.place.field), ("size", "present.wall"));
     assert_eq!(stopped.phase, Phase::Production);
 
     let mut causes = empty_causes();
@@ -110,7 +113,7 @@ fn evaluate_size_places() {
     let stopped = fault_with_limits(&causes, budget);
     assert!(matches!(stopped.kind, FaultKind::Unsupported));
     assert_eq!(
-        (stopped.predicate.code(), stopped.place.field),
+        (stopped.reason.code(), stopped.place.field),
         ("size", "controller.next_numeraire")
     );
     assert_eq!(stopped.phase, Phase::Production);
@@ -130,7 +133,7 @@ fn evaluate_representation_priority() {
     let stopped = fault_with_limits(&causes, budget);
     assert_eq!(stopped.kind, FaultKind::InvalidRequest);
     assert_eq!(
-        (stopped.predicate.code(), stopped.place.field),
+        (stopped.reason.code(), stopped.place.field),
         ("zero limit", "present.representation.limit")
     );
 
@@ -139,7 +142,7 @@ fn evaluate_representation_priority() {
     let stopped = fault_with_limits(&causes, budget);
     assert_eq!(stopped.kind, FaultKind::InvalidRequest);
     assert_eq!(
-        (stopped.predicate.code(), stopped.place.field),
+        (stopped.reason.code(), stopped.place.field),
         ("zero limit", "controller.next_representation.limit")
     );
 }
@@ -224,7 +227,7 @@ fn evaluate_registration_joins() {
     assert_eq!(ids, [b"a", b"b", b"c"]);
 
     c.entering.gross[1].amount.number = fraction("2/37");
-    let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+    let Evaluation::Rejected { assessment: answer } = run(&c, limits()).result else {
         panic!("the update overdraws A")
     };
     assert_eq!(answer.admission, AfterSolvency::Insolvent);
@@ -263,7 +266,7 @@ fn evaluate_hop() -> Result<(), Fault> {
     let edges = links();
     let ends = |h: &[super::super::values::Hull]| {
         h.iter()
-            .map(|r| (r.least.number.clone(), r.greatest.number.clone()))
+            .map(|r| (r.lower.number.clone(), r.upper.number.clone()))
             .collect::<Vec<_>>()
     };
     let hulls = standing::reach(&mut a, 1, &sources, &edges)?;
@@ -273,7 +276,7 @@ fn evaluate_hop() -> Result<(), Fault> {
     );
     assert_eq!(standing::width(&mut a, &hulls)?.unwrap().text(), "1");
     let unchanged = standing::reach(&mut a, 1, &sources, &edges[1..])?;
-    assert_eq!(unchanged[1].greatest.number, fraction("1"));
+    assert_eq!(unchanged[1].upper.number, fraction("1"));
     sources[0].rate = ratio("0");
     sources[0].emission = ratio("0");
     assert_eq!(
@@ -291,7 +294,7 @@ fn evaluate_hop() -> Result<(), Fault> {
         [("1", "3"), ("1", "3"), ("2", "3")].map(|(l, r)| (fraction(l), fraction(r)))
     );
     // The widest row is neither the first nor the last (´alg:pnwidth:join´).
-    ring_hulls[0].greatest = ratio("3/2");
+    ring_hulls[0].upper = ratio("3/2");
     assert_eq!(standing::width(&mut a, &ring_hulls)?.unwrap().text(), "2");
     Ok(())
 }
@@ -377,7 +380,7 @@ fn evaluate_binding() -> Result<(), Fault> {
         lower: fraction("2"),
         upper: fraction("3"),
     };
-    let mut rungs = c.standing.rungs.clone();
+    let mut rungs = c.standing_rules.rungs.clone();
     rungs.insert(1, crate::epoch::fixtures::ratio("1/2", &c.frame.current));
     solution.rung.number = fraction("0");
     let Support::Range(bounds) = &mut solution.attempts[0].support else {
@@ -393,11 +396,11 @@ fn evaluate_binding() -> Result<(), Fault> {
     let mut pass = prefix.clone();
     pass[1].1 = Verdict::Pass;
     let stop = standing::verify_attempt(&mut a, &rungs, &solution, &pass).unwrap_err();
-    assert_eq!((stop.place.field, stop.predicate.code()), ("Epoch.fence", "identity"));
+    assert_eq!((stop.place.field, stop.reason.code()), ("Epoch.fence", "identity"));
     let mut mismatch = |candidate: &Solution, field| {
         let stop = standing::verify_attempt(&mut a, &rungs, candidate, &prefix).unwrap_err();
         assert_eq!(
-            (stop.phase, stop.place.field, stop.predicate.code()),
+            (stop.phase, stop.place.field, stop.reason.code()),
             (Phase::Verification, field, "identity")
         );
     };
@@ -423,11 +426,11 @@ fn evaluate_binding() -> Result<(), Fault> {
         value.number = fraction("9");
     }
     let fault = standing::compare_rows(&mut a, &sent, solution.standing.iter()).unwrap_err();
-    assert_eq!((fault.place.field, fault.predicate.code()), ("Epoch.anchor", "identity"));
+    assert_eq!((fault.place.field, fault.reason.code()), ("Epoch.anchor", "identity"));
     sent = solution.standing.clone();
     sent.swap(0, 1);
     let fault = standing::compare_rows(&mut a, &sent, solution.standing.iter()).unwrap_err();
-    assert_eq!((fault.place.field, fault.predicate.code()), ("Epoch.anchor", "identity"));
+    assert_eq!((fault.place.field, fault.reason.code()), ("Epoch.anchor", "identity"));
     Ok(())
 }
 
@@ -447,8 +450,8 @@ fn evaluate_point_fence() -> Result<(), Fault> {
     let books = accounts::account(&mut a, &s)?;
     let mut solution = standing::solve(&mut a, &s, books.frozen.unwrap(), &books.ledger)?;
     let first = &mut solution.hulls[0];
-    first.least.number = fraction("4");
-    first.greatest.number = fraction("4");
+    first.lower.number = fraction("4");
+    first.upper.number = fraction("4");
     let answer = standing::image(&mut a, &s, &solution.hulls)?;
     for v in [&answer[0].reduced, &answer[0].full] {
         let Support::Exact(point) = v else {
@@ -525,14 +528,11 @@ fn evaluate_transport_size() {
         c.entering.gross[1].amount.number = fraction(if c.entering.current.len() == 2 { price } else { "3/37" });
         let stopped = fault_with_limits(c, budget);
         assert_eq!(stopped.kind, FaultKind::Unsupported);
-        assert_eq!(
-            (stopped.place, stopped.predicate.code()),
-            (at(place(Input, FUNDS), 0), "size")
-        );
+        assert_eq!((stopped.place, stopped.reason.code()), (at(place(Input, FUNDS), 0), "size"));
         assert_eq!(
             stopped.witness.unwrap().shown,
             Shown::Calculation {
-                operation: op,
+                step: op,
                 column: Some(column),
                 term: None
             }
@@ -646,12 +646,12 @@ fn evaluate_opinion_recipient() {
     let mut c = writers();
     bundle(&mut c, "PB", [("0", "1"), ("1", "0")]);
     c.entering.gross[1].amount.number = fraction("8/37");
-    let Evaluation::Rejected(answer) = run(&c, limits()).result else {
+    let Evaluation::Rejected { assessment: answer } = run(&c, limits()).result else {
         panic!("three acts cost 9/37")
     };
     assert_eq!(answer.admission, AfterSolvency::Insolvent);
     c.entering.gross[1].amount.number = fraction("9/37");
-    let Evaluation::Rejected(answer) = run(&c, wide()).result else {
+    let Evaluation::Rejected { assessment: answer } = run(&c, wide()).result else {
         panic!("zero balance fails safety")
     };
     let AfterSolvency::Judged(silent) = answer.admission else {
@@ -662,7 +662,7 @@ fn evaluate_opinion_recipient() {
     assert_eq!(cell.recipient, key(Key::ACTOR, "B"));
     assert_eq!(cell.coordinates, pair(&c, "1", "1"));
     assert_eq!(silent.solution.sources[0].emission.number, fraction("0"));
-    assert_eq!(silent.solution.hulls[1].least.number, fraction("1"));
+    assert_eq!(silent.solution.hulls[1].lower.number, fraction("1"));
     assert_eq!(silent.mean, Some(aggregate(&c, "1/4")));
     let mut active = c.clone();
     active.entering.gross[1].amount.number = fraction("120/37");
@@ -683,7 +683,7 @@ fn evaluate_opinion_recipient() {
     assert_eq!(next.wall.number, fraction("33/370"));
     let verified = |c: &Causes| {
         let reply = run(c, wide());
-        assert!(matches!(reply.result, Evaluation::Rejected(_)));
+        assert!(matches!(reply.result, Evaluation::Rejected { .. }));
         reply.receipt.phases[Phase::Verification as usize].work > 0
     };
     active.present.capacity.number = fraction("3");
@@ -693,7 +693,7 @@ fn evaluate_opinion_recipient() {
     assert!(verified(&active));
     assert!(!verified(&c));
     c.entering.current[2].mandatory.remove(0);
-    assert_eq!(fault(&c).predicate.code(), "missing");
+    assert_eq!(fault(&c).reason.code(), "missing");
     for (profile, x, y) in [
         ("PA", "1", "1"),
         ("absent", "1", "1"),
@@ -702,7 +702,7 @@ fn evaluate_opinion_recipient() {
         ("PB", "-1", "-1/2"),
     ] {
         bundle(&mut c, profile, [("0", "0"), (x, y)]);
-        let Evaluation::Rejected(answer) = run(&c, wide()).result else {
+        let Evaluation::Rejected { assessment: answer } = run(&c, wide()).result else {
             panic!("home despite zero emission")
         };
         let AfterSolvency::Judged(home) = answer.admission else {
@@ -729,7 +729,7 @@ fn evaluate_opinion_families() {
     anchored.frame.anchors[0].registration = key(Key::ACT, "c");
     let stop = fault(&anchored);
     assert_eq!(stop.place, at(place(Input, "frame.anchors"), 0));
-    assert_eq!(stop.predicate.code(), "anchor");
+    assert_eq!(stop.reason.code(), "anchor");
     assert_eq!(stop.witness.unwrap().shown, Shown::One(Operand::Key(key(Key::ACT, "c"))));
     for (i, name) in [(1, "polarity"), (2, "weight")] {
         let mut surplus = c.clone();
@@ -743,7 +743,7 @@ fn evaluate_opinion_families() {
         };
         let stop = fault(&surplus);
         assert_eq!(
-            (stop.place, stop.predicate.code()),
+            (stop.place, stop.reason.code()),
             (at(place(Input, "entering.current.mandatory"), i), "extra")
         );
         assert_eq!(stop.witness.unwrap().within, Some(within));
@@ -767,7 +767,7 @@ fn evaluate_opinion_bounds() {
             c.entering.current.push(act);
         }
         let stop = fault(&c);
-        assert_eq!((stop.place.row, stop.predicate.code()), (Some(3), "range"));
+        assert_eq!((stop.place.row, stop.reason.code()), (Some(3), "range"));
         let Shown::Compared(tests) = stop.witness.unwrap().shown else {
             panic!("missing evidence")
         };
@@ -804,11 +804,11 @@ fn evaluate_opinion_bounds() {
     let mut budget = limits();
     budget.work = 2_000_000_000;
     let stop = fault_with_limits(&c, budget);
-    assert_eq!((stop.place.row, stop.predicate.code()), (Some(2), "size"));
+    assert_eq!((stop.place.row, stop.reason.code()), (Some(2), "size"));
     assert_eq!(
         stop.witness.unwrap().shown,
         Shown::Calculation {
-            operation: "add",
+            step: "add",
             column: Some("polarity"),
             term: None
         }
@@ -861,7 +861,7 @@ fn evaluate_outward_hop() {
         solution
             .hulls
             .iter()
-            .map(|h| (h.least.number.clone(), h.greatest.number.clone()))
+            .map(|h| (h.lower.number.clone(), h.upper.number.clone()))
             .collect::<Vec<_>>()
     };
     let ends = |pairs: [[&str; 2]; 3]| pairs.map(|[x, y]| (fraction(x), fraction(y)));
@@ -923,7 +923,7 @@ fn evaluate_schedule() -> Result<(), Fault> {
         let stop = certify(&mut a, &subject, &proof, copy).unwrap_err();
         assert_eq!(stop.kind, FaultKind::BackendFailure);
         assert_eq!(
-            (stop.phase, stop.place.field, stop.predicate.code()),
+            (stop.phase, stop.place.field, stop.reason.code()),
             (Phase::Verification, field, "identity")
         );
     };
@@ -967,7 +967,7 @@ fn evaluate_schedule_bounds() -> Result<(), Fault> {
         let wrong = schedule(&mut a, &subject, &proof, None)?;
         let stop = certify(&mut a, &subject, &proof, &wrong).unwrap_err();
         assert_eq!(stop.kind, FaultKind::BackendFailure);
-        assert_eq!((stop.place, stop.predicate.code()), (place(Epoch, field), reason));
+        assert_eq!((stop.place, stop.reason.code()), (place(Epoch, field), reason));
         let failed = Comparison::Tested(Tested {
             subject: None,
             left: Support::Exact(Box::new(ratio(left, date))),
@@ -1009,7 +1009,7 @@ fn evaluate_schedule_direction() -> Result<(), Fault> {
         let stop = certify(&mut a, &subject, &proof, &wrong).unwrap_err();
         assert_eq!((stop.kind, stop.origin), (FaultKind::BackendFailure, Origin::Backend));
         assert_eq!(
-            (stop.place, stop.predicate.code()),
+            (stop.place, stop.reason.code()),
             (place(Epoch, "Epoch.schedule.wall"), "identity")
         );
         let failed = Comparison::Tested(Tested {
@@ -1049,7 +1049,7 @@ fn evaluate_hold_copy() -> Result<(), Fault> {
     ideal.vintage = c.frame.successor.clone();
     changed.ideal = Ideal::Rational(ideal);
     let stop = certify(&mut a, &subject, &proof, &changed).unwrap_err();
-    assert_eq!(stop.predicate.code(), "identity");
+    assert_eq!(stop.reason.code(), "identity");
     Ok(())
 }
 
@@ -1071,7 +1071,7 @@ fn evaluate_inverse_copy() -> Result<(), Fault> {
             quantity: Quantity::Ratio,
             boundary: next.clone(),
             vintage: next.clone(),
-            gain: c.standing.gain.clone(),
+            gain: c.standing_rules.gain.clone(),
             bleed: fraction("1/400"),
             target: fraction("40/27"),
         })),
@@ -1089,7 +1089,7 @@ fn evaluate_inverse_copy() -> Result<(), Fault> {
     inverse.target = fraction("3/2");
     copy.wall.number = fraction("3/37");
     let stop = certify(&mut a, &subject, &proof, &copy).unwrap_err();
-    assert_eq!(stop.predicate.code(), "identity");
+    assert_eq!(stop.reason.code(), "identity");
     assert_eq!(stop.place, place(Epoch, "Epoch.schedule"));
     assert_eq!(
         stop.witness.unwrap().shown,
@@ -1133,7 +1133,7 @@ fn evaluate_record_copy() -> Result<(), Fault> {
     record.image = Image::Unique;
     for (copy, field) in [(&wider, "Epoch.fence"), (&record, "Epoch.trial")] {
         let stop = check_record(&mut a, &judged.solution, copy).unwrap_err();
-        assert_eq!((stop.place, stop.predicate.code()), (place(Epoch, field), "identity"));
+        assert_eq!((stop.place, stop.reason.code()), (place(Epoch, field), "identity"));
     }
     Ok(())
 }
@@ -1157,11 +1157,11 @@ fn evaluate_open_settings() {
     let mut a = Account::new(Operation::Evaluate, budget);
     a.open().unwrap();
     let mut c = empty_causes();
-    c.standing.depth_masses.truncate(1);
+    c.standing_rules.depth_masses.truncate(1);
     let stop = request::settings(&mut a, &c).unwrap_err();
     assert_eq!(
-        (stop.place.field, stop.predicate.code()),
-        ("standing.depth_masses", "setting")
+        (stop.place.field, stop.reason.code()),
+        ("standing_rules.depth_masses", "setting")
     );
 }
 
@@ -1180,7 +1180,7 @@ fn evaluate_rung_entry() -> Result<(), Fault> {
     let act = opinion(&c, "c", "PB", "1", "1");
     c.entering.current.push(act);
     c.present.price = PriceForm::RecoverFromProduct;
-    c.standing.rungs = ["1", "2/3", "1/3", "0"].map(|r| ratio(r, &c.frame.current)).into();
+    c.standing_rules.rungs = ["1", "2/3", "1/3", "0"].map(|r| ratio(r, &c.frame.current)).into();
     for (gross, selected, cell) in [("163/185", "2/3", 897_755), ("209/296", "1/3", 809_701)] {
         c.entering.gross[0].amount.number = fraction(gross);
         let reply = run(&c, wide());

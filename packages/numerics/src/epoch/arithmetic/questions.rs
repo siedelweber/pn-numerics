@@ -129,13 +129,13 @@ fn check_answer(expect: Expect, (ends, holds): &Answer) {
 }
 
 /// One comparison covers the whole stop, so that no field can differ unseen. No stop here shows evidence.
-pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, predicate: Reason, origin: Origin) -> Fault {
+pub(in crate::epoch) fn stop(receipt: &Receipt, kind: FaultKind, place: Place, reason: Reason, origin: Origin) -> Fault {
     Fault {
         witness: None,
         kind,
         operation: receipt.operation,
         place,
-        predicate,
+        reason,
         phase: receipt.phase,
         origin,
         spent: receipt.usage,
@@ -157,7 +157,7 @@ fn check_fault(row: &Row, f: &Fault, receipt: &Receipt) {
         })
     };
     let work = |requested| refused(Category::Work, 1 + row.work, requested);
-    let (kind, predicate) = match row.expect {
+    let (kind, reason) = match row.expect {
         Identity => (BackendFailure, Reason::IDENTITY),
         Refusal => (BackendFailure, Reason::NRZ_REFUSAL),
         Size => (FaultKind::Unsupported, Reason::SIZE),
@@ -178,7 +178,7 @@ fn check_fault(row: &Row, f: &Fault, receipt: &Receipt) {
         Precision => ("Epoch.expression", Origin::Limit),
         _ => ("Epoch.expression", Origin::Backend),
     };
-    assert_eq!(*f, stop(receipt, kind, place(Projection::Epoch, field), predicate, origin));
+    assert_eq!(*f, stop(receipt, kind, place(Projection::Epoch, field), reason, origin));
 }
 
 /// The opening costs one unit of work and 131,072 bytes, and the row's allowance begins after it.

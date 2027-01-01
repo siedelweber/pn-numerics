@@ -147,7 +147,7 @@ pub(crate) fn empty_causes() -> Causes {
             next_representation: representation(&s),
             next_policy: NextPolicy::Carry,
         },
-        standing: profile(&t),
+        standing_rules: profile(&t),
     }
 }
 

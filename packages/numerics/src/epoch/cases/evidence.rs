@@ -5,10 +5,10 @@ fn other() -> Key {
     key(7, "Other")
 }
 fn rename(c: &mut Causes) {
-    for mass in &mut c.standing.masses {
+    for mass in &mut c.standing_rules.masses {
         mass.domain = key(5, "x");
     }
-    c.standing.weights[0].name = key(5, "x");
+    c.standing_rules.weights[0].name = key(5, "x");
 }
 fn rung(r: &mut Record) -> &mut Value {
     &mut r.attempts[0].rung
@@ -36,11 +36,11 @@ const SUITE:&[Evidence]=&[
     ("R01c", |_,r|r.causes.0.frame.math=other(), expect("record.causes.frame.math",None,Why::Copy)),
     ("R01d", |_,r|r.causes.0.frame.form=other(), expect("record.causes.frame.form",None,Why::Copy)),
     ("R02a", |_,r|r.causes.0.frame.interpretation=key(7,"i"), expect("record.causes.frame.interpretation",None,Why::Copy)),
-    ("R02b", |_,r|r.causes.0.standing.identity=key(7,"p"), expect("record.causes.standing.identity",None,Why::Copy)),
+    ("R02b", |_,r|r.causes.0.standing_rules.identity=key(7,"p"), expect("record.causes.standing_rules.identity",None,Why::Copy)),
     ("R02c", |_,r|fields::unit(&mut r.causes.0,"V"), alternatives(&[("record.causes.frame.unit",None,Why::Copy),("record.causes.present.numeraire",None,Why::Copy),("record.causes.present.price",None,Why::Copy),("record.causes.present.representation.unit",None,Why::Copy),("record.causes.present.representation.limit",None,Why::Copy),("record.causes.controller.next_numeraire",None,Why::Copy),("record.causes.controller.next_representation.unit",None,Why::Copy),("record.causes.controller.next_representation.limit",None,Why::Copy)])),
     ("R03", |_,r|r.causes.0.present.wall.vintage=key(0,"1"), expect("record.causes.present.wall",None,Why::Copy)),
     ("R04", |_,r|r.causes.0.present.wall.number=fraction("1/10"), expect("record.causes.present.wall",None,Why::Copy)),
-    ("R05a", |_,r|sound::change(&mut r.causes.0,"V15"), alternatives(&[("record.causes.standing.masses",Some(1),Why::Copy),("record.causes.standing.weights",Some(1),Why::Copy)])),
+    ("R05a", |_,r|sound::change(&mut r.causes.0,"V15"), alternatives(&[("record.causes.standing_rules.masses",Some(1),Why::Copy),("record.causes.standing_rules.weights",Some(1),Why::Copy)])),
     ("R05b", |_,r|sound::change(&mut r.causes.0,"V6"), expect("record.causes.present.price",None,Why::Copy)),
     ("R05c", |_,r|sound::change(&mut r.causes.0,"V3"), expect("record.causes.controller.next_policy",None,Why::Copy)),
     ("R06", |_,r|r.attempts.clear(), expect("record.attempts",Some(0),Why::Absent)),
@@ -67,21 +67,21 @@ const SUITE:&[Evidence]=&[
     ("R14 support vintage 1", |_,r|support(r).vintage.tag=1, expect("record.attempts.support",Some(0),Why::KnownKind)),
     ("R14 support vintage 9", |_,r|support(r).vintage.tag=9, expect("record.attempts.support",Some(0),Why::UnknownKind)),
     ("R15", |_,r|extra(r), expect("record.attempts",Some(1),Why::Repeated)),
-    ("R16", |_,r|r.causes.0.standing.rungs.reverse(), alternatives(&[("record.causes.standing.rungs",Some(0),Why::Copy),("record.causes.standing.rungs",Some(1),Why::Copy)])),
+    ("R16", |_,r|r.causes.0.standing_rules.rungs.reverse(), alternatives(&[("record.causes.standing_rules.rungs",Some(0),Why::Copy),("record.causes.standing_rules.rungs",Some(1),Why::Copy)])),
     ("R17 math 1", |_,r|r.math.tag=1, expect("record.math",None,Why::Edition)),
     ("R17 math 9", |_,r|r.math.tag=9, expect("record.math",None,Why::Edition)),
     ("R17 form 1", |_,r|r.form.tag=1, expect("record.form",None,Why::Edition)),
     ("R17 form 9", |_,r|r.form.tag=9, expect("record.form",None,Why::Edition)),
     ("R18", |_,r|r.causes.0.frame.interpretation.bytes.push(0), expect("record.causes.frame.interpretation",None,Why::Copy)),
     ("R19", |_,r|policy(&mut r.causes.0).vintage=key(0,"0"), expect("record.causes.controller.next_policy",None,Why::Copy)),
-    ("L13 vintage", |_,r|{sound::change_record(r,"V18");r.causes.0.standing.masses[1].value.vintage=key(0,"1");}, expect("record.causes.standing.masses",Some(1),Why::Copy)),
+    ("L13 vintage", |_,r|{sound::change_record(r,"V18");r.causes.0.standing_rules.masses[1].value.vintage=key(0,"1");}, expect("record.causes.standing_rules.masses",Some(1),Why::Copy)),
     ("Z08a", |_,r|sound::change(&mut r.causes.0,"V10"), alternatives(&[("record.causes.present.price",None,Why::Copy),("record.causes.present.representation",None,Why::Copy),("record.causes.present.representation.limit",None,Why::Copy),("record.causes.controller.next_representation",None,Why::Copy),("record.causes.controller.next_representation.limit",None,Why::Copy)])),
     ("Z08b", |_,r|sound::change(&mut r.causes.0,"V7"), alternatives(&[("record.causes.present.representation",None,Why::Copy),("record.causes.present.representation.limit",None,Why::Copy)])),
     ("Z08c", |_,r|sound::change(&mut r.causes.0,"V8"), alternatives(&[("record.causes.controller.next_representation",None,Why::Copy),("record.causes.controller.next_representation.limit",None,Why::Copy)])),
     ("Z08d", |_,r|sound::change(&mut r.causes.0,"V9"), alternatives(&[("record.causes.present.representation",None,Why::Copy),("record.causes.present.representation.limit",None,Why::Copy),("record.causes.controller.next_representation",None,Why::Copy),("record.causes.controller.next_representation.limit",None,Why::Copy)])),
-    ("Z09", |_,r|rename(&mut r.causes.0), alternatives(&[("record.causes.standing.masses",Some(0),Why::Copy),("record.causes.standing.masses",Some(1),Why::Copy),("record.causes.standing.weights",Some(0),Why::Copy)])),
-    ("R20a", |_,r|r.causes.0.standing.margin.number=fraction("3/2"), expect("record.causes.standing.margin",None,Why::Copy)),
-    ("R20b", |c,_|c.standing.margin.number=fraction("3/2"), expect("record.causes.standing.margin",None,Why::Copy)),
+    ("Z09", |_,r|rename(&mut r.causes.0), alternatives(&[("record.causes.standing_rules.masses",Some(0),Why::Copy),("record.causes.standing_rules.masses",Some(1),Why::Copy),("record.causes.standing_rules.weights",Some(0),Why::Copy)])),
+    ("R20a", |_,r|r.causes.0.standing_rules.margin.number=fraction("3/2"), expect("record.causes.standing_rules.margin",None,Why::Copy)),
+    ("R20b", |c,_|c.standing_rules.margin.number=fraction("3/2"), expect("record.causes.standing_rules.margin",None,Why::Copy)),
     ("R21", |_,r|r.causes.0.controller.law=other(), expect("record.causes.controller.law",None,Why::Copy)),
     ("R22", |_,r|r.causes.0.controller.rules.push(r.causes.0.controller.rules[4].clone()), expect("record.causes.controller.rules",Some(5),Why::Copy)),
     ("R23", |_,r|r.causes.0.frame.current.tag=9, expect("record.causes.frame.current",None,Why::Copy)),
@@ -90,13 +90,13 @@ const SUITE:&[Evidence]=&[
     ("R24c", |_,r|r.causes.0.controller.rules[2].relation=Relation::Less, expect("record.causes.controller.rules",Some(2),Why::Copy)),
     ("R24d", |_,r|r.causes.0.controller.rules[4].relation=Relation::Less, expect("record.causes.controller.rules",Some(4),Why::Copy)),
     ("R24e", |_,r|r.causes.0.controller.rules[3].relation=Relation::Greater, expect("record.causes.controller.rules",Some(3),Why::Copy)),
-    ("R24f", |_,r|r.causes.0.standing.thresholds[0].relation=Relation::Less, expect("record.causes.standing.thresholds",Some(0),Why::Copy)),
-    ("R24g", |_,r|r.causes.0.standing.thresholds[1].relation=Relation::Greater, expect("record.causes.standing.thresholds",Some(1),Why::Copy)),
-    ("R24h", |_,r|r.causes.0.standing.thresholds[2].relation=Relation::Greater, expect("record.causes.standing.thresholds",Some(2),Why::Copy)),
+    ("R24f", |_,r|r.causes.0.standing_rules.thresholds[0].relation=Relation::Less, expect("record.causes.standing_rules.thresholds",Some(0),Why::Copy)),
+    ("R24g", |_,r|r.causes.0.standing_rules.thresholds[1].relation=Relation::Greater, expect("record.causes.standing_rules.thresholds",Some(1),Why::Copy)),
+    ("R24h", |_,r|r.causes.0.standing_rules.thresholds[2].relation=Relation::Greater, expect("record.causes.standing_rules.thresholds",Some(2),Why::Copy)),
     ("R25a", |_,r|r.causes.0.present.representation.metric=Metric::Wall, expect("record.causes.present.representation",None,Why::Copy)),
     ("R25b", |_,r|r.causes.0.controller.next_representation.metric=Metric::Wall, expect("record.causes.controller.next_representation",None,Why::Copy)),
     ("R26", |_,r|drop(r.causes.0.controller.rules.remove(2)), expect("record.causes.controller.rules",Some(2),Why::Copy)),
-    ("R27", |_,r|{drop(r.causes.0.controller.rules.remove(2));r.causes.0.standing.thresholds.push(Rule{name:key(7,"zz"),relation:Relation::LessEqual});}, alternatives(&[("record.causes.controller.rules",Some(2),Why::Copy),("record.causes.standing.thresholds",Some(3),Why::Copy)])),
+    ("R27", |_,r|{drop(r.causes.0.controller.rules.remove(2));r.causes.0.standing_rules.thresholds.push(Rule{name:key(7,"zz"),relation:Relation::LessEqual});}, alternatives(&[("record.causes.controller.rules",Some(2),Why::Copy),("record.causes.standing_rules.thresholds",Some(3),Why::Copy)])),
 ];
 
 /// Claim: Attempt shape, exclusion and association are separate decisions.
@@ -110,7 +110,7 @@ fn cases_record() {
         let (mut c, mut r) = sound::variant(if id == "R19" { "V3" } else { "B" });
         change(&mut c, &mut r);
         let producer = if id == "R20b" {
-            expect("standing.margin", None, Why::Setting)
+            expect("standing_rules.margin", None, Why::Setting)
         } else {
             delivered()
         };

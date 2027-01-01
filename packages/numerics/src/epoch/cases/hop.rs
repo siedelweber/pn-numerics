@@ -10,7 +10,7 @@ fn stop(c: &Causes, r: &Record, work: u64) -> Stop {
     let reply = check::run(c, r, limits);
     verdict::receipt(c, &reply.receipt, Operation::Check);
     let j = &reply.result;
-    let Conclusion::NotEstablished(f) = &j.conclusion else {
+    let Conclusion::NotEstablished { fault: f } = &j.conclusion else {
         panic!("{work}: expected limit, found {j:?}")
     };
     limits::exhausted(f, &reply.receipt, Category::Work, limits);

@@ -65,15 +65,15 @@ fn now() -> Causes {
     c.present.capacity = count("5");
     c.entering.gross[1] = gross("B", "160/37");
     for (f, _, names, _) in &FAMILIES[2..] {
-        let mut mass = c.standing.masses[0].clone();
+        let mut mass = c.standing_rules.masses[0].clone();
         mass.family = name(f);
-        c.standing.masses.push(mass);
-        c.standing.families.push(name(f));
+        c.standing_rules.masses.push(mass);
+        c.standing_rules.families.push(name(f));
         for n in names.split_whitespace() {
-            let mut coord = c.standing.coordinates[0].clone();
+            let mut coord = c.standing_rules.coordinates[0].clone();
             coord.family = name(f);
             coord.name = name(n);
-            c.standing.coordinates.push(coord);
+            c.standing_rules.coordinates.push(coord);
         }
     }
     for a in &mut c.entering.current[..2] {
@@ -129,7 +129,7 @@ fn subject(i: usize) -> Causes {
 // Then, where every act is a prior one and B has paid 3/37 for each of its own.
 fn carried(mut c: Causes) -> Causes {
     let mut next = history::example("Return");
-    next.standing = c.standing;
+    next.standing_rules = c.standing_rules;
     next.frame.anchors = c.frame.anchors;
     next.present.capacity = c.present.capacity;
     let paid = format!("{}/37", 3 * (c.entering.current.len() - 1));

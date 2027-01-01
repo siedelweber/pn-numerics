@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(receipt.usage.work - receipt.child_work, 28 + 27);
         let fault = gain(&wall, 48, &mut ample(bytes - 1)).unwrap_err();
         assert_eq!(
-            (fault.place.field, fault.predicate, fault.origin),
+            (fault.place.field, fault.reason, fault.origin),
             ("account", Reason::LIMIT, Origin::Limit)
         );
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 1, 28));
@@ -1007,7 +1007,7 @@ mod tests {
         assert_eq!(receipt.usage.work - receipt.child_work, 25 + 24);
         let fault = activation(&one, 48, &mut ample(bytes - 1)).unwrap_err();
         assert_eq!(
-            (fault.place.field, fault.predicate, fault.origin),
+            (fault.place.field, fault.reason, fault.origin),
             ("account", Reason::LIMIT, Origin::Limit)
         );
         assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (bytes - 3, 25));
@@ -1047,7 +1047,7 @@ mod tests {
         assert_eq!(account.usage(), Usage::default());
         let paid = gain(&one, 48, &mut account).unwrap_err();
         assert_eq!(
-            (paid.place.field, paid.origin, paid.predicate),
+            (paid.place.field, paid.origin, paid.reason),
             ("account", Origin::Limit, Reason::LIMIT)
         );
         assert!(paid.child_work > 0);
@@ -1079,7 +1079,7 @@ mod tests {
             question.nodes.push(node);
             let mut account = ample(0);
             let fault = admit(&question, &mut account, |_, _, _, _| Ok(())).unwrap_err();
-            assert_eq!(fault.predicate.code(), "identity");
+            assert_eq!(fault.reason.code(), "identity");
             assert_eq!(fault.spent.work, prefix.usage().work + 1);
         }
     }

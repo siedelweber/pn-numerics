@@ -303,7 +303,7 @@ impl Account {
         Ok(())
     }
 
-    pub fn fault(&self, kind: FaultKind, place: Place, predicate: Reason) -> Fault {
+    pub fn fault(&self, kind: FaultKind, place: Place, reason: Reason) -> Fault {
         let origin = match kind {
             FaultKind::ResourceExhausted(_) | FaultKind::PrecisionExhausted(_) => Origin::Limit,
             FaultKind::Interrupted | FaultKind::BackendFailure => Origin::Backend,
@@ -314,7 +314,7 @@ impl Account {
             kind,
             operation: self.operation,
             place,
-            predicate,
+            reason,
             phase: self.phase,
             origin,
             spent: self.total,
@@ -492,6 +492,6 @@ fn import_bounds_row_positions() {
     let fault = walk.list(last_count + 1, 1).unwrap_err();
     assert_eq!(fault.kind, FaultKind::Unsupported);
     assert_eq!(fault.place, ACCOUNT);
-    assert_eq!(fault.predicate.code(), "row position");
+    assert_eq!(fault.reason.code(), "row position");
     assert_eq!(walk.account.usage(), before);
 }

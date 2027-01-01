@@ -117,7 +117,7 @@ fn ground_number_spellings() {
         let fault = producer::read(WALL, &Fraction(bad.into()), &mut p).unwrap_err();
         assert_eq!(fault.kind, FaultKind::InvalidRequest, "producer {bad}");
         assert_eq!(fault.place, WALL);
-        assert_eq!(fault.predicate.code(), "spelling");
+        assert_eq!(fault.reason.code(), "spelling");
         assert_eq!(fault.operation, Operation::Evaluate);
         if bad != "2/2" {
             assert_eq!(fault.child_work, 0, "grammar precedes nrz for {bad}");
@@ -135,22 +135,20 @@ fn ground_number_spellings() {
     let bad = Fraction(format!("{}!", "9".repeat(2470)));
     let mut p = ample(Operation::Evaluate);
     let mut v = ample(Operation::Check);
-    assert_eq!(producer::read(WALL, &bad, &mut p).unwrap_err().predicate.code(), "spelling");
-    assert_eq!(verifier::read(RUNG, &bad, &mut v).unwrap_err().predicate.code(), "spelling");
+    assert_eq!(producer::read(WALL, &bad, &mut p).unwrap_err().reason.code(), "spelling");
+    assert_eq!(verifier::read(RUNG, &bad, &mut v).unwrap_err().reason.code(), "spelling");
     let oversized = Fraction("9".repeat(2471));
     let mut p = ample(Operation::Evaluate);
     let mut v = ample(Operation::Check);
-    assert_eq!(producer::read(WALL, &oversized, &mut p).unwrap_err().predicate.code(), "size");
-    assert_eq!(verifier::read(RUNG, &oversized, &mut v).unwrap_err().predicate.code(), "size");
+    assert_eq!(producer::read(WALL, &oversized, &mut p).unwrap_err().reason.code(), "size");
+    assert_eq!(verifier::read(RUNG, &oversized, &mut v).unwrap_err().reason.code(), "size");
     let bad = count("01");
     assert_eq!(
-        producer::natural(WALL, &bad, &ample(Operation::Evaluate))
-            .unwrap_err()
-            .predicate,
+        producer::natural(WALL, &bad, &ample(Operation::Evaluate)).unwrap_err().reason,
         Reason::SPELLING
     );
     assert_eq!(
-        verifier::natural(WALL, &bad, &ample(Operation::Check)).unwrap_err().predicate,
+        verifier::natural(WALL, &bad, &ample(Operation::Check)).unwrap_err().reason,
         Reason::SPELLING
     );
     assert_eq!(producer::natural(WALL, &count("0"), &ample(Operation::Evaluate)).unwrap(), 0);
@@ -160,7 +158,7 @@ fn ground_number_spellings() {
     assert_eq!(
         producer::natural(WALL, &wrong, &ample(Operation::Evaluate))
             .unwrap_err()
-            .predicate,
+            .reason,
         Reason::QUANTITY
     );
 }
@@ -478,7 +476,7 @@ fn ground_debit_priority() {
     );
     overflow.debit(0, 0, u64::MAX).unwrap();
     let before = overflow.usage();
-    assert_eq!(overflow.debit(1, 0, 1).unwrap_err().predicate.code(), "u64 overflow");
+    assert_eq!(overflow.debit(1, 0, 1).unwrap_err().reason.code(), "u64 overflow");
     assert_eq!(overflow.usage(), before);
     for (limits, category) in [
         (
@@ -543,14 +541,14 @@ fn ground_component_boundary() {
             Operation::Evaluate => {
                 assert_eq!(producer::read(WALL, &admitted, &mut account).unwrap().text(), admitted.0);
                 assert_eq!(
-                    producer::read(WALL, &refused, &mut account).unwrap_err().predicate.code(),
+                    producer::read(WALL, &refused, &mut account).unwrap_err().reason.code(),
                     "size"
                 );
             }
             Operation::Check => {
                 assert_eq!(verifier::read(WALL, &admitted, &mut account).unwrap().text(), admitted.0);
                 assert_eq!(
-                    verifier::read(WALL, &refused, &mut account).unwrap_err().predicate.code(),
+                    verifier::read(WALL, &refused, &mut account).unwrap_err().reason.code(),
                     "size"
                 );
             }
@@ -572,7 +570,7 @@ fn ground_number_refusals() {
             Operation::Check => verifier::natural(WALL, &too_large, &account).unwrap_err(),
         };
         assert_eq!(fault.kind, FaultKind::Unsupported);
-        assert_eq!(fault.predicate.code(), "size");
+        assert_eq!(fault.reason.code(), "size");
         let fault = match operation {
             Operation::Evaluate => {
                 let one = producer::read(WALL, &Fraction("1".into()), &mut account).unwrap();
@@ -586,7 +584,7 @@ fn ground_number_refusals() {
             }
         };
         assert_eq!(fault.kind, FaultKind::InvalidRequest);
-        assert_eq!(fault.predicate.code(), "nonzero divisor");
+        assert_eq!(fault.reason.code(), "nonzero divisor");
         assert!(fault.child_work > 0);
     }
 }
@@ -685,8 +683,8 @@ fn ground_empty_fixture() {
     let causes = super::fixtures::empty_causes();
     let record = super::fixtures::empty_record(&causes);
     assert_eq!(record.causes.0, causes);
-    assert_eq!(causes.standing.families.len(), 2);
-    assert_eq!(causes.standing.coordinates.len(), 2);
+    assert_eq!(causes.standing_rules.families.len(), 2);
+    assert_eq!(causes.standing_rules.coordinates.len(), 2);
     assert_eq!(record.attempts.len(), 1);
     let mut account = ample(Operation::Check);
     account.import(&causes).unwrap();
@@ -694,7 +692,7 @@ fn ground_empty_fixture() {
     assert!(account.same(&record.causes.0, &causes).unwrap());
     let subject = super::values::Subject {
         interpretation: causes.frame.interpretation.clone(),
-        standing_rules: causes.standing.identity.clone(),
+        standing_rules: causes.standing_rules.identity.clone(),
         current: causes.frame.current.clone(),
     };
     account
@@ -726,7 +724,7 @@ fn node_tags_keep_gap() {
         let Evaluation::Stopped { fault, .. } = evaluate::run(&c, AMPLE).result else {
             panic!("Evaluate accepted a successor with tag {tag}");
         };
-        assert_eq!((fault.kind, fault.predicate.code()), (kind, "kind"), "tag {tag}");
+        assert_eq!((fault.kind, fault.reason.code()), (kind, "kind"), "tag {tag}");
         let found = check::run(&c, &record(&c), AMPLE).result.findings.pop().unwrap();
         assert_eq!(
             (found.state, found.reason.map(Reason::code)),
@@ -766,7 +764,7 @@ fn cases_exact() {
     ] {
         halves!(runs, id, account, half, {
             let fault = half::read(WALL, &fraction(n), &mut account).unwrap_err();
-            assert_eq!(fault.predicate.code(), "spelling");
+            assert_eq!(fault.reason.code(), "spelling");
             assert_eq!(fault.kind, FaultKind::InvalidRequest);
             assert_eq!(fault.place, WALL);
         });
@@ -775,7 +773,7 @@ fn cases_exact() {
         let n = format!("1{}", "0".repeat(2470));
         let fault = half::read(WALL, &fraction(&n), &mut account).unwrap_err();
         assert_eq!(fault.kind, FaultKind::Unsupported);
-        assert_eq!(fault.predicate.code(), "size");
+        assert_eq!(fault.reason.code(), "size");
         assert_eq!(fault.child_work, 0);
     });
     runs.finish();
@@ -809,7 +807,7 @@ fn cases_loans() {
             assert!(
                 matches!(f.kind,FaultKind::ResourceExhausted(Exhausted{category:Category::Work,requested,..}) if requested>loan-f.child_work)
             );
-            assert_eq!(f.predicate.code(), "limit");
+            assert_eq!(f.reason.code(), "limit");
         });
     }
     halves!(runs, "L21", account, half, {
@@ -887,7 +885,7 @@ fn cases_tariff() {
         });
         for stale in [false, true] {
             runs.row(&format!("L13 {op:?} stale={stale}"), || {
-                let mut left = base().standing.masses;
+                let mut left = base().standing_rules.masses;
                 let mut right = left.clone();
                 right.reverse();
                 if stale {
@@ -970,7 +968,7 @@ fn imports(runs: &mut Runs, header: &TinyRow, size: u64) {
     ] {
         runs.row(id, || {
             let mut a = ample(op);
-            let first = base().standing.masses.remove(0);
+            let first = base().standing_rules.masses.remove(0);
             if masses {
                 let mut second = first.clone();
                 second.domain = hand_key(5, "Y");
@@ -1011,7 +1009,7 @@ fn projection_events(runs: &mut Runs, op: Operation, size: u64, header: &TinyRow
                 requested: 16
             })
         );
-        assert_eq!(f.predicate.code(), "limit");
+        assert_eq!(f.reason.code(), "limit");
     });
     runs.row(&format!("L9 {op:?}"), || {
         let mut a = ample(op);
@@ -1056,7 +1054,7 @@ fn projection_events(runs: &mut Runs, op: Operation, size: u64, header: &TinyRow
                 );
                 assert_eq!(a.usage(), before);
                 assert_eq!(f.spent, before);
-                assert_eq!(f.predicate.code(), "limit");
+                assert_eq!(f.reason.code(), "limit");
             });
         }
     }
@@ -1178,7 +1176,7 @@ fn cases_divisor() {
         let zero = half::read(WALL, &fraction("0"), &mut account).unwrap();
         let before = account.usage();
         let f = half::quotient(WALL, &x, &zero, &mut account).unwrap_err();
-        assert_eq!(f.predicate.code(), "nonzero divisor");
+        assert_eq!(f.reason.code(), "nonzero divisor");
         assert_eq!(f.spent, before);
         assert_eq!(account.usage(), before);
     });
@@ -1224,7 +1222,7 @@ fn ground_scratch() {
                             let f = result.unwrap_err();
                             assert_eq!(f.kind, FaultKind::Unsupported);
                             assert_eq!(f.place, WALL);
-                            assert_eq!(f.predicate.code(), "size");
+                            assert_eq!(f.reason.code(), "size");
                         }
                     }
                 }

@@ -5,9 +5,9 @@ use Why::*;
 
 const UNKNOWN: Expect = expect("frame.current", None, UnknownKind);
 const WALL: Expect = expect("present.wall", None, Size);
-const MARGIN: Expect = expect("standing.margin", None, Vintage);
+const MARGIN: Expect = expect("standing_rules.margin", None, Vintage);
 const DATE: Expect = expect("present.wall", None, Vintage);
-const SHAPE: Expect = expect("standing.hop_shape", Some(0), Spelling);
+const SHAPE: Expect = expect("standing_rules.hop_shape", Some(0), Spelling);
 const RUNG: Expect = expect("record.attempts.rung", Some(0), AttemptRung);
 const LOW: Expect = expect("record.attempts.support.lower", Some(0), AttemptSize);
 
@@ -33,18 +33,18 @@ type Edit = (&'static str, fn(&mut Causes), Expect);
 const BOTH: &[Edit] = &[
     ("E1", |c| { unknown(c); c.frame.successor.tag = 1; }, expect("frame.successor", None, KnownKind)),
     ("J15", unknown, UNKNOWN),
-    ("E2", |c| { huge(c); c.standing.margin.vintage = key(0, "1"); }, MARGIN),
+    ("E2", |c| { huge(c); c.standing_rules.margin.vintage = key(0, "1"); }, MARGIN),
     ("J16", huge, WALL),
     ("E3", |c| { unknown(c); c.controller.rules.push(c.controller.rules[4].clone()); },
         alternatives(&[("controller.rules", Some(4), Duplicate), ("controller.rules", Some(5), Duplicate)])),
     ("E4", |c| { c.present.wall.boundary.tag = 9; c.present.wall.vintage.tag = 1; }, expect("present.wall", None, KnownKind)),
     ("E5", |c| c.present.wall.boundary.tag = 9, expect("present.wall", None, UnknownKind)),
     ("E6", |c| { huge(c); c.present.wall.vintage = key(0, "1"); }, DATE),
-    ("E7", |c| { huge(c); c.standing.hop_shape[0].number = fraction("2/2"); }, SHAPE),
+    ("E7", |c| { huge(c); c.standing_rules.hop_shape[0].number = fraction("2/2"); }, SHAPE),
     ("E8", |c| { c.present.wall.number = fraction(&"1".repeat(1300)); c.present.wall.vintage = key(0, "1"); }, DATE),
-    ("E9", |c| { c.present.wall.number = fraction(&"1".repeat(1300)); c.standing.hop_shape[0].number = fraction("2/2"); }, SHAPE),
+    ("E9", |c| { c.present.wall.number = fraction(&"1".repeat(1300)); c.standing_rules.hop_shape[0].number = fraction("2/2"); }, SHAPE),
     ("E10", |c| c.present.wall.number = fraction(&"1".repeat(1300)), WALL),
-    ("E11", |c| { capacity(c); c.standing.margin.vintage = key(0, "1"); }, MARGIN),
+    ("E11", |c| { capacity(c); c.standing_rules.margin.vintage = key(0, "1"); }, MARGIN),
     ("E12", capacity, expect("present.capacity", None, Size)),
     ("E15", |c| c.present.wall.number = fraction(&format!("0{}", "1".repeat(2470))), expect("present.wall", None, Spelling)),
     ("E18", |c| c.present.wall.number = fraction(&format!("{}/4", "2".repeat(1300))), WALL),

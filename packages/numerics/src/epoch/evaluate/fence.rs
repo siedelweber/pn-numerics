@@ -306,7 +306,7 @@ mod tests {
         let mut inputs = open(100);
         let width = literal(&mut inputs, FENCE, "16/75").unwrap();
         let wall = literal(&mut inputs, FENCE, "1").unwrap();
-        let rungs = crate::epoch::fixtures::empty_causes().standing.rungs;
+        let rungs = crate::epoch::fixtures::empty_causes().standing_rules.rungs;
         let slot = size_of::<(Pair, Verdict)>() as u64;
         for (limit, spent, requested) in [(16_777_226, 11, 16_777_216), (16_777_228, 16_777_227, slot)] {
             let fault = fence(&mut open(limit), 4, &width, &wall, &rungs).unwrap_err();
@@ -375,9 +375,9 @@ mod tests {
             ];
             let texts = results.map(|result| match result {
                 Ok(number) => number.text().to_owned(),
-                Err(fault) => fault.predicate.code().to_owned(),
+                Err(fault) => fault.reason.code().to_owned(),
             });
-            let order = calls.order(&large, &two, &mut a).map_err(|fault| fault.predicate.code());
+            let order = calls.order(&large, &two, &mut a).map_err(|fault| fault.reason.code());
             (texts, order)
         };
         // 2⁴⁰⁹⁶ ends in 6.

@@ -13,10 +13,10 @@ pub(super) fn exhausted(f: &Fault, r: &Receipt, category: Category, limits: Limi
         panic!("{f:?}")
     };
     match f.origin {
-        Origin::Limit => assert_eq!(f.predicate.code(), "limit"),
+        Origin::Limit => assert_eq!(f.reason.code(), "limit"),
         Origin::Backend => {
             assert_eq!(category, Work);
-            assert_eq!(f.predicate.code(), "limit");
+            assert_eq!(f.reason.code(), "limit");
         }
         Origin::Input => panic!("limit attributed to input"),
     }
@@ -64,7 +64,7 @@ pub(super) fn interrupt(c: &Causes, r: &Record, op: Operation, limits: Limits, c
         }
         Operation::Check => {
             let a = check::run(c, r, limits);
-            let Conclusion::NotEstablished(f) = a.result.conclusion else {
+            let Conclusion::NotEstablished { fault: f } = a.result.conclusion else {
                 panic!("expected unresolved")
             };
             if limits.storage < 131_072 || limits.work == 0 {
@@ -448,7 +448,7 @@ fn delivery_places() {
             ..AMPLE
         };
         let reply = check::run(&c, &r, limits);
-        let Conclusion::NotEstablished(fault) = reply.result.conclusion else {
+        let Conclusion::NotEstablished { fault } = reply.result.conclusion else {
             panic!("paid with {limits:?}")
         };
         exhausted(&fault, &reply.receipt, Work, limits);

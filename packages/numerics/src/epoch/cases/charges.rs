@@ -43,7 +43,7 @@ fn boundaries<T: Measure>(op: Operation, x: &T, want: Usage) {
         let mut a = Account::new(op, limit);
         let f = a.import(x).unwrap_err();
         assert_eq!(f.spent, a.usage());
-        assert_eq!(f.predicate.code(), "limit");
+        assert_eq!(f.reason.code(), "limit");
         assert_eq!((f.place.field, f.place.row), ("account", None));
         let FaultKind::ResourceExhausted(event) = f.kind else {
             panic!("{f:?}")

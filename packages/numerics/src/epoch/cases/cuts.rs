@@ -86,7 +86,9 @@ impl<T: Clone> End<T> {
     fn answer(&self, r: &Receipt, aim: Aim<'_>, arrives: &dyn Fn(&str, u32) -> Option<u32>) -> Answer<T> {
         let shown = |(wall, b, verdict): Cut| -> Result<Comparison, Conclusion> {
             let Some(b) = arrives(wall, b) else {
-                return Err(NotEstablished(exhausted(r, EXPRESSION)));
+                return Err(NotEstablished {
+                    fault: exhausted(r, EXPRESSION),
+                });
             };
             Ok(proof(aim, wall, b, verdict))
         };
@@ -104,7 +106,9 @@ impl<T: Clone> End<T> {
             }
             &Open(wall) => shown((wall, precisions(r.operation)[2], Indecisive)).map(Ended),
             &Empty(low, high) => Ok(Ended(test(None, ratio(low, &s()), Le, ratio(high, &s()), false))),
-            &TooLarge(place) => Err(NotEstablished(too_large(r, place))),
+            &TooLarge(place) => Err(NotEstablished {
+                fault: too_large(r, place),
+            }),
         }
     }
 }
@@ -141,7 +145,7 @@ fn interrupted<T: std::fmt::Debug + Eq>(run: Run<'_, T>, paid: Usage) {
     let left = paid.work - paid.work / 4;
     let Reply { result, receipt } = run(ROOM, left);
     let want = loan_spent(&receipt, left, &result.1);
-    assert_eq!(result, (vec![], Err(NotEstablished(want))));
+    assert_eq!(result, (vec![], Err(NotEstablished { fault: want })));
 }
 
 /// Exactly the storage of what is built last is missing. Everything before it is then paid, and its first payment is
@@ -149,11 +153,11 @@ fn interrupted<T: std::fmt::Debug + Eq>(run: Run<'_, T>, paid: Usage) {
 fn refused<T: std::fmt::Debug + Eq>(run: Run<'_, T>, paid: Usage, last: usize) {
     let left = paid.storage - last as u64;
     let Reply { result, receipt } = run(left, ROOM);
-    let Err(NotEstablished(fault)) = &result.1 else {
+    let Err(NotEstablished { fault }) = &result.1 else {
         panic!("{result:?}")
     };
     let want = bill(&receipt, left, requested(fault));
-    assert_eq!(result, (vec![], Err(NotEstablished(want))));
+    assert_eq!(result, (vec![], Err(NotEstablished { fault: want })));
     assert_eq!(charged(&receipt).storage, left);
 }
 

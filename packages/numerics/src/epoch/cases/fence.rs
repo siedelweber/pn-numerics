@@ -211,7 +211,7 @@ pub(super) fn requested(fault: &Fault) -> u64 {
 
 /// The work lent to nrz ran out, where `left` was left before the call.
 pub(super) fn loan_spent<T: std::fmt::Debug>(r: &Receipt, left: u64, answer: &Result<T, Conclusion>) -> Fault {
-    let Err(Conclusion::NotEstablished(fault)) = answer else {
+    let Err(Conclusion::NotEstablished { fault }) = answer else {
         panic!("{answer:?}")
     };
     short(r, left, requested(fault), EXPRESSION)
@@ -266,8 +266,8 @@ fn judged(s: &Support, h: &Pair, verdicts: &[Verdict]) -> Judged {
 /// Every call of Check brings the spend of a stop up to date where it ends, and the probe does the same. So the spend of
 /// a stop is a test of Evaluate only, which gives its fault to the caller as it was raised.
 fn unresolved(fault: Fault, evidence: Vec<Comparison>) -> Judged {
-    let shown = finding(fault.place, FindingState::Unresolved, Some(fault.predicate), evidence);
-    (vec![shown], Err(Conclusion::NotEstablished(fault)))
+    let shown = finding(fault.place, FindingState::Unresolved, Some(fault.reason), evidence);
+    (vec![shown], Err(Conclusion::NotEstablished { fault }))
 }
 
 /// A stop of either side, in Check for the support [0,4] and without a comparison.

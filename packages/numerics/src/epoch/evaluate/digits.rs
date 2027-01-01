@@ -346,7 +346,7 @@ mod tests {
             let index = Number::paid(digits, &mut a).unwrap();
             [false, true].map(|upper| match prove(&mut a, &mut p, 4, x, (k, &index), upper) {
                 Ok(end) => end.text().to_owned(),
-                Err(fault) => format!("{:?} {}", fault.kind, fault.predicate.code()),
+                Err(fault) => format!("{:?} {}", fault.kind, fault.reason.code()),
             })
         };
         assert_eq!(ends(&third, -2, "10"), ["5/16", "11/32"]);
@@ -406,7 +406,7 @@ mod tests {
         assert_eq!(most.upper.0, multiple(9, 4092));
         let refused = enclose(&mut a, &mut p, 4, (&zero, &below)).err().unwrap();
         assert_eq!(
-            (refused.kind, refused.origin, refused.predicate),
+            (refused.kind, refused.origin, refused.reason),
             (FaultKind::Unsupported, Origin::Backend, Reason::SIZE)
         );
     }

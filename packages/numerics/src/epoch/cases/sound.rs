@@ -8,8 +8,8 @@ pub(super) fn set_price(c: &mut Causes, n: &str) {
 }
 
 fn new_domain(c: &mut Causes) {
-    c.standing.masses[1].domain = key(5, "Y");
-    c.standing.weights.push(Named {
+    c.standing_rules.masses[1].domain = key(5, "Y");
+    c.standing_rules.weights.push(Named {
         name: key(5, "Y"),
         value: ratio("1", &c.frame.current),
     });
@@ -45,17 +45,17 @@ pub(super) fn change(c: &mut Causes, id: &str) {
         }
         "V12" => set_price(c, "60/703"),
         "V13" => c.frame.interpretation = key(7, "?"),
-        "V14" => c.standing.identity = key(7, "!"),
+        "V14" => c.standing_rules.identity = key(7, "!"),
         "V15" => new_domain(c),
         "V24" => fields::unit(c, "coin"),
         "V28" => {
             new_domain(c);
-            c.standing.families.reverse();
-            c.standing.coordinates.reverse();
-            c.standing.masses.reverse();
-            c.standing.weights.reverse();
+            c.standing_rules.families.reverse();
+            c.standing_rules.coordinates.reverse();
+            c.standing_rules.masses.reverse();
+            c.standing_rules.weights.reverse();
             c.controller.rules.reverse();
-            c.standing.thresholds.reverse();
+            c.standing_rules.thresholds.reverse();
         }
         "V25" => fields::exchange_dates(c),
         "I+" => c.frame.interpretation = key(7, "II"),
@@ -66,13 +66,13 @@ pub(super) fn change(c: &mut Causes, id: &str) {
 pub(super) fn change_record(r: &mut Record, id: &str) {
     match id {
         "V27" => {
-            r.causes.0.standing.families.reverse();
-            r.causes.0.standing.coordinates.reverse();
+            r.causes.0.standing_rules.families.reverse();
+            r.causes.0.standing_rules.coordinates.reverse();
         }
-        "V29" => r.causes.0.standing.weights.reverse(),
+        "V29" => r.causes.0.standing_rules.weights.reverse(),
         "V16" => r.causes.0.controller.rules.reverse(),
-        "V17" => r.causes.0.standing.thresholds.reverse(),
-        "V18" => r.causes.0.standing.masses.reverse(),
+        "V17" => r.causes.0.standing_rules.thresholds.reverse(),
+        "V18" => r.causes.0.standing_rules.masses.reverse(),
         "V19" => r.aids = Aids(Some(vec![vec![255, 0]])),
         "V20" => r.attempts[0].support = exact(ratio("0", &r.causes.0.frame.current)),
         "V21" => range(r, "0", "2"),

@@ -36,9 +36,9 @@ macro_rules! families {
             last: $last,
             shared: $shared,
             names: &[$($column),*],
-            clip: concat!("standing.families[", $name, "]"),
-            mass: concat!("standing.masses[", $name, "]"),
-            coordinates: &[$(concat!("standing.coordinates[", $name, ",", $column, "]")),*],
+            clip: concat!("standing_rules.families[", $name, "]"),
+            mass: concat!("standing_rules.masses[", $name, "]"),
+            coordinates: &[$(concat!("standing_rules.coordinates[", $name, ",", $column, "]")),*],
         }),*];
 
         pub(super) const FAMILIES: &[&str] = &[$($name),*];

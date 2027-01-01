@@ -161,7 +161,9 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     account.phase(Phase::Production);
     let (assessment, gates_pass) = assess(account, subject, standing::solve)?;
     if !gates_pass {
-        return Ok(Evaluation::Rejected(Box::new(assessment)));
+        return Ok(Evaluation::Rejected {
+            assessment: Box::new(assessment),
+        });
     }
     let AfterSolvency::Judged(answer) = &assessment.admission else {
         return Err(account.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.schedule"), Reason::IDENTITY));
@@ -186,14 +188,14 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     let next = &frame.successor;
     let (proof, price) = match choice {
         Choice::Undecided(evidence) => {
-            let predicate = match &evidence {
+            let reason = match &evidence {
                 Comparison::Gain(gain) if gain.verdict == Verdict::Fail => Reason::TARGET,
                 _ => Reason::BRANCH,
             };
             account.row::<Barrier>()?;
             return Ok(Evaluation::Undelivered {
                 assessment: Box::new(assessment),
-                barrier: Barrier { predicate, evidence },
+                barrier: Barrier { reason, evidence },
             });
         }
         Choice::Chosen { branch, ideal } => {
@@ -261,14 +263,14 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
 
 // The search has paid for its comparison, so only the reason beside it is due (´conv:pnwidth:cuts´).
 fn refused_grid(a: &mut Account, assessment: Assessment, evidence: Comparison) -> Result<Evaluation, Fault> {
-    let predicate = match &evidence {
+    let reason = match &evidence {
         Comparison::Tested(_) => Reason::GRID,
         _ => Reason::SELECTION,
     };
     a.row::<Reason>()?;
     Ok(Evaluation::Undelivered {
         assessment: Box::new(assessment),
-        barrier: Barrier { predicate, evidence },
+        barrier: Barrier { reason, evidence },
     })
 }
 
@@ -288,12 +290,12 @@ fn winner(a: &mut Account, subject: &Subject<'_>, grid: &Grid, branch: Branch<'_
 // The ideal of an inverse is the equation that defines it (´alg:pnwidth:schedule´).
 fn equation(a: &mut Account, causes: &Causes, target: Fraction) -> Result<Ideal, Fault> {
     let next = &causes.frame.successor;
-    let profile = &causes.standing;
+    let profile = &causes.standing_rules;
     // Admission proves the single parameter e.
     let [bleed] = profile.parameters.as_slice() else {
         return Err(a.fault(
             FaultKind::BackendFailure,
-            place(Input, "standing.parameters"),
+            place(Input, "standing_rules.parameters"),
             Reason::IDENTITY,
         ));
     };
@@ -426,7 +428,7 @@ fn certify(account: &mut Account, subject: &Subject<'_>, proof: &Proof, schedule
         expected.into_fraction(),
     )?;
     if let Err(fault) = unequal(account, loc, Reason::IDENTITY, &schedule.price, &value) {
-        if fault.predicate != Reason::IDENTITY {
+        if fault.reason != Reason::IDENTITY {
             return Err(fault);
         }
         // Only a mistake of this call fails here, so neither the kind nor the origin is that of an input.
@@ -505,7 +507,7 @@ fn deliver(
         return Ok(Evaluation::Undelivered {
             assessment: Box::new(assessment),
             barrier: Barrier {
-                predicate: Reason::NEXT_POLICY,
+                reason: Reason::NEXT_POLICY,
                 evidence: evidence(account, &schedule.wall, &schedule.policy, Verdict::Fail)?,
             },
         });

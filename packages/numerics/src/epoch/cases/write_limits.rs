@@ -64,7 +64,7 @@ fn halted(id: &str, op: Operation, limits: Limits) -> (Receipt, Fault, Vec<Findi
         }
         Check => {
             let reply = check::run(&c, &r, limits);
-            let Conclusion::NotEstablished(fault) = reply.result.conclusion else {
+            let Conclusion::NotEstablished { fault } = reply.result.conclusion else {
                 panic!("{id} pays with {limits:?}")
             };
             let findings = reply.result.findings;
@@ -216,7 +216,7 @@ fn inside_gain(id: &str, tests: usize, op: Operation, whole: Usage) {
     let (receipt, fault) = stopped(id, op, limits, Part::Delivery, &replay::evidence(id)[..tests]);
     assert_eq!(fault.place, replay::place("Epoch.expression", None));
     assert_eq!(
-        (fault.predicate.code(), fault.origin, fault.phase),
+        (fault.reason.code(), fault.origin, fault.phase),
         ("limit", Origin::Backend, phase(op))
     );
     assert_eq!(fault.spent, receipt.usage);

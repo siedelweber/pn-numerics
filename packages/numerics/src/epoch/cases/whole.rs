@@ -442,7 +442,7 @@ pub(super) fn compare_evaluation(row: &Row, c: &Causes, reply: &Reply<Evaluation
     let Reply { result, receipt } = reply;
     let result = result.clone();
     reserved_once(c, receipt, Evaluate);
-    let (Evaluation::Rejected(found)
+    let (Evaluation::Rejected { assessment: found }
     | Evaluation::Undelivered { assessment: found, .. }
     | Evaluation::Delivered { assessment: found, .. }) = &result
     else {
@@ -529,7 +529,7 @@ fn still_open() {
     let fault = fence::exhausted(&receipt, replay::place("Epoch.trial", None));
     assert_eq!(
         (result.reached, result.conclusion),
-        (Part::Equilibrium, Conclusion::NotEstablished(fault))
+        (Part::Equilibrium, Conclusion::NotEstablished { fault })
     );
 }
 

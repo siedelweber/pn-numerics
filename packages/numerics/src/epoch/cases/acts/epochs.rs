@@ -87,7 +87,7 @@ fn use_at(c: Causes, op: Operation) -> Usage {
         r.math.bytes.push(b'?');
         r.causes = crate::epoch::values::Claimed(c);
         let reply = check::run(&original, &r, AMPLE);
-        assert!(matches!(reply.result.conclusion,Conclusion::NotEstablished(ref f) if f.predicate.code()=="edition"));
+        assert!(matches!(reply.result.conclusion,Conclusion::NotEstablished { fault: ref f } if f.reason.code()=="edition"));
         reply.receipt.usage
     }
 }

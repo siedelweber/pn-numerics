@@ -188,7 +188,7 @@ pub(super) fn finding(part: Part, (field, index, who, reason, text): Last) -> Fi
 
 /// The ending that belongs to a finding. Only a spent limit brings its category and the limits of the call.
 fn ends(want: &Finding, end: &Conclusion, receipt: &Receipt, spent: Option<(Category, Limits)>) {
-    let Conclusion::NotEstablished(fault) = end else {
+    let Conclusion::NotEstablished { fault } = end else {
         assert_eq!((end, want.state), (&Conclusion::Invalid, Defective));
         return;
     };
@@ -213,8 +213,8 @@ fn ends(want: &Finding, end: &Conclusion, receipt: &Receipt, spent: Option<(Cate
 fn ask(image: &Image, tag: ImageTag, (who, low): (&str, &str), work: u64) -> Reply<(Vec<Finding>, Result<(), Conclusion>)> {
     let hull = |who, low| Hull {
         actor: actor(who),
-        least: q(low),
-        greatest: q("1"),
+        lower: q(low),
+        upper: q("1"),
     };
     let account = fence::opened(Check, ROOM - OPENING.storage, work);
     check::probe::image(account, image, tag, &t(), &[hull("A", "1"), hull(who, low)])
