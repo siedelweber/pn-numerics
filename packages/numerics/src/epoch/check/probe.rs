@@ -18,6 +18,12 @@ use super::{
 
 type Examined<T> = Reply<(Vec<Finding>, Result<T, Conclusion>)>;
 
+/// Close like the call, so that the receipt names the origin of a stop here as well (´alg:pnapi:stamp´).
+fn close<F, T>(account: Account, shown: Vec<F>, result: Result<T, Conclusion>) -> Reply<(Vec<F>, Result<T, Conclusion>)> {
+    let origin = result.as_ref().err().and_then(super::origin);
+    account.finish((shown, result), origin)
+}
+
 /// Like the Trial row entry, with the form already proved (´alg:pnwidth:trial-values´).
 fn examine<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>) -> Examined<T> {
     let mut check = Check {
@@ -29,7 +35,7 @@ fn examine<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>)
         .map_err(Into::into)
         .and_then(|()| question(&mut check));
     let result = answer.map_err(|error| check.stop(error));
-    check.account.reply((check.findings, result))
+    close(check.account, check.findings, result)
 }
 
 /// One round alone, without a precision for the hulls and without pairs for a missing scalar.
@@ -86,7 +92,7 @@ pub(in crate::epoch) fn image(
         )
     })()
     .map_err(|error| check.stop(error));
-    check.account.reply((check.findings, result))
+    close(check.account, check.findings, result)
 }
 
 /// Read the fault before the entry turns it into a finding (´alg:pnwidth:door-stop´).
@@ -149,7 +155,7 @@ pub(in crate::epoch) fn ask(account: Account, question: Question, row: &Attempt,
     })
     .map_err(|refusal| check.stop(refusal));
     assert!(check.evidence.is_empty(), "a comparison is left for a later finding");
-    check.account.reply((check.findings, result))
+    close(check.account, check.findings, result)
 }
 
 /// The visited comparisons in order, at a stop those already paid (´conv:pnfirst:witness´), and beside them the result.
@@ -165,7 +171,7 @@ fn decide<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>) 
     // A stop moves the comparisons into its finding, so they are taken first.
     let evidence = std::mem::take(&mut check.evidence);
     let result = result.map_err(|refusal| check.stop(refusal));
-    check.account.reply((evidence, result))
+    close(check.account, evidence, result)
 }
 
 /// The account is open already, and the scratch of (´alg:pnwidth:reserve´) is not charged here. The target is that of one
@@ -218,7 +224,7 @@ pub(in crate::epoch) fn settings(account: Account, causes: &Causes, record: &Rec
         .through_settings(causes, record)
         .map(|_| ())
         .map_err(|error| check.stop(error));
-    check.account.reply((check.findings, result))
+    close(check.account, check.findings, result)
 }
 
 /// Read the published prefix after Allocation on the open account (´alg:pnwidth:prefix´).
@@ -239,7 +245,7 @@ pub(in crate::epoch) fn attempts(
         .map_err(Into::into)
         .and_then(|width| check.attempts(causes, record, width.as_ref()))
         .map_err(|error| check.stop(error));
-    check.account.reply((check.findings, result))
+    close(check.account, check.findings, result)
 }
 
 /// The scale of the fence alone, for a positive width that is read already (´verif:pnwidth:four-factor´).
@@ -279,7 +285,7 @@ pub(in crate::epoch) fn history_books(account: Account, c: &Causes, r: &Record) 
         Ok(cells)
     })()
     .map_err(|error| check.stop(error));
-    check.account.reply((check.findings, result))
+    close(check.account, check.findings, result)
 }
 
 /// Stop at the account before allocation (´ex:pnacts:two´).
@@ -293,5 +299,5 @@ pub(in crate::epoch) fn family_ledger(account: Account, c: &Causes, r: &Record) 
         Ok(check.books(c, &maps)?.ledger)
     })()
     .map_err(|error| check.stop(error));
-    check.account.reply((check.findings, result))
+    close(check.account, check.findings, result)
 }

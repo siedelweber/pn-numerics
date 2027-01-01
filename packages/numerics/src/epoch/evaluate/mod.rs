@@ -53,10 +53,15 @@ use request::{Subject, prepare};
 pub(super) fn run(causes: &Causes, limits: Limits) -> Reply<Evaluation> {
     let mut account = Account::new(Operation::Evaluate, limits);
     let result = prepare(&mut account, causes).and_then(|subject| produced(&mut account, &subject));
-    account.reply(result.unwrap_or_else(|fault| Evaluation::Stopped {
+    let result = result.unwrap_or_else(|fault| Evaluation::Stopped {
         fault,
         findings: Vec::new(),
-    }))
+    });
+    let origin = match &result {
+        Evaluation::Stopped { fault, .. } => Some(fault.origin),
+        _ => None,
+    };
+    account.finish(result, origin)
 }
 
 fn literal(account: &mut Account, location: Place, text: &'static str) -> Result<producer::Number, Fault> {

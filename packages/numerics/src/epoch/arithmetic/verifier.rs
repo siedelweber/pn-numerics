@@ -5,8 +5,8 @@
 use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
 
+use super::{FaultClass, fault_class};
 use super::{Permit, lend, lend_question, lend_wide};
-use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
     leaves::place,
@@ -770,7 +770,7 @@ fn target_law(question: &Question, budget: &mut Budget) -> Result<(EnclosureLaw,
 mod tests {
     use super::*;
     use crate::epoch::{
-        account::Usage,
+        account::Limits,
         values::{Operation, Power},
     };
 
@@ -783,7 +783,7 @@ mod tests {
     fn check_wide_capacity() {
         let mut account = Account::new(
             Operation::Check,
-            Usage {
+            Limits {
                 storage: 1_048_581,
                 work: 1_000_000,
                 read: 0,
@@ -807,7 +807,7 @@ mod tests {
     #[test]
     fn check_activation_storage() {
         for (s, precision, texts) in [("1", 64, "121/2"), ("1/3", 48, "14/31/4")] {
-            let limits = Usage {
+            let limits = Limits {
                 storage: 1 << 20,
                 work: 1 << 40,
                 read: 0,
@@ -822,7 +822,7 @@ mod tests {
                 (size_of::<Question>() + 24 * size_of::<Node>() + bytes) as u64
             );
             assert_eq!(receipt.usage.work - receipt.child_work, 49);
-            let mut short = Account::new(Operation::Check, Usage { storage: 1, ..limits });
+            let mut short = Account::new(Operation::Check, Limits { storage: 1, ..limits });
             let stop = activation(&input, precision, &mut short).unwrap_err();
             assert_eq!(stop.predicate.code(), "limit");
             assert_eq!(short.usage().storage, 1);
@@ -843,7 +843,7 @@ mod tests {
             ("3/37", ["1", "40/37", "3/40", "1600/1369", "1369/1600"]),
             ("41/500", ["1", "541/500", "41/541", "292681/250000", "250000/292681"]),
         ] {
-            let limits = Usage {
+            let limits = Limits {
                 storage: 1 << 20,
                 work: 1 << 40,
                 read: 0,
@@ -870,9 +870,9 @@ mod tests {
         let used = |node| {
             let mut account = Account::new(
                 Operation::Check,
-                Usage {
+                Limits {
                     work: 1_000_000,
-                    ..Usage::default()
+                    ..Limits::default()
                 },
             );
             let question = Question {
@@ -906,10 +906,10 @@ mod tests {
     fn reachable_check_law() {
         let mut account = Account::new(
             Operation::Check,
-            Usage {
+            Limits {
                 work: 10_000_000,
                 storage: 2,
-                ..Usage::default()
+                ..Limits::default()
             },
         );
         let question = Question {

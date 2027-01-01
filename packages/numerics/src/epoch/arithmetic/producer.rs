@@ -7,8 +7,8 @@ use crate::epoch::reason::Reason;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
+use super::{FaultClass, fault_class};
 use super::{Permit, lend, lend_question, lend_wide};
-use crate::backend::{FaultClass, fault_class};
 use crate::epoch::{
     account::Account,
     leaves::place,
@@ -940,7 +940,7 @@ mod tests {
             storage,
             ..Usage::default()
         };
-        Account::new(Operation::Evaluate, limits)
+        Account::new(Operation::Evaluate, limits.into())
     }
 
     /// Claim: Only the printed digits survive a wide loan.

@@ -2,7 +2,7 @@
 use super::*;
 use crate::epoch::reason::Reason;
 const ROOM: u64 = 1 << 62;
-pub(super) const AMPLE: Limits = Usage {
+pub(super) const AMPLE: Limits = Limits {
     read: ROOM,
     storage: ROOM,
     work: ROOM,

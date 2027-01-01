@@ -265,14 +265,14 @@ pub(in crate::epoch) fn decide(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::epoch::account::{Phase, Usage};
+    use crate::epoch::account::{Limits, Phase};
     use crate::epoch::values::Operation;
 
     fn open() -> Account {
-        let limits = Usage {
+        let limits = Limits {
             storage: 1 << 20,
             work: 1_000_000_000,
-            ..Usage::default()
+            ..Limits::default()
         };
         let mut a = Account::new(Operation::Evaluate, limits);
         a.phase(Phase::Production);

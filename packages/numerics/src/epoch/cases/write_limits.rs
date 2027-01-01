@@ -9,7 +9,7 @@ use fence::ACCOUNT;
 
 const RESERVE: u64 = 1 << 24;
 /// Ample for an epoch without width, and too little for one reservation (´alg:pnwidth:reserve´).
-pub(super) const SMALL: Limits = Usage {
+pub(super) const SMALL: Limits = Limits {
     storage: RESERVE / 2,
     ..AMPLE
 };
@@ -18,7 +18,7 @@ pub(super) const SMALL: Limits = Usage {
 pub(super) fn room(id: &str, op: Operation) -> Limits {
     match (id, op) {
         // Nobody reaches the door of an insolvent epoch, and its reservation would not fit (´alg:pnwidth:start´).
-        ("N1", _) => Usage {
+        ("N1", _) => Limits {
             storage: wide::RESERVE,
             ..AMPLE
         },
@@ -131,7 +131,7 @@ fn refused(id: &str, op: Operation, limits: Limits, category: Category, part: Pa
 
 /// One byte too few refuse the whole amount, and behind it comes a smaller payment. Returns the spend before it.
 fn reservation(id: &str, op: Operation, amount: u64, part: Part) -> Usage {
-    let short = |storage| refused(id, op, Usage { storage, ..AMPLE }, Storage, part);
+    let short = |storage| refused(id, op, Limits { storage, ..AMPLE }, Storage, part);
     let first = short(amount);
     assert_eq!(first.1, amount);
     let enough = first.0.storage + amount;
@@ -151,7 +151,7 @@ fn before_products(op: Operation) {
     assert!((enough..enough + wide::RESERVE).contains(&whole), "{whole} in all");
     let mut work = paid.work;
     let place = loop {
-        let limits = Usage {
+        let limits = Limits {
             storage: wide::RESERVE,
             work: work - 1,
             ..AMPLE
@@ -174,9 +174,9 @@ fn before_products(op: Operation) {
 /// The last two loans of Check in S13, the product kf and the comparison with it (´alg:pnwidth:door-stop´). Only the policy
 /// is long there and nothing starts again, so a whole epoch costs little.
 fn last_loans(whole: Usage) {
-    let bytes = |storage| refused("S13", Check, Usage { storage, ..AMPLE }, Storage, Part::Door);
+    let bytes = |storage| refused("S13", Check, Limits { storage, ..AMPLE }, Storage, Part::Door);
     let loan = |work, place| {
-        let limits = Usage { work, ..AMPLE };
+        let limits = Limits { work, ..AMPLE };
         let (receipt, fault) = stopped("S13", Check, limits, Part::Door, &[]);
         let (spent, more) = asked(&receipt, &fault, Work, limits);
         assert_eq!(spent.work + more, work + 1);
@@ -199,7 +199,7 @@ fn last_loans(whole: Usage) {
 
 /// The same answer at its own spend, and one unit less stops the last payment behind every comparison.
 fn last_unit(id: &str, op: Operation, whole: Usage) {
-    let short = |work| Usage { work, ..AMPLE };
+    let short = |work| Limits { work, ..AMPLE };
     assert_eq!(complete(id, op, short(whole.work)).usage, whole);
     let last = replay::recovered(id).findings.pop().expect("a finding");
     let limits = short(whole.work - 1);
@@ -212,7 +212,7 @@ fn last_unit(id: &str, op: Operation, whole: Usage) {
 /// first tests of the branch, and nothing of a search that has not ended (´alg:pnwidth:show´).
 fn inside_gain(id: &str, tests: usize, op: Operation, whole: Usage) {
     let work = whole.work - 30_000_000;
-    let limits = Usage { work, ..AMPLE };
+    let limits = Limits { work, ..AMPLE };
     let (receipt, fault) = stopped(id, op, limits, Part::Delivery, &replay::evidence(id)[..tests]);
     assert_eq!(fault.place, replay::place("Epoch.expression", None));
     assert_eq!(
@@ -231,7 +231,7 @@ fn inside_gain(id: &str, tests: usize, op: Operation, whole: Usage) {
 /// Cut the work budget inside verification (´verif:pnwidth:order´).
 fn inside_certificate(paid: &Receipt) {
     let work = paid.usage.work - paid.phases[2].work / 32;
-    let limits = Usage { work, ..AMPLE };
+    let limits = Limits { work, ..AMPLE };
     let (receipt, fault) = stopped("Lead", Evaluate, limits, Part::Delivery, &[]);
     assert_eq!(fault.phase, Phase::Verification);
     limits::exhausted(&fault, &receipt, Work, limits);
@@ -240,9 +240,9 @@ fn inside_certificate(paid: &Receipt) {
 /// The same answer at exactly its own spend in all three categories, and none at one unit less in any of them.
 fn exact_spend(id: &str, op: Operation) {
     let whole = complete(id, op, AMPLE).usage;
-    assert_eq!(complete(id, op, whole).usage, whole);
+    assert_eq!(complete(id, op, whole.into()).usage, whole);
     last_unit(id, op, whole);
-    let limits = Usage {
+    let limits = Limits {
         storage: whole.storage - 1,
         ..AMPLE
     };
@@ -250,7 +250,7 @@ fn exact_spend(id: &str, op: Operation) {
     let (spent, more) = asked(&receipt, &fault, Storage, limits);
     assert_eq!(spent.storage + more, whole.storage);
     // The import reads the last byte, so nothing is established by then.
-    let limits = Usage {
+    let limits = Limits {
         read: whole.read - 1,
         ..AMPLE
     };
@@ -268,7 +268,7 @@ fn copied_mean(whole: Usage) {
     let behind = 3 * size_of::<Value>() + keys + data.policy.len() + data.door[1].len();
     let paid = whole.storage - behind as u64;
     let storage = paid - 1;
-    let (spent, more) = refused("S13", Evaluate, Usage { storage, ..AMPLE }, Storage, Part::Door);
+    let (spent, more) = refused("S13", Evaluate, Limits { storage, ..AMPLE }, Storage, Part::Door);
     assert_eq!((spent.storage + more, more), (paid, size_of::<Value>() as u64));
 }
 
@@ -278,7 +278,7 @@ fn undecided(op: Operation) {
     let id = "Open144";
     let whole = complete(id, op, AMPLE).usage;
     let short = |limits, category| refused(id, op, limits, category, Part::Delivery);
-    let bytes = |storage| short(Usage { storage, ..AMPLE }, Storage);
+    let bytes = |storage| short(Limits { storage, ..AMPLE }, Storage);
     if op == Evaluate {
         let Comparison::Gain(test) = replay::contact(id, op) else {
             unreachable!()
@@ -291,7 +291,7 @@ fn undecided(op: Operation) {
         assert_eq!((spent.storage, more), (before, row));
     } else {
         let work = whole.work - 1;
-        let (spent, more) = short(Usage { work, ..AMPLE }, Work);
+        let (spent, more) = short(Limits { work, ..AMPLE }, Work);
         assert_eq!(spent.work + more, whole.work);
         let (spent, more) = bytes(whole.storage - 1);
         assert_eq!(spent.storage + more, whole.storage);
@@ -331,7 +331,7 @@ fn verdict_order() {
                 let enough = before.storage + RESERVE;
                 assert!((enough..enough + RESERVE).contains(&paid.usage.storage));
                 let storage = enough + wide::RESERVE - 1;
-                let (spent, more) = refused("Lead", op, Usage { storage, ..AMPLE }, Storage, Part::Door);
+                let (spent, more) = refused("Lead", op, Limits { storage, ..AMPLE }, Storage, Part::Door);
                 assert!(spent.storage >= enough);
                 assert_eq!(more, wide::RESERVE);
             });
@@ -363,7 +363,7 @@ fn door_debits() {
         });
     }
     let c = base();
-    let limits = Usage {
+    let limits = Limits {
         storage: wide::RESERVE,
         ..AMPLE
     };

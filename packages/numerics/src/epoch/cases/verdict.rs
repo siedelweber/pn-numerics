@@ -182,7 +182,11 @@ fn locked_revision() -> &'static str {
 pub(super) fn receipt(c: &Causes, r: &Receipt, op: Operation) {
     assert_eq!(r.operation, op);
     assert_eq!(r.dependency, format!("nrz {}", locked_revision()));
-    assert!(r.fresh && r.toolchain.is_none() && !r.implementation.is_empty() && !r.dependency.is_empty());
+    assert!(r.fresh);
+    assert_eq!(r.package, env!("CARGO_PKG_VERSION"));
+    assert_eq!(r.tariff, "first-epoch/tariff-1");
+    assert_eq!(r.implementation, option_env!("PN_NUMERICS_REVISION"));
+    assert_eq!(r.toolchain, option_env!("PN_NUMERICS_TOOLCHAIN"));
     let [prep, prod, verify] = r.phases;
     assert_eq!(
         r.usage,
@@ -204,6 +208,7 @@ pub(super) fn receipt(c: &Causes, r: &Receipt, op: Operation) {
 
 fn fault(e: Expect, f: &Fault, r: &Receipt) {
     assert_eq!(f.operation, r.operation);
+    assert_eq!(r.origin, Some(f.origin));
     assert_eq!(
         f.kind,
         if e.class == Class::Malformed {
@@ -272,6 +277,9 @@ fn request_state(reason: &str) -> FindingState {
 
 pub(super) fn verify_eval(c: &Causes, e: Expect, answer: &Reply<Evaluation>) {
     receipt(c, &answer.receipt, Operation::Evaluate);
+    if !matches!(answer.result, Evaluation::Stopped { .. }) {
+        assert_eq!(answer.receipt.origin, None);
+    }
     match (&answer.result, e.class) {
         (
             Evaluation::Stopped {
@@ -309,6 +317,9 @@ pub(super) fn verify_check(c: &Causes, input: &Record, e: Expect, answer: &Reply
     let judgment = &answer.result;
     // Opening precedes import. Refusals through binding reach Association (´alg:pnfirst:finish´).
     assert_eq!(judgment.reached, e.part, "{e:?}, {:?}", judgment.conclusion);
+    if !matches!(judgment.conclusion, Conclusion::NotEstablished(_)) {
+        assert_eq!(answer.receipt.origin, None);
+    }
     match (&judgment.conclusion, e.class) {
         (
             Conclusion::Valid {

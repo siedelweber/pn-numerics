@@ -231,15 +231,15 @@ pub(in crate::epoch) fn choose(a: &mut Account, pair: &Pair, b: u32) -> Result<O
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::epoch::account::{Phase, Usage};
+    use crate::epoch::account::{Limits, Phase};
     use crate::epoch::fixtures::power;
     use crate::epoch::values::{Category, Exhausted, Fraction, Operation, Origin};
 
     fn open(storage: u64) -> Account {
-        let limits = Usage {
+        let limits = Limits {
             storage,
             work: 1_000_000_000,
-            ..Usage::default()
+            ..Limits::default()
         };
         let mut a = Account::new(Operation::Evaluate, limits);
         a.phase(Phase::Production);

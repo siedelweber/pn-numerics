@@ -9,7 +9,7 @@ mod requests;
 mod rows;
 
 use crate::epoch::{
-    account::{Account, Receipt, Usage},
+    account::{Account, Limits as CallLimits, Receipt, Usage},
     leaves::place,
     values::*,
 };
@@ -187,7 +187,7 @@ fn run(half: Operation, row: &Row) -> u64 {
     let storage = if row.expect == Expect::Storage { 131_073 } else { AMPLE };
     let mut account = Account::new(
         half,
-        Usage {
+        CallLimits {
             work: 1 + row.work,
             storage,
             read: 0,

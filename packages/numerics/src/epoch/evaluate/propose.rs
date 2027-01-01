@@ -405,7 +405,7 @@ pub(in crate::epoch) fn outgoing(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::epoch::{account::Usage, fixtures::key, values::Operation};
+    use crate::epoch::{account::Limits, fixtures::key, values::Operation};
 
     /// Claim: A constant row keeps both ends even where they are equal, and the outgoing check binds the row and the range
     /// recovered from it (´alg:pnwidth:constant-out´).
@@ -457,10 +457,10 @@ mod tests {
     /// ´test:unit:late-source-stops-before-pass´
     #[test]
     fn late_source_stops_before_pass() {
-        let limits = Usage {
+        let limits = Limits {
             storage: 1 << 20,
             work: 1 << 30,
-            ..Usage::default()
+            ..Limits::default()
         };
         let mut a = Account::new(Operation::Evaluate, limits);
         let [x, y] = ["A", "B"].map(|s| key(Key::ACTOR, s));

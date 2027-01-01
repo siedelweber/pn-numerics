@@ -286,15 +286,15 @@ pub(in crate::epoch) fn quotient(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::epoch::account::Usage;
+    use crate::epoch::account::Limits;
     use crate::epoch::fixtures::{multiple, power};
     use crate::epoch::values::Operation;
 
     fn account() -> Account {
-        let limits = Usage {
+        let limits = Limits {
             storage: 1 << 20,
             work: 1 << 40,
-            ..Usage::default()
+            ..Limits::default()
         };
         Account::new(Operation::Evaluate, limits)
     }

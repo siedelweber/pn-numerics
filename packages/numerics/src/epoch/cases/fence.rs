@@ -39,7 +39,7 @@ type Produced = Result<(Option<Pair>, Option<Verdict>), Fault>;
 
 /// An open account with this much left. A refusal names the limits of the caller, so these count the opening too.
 pub(super) fn opened(half: Operation, storage: u64, work: u64) -> Account {
-    let limits = Usage {
+    let limits = Limits {
         read: ROOM,
         storage: OPENING.storage + storage,
         work: OPENING.work + work,
@@ -93,7 +93,8 @@ fn produce(input: Input<'_>, storage: u64) -> Reply<Produced> {
         }),
         Rounded(pair, b) => choose(&mut a, pair, b).map(|verdict| (None, verdict)),
     };
-    let reply = a.reply(result);
+    let origin = result.as_ref().err().map(|fault| fault.origin);
+    let reply = a.finish(result, origin);
     assert_eq!(reply.receipt.phase, Phase::Production);
     reply
 }

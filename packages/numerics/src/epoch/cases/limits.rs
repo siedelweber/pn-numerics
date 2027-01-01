@@ -22,6 +22,7 @@ pub(super) fn exhausted(f: &Fault, r: &Receipt, category: Category, limits: Limi
     }
 
     assert_eq!(f.spent, r.usage);
+    assert_eq!(r.origin, Some(f.origin));
     assert_eq!(f.phase, r.phase);
     assert_eq!(f.operation, r.operation);
     let [one, two, three] = r.phases;
@@ -100,11 +101,11 @@ fn cases_opening() {
     let mut runs = Runs::default();
     for op in [Operation::Evaluate, Operation::Check] {
         for (id, limits, category, inc) in [
-            ("L1", usage(0, 0, 0), Storage, 131_072),
-            ("L2", usage(0, 131_071, 1), Storage, 131_072),
-            ("L3", usage(0, 131_072, 0), Work, 1),
-            ("L4", usage(0, 131_072, 1), Read, 0),
-            ("Q13", usage(0, 0, 0), Storage, 131_072),
+            ("L1", usage(0, 0, 0).into(), Storage, 131_072),
+            ("L2", usage(0, 131_071, 1).into(), Storage, 131_072),
+            ("L3", usage(0, 131_072, 0).into(), Work, 1),
+            ("L4", usage(0, 131_072, 1).into(), Read, 0),
+            ("Q13", usage(0, 0, 0).into(), Storage, 131_072),
         ] {
             runs.row(&format!("{id} {op:?}"), || {
                 let c = if id == "Q13" { priority::combined(1) } else { base() };
@@ -112,6 +113,10 @@ fn cases_opening() {
                 exhausted(&f, &r, category, limits);
                 assert_eq!(r.phase, Phase::Preparation);
                 assert!(r.subject.is_none());
+                assert_eq!(r.package, env!("CARGO_PKG_VERSION"));
+                assert_eq!(r.tariff, "first-epoch/tariff-1");
+                assert_eq!(r.implementation, option_env!("PN_NUMERICS_REVISION"));
+                assert_eq!(r.toolchain, option_env!("PN_NUMERICS_TOOLCHAIN"));
                 if id == "L4" {
                     assert_eq!(r.usage, usage(0, 131_072, 1));
                 } else {
@@ -153,28 +158,29 @@ fn edge(runs: &mut Runs, id: &str, op: Operation, used: Usage) {
     let c = base();
     let r = record(&c);
     runs.row(&format!("{id} {op:?} equal"), || {
-        assert_eq!(complete(op, &c, &r, used, delivered()).usage, used);
+        assert_eq!(complete(op, &c, &r, used.into(), delivered()).usage, used);
     });
+    let exact = Limits::from(used);
     for (category, limits) in [
         (
             Read,
-            Usage {
+            Limits {
                 read: used.read - 1,
-                ..used
+                ..exact
             },
         ),
         (
             Storage,
-            Usage {
+            Limits {
                 storage: used.storage - 1,
-                ..used
+                ..exact
             },
         ),
         (
             Work,
-            Usage {
+            Limits {
                 work: used.work - 1,
-                ..used
+                ..exact
             },
         ),
     ] {
@@ -413,7 +419,7 @@ fn remembered_kind_limit() {
     for op in [Operation::Evaluate, Operation::Check] {
         runs.row(&format!("L18 {op:?}"), || {
             let want = expect("frame.current", None, Why::UnknownKind);
-            let mut limits = complete(op, &c, &record(&c), AMPLE, want).usage;
+            let mut limits = Limits::from(complete(op, &c, &record(&c), AMPLE, want).usage);
             limits.work -= 1;
             let (receipt, fault) = stop(&c, op, limits, Work);
             exhausted(&fault, &receipt, Work, limits);
@@ -496,7 +502,7 @@ fn registration_limits() {
                     let used = measure(AMPLE);
                     if sample == id {
                         assert_eq!(used, *fresh.get_or_insert(used));
-                        assert_eq!(measure(used), used);
+                        assert_eq!(measure(used.into()), used);
                         for (category, limit) in charges::short(used) {
                             let (receipt, f) = interrupt(&c, &r, op, limit, category);
                             exhausted(&f, &receipt, category, limit);

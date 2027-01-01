@@ -20,22 +20,23 @@ fn one<T: Measure>(op: Operation, x: &T, want: Usage) {
     assert_eq!(account.usage(), want);
 }
 
-pub(super) fn short(u: Usage) -> [(Category, Usage); 3] {
+pub(super) fn short(used: Usage) -> [(Category, Limits); 3] {
+    let u = Limits::from(used);
     [
-        (Read, Usage { read: u.read - 1, ..u }),
+        (Read, Limits { read: u.read - 1, ..u }),
         (
             Storage,
-            Usage {
+            Limits {
                 storage: u.storage - 1,
                 ..u
             },
         ),
-        (Work, Usage { work: u.work - 1, ..u }),
+        (Work, Limits { work: u.work - 1, ..u }),
     ]
 }
 
 fn boundaries<T: Measure>(op: Operation, x: &T, want: Usage) {
-    let mut exact = Account::new(op, want);
+    let mut exact = Account::new(op, want.into());
     exact.import(x).unwrap();
     assert_eq!(exact.usage(), want);
     for (category, limit) in short(want) {

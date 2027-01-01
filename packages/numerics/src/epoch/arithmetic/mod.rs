@@ -95,6 +95,103 @@ use nrz_cas::{
     limits::{Budget, Limits},
 };
 
+/// Distinguish the two canonical pair errors before any receiver merges causes.
+/// (´tab:pnextract:lost-causes´)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FaultClass {
+    /// Literal syntax or a zero denominator.
+    InvalidPair,
+    /// Another pinned invalid code.
+    Invalid,
+    /// An admitted exhaustion reason, independent of the budget charged.
+    Exhausted,
+}
+
+/// Sort every pinned code by name; no arm stands for the rest. Sorting a new code fixes its answer
+/// at every receiver, so read each of them before choosing its class (´arg:pnextract:remainder´).
+/// (´tab:pnextract:lost-causes´)
+pub(crate) fn fault_class(kind: nrz_cas::FaultKind) -> FaultClass {
+    use nrz_cas::{Exhaustion, FaultKind, InvalidCode};
+    match kind {
+        FaultKind::Invalid(code) => match code {
+            InvalidCode::Literal | InvalidCode::ZeroDenominator => FaultClass::InvalidPair,
+            InvalidCode::UnsupportedCertificate
+            | InvalidCode::DecisionOptionMismatch
+            | InvalidCode::DecisionBox
+            | InvalidCode::DecisionBoundaryIntersection
+            | InvalidCode::DecisionOutsideRegion
+            | InvalidCode::DecisionIntegerRange
+            | InvalidCode::DecisionMaterializationCapacity
+            | InvalidCode::DecisionPartitionOverlap
+            | InvalidCode::DecisionPartitionOutsideDomain
+            | InvalidCode::StrictSignUnavailable
+            | InvalidCode::JacobianReadingCycle
+            | InvalidCode::JacobianFixedSource
+            | InvalidCode::JacobianDuplicateSource
+            | InvalidCode::JacobianDomain
+            | InvalidCode::ReuseKeyMismatch
+            | InvalidCode::ReadingSingular
+            | InvalidCode::ReadingNonsingularity
+            | InvalidCode::DependencyWitness
+            | InvalidCode::SelectionExpected
+            | InvalidCode::SelectionBase
+            | InvalidCode::SelectionDeclaration
+            | InvalidCode::SelectionDefinition
+            | InvalidCode::SelectionShape
+            | InvalidCode::SelectionOutOfRange
+            | InvalidCode::SelectionDuplicate
+            | InvalidCode::SelectionOrder
+            | InvalidCode::ReadingShape
+            | InvalidCode::ReadingDefinition
+            | InvalidCode::ReadingUnrelated
+            | InvalidCode::ReadingMismatch
+            | InvalidCode::SpaceRegistrationUnavailable
+            | InvalidCode::SpacePlacementUnavailable
+            | InvalidCode::AmbientSpaceAmbiguous
+            | InvalidCode::SymbolSortMismatch
+            | InvalidCode::AmbientSpaceMismatch
+            | InvalidCode::PullbackMultipleZero
+            | InvalidCode::PullbackIncompleteZeros
+            | InvalidCode::PullbackMapMismatch
+            | InvalidCode::AnalyticDisagreement
+            | InvalidCode::DistributionPointValue
+            | InvalidCode::DistributionProductUndefined
+            | InvalidCode::TestSpaceMismatch
+            | InvalidCode::UnknownTotality
+            | InvalidCode::PendingPremise
+            | InvalidCode::OverlapConflict
+            | InvalidCode::CoverageHole
+            | InvalidCode::UndefinedPower
+            | InvalidCode::Span
+            | InvalidCode::ForeignHandle
+            | InvalidCode::Reference
+            | InvalidCode::Scope
+            | InvalidCode::Sort
+            | InvalidCode::Context
+            | InvalidCode::Policy
+            | InvalidCode::SourceConflict
+            | InvalidCode::OccurrenceParent
+            | InvalidCode::Receipt
+            | InvalidCode::Encoding
+            | InvalidCode::Rule
+            | InvalidCode::EndpointMismatch
+            | InvalidCode::ConditionMismatch
+            | InvalidCode::UnsupportedVersion
+            | InvalidCode::UnsupportedFragment
+            | InvalidCode::PolynomialFragment
+            | InvalidCode::CoefficientField
+            | InvalidCode::ZeroPolynomial
+            | InvalidCode::RefutedDomain
+            | InvalidCode::EmptyDomain => FaultClass::Invalid,
+        },
+        FaultKind::Exhausted { reason, .. } => match reason {
+            Exhaustion::Limit | Exhaustion::ArithmeticRange | Exhaustion::Allocation | Exhaustion::Capacity => {
+                FaultClass::Exhausted
+            }
+        },
+    }
+}
+
 struct Lent<T, E = NrzFault> {
     answer: Result<T, E>,
     used: u64,
@@ -228,7 +325,8 @@ mod tests {
             Usage {
                 work: 21,
                 ..Usage::default()
-            },
+            }
+            .into(),
         );
         account.debit(0, 0, 2).unwrap();
         account
@@ -245,7 +343,7 @@ mod tests {
             storage: 17,
             ..Usage::default()
         };
-        let mut account = Account::new(Operation::Check, limits);
+        let mut account = Account::new(Operation::Check, limits.into());
         let refused = Permit::reserve(&mut account, 18).unwrap_err();
         assert_eq!(refused, account.debit(0, 18, 0).unwrap_err());
         Permit::reserve(&mut account, 17).unwrap();

@@ -221,7 +221,7 @@ mod tests {
     use super::super::{probe, verifier::reserve_wide};
     use super::*;
     use crate::epoch::{
-        account::Usage,
+        account::Limits,
         fixtures::{key, power, ratio, value},
         values::{Operation, Quantity, RangeSupport},
     };
@@ -238,7 +238,7 @@ mod tests {
     fn check_door_orders() {
         let now = key(Key::BOUNDARY, "now");
         let place = field("present.policy");
-        let limits = Usage {
+        let limits = Limits {
             storage: 2_000_000,
             work: 1_000_000,
             read: 0,
@@ -288,7 +288,7 @@ mod tests {
     fn check_product_ties() {
         let mut account = Account::new(
             Operation::Check,
-            Usage {
+            Limits {
                 storage: 2_000_000,
                 work: 1_000_000,
                 read: 0,
@@ -319,7 +319,7 @@ mod tests {
     fn check_restart_visits() {
         let mut account = Account::new(
             Operation::Check,
-            Usage {
+            Limits {
                 storage: u64::MAX,
                 work: u64::MAX,
                 read: 0,

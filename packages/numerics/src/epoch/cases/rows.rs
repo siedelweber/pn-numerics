@@ -238,7 +238,7 @@ fn read(image: &Image, tag: ImageTag, hull: (&str, &str), work: u64, last: Last)
         last,
     );
     assert_eq!(found, std::slice::from_ref(&want));
-    let limits = Usage {
+    let limits = Limits {
         work: OPENING.work + work,
         ..AMPLE
     };
@@ -385,7 +385,7 @@ fn trial_payments() {
         assert_eq!(three.storage - two.storage, size_of::<TrialRow>() as u64 + 8);
     });
     runs.row("ImportShort", || {
-        let limits = Usage {
+        let limits = Limits {
             read: paid.usage.read - 1,
             ..AMPLE
         };
@@ -406,7 +406,7 @@ fn trial_epoch() {
         runs.row(name, || {
             let paid = call(id, part, edit, last, None);
             if name == "StorageShort" {
-                let limits = Usage {
+                let limits = Limits {
                     storage: paid.usage.storage - 1,
                     ..AMPLE
                 };

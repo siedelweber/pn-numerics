@@ -19,7 +19,7 @@ fn opened(half: Operation) -> Account {
         storage: ROOM,
         work: ROOM,
     };
-    let mut account = Account::new(half, room);
+    let mut account = Account::new(half, room.into());
     account.open().unwrap();
     account
 }

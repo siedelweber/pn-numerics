@@ -14,9 +14,9 @@ use super::{
     values::{
         Act, ActField, Anchor, Attempt, Barrier, Causes, Choice, Columns, Comparison, Completion, Conclusion, Coordinate,
         DeliveryTag, Detail, Fault, FaultKind, Finding, FindingState, Fraction, Frame, Granularity, Gross, Ideal, Image,
-        ImageTag, Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Pair, Part, Place, PriceForm,
-        Projection, Quantity, RangeSupport, Record, Relation, Rule, Schedule, Settlement, Shown, Standing, Support, Tested,
-        Value, Verdict, Witness,
+        ImageTag, Judgment, Key, Ledger, Mass, Metric, Named, NextPolicy, Operand, Operation, Origin, Pair, Part, Place,
+        PriceForm, Projection, Quantity, RangeSupport, Record, Relation, Rule, Schedule, Settlement, Shown, Standing, Support,
+        Tested, Value, Verdict, Witness,
     },
 };
 use crate::epoch::reason::Reason;
@@ -387,6 +387,14 @@ impl Check {
     }
 }
 
+/// What the receipt says about a question left open. A proof and a refutation have no origin (´alg:pnapi:stamp´).
+fn origin(conclusion: &Conclusion) -> Option<Origin> {
+    match conclusion {
+        Conclusion::NotEstablished(fault) => Some(fault.origin),
+        _ => None,
+    }
+}
+
 /// Read the independent question and stop at its first decisive finding (´alg:pnfirst:finish´).
 pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Judgment> {
     let mut check = Check::new(limits);
@@ -395,11 +403,15 @@ pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Jud
         Ok(()) => check.verify(causes, record).unwrap_or_else(|refusal| check.stop(refusal)),
         Err(fault) => Conclusion::NotEstablished(fault),
     };
-    check.account.reply(Judgment {
-        reached: check.part,
-        findings: check.findings,
-        conclusion,
-    })
+    let origin = origin(&conclusion);
+    check.account.finish(
+        Judgment {
+            reached: check.part,
+            findings: check.findings,
+            conclusion,
+        },
+        origin,
+    )
 }
 
 /// The keyed lists of one side in key order. Each row keeps its supplied position.

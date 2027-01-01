@@ -67,15 +67,15 @@ pub(super) fn intersect(a: &mut Account, hull: &Pair, image: &Pair, expansion: &
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::epoch::{account::Usage, values::Operation};
+    use crate::epoch::{account::Limits, values::Operation};
 
     fn budget(storage: u64) -> Account {
         Account::new(
             Operation::Evaluate,
-            Usage {
+            Limits {
                 storage,
                 work: 1_000_000,
-                ..Usage::default()
+                ..Limits::default()
             },
         )
     }

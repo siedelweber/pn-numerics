@@ -263,7 +263,7 @@ fn activate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::epoch::account::Usage;
+    use crate::epoch::account::Limits;
     use crate::epoch::values::Operation;
 
     /// Claim: The first power and three roots in a row hold the four cells, and no pair is wider than 2⁻⁶⁴
@@ -341,10 +341,10 @@ mod tests {
     /// ´test:unit:repeated-keys-ask-nothing´
     #[test]
     fn repeated_keys_ask_nothing() {
-        let limits = Usage {
+        let limits = Limits {
             storage: 1 << 20,
             work: 1 << 40,
-            ..Usage::default()
+            ..Limits::default()
         };
         let mut a = Account::new(Operation::Evaluate, limits);
         let mut questions = Questions {

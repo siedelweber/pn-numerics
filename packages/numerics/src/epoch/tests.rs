@@ -15,7 +15,7 @@ use std::{cmp::Ordering, mem::size_of};
 use super::fixtures::key as hand_key;
 use super::fixtures::{empty_causes as base, empty_record as record, fraction, ratio};
 use super::values::{Mass, Rule};
-pub(super) const AMPLE: Limits = Usage {
+pub(super) const AMPLE: Limits = Limits {
     read: u64::MAX,
     storage: u64::MAX,
     work: u64::MAX,
@@ -329,9 +329,9 @@ fn ground_opening() {
             requested: 131_072
         })
     );
-    assert_eq!(fault.spent, Limits::default());
+    assert_eq!(fault.spent, Usage::default());
     assert_eq!(fault.operation, Operation::Check);
-    assert_eq!(account.usage(), Limits::default());
+    assert_eq!(account.usage(), Usage::default());
 }
 
 /// Claim: nrz work refusals report the caller's limit and work already spent.
@@ -462,7 +462,7 @@ fn ground_debit_priority() {
     ));
     assert_eq!(
         read.usage(),
-        Limits {
+        Usage {
             read: 0,
             storage: 131_072,
             work: 1
@@ -512,7 +512,7 @@ fn ground_debit_priority() {
         assert!(matches!(fault.kind, FaultKind::ResourceExhausted(Exhausted { category: found, .. }) if found == category));
         assert_eq!(
             account.usage(),
-            Limits {
+            Usage {
                 read: 0,
                 storage: 131_072,
                 work: 1
@@ -623,12 +623,12 @@ fn ground_building_and_phases() {
     account.copy(&vec![byte_key(Key::ACTOR, b'a')]).unwrap();
     account.phase(Phase::Verification);
     account.visit().unwrap();
-    let built = Limits {
+    let built = Usage {
         read: 0,
         storage: (size_of::<KeyPair>() + size_of::<Vec<Key>>() + size_of::<Key>() + 1) as u64,
         work: 3,
     };
-    let visited = Limits {
+    let visited = Usage {
         read: 0,
         storage: 0,
         work: 1,

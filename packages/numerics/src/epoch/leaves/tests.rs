@@ -442,7 +442,7 @@ fn event_reading() {
         work: 6,
     };
     let row = &c.entering.new_settlements[0];
-    let mut exact = Account::new(Operation::Check, cost);
+    let mut exact = Account::new(Operation::Check, cost.into());
     exact.import(row).unwrap();
     assert_eq!(exact.usage(), cost);
     for (limit, category) in [
@@ -456,7 +456,7 @@ fn event_reading() {
         ),
         (Usage { work: 5, ..cost }, Category::Work),
     ] {
-        let fault = Account::new(Operation::Check, limit).import(row).unwrap_err();
+        let fault = Account::new(Operation::Check, limit.into()).import(row).unwrap_err();
         assert!(matches!(fault.kind, FaultKind::ResourceExhausted(Exhausted { category: found, .. }) if found == category));
     }
 }

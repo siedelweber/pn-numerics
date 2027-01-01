@@ -210,7 +210,7 @@ pub(in crate::epoch) fn select(a: &mut Account, q: &Selection<'_>) -> Result<Sea
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::epoch::account::{Phase, Usage};
+    use crate::epoch::account::{Limits, Phase};
     use crate::epoch::values::Operation;
 
     /// Claim: An offset that is no integer or leaves the interval stops at the wall, and zero passes.
@@ -221,10 +221,10 @@ mod tests {
     /// ´test:unit:split-rejects-fraction-and-upper-endpoint´
     #[test]
     fn split_rejects_fraction_and_upper_endpoint() {
-        let limits = Usage {
+        let limits = Limits {
             storage: 1 << 20,
             work: 1_000_000_000,
-            ..Usage::default()
+            ..Limits::default()
         };
         let mut a = Account::new(Operation::Evaluate, limits);
         a.phase(Phase::Production);

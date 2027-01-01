@@ -48,7 +48,7 @@ fn limit_row(op:Operation,c:&Causes) {
     let r=record(c);
     let (cost,failure)=spend(op,c.clone(),AMPLE,false);
     assert_eq!(failure,None);
-    let exact=[Usage{read:cost.read,..AMPLE},Usage{storage:cost.storage,..AMPLE},Usage{work:cost.work,..AMPLE}];
+    let exact=[Limits{read:cost.read,..AMPLE},Limits{storage:cost.storage,..AMPLE},Limits{work:cost.work,..AMPLE}];
     if op==Evaluate {
         let answer=evaluate::run(c,AMPLE).result;
         for room in exact{assert_eq!(evaluate::run(c,room).result,answer);}

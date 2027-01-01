@@ -29,7 +29,29 @@ impl Usage {
     }
 }
 
-pub(crate) type Limits = Usage;
+/// What you are willing to spend on one call. There is no default, because only you know what you can spare
+/// (´alg:pnapi:limits´).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(test, derive(Default))]
+pub(crate) struct Limits {
+    /// The most bytes to read from the facts and the record.
+    pub read: u64,
+    /// The most bytes to set aside for copies and results. The opening alone takes 131072.
+    pub storage: u64,
+    /// The most steps for visiting, comparing and calculating, including those of the exact arithmetic.
+    pub work: u64,
+}
+
+#[cfg(test)]
+impl From<Usage> for Limits {
+    fn from(usage: Usage) -> Self {
+        Self {
+            read: usage.read,
+            storage: usage.storage,
+            work: usage.work,
+        }
+    }
+}
 
 /// What a call was doing when something was charged or when it stopped.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -163,8 +185,14 @@ pub(crate) struct Receipt {
     pub subject: Option<Subject>,
     /// What the call was doing last.
     pub phase: Phase,
-    /// The version of this library and the tariff by which it charges.
-    pub implementation: &'static str,
+    /// The source revision of this library, if whoever built it stated one.
+    pub implementation: Option<&'static str>,
+    /// The version of this library.
+    pub package: &'static str,
+    /// The tariff by which the call was charged. Two bills are comparable only under the same one.
+    pub tariff: &'static str,
+    /// Where the fault came from that left the question open. There is none if the call came to an answer.
+    pub origin: Option<Origin>,
     /// The exact revision of the arithmetic library that it calculates with.
     pub dependency: &'static str,
     /// The compiler release, revision and target, if whoever built the library stated them.
@@ -399,16 +427,27 @@ impl Account {
         }
     }
 
+    /// Close an account whose result is no stop.
+    #[cfg(test)]
     pub fn reply<T>(self, result: T) -> Reply<T> {
+        self.finish(result, None)
+    }
+
+    /// Close the account. A receipt names the origin of the fault that left the question open, otherwise none
+    /// (´alg:pnapi:stamp´).
+    pub(crate) fn finish<T>(self, result: T, origin: Option<Origin>) -> Reply<T> {
         Reply {
             result,
             receipt: Receipt {
                 operation: self.operation,
                 subject: self.subject,
                 phase: self.phase,
-                implementation: concat!(env!("CARGO_PKG_VERSION"), "/first-epoch/tariff-1"),
+                package: env!("CARGO_PKG_VERSION"),
+                tariff: "first-epoch/tariff-1",
+                origin,
+                implementation: option_env!("PN_NUMERICS_REVISION"),
                 dependency: "nrz 2628abd36f8b700c60a35e5a9134b7f7c8ed2367",
-                toolchain: None,
+                toolchain: option_env!("PN_NUMERICS_TOOLCHAIN"),
                 usage: self.total,
                 phases: self.phases,
                 child_work: self.child_work,

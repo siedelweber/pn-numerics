@@ -34,8 +34,9 @@ pub(super) fn ask<T>(
     let mut a = opened(half, storage, work);
     let reply = match half {
         Evaluate => {
-            let result = produce(&mut a).map_err(NotEstablished);
-            a.reply((vec![], result))
+            let result = produce(&mut a);
+            let origin = result.as_ref().err().map(|fault| fault.origin);
+            a.finish((vec![], result.map_err(NotEstablished)), origin)
         }
         Check => examine(a),
     };
