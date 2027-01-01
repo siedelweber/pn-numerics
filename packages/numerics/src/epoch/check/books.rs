@@ -969,28 +969,32 @@ impl Check {
     }
 }
 
-/// What a cell weighs. Its signs have chosen the recipient and count no more (´alg:pnwidth:weight´). For a root the bases
-/// ask nrz (´alg:pnwidth:bases´).
+/// What a cell weighs. Its signs have chosen the recipient and count no more (´alg:pnwidth:weight´). Two factors weigh the
+/// product of their roots, for which the bases ask nrz. A single one stands beside an empty text and weighs itself
+/// (´alg:pnwidth:bases´).
 pub(super) enum Weight<'a> {
     Zero,
     One,
-    Root(&'a str, &'a str),
+    Factors(&'a str, &'a str),
 }
 
-// A zero wins even beside a fraction, and only two unit magnitudes make one (´alg:pnwidth:weight´).
+// A zero wins even beside a fraction, and only unit magnitudes make one (´alg:pnwidth:weight´).
 pub(super) fn weight<'a>(account: &mut Account, place: Place, cell: &'a Cell) -> Result<Weight<'a>, Fault> {
-    let [x, y] = match cell.coordinates.as_slice() {
+    let magnitude = |row: &'a Named| row.value.number.0.trim_start_matches('-');
+    let (x, y) = match cell.coordinates.as_slice() {
         [] => return Ok(Weight::One),
-        [x, y] => [x, y].map(|row| row.value.number.0.trim_start_matches('-')),
+        [x] => (magnitude(x), ""),
+        [x, y] => (magnitude(x), magnitude(y)),
         _ => return Err(*mistake(account, place).fault),
     };
-    if account.equal(x.as_bytes(), b"0")? || account.equal(y.as_bytes(), b"0")? {
+    let alone = y.is_empty();
+    if account.equal(x.as_bytes(), b"0")? || (!alone && account.equal(y.as_bytes(), b"0")?) {
         return Ok(Weight::Zero);
     }
-    if account.equal(x.as_bytes(), b"1")? && account.equal(y.as_bytes(), b"1")? {
+    if account.equal(x.as_bytes(), b"1")? && (alone || account.equal(y.as_bytes(), b"1")?) {
         return Ok(Weight::One);
     }
-    Ok(Weight::Root(x, y))
+    Ok(Weight::Factors(x, y))
 }
 
 // The lower end is multiplied first, and equal ends need only that one product (´alg:pnwidth:recover´).

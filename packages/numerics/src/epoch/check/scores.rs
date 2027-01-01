@@ -11,8 +11,9 @@ use std::cmp::Ordering;
 
 type Answer<T> = Result<T, Fault>;
 
-/// The answers of one run by the texts asked for, two magnitudes for a weight or one clamped standing and nothing
-/// (´conv:pnwidth:scores´). A later key can move the earlier ones, so whoever has asked keeps the position of the answer.
+/// The answers of one run by the texts asked for, one or two magnitudes for a weight or one clamped standing. Where there
+/// is only one, the second text is empty (´conv:pnwidth:scores´). A later key can move the earlier ones, so whoever has
+/// asked keeps the position of the answer.
 #[derive(Default)]
 struct Questions<'a> {
     keys: Vec<((&'a str, &'a str), usize)>,
@@ -50,21 +51,27 @@ impl<'a> Questions<'a> {
             }
         }
         let x = Number::paid(key.0, a)?;
-        let answer = if let Some(strength) = strength {
-            first(a, &x, strength, b + 16)?
+        // A single magnitude is the weight itself, so no question goes to nrz (´alg:pnwidth:bases´).
+        let answer = if strength.is_none() && key.1.is_empty() {
+            enclose(a, powers, b, (&x, &x))?
         } else {
-            let y = Number::paid(key.1, a)?;
-            verifier::root(&x, &y, b + 16, a)?
+            let answer = if let Some(strength) = strength {
+                first(a, &x, strength, b + 16)?
+            } else {
+                let y = Number::paid(key.1, a)?;
+                verifier::root(&x, &y, b + 16, a)?
+            };
+            let Some(pair) = answer else {
+                return Ok(None);
+            };
+            let answer = rounded(a, powers, b, &pair)?;
+            if strength.is_some() {
+                a.row::<Pair>()?;
+                self.activations.reserve_exact(1);
+                self.activations.push(pair);
+            }
+            answer
         };
-        let Some(pair) = answer else {
-            return Ok(None);
-        };
-        let answer = rounded(a, powers, b, &pair)?;
-        if strength.is_some() {
-            a.row::<Pair>()?;
-            self.activations.reserve_exact(1);
-            self.activations.push(pair);
-        }
         a.row::<Digits>()?;
         a.row::<((&str, &str), usize)>()?;
         let index = self.answers.len();
@@ -100,7 +107,7 @@ pub(in crate::epoch) fn bases(
         let index = match weight(a, place, cell)? {
             Weight::Zero => continue,
             Weight::One => None,
-            Weight::Root(x, y) => {
+            Weight::Factors(x, y) => {
                 let index = questions.ask(a, powers, b, (x, y), None)?;
                 if index.is_none() {
                     return Ok(None);

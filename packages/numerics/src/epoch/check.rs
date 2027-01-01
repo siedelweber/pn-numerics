@@ -480,8 +480,9 @@ enum Held<'a> {
     Excluded(&'a Key),
     Position(u32),
     Complete(&'a Completion),
-    /// A Key whose kind a listed family fixes, with the family of its act.
-    Conditional(&'a Key, Option<&'a Key>, u8),
+    /// A Key whose kind a listed family fixes, with its act. The tag only tells the source, the target and the end of a
+    /// leg apart, as Actor, Profile and Role.
+    Conditional(&'a Key, Option<&'a Act>, u8),
     Key(&'a Key, u8, Expectation<'a>),
     Value(&'a Value, Magnitude<'a>, &'a Key, Option<&'static str>),
     Relation(&'a Relation),
@@ -541,12 +542,12 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
                 &causes.entering.current
             };
             let act = leaf.place.row.and_then(|row| list.get(row as usize));
-            let tag = if matches!(leaf.field, Field::ActSource(_) | Field::PriorSource(_)) {
-                Key::ACTOR
-            } else {
-                Key::PROFILE
+            let tag = match leaf.field {
+                Field::ActSource(_) | Field::PriorSource(_) => Key::ACTOR,
+                Field::LegEndpoint(_) => Key::ROLE,
+                _ => Key::PROFILE,
             };
-            Held::Conditional(x, act.map(|act| &act.family), tag)
+            Held::Conditional(x, act, tag)
         }
         Field::PriorCompletion(x) | Field::ActCompletion(x) => Held::Complete(x),
         Field::LegRole(x) => K(x, Key::ROLE, Free),
@@ -700,17 +701,26 @@ fn kinds(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], recorded
                         pending.kind(account, place, key, Key::ROLE)?;
                     }
                 }
-                Held::Conditional(key, family, tag) => {
-                    let Some(family) = family else {
+                Held::Conditional(key, act, tag) => {
+                    let Some(act) = act else {
                         return Err(mistake(account, place));
                     };
                     // Only a listed family fixes these kinds, and a name is listed as a declaration (´tab:pnfirst:priority´).
-                    if family.tag == Key::DECLARATION {
-                        let node = if *tag == Key::PROFILE { ANY_NODE } else { *tag };
-                        if account.equal(&family.bytes, b"Registration")? {
-                            pending.kind(account, place, key, *tag)?;
-                        } else if account.equal(&family.bytes, b"Opinion")? {
-                            pending.kind(account, place, key, node)?;
+                    if act.family.tag == Key::DECLARATION
+                        && let Some(row) = acts::family(account, acts::FIRST, &act.family)?
+                    {
+                        let expected = match *tag {
+                            Key::ACTOR => Some(Key::ACTOR),
+                            Key::ROLE => {
+                                let Some(leg) = entry.leaf.inner.and_then(|i| act.incidence.get(i as usize)) else {
+                                    return Err(mistake(account, place));
+                                };
+                                acts::end(account, row, &leg.role)?
+                            }
+                            _ => Some(row.last.unwrap_or(row.first)),
+                        };
+                        if let Some(expected) = expected {
+                            pending.kind(account, place, key, expected)?;
                         }
                     }
                 }
@@ -850,18 +860,23 @@ fn names(account: &mut Account, entries: &[Entry<'_>], maps: &Maps<'_>) -> Check
     acts::mandatory(account, maps)?;
     for (index, row) in maps.coordinates.rows() {
         account.visit()?;
-        if !acts::has(account, &row.family, &row.name)? {
-            let place = at(field("Profile.clips.coordinates"), *index);
+        let place = at(field("Profile.clips.coordinates"), *index);
+        let names = acts::listed(account, &row.family, place)?.names;
+        if !acts::has(account, names, &row.name)? {
             return acts::coordinate(account, place, "extra", &row.family, &row.name);
         }
     }
-    if count(account, maps.families.rows().iter().map(|(_, k)| *k), b"Opinion")? != 0 {
-        for (key, absent) in [
-            (b"polarity".as_slice(), "Profile.clips[Opinion].coordinates[polarity]"),
-            (b"reaction".as_slice(), "Profile.clips[Opinion].coordinates[reaction]"),
-        ] {
-            let present = count(account, maps.coordinates.rows().iter().map(|(_, row)| &row.name), key)?;
-            prove(account, present == 1, field(absent), "missing")?;
+    // Two families can have a coordinate of the same name, so each looks for its own (´conv:pnfirst:clips´).
+    for row in acts::TABLE {
+        account.visit()?;
+        let family = acts::declared(account, row.name)?;
+        if maps.families.find(account, (&family, None))?.is_none() {
+            continue;
+        }
+        for (name, &absent) in row.names.iter().zip(row.coordinates) {
+            let name = acts::declared(account, name)?;
+            let found = maps.coordinates.find(account, (&family, Some(&name)))?;
+            prove(account, found.is_some(), field(absent), "missing")?;
         }
     }
     Ok(())
@@ -971,13 +986,29 @@ fn count<'a>(account: &mut Account, keys: impl Iterator<Item = &'a Key>, name: &
     Ok(total)
 }
 
+// The Profile declares the first two families alone or every one, and a third name in any of these lists asks for all
+// (´dec:pnacts:declared´).
+fn required_families(account: &mut Account, maps: &Maps<'_>) -> Checked<&'static [acts::Family]> {
+    let keys = maps
+        .catalogue()
+        .map(|(_, _, act)| &act.family)
+        .chain(maps.families.rows().iter().map(|(_, key)| *key))
+        .chain(maps.coordinates.rows().iter().map(|(_, row)| &row.family))
+        .chain(maps.masses.rows().iter().map(|(_, row)| &row.family));
+    for key in keys {
+        account.visit()?;
+        if acts::family(account, acts::FIRST, key)?.is_none() {
+            return Ok(acts::TABLE);
+        }
+    }
+    Ok(acts::FIRST)
+}
+
 fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked {
-    for (family, absent) in [
-        (b"Registration".as_slice(), "Profile.clips[Registration]"),
-        (b"Opinion".as_slice(), "Profile.clips[Opinion]"),
-    ] {
-        let listed = count(account, maps.families.rows().iter().map(|(_, key)| *key), family)?;
-        prove(account, listed != 0, field(absent), "missing")?;
+    for row in required_families(account, maps)? {
+        let clips = maps.families.rows().iter().map(|(_, key)| *key);
+        let listed = count(account, clips, row.name.as_bytes())?;
+        prove(account, listed != 0, field(row.clip), "missing")?;
     }
     for (index, mass) in maps.masses.rows() {
         account.visit()?;
@@ -1338,15 +1369,14 @@ fn settings(
             }
         }
     }
-    for (family, mass) in [
-        (b"Registration".as_slice(), "Profile.masses[Registration]"),
-        (b"Opinion".as_slice(), "Profile.masses[Opinion]"),
-    ] {
-        let domains = count(account, maps.masses.rows().iter().map(|(_, mass)| &mass.family), family)?;
+    // Coverage has found the rows of the first two families or of all, each once.
+    for row in acts::TABLE.iter().take(maps.families.rows().len()) {
+        let masses = maps.masses.rows().iter().map(|(_, mass)| &mass.family);
+        let domains = count(account, masses, row.name.as_bytes())?;
         account.visit()?;
         if domains != 1 {
             // This row has no evidence. The name in brackets says which family it is (´tab:pnfirst:tests´).
-            return Err(account.fault(FaultKind::Unsupported, field(mass), "setting").into());
+            return Err(account.fault(FaultKind::Unsupported, field(row.mass), "setting").into());
         }
     }
     let profile = &causes.standing;

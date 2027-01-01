@@ -1,14 +1,101 @@
-//! Registrations and Opinions, including the lists scoped to one identity (´alg:pnfirst:legs´).
+//! The families of acts and the rules for their acts, including the lists scoped to one identity (´alg:pnfirst:legs´).
 
 use super::super::{
     ordering::{compare_leg, legs},
     values::{Act, Incidence},
 };
 use super::{
-    Account, Causes, Checked, Comparison, Completion, FAMILIES, FindingState, Index, Key, Maps, Operand, Place, Relation, Shown,
-    Within, Witness, at, compare_values, count, distinct, field, key_pair, known, leaves, mistake, one, position, prove, refusal,
+    ANY_NODE, Account, Causes, Checked, Comparison, Completion, FindingState, Index, Key, Maps, Operand, Place, Relation, Shown,
+    Within, Witness, at, compare_values, count, distinct, field, key_pair, leaves, mistake, one, position, prove, refusal,
     repeated, sorted, unrepeated, zero_like,
 };
+
+/// One row of (´tab:pnacts:families´).
+pub(super) struct Family {
+    pub name: &'static str,
+    /// Where the Binary leg or the leg A ends.
+    pub first: u8,
+    /// Where the leg T ends, in a paired family alone.
+    pub last: Option<u8>,
+    /// One cell for all acts with the same key, which alone can reach somebody else.
+    pub shared: bool,
+    pub names: &'static [&'static str],
+    // The places of a missing clip, mass and coordinate (´conv:pnfirst:clips´).
+    pub clip: &'static str,
+    pub mass: &'static str,
+    pub coordinates: &'static [&'static str],
+}
+
+// A place is static text, so each row writes out its own.
+macro_rules! families {
+    ($($name:literal, $first:expr, $last:expr, $shared:literal, [$($column:literal),*];)*) => {
+        pub(super) const TABLE: &[Family] = &[$(Family {
+            name: $name,
+            first: $first,
+            last: $last,
+            shared: $shared,
+            names: &[$($column),*],
+            clip: concat!("Profile.clips[", $name, "]"),
+            mass: concat!("Profile.masses[", $name, "]"),
+            coordinates: &[$(concat!("Profile.clips[", $name, "].coordinates[", $column, "]")),*],
+        }),*];
+    };
+}
+
+families! {
+    "Registration", Key::PROFILE, None, false, [];
+    "Opinion", ANY_NODE, None, true, ["polarity", "reaction"];
+    "Reference", ANY_NODE, Some(ANY_NODE), true, ["enthusiasm", "effort"];
+    "Invitation", Key::CHAT, Some(Key::PROFILE), true, ["urgency", "formality"];
+    "Publish", ANY_NODE, None, false, ["attachment"];
+    "Owner", ANY_NODE, None, false, ["attachment"];
+    "Affinity", ANY_NODE, None, false, ["association", "attraction"];
+    "Join Request", ANY_NODE, None, false, ["urgency", "formality"];
+    "Tag", ANY_NODE, Some(Key::TYPE), false, ["relevance", "confidence"];
+    "Review", ANY_NODE, Some(Key::COMMENT), false, ["enthusiasm", "effort"];
+    "Send", Key::CHAT, Some(Key::MESSAGE), false, ["importance"];
+    "Bid", Key::ITEM, Some(Key::OFFER), false, ["generosity", "urgency"];
+    "Participant", Key::CHAT, Some(Key::CHAT), false, ["interactivity", "responsibility"];
+    "Withdraw", ANY_NODE, None, false, [];
+    "Rescind", ANY_NODE, None, false, [];
+    "Leave", ANY_NODE, None, false, [];
+    "De-invite", Key::CHAT, Some(Key::PROFILE), false, [];
+}
+
+/// The two that a Profile may declare alone (´dec:pnacts:declared´). The entry lets in only these until the whole path of
+/// the others passes (´tab:pnacts:pieces´).
+pub(super) const FIRST: &[Family] = TABLE.split_at(2).0;
+
+/// The row with this name. Each row that is read costs a visit and a comparison (´tab:pnfirst:charges´).
+pub(super) fn family(account: &mut Account, rows: &'static [Family], name: &Key) -> Checked<Option<&'static Family>> {
+    for row in rows {
+        account.visit()?;
+        if account.equal(&name.bytes, row.name.as_bytes())? {
+            return Ok(Some(row));
+        }
+    }
+    Ok(None)
+}
+
+/// Where a leg with this role may end. In a paired act any other role than A and T names no column and leaves its end
+/// untested, since its own name is refused in the next step (´tab:pnacts:tests´).
+pub(super) fn end(account: &mut Account, row: &Family, role: &Key) -> Checked<Option<u8>> {
+    let Some(last) = row.last else {
+        return Ok(Some(row.first));
+    };
+    if role.tag != Key::ROLE {
+        return Ok(None);
+    }
+    if account.equal(&role.bytes, b"A")? {
+        return Ok(Some(row.first));
+    }
+    Ok(account.equal(&role.bytes, b"T")?.then_some(last))
+}
+
+/// The row of a name that has passed step 3 (´tab:pnfirst:priority´).
+pub(super) fn listed(account: &mut Account, name: &Key, place: Place) -> Checked<&'static Family> {
+    family(account, TABLE, name)?.ok_or_else(|| mistake(account, place))
+}
 
 const P: &str = "Entering.prior-amounts";
 
@@ -36,7 +123,7 @@ fn path(prior: bool, current: &'static str) -> &'static str {
 
 impl<'a> Maps<'a> {
     // The acts of both lists with their rows, the prior ones first and each list in key order (´tab:pnsecond:order´).
-    fn catalogue(&self) -> impl Iterator<Item = (bool, usize, &'a Act)> {
+    pub(super) fn catalogue(&self) -> impl Iterator<Item = (bool, usize, &'a Act)> {
         self.prior
             .rows()
             .iter()
@@ -151,11 +238,18 @@ pub(super) fn forms(account: &mut Account, causes: &Causes) -> Checked {
     for (prior, list) in [(true, &causes.entering.prior), (false, &causes.entering.current)] {
         for (index, act) in list.iter().enumerate() {
             account.visit()?;
-            let family = at(field(path(prior, "Entering.current.family")), index);
-            known(account, &act.family, FAMILIES, family)?;
+            let Some(row) = family(account, FIRST, &act.family)? else {
+                let place = at(field(path(prior, "Entering.current.family")), index);
+                return one(account, place, "name", FindingState::Unresolved, &act.family);
+            };
             for leg in &act.incidence {
                 account.visit()?;
-                if !account.equal(&leg.role.bytes, b"Binary")? {
+                let admitted = if row.last.is_some() {
+                    account.equal(&leg.role.bytes, b"A")? || account.equal(&leg.role.bytes, b"T")?
+                } else {
+                    account.equal(&leg.role.bytes, b"Binary")?
+                };
+                if !admitted {
                     let role = at(field(path(prior, "Entering.current.incidence.role")), index);
                     return leg_error(account, role, leg, "name", FindingState::Unresolved, None);
                 }
@@ -346,6 +440,11 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
             };
             both(account, target, "target", &anchor.profile, &act.target)?;
         }
+        let place = location(path(prior, LEGS));
+        if listed(account, &act.family, place)?.last.is_some() {
+            paired_legs(account, prior, index, act)?;
+            continue;
+        }
         let Some(first) = act.incidence.first() else {
             account.row::<Witness>()?;
             account.text(b"Binary".len())?;
@@ -400,6 +499,49 @@ fn legs_and_targets(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> 
     Ok(())
 }
 
+// Each role in turn has to stand there once. Only then does the end of T meet the target, and the positions come last
+// (´tab:pnacts:tests´).
+fn paired_legs(account: &mut Account, prior: bool, index: usize, act: &Act) -> Checked {
+    let location = |name| at(field(path(prior, name)), index);
+    let place = location(LEGS);
+    let order = legs(account, &act.incidence, leg)?;
+    let mut ends = [None, None];
+    for (slot, role) in ends.iter_mut().zip(["A", "T"]) {
+        for &(_, row) in order.rows() {
+            account.visit()?;
+            if account.equal(&row.role.bytes, role.as_bytes())? && slot.replace(row).is_some() {
+                return leg_error(account, place, row, "extra", FindingState::Contradicted, None);
+            }
+        }
+        if slot.is_none() {
+            // Nothing in the act says where this leg would end (´conv:pnacts:missing´).
+            account.row::<Witness>()?;
+            account.text(role.len())?;
+            let key = Key {
+                tag: Key::ROLE,
+                bytes: role.as_bytes().to_vec(),
+            };
+            let shown = Shown::One(Operand::Key(key));
+            return Err(refusal(account, place, "missing", FindingState::Contradicted, None, shown));
+        }
+    }
+    let [Some(a), Some(t)] = ends else {
+        return Err(mistake(account, place));
+    };
+    if !account.same(&t.endpoint, &act.target)? {
+        let here = location("Entering.current.incidence.endpoint");
+        return leg_error(account, here, t, "endpoint", FindingState::Contradicted, Some(&act.target));
+    }
+    for (row, position) in [(a, 0), (t, 1)] {
+        account.visit()?;
+        if row.position != position {
+            let here = location("Entering.current.incidence.position");
+            return leg_error(account, here, row, "position", FindingState::Contradicted, None);
+        }
+    }
+    Ok(())
+}
+
 // Show D > 0 and G ≥ D for each earlier author (´tab:pnsecond:order´) and then F ≥ 0 for each participant
 // (´alg:pnfirst:subject´). One finding holds the comparisons of all, so pay for them and make their room at once. One by
 // one, each would move all earlier ones.
@@ -449,12 +591,10 @@ const REQUIRED: &str = "Entering.current.mandatory";
 // An Opinion has these two coordinates and a Registration none, in the Profile as in an act (´tab:pnfirst:places´).
 pub(super) const NAMES: [&str; 2] = ["polarity", "reaction"];
 
-pub(super) fn has(account: &mut Account, family: &Key, name: &Key) -> Checked<bool> {
-    if account.equal(&family.bytes, b"Opinion")? {
-        for listed in NAMES {
-            if account.equal(&name.bytes, listed.as_bytes())? {
-                return Ok(true);
-            }
+pub(super) fn has(account: &mut Account, names: &[&str], name: &Key) -> Checked<bool> {
+    for own in names {
+        if account.equal(&name.bytes, own.as_bytes())? {
+            return Ok(true);
         }
     }
     Ok(false)
@@ -483,18 +623,17 @@ pub(super) fn mandatory(account: &mut Account, maps: &Maps<'_>) -> Checked {
     for (prior, index, act) in maps.catalogue() {
         account.visit()?;
         let place = at(field(path(prior, REQUIRED)), index);
+        let names = listed(account, &act.family, place)?.names;
         for row in &act.mandatory {
             account.visit()?;
-            if !has(account, &act.family, &row.name)? {
+            if !has(account, names, &row.name)? {
                 return coordinate(account, place, "extra", &act.family, &row.name);
             }
         }
-        if account.equal(&act.family.bytes, b"Opinion")? {
-            for name in NAMES {
-                if count(account, act.mandatory.iter().map(|row| &row.name), name.as_bytes())? == 0 {
-                    let name = declared(account, name)?;
-                    return coordinate(account, place, "missing", &act.family, &name);
-                }
+        for name in names {
+            if count(account, act.mandatory.iter().map(|row| &row.name), name.as_bytes())? == 0 {
+                let name = declared(account, name)?;
+                return coordinate(account, place, "missing", &act.family, &name);
             }
         }
     }
