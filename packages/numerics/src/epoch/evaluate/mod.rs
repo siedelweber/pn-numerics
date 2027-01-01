@@ -50,7 +50,7 @@ pub(super) use recover::recover;
 use refusal::{both, calculate, compared, evidence, unequal};
 use request::{Subject, prepare};
 
-pub(super) fn run(causes: &Causes, limits: Limits) -> Reply<Evaluation> {
+pub(crate) fn run(causes: &Causes, limits: Limits) -> Reply<Evaluation> {
     let mut account = Account::new(Operation::Evaluate, limits);
     let result = prepare(&mut account, causes).and_then(|subject| produced(&mut account, &subject));
     let result = result.unwrap_or_else(|fault| Evaluation::Stopped {

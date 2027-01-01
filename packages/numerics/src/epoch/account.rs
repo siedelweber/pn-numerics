@@ -10,7 +10,8 @@ use super::values::{
 
 /// What a call was charged under its tariff. These are no measurements (´tab:pnfirst:charges´).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct Usage {
+#[non_exhaustive]
+pub struct Usage {
     /// Bytes read from the facts and the record.
     pub read: u64,
     /// Bytes set aside for copies and results. What is given up again still counts.
@@ -33,7 +34,7 @@ impl Usage {
 /// (´alg:pnapi:limits´).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(test, derive(Default))]
-pub(crate) struct Limits {
+pub struct Limits {
     /// The most bytes to read from the facts and the record.
     pub read: u64,
     /// The most bytes to set aside for copies and results. The opening alone takes 131072.
@@ -55,7 +56,8 @@ impl From<Usage> for Limits {
 
 /// What a call was doing when something was charged or when it stopped.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Phase {
+#[non_exhaustive]
+pub enum Phase {
     /// Reading the facts and the record.
     Preparation,
     /// Calculating an answer. Only Evaluate does this.
@@ -178,7 +180,8 @@ impl Measure for Reason {
 
 /// What the call was about, which library ran it and what it cost. Every call gives one, also one that stopped.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Receipt {
+#[non_exhaustive]
+pub struct Receipt {
     /// Which of the two calls.
     pub operation: Operation,
     /// The question, if the limits sufficed to read the facts.
@@ -209,7 +212,9 @@ pub(crate) struct Receipt {
 
 /// The answer of a call with its receipt.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Reply<T> {
+#[must_use]
+#[non_exhaustive]
+pub struct Reply<T> {
     /// The answer.
     pub result: T,
     /// What the call was about and what it cost. It proves nothing about the answer.

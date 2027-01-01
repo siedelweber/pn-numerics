@@ -1,12 +1,12 @@
-//! Stable codes and the words a caller can put next to the witness (´conv:pnapi:copy´).
+//! Codes for programs and sentences for people, which a caller can put next to the witness (´conv:pnapi:copy´).
 
-/// Why a call refused a place or left a comparison out. The code stays the same and can be stored or matched. The sentence
-/// says to a reader what is wrong and what to do, and holds for every place that gives this reason.
-///
-/// Each constant below has both parts, so the compiler finds a code without a sentence. They are two references to fixed
-/// texts, which take the room of one text, because a finding pays for the size of its reason (´tab:pnfirst:charges´).
+// Each constant below has both parts, so the compiler finds a code without a sentence. They are two references to fixed
+// texts, which take the room of one text, because a finding pays for the size of its reason (´tab:pnfirst:charges´).
+/// Why a call refused a place or left a comparison out. It has a code for a program and a sentence for a person. The sentence
+/// says what is wrong and what to do, and holds for every place that gives this reason.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Reason {
+#[non_exhaustive]
+pub struct Reason {
     code: &'static &'static str,
     sentence: &'static &'static str,
 }
@@ -15,12 +15,14 @@ const _: () = assert!(size_of::<Reason>() == size_of::<&str>());
 
 impl Reason {
     /// The short word for a program, such as `missing`.
-    pub(crate) const fn code(self) -> &'static str {
+    #[must_use]
+    pub const fn code(self) -> &'static str {
         self.code
     }
 
     /// What is wrong and what to do, for a person.
-    pub(crate) const fn sentence(self) -> &'static str {
+    #[must_use]
+    pub const fn sentence(self) -> &'static str {
         self.sentence
     }
 }

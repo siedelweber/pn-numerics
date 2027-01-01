@@ -400,7 +400,7 @@ fn origin(conclusion: &Conclusion) -> Option<Origin> {
 }
 
 /// Read the independent question and stop at its first decisive finding (´alg:pnfirst:finish´).
-pub(super) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Judgment> {
+pub(crate) fn run(causes: &Causes, record: &Record, limits: Limits) -> Reply<Judgment> {
     let mut check = Check::new(limits);
     // On a refused opening even one element in the findings vector would allocate.
     let conclusion = match check.account.open() {

@@ -8,7 +8,7 @@ use crate::epoch::reason::Reason;
 
 /// Names one object. Two keys are equal when both tag and bytes are.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct Key {
+pub struct Key {
     /// The kind of object, which is one of the constants below. 9 and everything above 15 name no kind.
     pub tag: u8,
     /// The name within this kind, compared byte for byte. You choose it where the field asks for no fixed one.
@@ -55,11 +55,11 @@ impl Key {
 
 /// A number as text in lowest terms with plain digits, such as `3/37`, `-1/2` or, for a count, `12`.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Fraction(#[doc = "The text, kept as it was written."] pub String);
+pub struct Fraction(#[doc = "The text, kept as it was written."] pub String);
 
 /// Anything that you want to keep with a record. Neither call reads it, charges for it or concludes anything from it.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Aids(#[doc = "Any bytes, or nothing."] pub Option<Vec<Vec<u8>>>);
+pub struct Aids(#[doc = "Any bytes, or nothing."] pub Option<Vec<Vec<u8>>>);
 
 impl Measure for Key {
     fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
@@ -97,12 +97,12 @@ impl Measure for Aids {
 
 // Alternatives and their tariff walk come from the same list. A tag is one field.
 macro_rules! choices {
-    ($($(#[$note:meta])* $name:ident {
+    ($($(#[$note:meta])* $vis:vis $name:ident {
         $($(#[$variant_doc:meta])* $variant:ident $(($value:ident, $other:ident: $kind:ty))?),+ $(,)?
     })+) => {$(
         $(#[$note])*
         #[derive(Clone, Debug, Eq, PartialEq)]
-        pub(crate) enum $name { $($(#[$variant_doc])* $variant $(($kind))?),+ }
+        $vis enum $name { $($(#[$variant_doc])* $variant $(($kind))?),+ }
 
         impl Measure for $name {
             fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
@@ -127,10 +127,10 @@ macro_rules! choices {
 
 // A row and its tariff walk come from the same field list.
 macro_rules! rows {
-    ($($(#[$note:meta])* $name:ident { $( $(#[$field_doc:meta])* $field:ident: $kind:ty),+ $(,)? })+) => {$(
+    ($($(#[$note:meta])* $vis:vis $name:ident { $( $(#[$field_doc:meta])* $field:ident: $kind:ty),+ $(,)? })+) => {$(
         $(#[$note])*
         #[derive(Clone, Debug, Eq, PartialEq)]
-        pub(crate) struct $name { $( $(#[$field_doc])* pub $field: $kind),+ }
+        $vis struct $name { $( $(#[$field_doc])* pub $field: $kind),+ }
 
         impl Measure for $name {
             fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
@@ -152,7 +152,8 @@ pub(crate) use rows;
 // Alternatives that no route of this portion reads or produces join with the portion that does.
 choices! {
     /// What a number counts or measures, with the unit for amounts. A count has no unit (´def:pnfirst:subjects´).
-    Quantity {
+    #[non_exhaustive]
+    pub Quantity {
         /// A whole number of acts, steps or the like.
         Count,
         /// A number without a unit, such as a wall, a strength or a coordinate.
@@ -163,55 +164,82 @@ choices! {
         AmountPerAct(unit, other_unit: Key)
     }
     /// How the left side of a comparison has to stand to the right one.
-    Relation { Less, LessEqual, GreaterEqual, Greater }
+    #[non_exhaustive]
+    pub Relation {
+        /// Strictly below.
+        Less,
+        /// At most.
+        LessEqual,
+        /// At least.
+        GreaterEqual,
+        /// Strictly above.
+        Greater,
+    }
     /// What the error of a represented price is measured in.
-    Metric {
+    #[non_exhaustive]
+    pub Metric {
         /// As an amount per act, like a price.
         Price,
         /// As a ratio, like a wall.
         Wall
     }
     /// How finely an amount can be divided. This release calculates with exact fractions only.
-    Granularity { Rational }
+    #[non_exhaustive]
+    pub Granularity {
+        /// Any rational number.
+        Rational,
+    }
     /// Whether a price is stated exactly or rounded to a grid (´alg:pnwidth:declare´).
-    Delivery {
+    #[non_exhaustive]
+    pub Delivery {
         /// As a fraction without any error. Where the rule gives no fraction there is no next price.
         Exact,
         /// As the nearest allowed point of this grid.
         Grid(grid, other_grid: Box<Grid>)
     }
     /// Names the alternative of a [`Delivery`] where a witness shows it without the grid.
-    DeliveryTag { Exact, Grid }
+    #[non_exhaustive]
+    pub DeliveryTag {
+        /// Stated as a fraction without any error.
+        Exact,
+        /// Rounded to a grid.
+        Grid,
+    }
     /// The wall that the rule for the next price asks for, before it is stated as a price.
-    Ideal {
+    #[non_exhaustive]
+    pub Ideal {
         /// A fraction.
         Rational(value, other_value: Value),
         /// The wall that solves an equation, which need not be a fraction.
         Inverse(inverse, other_inverse: Box<InverseIdeal>)
     }
     /// Whether an act is complete.
-    Completion {
+    #[non_exhaustive]
+    pub Completion {
         /// Complete since this boundary.
         Complete(boundary, other_boundary: Key),
         /// Not complete, because these roles are open.
         Incomplete(roles, other_roles: Vec<Key>)
     }
     /// Whether you state the present price or leave it to be calculated. Either way it is `numeraire` times `wall`.
-    PriceForm {
+    #[non_exhaustive]
+    pub PriceForm {
         /// This price, which is then compared with the product.
         Supplied(price, other_price: Value),
         /// The product, without a price to compare it with.
         RecoverFromProduct
     }
     /// Whether the next epoch keeps the present policy or gets another one.
-    NextPolicy {
+    #[non_exhaustive]
+    pub NextPolicy {
         /// The present one goes on.
         Carry,
         /// This one applies from the next boundary.
         Announced(policy, other_policy: Value)
     }
     /// The evidence for the standings at the selected strength (´def:pnwidth:trial-rows´).
-    Image {
+    #[non_exhaustive]
+    pub Image {
         /// Nothing is needed, because both ends of every hull are equal and the standings follow from them.
         Unique,
         /// A proposed standing for each person with what the rules make of it, in the order of the keys.
@@ -220,23 +248,34 @@ choices! {
         ZeroAnchor(anchors, other_anchors: Vec<ZeroRow>)
     }
     /// Names the alternative of an [`Image`] where a witness shows it without the rows.
-    ImageTag { Unique, Trial, ZeroAnchor }
+    #[non_exhaustive]
+    pub ImageTag {
+        /// No rows, because the facts alone settle the standings.
+        Unique,
+        /// Proposed standings with what the rules make of them.
+        Trial,
+        /// What the rules make of zero.
+        ZeroAnchor,
+    }
     /// What is known about a number: the number itself, or two bounds that contain it.
-    Support {
+    #[non_exhaustive]
+    pub Support {
         /// The number itself.
         Exact(value, other_value: Box<Value>),
         /// Two bounds that contain it.
         Range(range, other_range: Box<RangeSupport>)
     }
     /// What is judged once everybody can pay for their acts. If somebody cannot, nothing of it is.
-    AfterSolvency {
+    #[non_exhaustive]
+    pub AfterSolvency {
         /// Everybody can pay, and the other tests have these results.
         Judged(answer, other_answer: Box<Admission>),
         /// Somebody cannot pay. `Assessment::solvency` shows who.
         Insolvent
     }
     /// What the two sides show about the comparison.
-    Verdict {
+    #[non_exhaustive]
+    pub Verdict {
         /// It holds.
         Pass,
         /// It does not hold.
@@ -245,7 +284,8 @@ choices! {
         Indecisive
     }
     /// One comparison with both sides and what came of it.
-    Comparison {
+    #[non_exhaustive]
+    pub Comparison {
         /// Two numbers, or bounds on them.
         Tested(test, other_test: Tested),
         /// Nothing to compare, for this reason. The test counts as passed.
@@ -254,7 +294,7 @@ choices! {
         Gain(gain, other_gain: Box<GainComparison>)
     }
     /// A variable names a pair. Every other link names an earlier node, and an exponent is no link.
-    Node {
+    pub(crate) Node {
         Literal(value, other_value: Fraction), Variable(pair, other_pair: u32),
         Add(sum, other_sum: Sum), Subtract(difference, other_difference: Difference),
         Multiply(product, other_product: Product), Divide(quotient, other_quotient: Quotient),
@@ -264,7 +304,7 @@ choices! {
         PositivePower(power, other_power: Power)
     }
     /// The property the arithmetic must establish about the last node.
-    Goal { Width, LessThan(threshold, other_threshold: Fraction) }
+    pub(crate) Goal { Width, LessThan(threshold, other_threshold: Fraction) }
 }
 
 impl Delivery {
@@ -285,7 +325,7 @@ impl Delivery {
 
 /// The facts that a record claims to follow from. Check compares them with your own, so take yours from your own sources.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Claimed(#[doc = "The facts as the writer of the record had them."] pub Causes);
+pub struct Claimed(#[doc = "The facts as the writer of the record had them."] pub Causes);
 
 impl Measure for Claimed {
     fn walk(&self, walk: &mut Walk<'_>) -> Result<(), Fault> {
@@ -299,7 +339,7 @@ impl Measure for Claimed {
 
 rows! {
     /// The proposed standing of one person, and bounds on what the rules make of all proposed standings for this person.
-    TrialRow {
+    pub TrialRow {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The proposed standing per unit of numeraire.
@@ -308,14 +348,14 @@ rows! {
         range: RangeSupport,
     }
     /// Bounds on what the rules make of a standing of zero for everybody, for one person (´def:pnwidth:constant´).
-    ZeroRow {
+    pub ZeroRow {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The bounds on the result, per unit of numeraire.
         range: RangeSupport,
     }
     /// A number together with what it measures, the boundary where it applies and the one where it was fixed.
-    Value {
+    pub Value {
         /// What the number measures, and for an amount its unit.
         quantity: Quantity,
         /// The boundary where the value applies, as a `BOUNDARY` key.
@@ -327,7 +367,7 @@ rows! {
         number: Fraction,
     }
     /// Two bounds that contain a number. Both belong to the range.
-    RangeSupport {
+    pub RangeSupport {
         /// What the number measures.
         quantity: Quantity,
         /// The boundary where the value applies, as a `BOUNDARY` key.
@@ -340,7 +380,7 @@ rows! {
         upper: Fraction,
     }
     /// What the other facts refer to: editions, boundaries, the unit, and who has which profile.
-    Frame {
+    pub Frame {
         /// The edition of the calculation, the `DECLARATION` key `FirstMath`.
         math: Key,
         /// The edition of the record, the `DECLARATION` key `FirstRecord`.
@@ -361,7 +401,7 @@ rows! {
         anchors: Vec<Anchor>,
     }
     /// The points that a price may have, evenly spaced. Origin and quantum are stated in the `metric` of the representation.
-    Grid {
+    pub Grid {
         /// Any one point of the grid.
         origin: Value,
         /// The distance between neighbouring points, greater than zero.
@@ -372,7 +412,8 @@ rows! {
         tie: Key,
     }
     /// A wall without a fraction of its own. It is the one at which the gain equals the target (´alg:pnwidth:schedule´).
-    InverseIdeal {
+    #[non_exhaustive]
+    pub InverseIdeal {
         /// What the number measures.
         quantity: Quantity,
         /// The boundary where the value applies, as a `BOUNDARY` key.
@@ -387,7 +428,7 @@ rows! {
         target: Fraction,
     }
     /// How a price is stated, and how far it may lie from the one that the rules ask for.
-    Representation {
+    pub Representation {
         /// Exactly or on a grid.
         delivery: Delivery,
         /// The boundary where the price applies, as a `BOUNDARY` key.
@@ -402,7 +443,7 @@ rows! {
         relation: Relation,
     }
     /// The terms of this epoch, which were fixed before it began.
-    Present {
+    pub Present {
         /// The boundary where these terms apply, the same as `Frame::current`.
         boundary: Key,
         /// The price of an act if the wall were one, greater than zero.
@@ -419,14 +460,14 @@ rows! {
         representation: Representation,
     }
     /// Which comparison applies for one named test.
-    Rule {
+    pub Rule {
         /// The name of the test, as a `DECLARATION` key from the list that holds this row.
         name: Key,
         /// How the tested number has to stand to its bound. Each name has one supported relation.
         relation: Relation,
     }
     /// The declared rule that sets the next price, and the terms of the next epoch that are not calculated.
-    Controller {
+    pub Controller {
         /// The rule itself, the `DECLARATION` key `InterimWall`.
         law: Key,
         /// The least wall, which is 3/37 in this release.
@@ -451,7 +492,7 @@ rows! {
         next_policy: NextPolicy,
     }
     /// The interval in which one named coordinate of a family lies.
-    Coordinate {
+    pub Coordinate {
         /// The family, as a `DECLARATION` key such as `Opinion`.
         family: Key,
         /// The coordinate, as a `DECLARATION` key such as `reaction`.
@@ -462,14 +503,14 @@ rows! {
         upper: Value,
     }
     /// One number under a name.
-    Named {
+    pub Named {
         /// The name, a `DOMAIN` key among the weights and a `DECLARATION` key everywhere else.
         name: Key,
         /// The number under this name.
         value: Value,
     }
     /// The share of one family that belongs to one domain.
-    Mass {
+    pub Mass {
         /// The family, as a `DECLARATION` key.
         family: Key,
         /// The domain, as a `DOMAIN` key.
@@ -478,7 +519,7 @@ rows! {
         value: Value,
     }
     /// The declared settings by which acts turn into standing. For most of them this release supports one value.
-    StandingRules {
+    pub StandingRules {
         /// Your own name for these settings, as a `DECLARATION` key. The receipt repeats it.
         identity: Key,
         /// The families that may occur, as `DECLARATION` keys: `Registration` and `Opinion` alone or all nineteen.
@@ -515,7 +556,7 @@ rows! {
         thresholds: Vec<Rule>,
     }
     /// The facts that determine an epoch. Give Check your own and never those of the record.
-    Causes {
+    pub Causes {
         /// What the keys, boundaries and units of all the other facts refer to.
         frame: Frame,
         /// The acts, the sales and what everybody has received.
@@ -528,7 +569,7 @@ rows! {
         standing_rules: StandingRules,
     }
     /// Ties a person to their profile by the Registration that created the tie.
-    Anchor {
+    pub Anchor {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The profile of this person and of nobody else, as a `PROFILE` key.
@@ -537,7 +578,7 @@ rows! {
         registration: Key,
     }
     /// What a person had received and paid before this epoch.
-    PriorAmounts {
+    pub PriorAmounts {
         /// A person with an earlier act, as an `ACTOR` key.
         actor: Key,
         /// What the person had received before this epoch, at least `debit`.
@@ -546,14 +587,14 @@ rows! {
         debit: Value,
     }
     /// What a person has received in all, this epoch included.
-    Gross {
+    pub Gross {
         /// A person with an act, earlier or current, as an `ACTOR` key.
         actor: Key,
         /// What the person has received so far. What their acts cost is not taken off.
         amount: Value,
     }
     /// A completed sale, with the two acts that completed it.
-    Settlement {
+    pub Settlement {
         /// The Accept of the seller, as an `ACT` key.
         accept: Key,
         /// The first Ratify of the buyer that completed the sale, as an `ACT` key.
@@ -569,7 +610,7 @@ rows! {
     }
     /// One leg of an act. Every act has a leg to its target. Some families have another to what the act is about, such as a
     /// chat or an item.
-    Incidence {
+    pub Incidence {
         /// What the leg is for, as a `ROLE` key: `Binary` for a single leg, and of two legs `A` for what the act is about and
         /// `T` for its target.
         role: Key,
@@ -579,8 +620,7 @@ rows! {
         position: u32,
     }
     /// One act as its author made it.
-    #[expect(clippy::struct_field_names, reason = "act_references pairs with profile_references at the supplied place")]
-    Act {
+    pub Act {
         /// The name of this act, as an `ACT` key that no other act has.
         identity: Key,
         /// Who made the act and pays for it, as an `ACTOR` key.
@@ -606,7 +646,7 @@ rows! {
         completion: Completion,
     }
     /// The acts, sales and amounts that the epoch is calculated from.
-    Entering {
+    pub Entering {
         /// The acts of all earlier epochs.
         prior: Vec<Act>,
         /// The acts of this epoch, each of which costs the present price.
@@ -621,14 +661,14 @@ rows! {
         new_settlements: Vec<Settlement>,
     }
     /// One strength that was tried, with what it gave.
-    Attempt {
+    pub Attempt {
         /// The strength, from `StandingRules::rungs`.
         rung: Value,
         /// What the bound for this strength came to. The strength is proved if this does not exceed one.
         support: Support,
     }
     /// The claim about one epoch that somebody else can check.
-    Record {
+    pub Record {
         /// The edition of the record, the same as `Frame::form`.
         form: Key,
         /// The edition of the calculation, the same as `Frame::math`.
@@ -644,7 +684,8 @@ rows! {
         aids: Aids,
     }
     /// The eleven numbers in the books of one person or, in the total, of everybody (´alg:pnfirst:books´).
-    Columns {
+    #[non_exhaustive]
+    pub Columns {
         /// What was received before this epoch.
         prior_gross: Value,
         /// What the earlier acts cost.
@@ -669,7 +710,8 @@ rows! {
         count: Value,
     }
     /// What one current act costs.
-    Charge {
+    #[non_exhaustive]
+    pub Charge {
         /// The act, as an `ACT` key.
         act: Key,
         /// Who pays for it, as an `ACTOR` key.
@@ -678,7 +720,8 @@ rows! {
         price: Value,
     }
     /// The books of one person.
-    AuthorColumns {
+    #[non_exhaustive]
+    pub AuthorColumns {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// What this person received, paid and wrote.
@@ -686,7 +729,8 @@ rows! {
     }
     /// The books of the epoch. Both lists stand in the order of their keys, and the total is there even without people
     /// (´tab:pnfirst:output´).
-    Ledger {
+    #[non_exhaustive]
+    pub Ledger {
         /// One row for each current act.
         acts: Vec<Charge>,
         /// One row for each author of an act, earlier or current.
@@ -696,7 +740,8 @@ rows! {
     }
     /// The acts that one person directed at another, taken together. Who registers a profile directs the act at themselves. Some
     /// families have no coordinates (´dec:pnfirst:weights´), (´tab:pnacts:families´).
-    Cell {
+    #[non_exhaustive]
+    pub Cell {
         /// Who wrote these acts, as an `ACTOR` key.
         author: Key,
         /// The acts, in the order of their keys.
@@ -707,7 +752,8 @@ rows! {
         coordinates: Vec<Named>,
     }
     /// What one person passes on to others.
-    Source {
+    #[non_exhaustive]
+    pub Source {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The balance for each act ever written, per unit of numeraire.
@@ -716,7 +762,8 @@ rows! {
         emission: Value,
     }
     /// The range in which the standing of a person lies whatever the strength, in the quantity of a rate.
-    Hull {
+    #[non_exhaustive]
+    pub Hull {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The least rate among those who contribute to this person.
@@ -725,7 +772,8 @@ rows! {
         upper: Value,
     }
     /// The standing of one person. It is exact where one number is known, and otherwise has two bounds.
-    Standing {
+    #[non_exhaustive]
+    pub Standing {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The standing per unit of numeraire, which is the number to compare with a wall.
@@ -734,7 +782,8 @@ rows! {
         full: Support,
     }
     /// The standing that one act carries, which is the one of its author.
-    Stamp {
+    #[non_exhaustive]
+    pub Stamp {
         /// A current act, as an `ACT` key.
         act: Key,
         /// Who wrote it, as an `ACTOR` key.
@@ -743,14 +792,16 @@ rows! {
         reduced: Support,
     }
     /// One comparison for one person.
-    Personal {
+    #[non_exhaustive]
+    pub Personal {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The comparison for this person.
         comparison: Comparison,
     }
     /// How one person stands to the wall and to the door. It is shown for everybody and binds only who wrote an act.
-    Thresholds {
+    #[non_exhaustive]
+    pub Thresholds {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// Whether the standing reaches the present wall.
@@ -759,7 +810,8 @@ rows! {
         door: Comparison,
     }
     /// Three amounts that a person can compare with their gross.
-    Benchmarks {
+    #[non_exhaustive]
+    pub Benchmarks {
         /// The person, as an `ACTOR` key.
         actor: Key,
         /// The gross that just pays for all acts of this person, which is their debit.
@@ -770,7 +822,8 @@ rows! {
         door: Value,
     }
     /// The standings, and everything they were calculated from.
-    Solution {
+    #[non_exhaustive]
+    pub Solution {
         /// The acts by author and recipient.
         cells: Vec<Cell>,
         /// What each person passes on.
@@ -789,7 +842,8 @@ rows! {
         image: Image,
     }
     /// The terms of the next epoch, which you enter there as `Present`.
-    Schedule {
+    #[non_exhaustive]
+    pub Schedule {
         /// The boundary where these terms apply, as a `BOUNDARY` key.
         boundary: Key,
         /// The numeraire that the controller declared for the next epoch.
@@ -808,7 +862,8 @@ rows! {
         ideal: Ideal,
     }
     /// A comparison of two numbers or of their bounds.
-    Tested {
+    #[non_exhaustive]
+    pub Tested {
         /// The person whom the comparison is about, if it is about one.
         subject: Option<Key>,
         /// The number that is tested.
@@ -822,7 +877,8 @@ rows! {
     }
     /// A comparison of the gain at one wall with a fixed number (´alg:pnwidth:show´). The gain bounds how strongly influence
     /// reacts to a change of standing.
-    GainComparison {
+    #[non_exhaustive]
+    pub GainComparison {
         /// The wall at which the gain is taken.
         wall: Value,
         /// Bounds on the gain at this wall.
@@ -835,7 +891,8 @@ rows! {
         verdict: Verdict,
     }
     /// The standings and the tests that need them.
-    Admission {
+    #[non_exhaustive]
+    pub Admission {
         /// The standings with what they follow from.
         solution: Solution,
         /// Whether the bound for the selected strength does not exceed one.
@@ -856,7 +913,8 @@ rows! {
         thresholds: Vec<Thresholds>,
     }
     /// Everything that Evaluate found out about the epoch before it set the next price.
-    Assessment {
+    #[non_exhaustive]
+    pub Assessment {
         /// The books of this epoch.
         ledger: Ledger,
         /// Whether each person has received at least what their acts cost.
@@ -875,7 +933,8 @@ rows! {
         admission: AfterSolvency,
     }
     /// Which question a receipt belongs to.
-    Subject {
+    #[non_exhaustive]
+    pub Subject {
         /// The same as `Frame::interpretation`.
         interpretation: Key,
         /// The same as `StandingRules::identity`.
@@ -885,7 +944,7 @@ rows! {
     }
     /// What a route asks nrz. Pairs and nodes count from zero, and the last node is the target.
     /// A wrong link can be written here, because each half tests its own (´alg:pnfirst:admission-stop´).
-    Question {
+    pub(crate) Question {
         /// The ranges assigned to variables in order.
         pairs: Vec<Pair>,
         /// Arithmetic operations in evaluation order.
@@ -894,42 +953,42 @@ rows! {
         goal: Goal,
     }
     /// The interval assigned to one variable.
-    Pair {
+    pub(crate) Pair {
         /// The inclusive lower bound.
         lower: Fraction,
         /// The inclusive upper bound.
         upper: Fraction,
     }
     /// A request to add the results at two earlier positions.
-    Sum {
+    pub(crate) Sum {
         /// The index of the left operand in the list of nodes.
         left: u32,
         /// The index of the right operand in the list of nodes.
         right: u32,
     }
     /// A request to subtract one earlier result from another.
-    Difference {
+    pub(crate) Difference {
         /// The index of the number being reduced.
         minuend: u32,
         /// The index of the number to subtract.
         subtrahend: u32,
     }
     /// A request to multiply two earlier results.
-    Product {
+    pub(crate) Product {
         /// The index of the left operand in the list of nodes.
         left: u32,
         /// The index of the right operand in the list of nodes.
         right: u32,
     }
     /// A request to divide two earlier results.
-    Quotient {
+    pub(crate) Quotient {
         /// The index of the number to divide.
         dividend: u32,
         /// The index of the number to divide by.
         divisor: u32,
     }
     /// A request to raise an earlier result to an exact exponent.
-    Power {
+    pub(crate) Power {
         /// The index of the value being raised to a power.
         base: u32,
         /// The exact power to which the base is raised.
@@ -939,7 +998,8 @@ rows! {
 
 /// What a refusal shows beside its place, so that you can see the mistake without calculating.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Witness {
+#[non_exhaustive]
+pub struct Witness {
     /// The part of the act that the place names, if the mistake lies in one.
     pub within: Option<ActField>,
     /// The two things that do not agree, or the calculation that stopped.
@@ -948,10 +1008,12 @@ pub(crate) struct Witness {
 
 /// A part of an act. The place names the act and the list, and this names the entry.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum ActField {
+#[non_exhaustive]
+pub enum ActField {
     /// An entry of `incidence`, as it was written or as it should have been.
     Leg(Incidence),
     /// An entry of `mandatory` or `contextual`.
+    #[non_exhaustive]
     Coordinate {
         /// The family of the act.
         family: Key,
@@ -959,6 +1021,7 @@ pub(crate) enum ActField {
         name: Key,
     },
     /// An entry of `act_references` or `profile_references`.
+    #[non_exhaustive]
     Reference {
         /// Its position in this list, counted from zero.
         offset: u32,
@@ -969,12 +1032,14 @@ pub(crate) enum ActField {
 
 /// What a witness shows.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Shown {
+#[non_exhaustive]
+pub enum Shown {
     /// Nothing more than the place, because the whole entry is meant.
     Row,
     /// The one thing that is wrong or missing.
     One(Operand),
     /// What was wanted and what was found.
+    #[non_exhaustive]
     Both {
         /// What should stand here, or nothing if the entry should not be there.
         expected: Option<Operand>,
@@ -986,6 +1051,7 @@ pub(crate) enum Shown {
     /// The comparisons that failed or stayed open.
     Compared(Vec<Comparison>),
     /// The calculation that stopped, mostly because its result was too long.
+    #[non_exhaustive]
     Calculation {
         /// `add`, `subtract`, `multiply` or `divide`.
         step: &'static str,
@@ -998,29 +1064,46 @@ pub(crate) enum Shown {
 
 /// One thing that a witness shows, of the same kind as the field that it comes from.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Operand {
+#[non_exhaustive]
+pub enum Operand {
+    /// The name and kind of an object.
     Key(Key),
+    /// A number with what it measures and its two boundaries.
     Value(Value),
+    /// A number alone, as it was written or calculated.
     Number(Fraction),
+    /// The position of a leg.
     Position(u32),
     /// The number of entries in a list.
     Length(usize),
+    /// Whether an act is complete, and since when.
     Completion(Completion),
+    /// How a number has to stand to its bound.
     Relation(Relation),
+    /// What the error of a price is measured in.
     Metric(Metric),
+    /// How finely an amount can be divided.
     Granularity(Granularity),
+    /// Whether a price is stated exactly or on a grid.
     Delivery(DeliveryTag),
+    /// Which evidence for the standings a record holds or needs.
     Image(ImageTag),
+    /// The wall that the rule for the next price asks for.
     Ideal(Ideal),
+    /// Whether the present price is stated or left to be calculated.
     PriceForm(PriceForm),
+    /// Whether the policy goes on or a new one is announced.
     NextPolicy(NextPolicy),
+    /// What the number measures.
     Quantity(Quantity),
 }
 
 /// The numbers behind a finding. Each alternative belongs to one part (´tab:pnfirst:findings´).
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Detail {
+#[non_exhaustive]
+pub enum Detail {
     /// For the part Ledger: the books of one person.
+    #[non_exhaustive]
     Ledger {
         /// What this person received, paid and wrote.
         account: Box<AuthorColumns>,
@@ -1030,6 +1113,7 @@ pub(crate) enum Detail {
     /// For the part Ledger: the books of everybody together.
     Totals(Box<Columns>),
     /// For the part Allocation: what one person passes on and receives.
+    #[non_exhaustive]
     Allocation {
         /// The acts that count for this person.
         cells: Vec<Cell>,
@@ -1064,8 +1148,10 @@ impl Measure for u32 {
 
 /// The answer of Evaluate.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Evaluation {
+#[non_exhaustive]
+pub enum Evaluation {
     /// The facts were refused or the call could not finish, so there is no answer about the epoch.
+    #[non_exhaustive]
     Stopped {
         /// Why it stopped and who can do something.
         fault: Fault,
@@ -1073,11 +1159,13 @@ pub(crate) enum Evaluation {
         findings: Vec<Finding>,
     },
     /// These acts cannot be written.
+    #[non_exhaustive]
     Rejected {
         /// What was found out about the epoch, with the tests that failed.
         assessment: Box<Assessment>,
     },
     /// The acts can be written, but there is no next price.
+    #[non_exhaustive]
     Undelivered {
         /// What was found out about the epoch.
         assessment: Box<Assessment>,
@@ -1085,6 +1173,7 @@ pub(crate) enum Evaluation {
         barrier: Barrier,
     },
     /// The acts can be written, and the next price is known.
+    #[non_exhaustive]
     Delivered {
         /// What was found out about the epoch.
         assessment: Box<Assessment>,
@@ -1097,7 +1186,8 @@ pub(crate) enum Evaluation {
 
 /// The opening of Check and then its parts, in the order in which it goes through them (´tab:pninside:check´).
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Part {
+#[non_exhaustive]
+pub enum Part {
     /// The limits cover the beginning of the call.
     Opening,
     /// The record is well formed and was made from the facts given to Check.
@@ -1128,7 +1218,8 @@ pub(crate) enum Part {
 
 /// What Check found out about one part.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum FindingState {
+#[non_exhaustive]
+pub enum FindingState {
     /// It holds.
     Established,
     /// It does not hold.
@@ -1143,7 +1234,8 @@ pub(crate) enum FindingState {
 
 /// One step of Check and what came of it.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Finding {
+#[non_exhaustive]
+pub struct Finding {
     /// The part that this step belongs to.
     pub part: Part,
     /// The fact, the entry of the record or the calculation that this step is about.
@@ -1162,7 +1254,8 @@ pub(crate) struct Finding {
 
 /// The answer of Check.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Judgment {
+#[non_exhaustive]
+pub struct Judgment {
     /// How far Check came. The parts after this one were not looked at.
     pub reached: Part,
     /// The steps in their order. Unless the record is valid, the last one shows what decided. There is none if the limits do
@@ -1174,8 +1267,10 @@ pub(crate) struct Judgment {
 
 /// What follows for the record. Only `Valid` gives you numbers to go on with.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Conclusion {
+#[non_exhaustive]
+pub enum Conclusion {
     /// The record follows from your facts. Take the numbers from here and not from the record.
+    #[non_exhaustive]
     Valid {
         /// The books of this epoch.
         ledger: Box<Ledger>,
@@ -1188,11 +1283,13 @@ pub(crate) enum Conclusion {
     /// finding shows which.
     Invalid,
     /// The epoch holds, but there is no next price.
+    #[non_exhaustive]
     Undelivered {
         /// Why there is no next price.
         barrier: Barrier,
     },
     /// The call could not finish. This says nothing against the record.
+    #[non_exhaustive]
     NotEstablished {
         /// Why it stopped and who can do something. Its witness, if there is one, stands in the last finding.
         fault: Fault,
@@ -1224,7 +1321,8 @@ pub(crate) enum Choice {
 /// Why an epoch ends without a next price. With `grid` and `next policy` there cannot be one under these declarations, and with
 /// `branch`, `selection` and `no exact price` none could be proved (´tab:pnwidth:price´).
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Barrier {
+#[non_exhaustive]
+pub struct Barrier {
     /// Why there is none, as a code to match and a sentence to read.
     pub reason: Reason,
     /// The comparison that failed or stayed open.
@@ -1233,7 +1331,8 @@ pub(crate) struct Barrier {
 
 /// What a place belongs to.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Projection {
+#[non_exhaustive]
+pub enum Projection {
     /// The facts that you passed.
     Causes,
     /// The record. The copy of the facts in it begins with `record.causes.`.
@@ -1248,7 +1347,8 @@ pub(crate) enum Projection {
 /// What the copy in a record lacks stands at its position in your own list. A missing weight stands at the row of `masses` that
 /// needs it, and a missing attempt at the position where it should stand (´conv:pnwidth:attempt´).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Place {
+#[non_exhaustive]
+pub struct Place {
     /// Whether the path starts at your facts, at the record or at a calculation.
     pub projection: Projection,
     /// The path, such as `entering.gross` or `record.attempts.support.lower`.
@@ -1259,7 +1359,8 @@ pub(crate) struct Place {
 
 /// Which of the three limits.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Category {
+#[non_exhaustive]
+pub enum Category {
     /// Bytes read from your facts and the record.
     Read,
     /// Bytes set aside for copies and results.
@@ -1270,7 +1371,8 @@ pub(crate) enum Category {
 
 /// The limit that ended a call. What was spent until then stands in the fault.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Exhausted {
+#[non_exhaustive]
+pub struct Exhausted {
     /// Which limit to raise.
     pub category: Category,
     /// What you had set for the whole call.
@@ -1281,7 +1383,8 @@ pub(crate) struct Exhausted {
 
 /// Who can do something about a fault (´expl:pnapi:class´).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum FaultKind {
+#[non_exhaustive]
+pub enum FaultKind {
     /// The facts are malformed or contradict each other, so correct them.
     InvalidRequest,
     /// The facts may be right, but this release cannot calculate with them.
@@ -1301,14 +1404,18 @@ pub(crate) enum FaultKind {
 
 /// Which of the two calls.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Operation {
+#[non_exhaustive]
+pub enum Operation {
+    /// Calculate an epoch.
     Evaluate,
+    /// Check a record.
     Check,
 }
 
 /// Where a fault came from.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Origin {
+#[non_exhaustive]
+pub enum Origin {
     /// From the facts or the record.
     Input,
     /// From a limit, or from the highest precision.
@@ -1319,7 +1426,8 @@ pub(crate) enum Origin {
 
 /// Why a call stopped.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Fault {
+#[non_exhaustive]
+pub struct Fault {
     /// What was wrong, if there is something to show.
     pub witness: Option<Box<Witness>>,
     /// Who can do something about it.

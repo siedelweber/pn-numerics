@@ -4,22 +4,22 @@
 
 ## Ownership and types · `sec:pnfirst:types`
 
-**Decision (One new subtree)** · `dec:pnfirst:tree` Build crate-private epoch beside the closed reference in packages/numerics/src. Re-export only calls and public data at release (`dec:pniface:facade`). Review callbacks and imports for paths to the reference or from Check to Evaluate (`def:pninside:owners`).
+**Decision (One new subtree)** · `dec:pnfirst:tree` Build crate-private epoch beside the closed reference in packages/numerics/src. Re-export only the two calls and their public data (`dec:pniface:facade`). Review callbacks and imports for paths to the reference or from Check to Evaluate (`def:pninside:owners`).
 
 **Table (Exports within epoch)** · `tab:pnfirst:exports` Files below are relative to epoch/. Keep everything private except the indicated handoffs. A checked type has private construction in the module establishing its premises. Neither route accepts the other’s checked types.
 
 |Module|Visible surface and promise|
 |------|---------------------------|
 |values.rs|Public passive fields below. Within epoch only, row declarations with their measure, whole-field equality, expression nodes and fault. No semantic lookup, decision or validated subject.|
-|account.rs|Within epoch, one tariff for import, construction, comparison and exact work, with limits, receipts and faults.|
+|account.rs|Public limits, receipts and replies. Within epoch, one tariff for import, construction, comparison and exact work, with faults.|
 |leaves.rs|Within epoch, count and walk leaves and lend a row with both places and typed content. Inner lists take an act of either list with its supplied position and use offsets within that act. The function called fixes the list, and an inner leaf says whether its act is a prior one. Each call chooses the projection and class of its refusals by itself and takes the reason from (`conv:pnfirst:places`).|
 |ordering.rs|Within epoch, paid ordering, comparison of full keys including incidence triples and binary lookup with supplied positions. Each call chooses the rows and keys and handles repetitions and absence.|
 |arithmetic/mod.rs|Within epoch, separate producer and verifier operations on Values with an exclusive account. Private producer.rs and verifier.rs above one private loan. Only these files import nrz.|
-|evaluate/mod.rs|The entry `run` is visible inside epoch only. Own assessment, schedule, delivery and assembly.|
+|evaluate/mod.rs|The entry `run` is visible inside the crate, where the public `evaluate` hands on to it. Own assessment, schedule, delivery and assembly.|
 |evaluate/request.rs, evaluate/refusal.rs and evaluate/gates.rs|Within Evaluate only. Request validates causes and builds Subject with ordered indices. Refusal builds faults and their evidence. Gates computes displays and tests the write.|
 |evaluate/accounts.rs|Parent alone calls account on Subject. Return Books with ledger and solvency, and on solvency Frozen with cells, sparse rows, emission and source rates.|
 |evaluate/standing.rs|Parent alone calls solve on Subject, Frozen and the finished Ledger. Return Solution with hulls, width, attempts, selection, image proof and standing, or stop.|
-|check.rs|The entry `run` is visible inside epoch only. Own fresh indices, incoming columns, proofs, findings and recovered state. No producer helper.|
+|check.rs|The entry `run` is visible inside the crate, where the public `check` hands on to it. Own fresh indices, incoming columns, proofs, findings and recovered state. No producer helper.|
 |check/copy.rs, check/acts.rs and check/books.rs|Within Check only. The comparison of the copy, then the rules for acts, anchors and F, then all that is recovered for persons.|
 
 **Decision (Keep both translations inside Arithmetic)** · `dec:pnfirst:access` Keep both halves in the sole nrz module. Visibility cannot prevent cross-calls. Review imports and spoil each half separately (`verif:pninside:exchange`).

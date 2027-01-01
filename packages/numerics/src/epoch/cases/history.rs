@@ -817,3 +817,44 @@ fn history_size() {
         }
     }
 }
+
+/// Claim: The public routes preserve each answer and its entire receipt (´verif:pnapi:boundary´).
+/// Evidence: Compare both replies with the internal calls at opening, on an epoch that both finish, on the ten edits and on
+/// a conflicting copy. Refusals alone would not show a change to a finished answer.
+/// ´claim:pnapi:public-replies´
+/// ´test:unit:public-replies´
+#[test]
+fn public_replies() {
+    fn compare(c: &Causes, r: &Record, limits: Limits) {
+        assert_eq!(crate::evaluate(c, limits), evaluate::run(c, limits));
+        assert_eq!(crate::check(c, r, limits), check::run(c, r, limits));
+    }
+
+    let original = example("Return");
+    let empty = Limits {
+        read: 0,
+        storage: 0,
+        work: 0,
+    };
+    compare(&original, &record(&original), empty);
+
+    let Evaluation::Delivered { record: own, .. } = evaluate::run(&original, AMPLE).result else {
+        panic!("Return has a next price")
+    };
+    let judged = check::run(&original, &own, AMPLE).result.conclusion;
+    assert!(matches!(judged, Conclusion::Valid { .. }), "{judged:?}");
+    compare(&original, &own, AMPLE);
+
+    let edits = "Across PastKind Unknown NoPast ZeroDebit LowGross PastText PastUnit NewSign Big";
+    for id in edits.split_whitespace() {
+        let mut c = original.clone();
+        drop(edit(id, &mut c));
+        compare(&c, &record(&c), AMPLE);
+    }
+
+    let mut c = original;
+    c.entering.prior[2].mandatory[0].value.vintage = t();
+    let mut r = record(&c);
+    drop(copy_change("AfterCopy", &mut r.causes.0));
+    compare(&c, &r, AMPLE);
+}
