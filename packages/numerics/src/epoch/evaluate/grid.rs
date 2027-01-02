@@ -144,12 +144,12 @@ pub(in crate::epoch) fn halve(a: &mut Account, question: &Halving<'_>) -> Result
 
 // The lowest and the highest eligible wall and whether the ideal lies above the old one, which is always the other end
 // (´alg:pnwidth:grid´). A hold, a cap and a floor are themselves the far end. Only an inverse still needs its step.
-fn bounds(a: &mut Account, q: &Selection<'_>) -> Result<(Number, Number, bool), Fault> {
+fn bounds(a: &mut Account, q: &Selection<'_>, caps: &price::Steps) -> Result<(Number, Number, bool), Fault> {
     let old = read(GRID, &q.wall.number, a)?;
     let far = match q.branch {
         Branch::Rational { ideal } => read(GRID, ideal, a)?,
         Branch::Inverse(inverse) => {
-            let step = price::largest_step(a, GRID, &old)?;
+            let step = price::largest_step(a, GRID, &old, caps)?;
             match inverse.direction {
                 Direction::Up => sum(GRID, &old, &step, a)?,
                 Direction::Down => {
@@ -183,9 +183,9 @@ fn empty(a: &mut Account, next: &Key, low: Number, high: Number) -> Result<Compa
 /// The nearest allowed price to the ideal, or the one comparison that rules it out or leaves it open
 /// (´alg:pnwidth:select´). At a hold, a cap or a floor the ideal is an end of the interval, so the last index toward it
 /// wins without a question (´arg:pnwidth:nearest´).
-pub(in crate::epoch) fn select(a: &mut Account, q: &Selection<'_>) -> Result<Search<Winner>, Fault> {
+pub(in crate::epoch) fn select(a: &mut Account, q: &Selection<'_>, caps: &price::Steps) -> Result<Search<Winner>, Fault> {
     let grid = Grid::new(a, q)?;
-    let (bottom, top, up) = bounds(a, q)?;
+    let (bottom, top, up) = bounds(a, q, caps)?;
     let low = grid.index(a, &bottom, true)?;
     let high = grid.index(a, &top, false)?;
     if order(GRID, &low, &high, a)?.is_gt() {

@@ -20,10 +20,12 @@ pub(super) const PRECISIONS: [(u32, &str); 3] = [
 /// The widest straddle that settles the rung, 2⁻³² at every b (´tab:pnwidth:choose´).
 const GOAL: &str = "1/4294967296";
 
-/// 2mSW with m=5/4. S is 1 at one hop and 1+1/2+1/4+1/8=15/8 at four (´alg:pninside:fence´), (´alg:pnwidth:four-factor´).
-pub(in crate::epoch) fn factor(a: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
-    let scale = literal(a, FENCE, if depth == 1 { "5/2" } else { "75/16" })?;
-    product(FENCE, width, &scale, a)
+/// 2mSW with the declared margin (´alg:pnset:margin´). S is 1 at one hop and 15/8 at four
+/// (´alg:pninside:fence´), (´alg:pnwidth:four-factor´).
+pub(in crate::epoch) fn factor(a: &mut Account, depth: usize, margin: &Number, width: &Number) -> Result<Number, Fault> {
+    let scale = literal(a, FENCE, if depth == 1 { "2" } else { "15/4" })?;
+    let full = product(FENCE, &scale, margin, a)?;
+    product(FENCE, &full, width, a)
 }
 
 /// Both ends of a gain before any rounding, read once and lent to every later strength (´alg:pnwidth:ladder´).
@@ -40,11 +42,12 @@ fn read_ends(a: &mut Account, pair: &Pair) -> Result<Ends, Fault> {
 pub(in crate::epoch) fn fence(
     a: &mut Account,
     depth: usize,
+    margin: &Number,
     width: &Number,
     wall: &Number,
     rungs: &[Value],
 ) -> Result<Vec<(Pair, Verdict)>, Fault> {
-    let full = factor(a, depth, width)?;
+    let full = factor(a, depth, margin, width)?;
     a.debit(0, 16_777_216, 0)?; // One reservation across all questions (´alg:pnwidth:reserve´).
     let positive = &rungs[..rungs.len().saturating_sub(1)];
     let mut prefix = rows(a, positive.len())?;
@@ -281,13 +284,14 @@ mod tests {
         let now = empty_causes().frame.current;
         let rungs = ["1", "2/3", "1/3", "0"].map(|n| ratio(n, &now));
         let mut inputs = open(100);
+        let margin = literal(&mut inputs, FENCE, "5/4").unwrap();
         let wall = literal(&mut inputs, FENCE, "3/37")?;
         let mut loan = open(32_000_000);
         assert!(gain(&wall, 48, &mut loan)?.is_some());
         for (w, count) in [("1/10", 1), ("1/5", 2), ("3/8", 3), ("1/2", 3)] {
             let width = literal(&mut inputs, FENCE, w)?;
             let mut a = open(32_000_000);
-            let prefix = fence(&mut a, 4, &width, &wall, &rungs)?;
+            let prefix = fence(&mut a, 4, &margin, &width, &wall, &rungs)?;
             assert_eq!(prefix.len(), count);
             assert!(a.usage().work < 2 * loan.usage().work);
         }
@@ -295,21 +299,22 @@ mod tests {
     }
 
     /// Claim: Scratch follows the factor and precedes even the first gain argument.
-    /// Evidence: At W=16/75 the factor is one. The literal 75/16 costs five bytes, reading it five more and the factor
-    /// one. One byte too few for the reservation refuses it whole, before any visit. One byte to spare does not pay for the
-    /// slot of the first attempt, which also comes before any visit. A split reservation, an early argument or a slot paid
-    /// late changes a refusal.
+    /// Evidence: At W=16/75 the factor is one. The literal 15/4 costs four bytes, reading it four more, the scale 75/16 five
+    /// and the factor one. One byte too few for the reservation refuses it whole, before any visit. One byte to spare does not
+    /// pay for the slot of the first attempt, which also comes before any visit. A split reservation, an early argument or a
+    /// slot paid late changes a refusal.
     /// (´alg:pnwidth:reserve´) (´alg:pnwidth:product´) ´claim:pnwidth:producer-scratch´
     /// ´test:unit:fence-scratch-order´
     #[test]
     fn fence_scratch_order() {
         let mut inputs = open(100);
+        let margin = literal(&mut inputs, FENCE, "5/4").unwrap();
         let width = literal(&mut inputs, FENCE, "16/75").unwrap();
         let wall = literal(&mut inputs, FENCE, "1").unwrap();
         let rungs = crate::epoch::fixtures::empty_causes().standing_rules.rungs;
         let slot = size_of::<(Pair, Verdict)>() as u64;
-        for (limit, spent, requested) in [(16_777_226, 11, 16_777_216), (16_777_228, 16_777_227, slot)] {
-            let fault = fence(&mut open(limit), 4, &width, &wall, &rungs).unwrap_err();
+        for (limit, spent, requested) in [(16_777_229, 14, 16_777_216), (16_777_231, 16_777_230, slot)] {
+            let fault = fence(&mut open(limit), 4, &margin, &width, &wall, &rungs).unwrap_err();
             assert_eq!(
                 fault.kind,
                 FaultKind::ResourceExhausted(Exhausted {

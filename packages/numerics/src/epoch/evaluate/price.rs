@@ -139,10 +139,18 @@ fn chosen(a: &mut Account, name: &[u8], ideal: Fraction) -> Result<Choice, Fault
     })
 }
 
+/// The checked scalar declarations in the order of their tests (´tab:pnset:tests´). The band is a share of the old wall.
+pub(in crate::epoch) struct Steps {
+    pub(super) absolute: Number,
+    pub(super) relative: Number,
+    pub(super) band: Number,
+    pub(super) margin: Number,
+}
+
 // D of (´alg:pnwidth:price´), in both directions from the old wall.
-pub(super) fn largest_step(a: &mut Account, at: Place, w: &Number) -> Result<Number, Fault> {
-    let absolute = literal(a, at, "1/100")?;
-    let relative = product(at, w, &literal(a, at, "1/10")?, a)?;
+pub(super) fn largest_step(a: &mut Account, at: Place, w: &Number, caps: &Steps) -> Result<Number, Fault> {
+    let absolute = Number::paid(caps.absolute.text(), a)?;
+    let relative = product(at, w, &caps.relative, a)?;
     Ok(if order(at, &absolute, &relative, a)?.is_le() {
         absolute
     } else {
@@ -152,10 +160,10 @@ pub(super) fn largest_step(a: &mut Account, at: Place, w: &Number) -> Result<Num
 
 /// Only for W=0, where the target is the floor and so never above the old wall. Both inclusive tests precede any step
 /// (´alg:pnwidth:price´).
-pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Result<Choice, Fault> {
+pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value, caps: &Steps) -> Result<Choice, Fault> {
     let floor = literal(a, WALL, "3/37")?;
     let error = difference(WALL, &floor, w, a)?;
-    let edge = product(WALL, w, &literal(a, WALL, "1/20")?, a)?;
+    let edge = product(WALL, w, &caps.band, a)?;
     let low = negate(WALL, &edge, a)?;
     let lower = order(WALL, &low, &error, a)?.is_le();
     let upper = order(WALL, &error, &edge, a)?.is_le();
@@ -163,7 +171,7 @@ pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Resul
         let ideal = a.keep(&wall.number)?;
         return chosen(a, b"hold", ideal);
     }
-    let cap = difference(WALL, w, &largest_step(a, WALL, w)?, a)?;
+    let cap = difference(WALL, w, &largest_step(a, WALL, w, caps)?, a)?;
     if order(WALL, &cap, &floor, a)?.is_le() {
         chosen(a, b"floor", floor.into_fraction())
     } else {
@@ -171,64 +179,96 @@ pub(super) fn choose_at_zero(a: &mut Account, w: &Number, wall: &Value) -> Resul
     }
 }
 
-/// Only for a W and wall at which the fence has failed. The target then lies above L, so a pass at H proves the hold
-/// and no row from the lower edge down is asked (´arg:pnwidth:upper´). At any other W a hold could be wrong.
-/// Once H fails, D ≤ w/20 proves the cap without a second gain. Both step caps count from the old wall
-/// (´tab:pnwidth:probe´). The hand calculations are those of one hop (´conv:pnwidth:earlier´).
-pub(in crate::epoch) fn choose(a: &mut Account, width: &Fraction, wall: &Value) -> Result<Choice, Fault> {
-    decide(a, 1, width, wall, false, Direction::Up)
+/// The choice under these causes, for the hand calculations (´conv:pnwidth:earlier´). The case says whether strength one has
+/// passed, which the walk before decides in a call.
+#[cfg(test)]
+pub(in crate::epoch) fn choose(
+    a: &mut Account,
+    width: &Fraction,
+    wall: &Value,
+    c: &super::Causes,
+    passed: bool,
+) -> Result<Choice, Fault> {
+    let steps = super::request::bounds(a, c)?;
+    if width.0 == "0" {
+        let w = read(WALL, &wall.number, a)?;
+        return choose_at_zero(a, &w, wall, &steps);
+    }
+    let depth = c.standing_rules.depth.number.0.parse().unwrap();
+    decide(
+        a,
+        depth,
+        width,
+        wall,
+        false,
+        if passed { Direction::Down } else { Direction::Up },
+        &steps,
+    )
 }
 
-/// T=1/(2mSW), from the width alone, whatever the fence has decided (´alg:pnwidth:four-factor´).
-pub(in crate::epoch) fn target(a: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
-    let reciprocal = literal(a, WALL, if depth == 1 { "2/5" } else { "16/75" })?;
-    quotient(WALL, &reciprocal, width, a)
+/// T=1/(2mSW), from the width alone, whatever strength the fence has selected (´alg:pnwidth:four-factor´).
+pub(in crate::epoch) fn target(a: &mut Account, depth: usize, margin: &Number, width: &Number) -> Result<Number, Fault> {
+    let reciprocal = literal(a, WALL, if depth == 1 { "1/2" } else { "4/15" })?;
+    let scale = quotient(WALL, &reciprocal, margin, a)?;
+    quotient(WALL, &scale, width, a)
 }
 
-// The fence has settled one side of the band, so only the edge on the other side is asked: H upward after a failure, L
-// downward after a pass (´arg:pnwidth:upper´). The last question stands at the cap, or at the floor where the cap reaches
-// it. Only Exact needs its failure as evidence (´alg:pnwidth:show´). Grid uses the proved direction and T.
+/// The fence has settled one side of the band. After a pass only the rows from the lower edge down remain. After a failure a
+/// pass at H proves the hold, unless the band is so small that a straddle at the wall leaves L open (´arg:pnwidth:upper´).
+/// The last question stands at the cap, or at the floor where the cap reaches it (´tab:pnwidth:probe´). Only Exact needs its
+/// failure as evidence (´alg:pnwidth:show´). Grid uses the proved direction and T.
 pub(in crate::epoch) fn decide(
     a: &mut Account,
     depth: usize,
     width: &Fraction,
     wall: &Value,
     exact: bool,
-    direction: Direction,
+    mut direction: Direction,
+    caps: &Steps,
 ) -> Result<Choice, Fault> {
     let width = read(WALL, width, a)?;
-    let target = target(a, depth, &width)?;
+    let target = target(a, depth, &caps.margin, &width)?;
     let w = read(WALL, &wall.number, a)?;
-    let (edge, inside, reached) = match direction {
-        Direction::Up => ("21/20", Relation::LessEqual, Relation::GreaterEqual),
-        Direction::Down => ("19/20", Relation::GreaterEqual, Relation::LessEqual),
-    };
-    let edge = product(WALL, &w, &literal(a, WALL, edge)?, a)?;
-    let floor = match direction {
-        Direction::Up => None,
-        Direction::Down => Some(literal(a, WALL, "3/37")?),
-    };
-    // L on the floor or below it holds without a gain (´tab:pnwidth:probe´).
-    let floored = match &floor {
-        Some(floor) => order(WALL, &edge, floor, a)?.is_le(),
-        None => false,
-    };
-    let test = if floored {
-        ChoiceProbe::Pass
-    } else {
-        probe(a, &edge, inside, &target, &wall.boundary)?
-    };
-    match test {
-        ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
-        ChoiceProbe::Pass => {
-            let ideal = a.keep(&wall.number)?;
-            return chosen(a, b"hold", ideal);
+    let reach = product(WALL, &w, &caps.band, a)?;
+    if matches!(direction, Direction::Up) {
+        let edge = sum(WALL, &w, &reach, a)?;
+        match probe(a, &edge, Relation::LessEqual, &target, &wall.boundary)? {
+            ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
+            ChoiceProbe::Pass => {
+                // From 2⁻²⁸ on a pass at H settles L too.
+                let least = literal(a, WALL, "1/268435456")?;
+                if order(WALL, &caps.band, &least, a)?.is_ge() {
+                    let ideal = a.keep(&wall.number)?;
+                    return chosen(a, b"hold", ideal);
+                }
+                direction = Direction::Down;
+            }
+            ChoiceProbe::Fail(_) => {}
         }
-        ChoiceProbe::Fail(_) => {}
     }
-    let step = largest_step(a, WALL, &w)?;
-    let margin = product(WALL, &w, &literal(a, WALL, "1/20")?, a)?;
-    let clipped = order(WALL, &step, &margin, a)?.is_le();
+    let (reached, floor) = match direction {
+        Direction::Up => (Relation::GreaterEqual, None),
+        Direction::Down => (Relation::LessEqual, Some(literal(a, WALL, "3/37")?)),
+    };
+    if let Some(lowest) = &floor {
+        let edge = difference(WALL, &w, &reach, a)?;
+        // L on the floor or below it holds without a gain (´tab:pnwidth:probe´).
+        let test = if order(WALL, &edge, lowest, a)?.is_le() {
+            ChoiceProbe::Pass
+        } else {
+            probe(a, &edge, Relation::GreaterEqual, &target, &wall.boundary)?
+        };
+        match test {
+            ChoiceProbe::Open(test) => return Ok(Choice::Undecided(Comparison::Gain(test))),
+            ChoiceProbe::Pass => {
+                let ideal = a.keep(&wall.number)?;
+                return chosen(a, b"hold", ideal);
+            }
+            ChoiceProbe::Fail(_) => {}
+        }
+    }
+    let step = largest_step(a, WALL, &w, caps)?;
+    let clipped = order(WALL, &step, &reach, a)?.is_le();
     let mut end = match direction {
         Direction::Up => sum(WALL, &w, &step, a)?,
         Direction::Down => difference(WALL, &w, &step, a)?,

@@ -12,9 +12,14 @@ type Recovery = ([Fraction; 3], Vec<Pair>);
 /// reduced ranges in the same order. The caller has proved the associations and enclosure and selected the phase
 /// (´alg:pnwidth:radii´), (´conv:pnwidth:radii´). A paid copy lets the caller keep each established fraction without
 /// another validation loan (´tab:pnfirst:charges´).
-pub(in crate::epoch) fn recover(a: &mut Account, q: &Fraction, people: &[(&Pair, &Fraction, &Pair)]) -> Result<Recovery, Fault> {
+pub(in crate::epoch) fn recover(
+    a: &mut Account,
+    q: &Fraction,
+    margin: &Number,
+    people: &[(&Pair, &Fraction, &Pair)],
+) -> Result<Recovery, Fault> {
     let fence = Number::paid(&q.0, a)?;
-    let c = quotient(TRIAL, &fence, &Number::paid("5/4", a)?, a)?;
+    let c = quotient(TRIAL, &fence, margin, a)?;
     let gap = difference(TRIAL, &Number::paid("1", a)?, &c, a)?;
     let mut r = Number::paid("0", a)?;
     for &(_, point, image) in people {
@@ -81,7 +86,7 @@ mod tests {
     }
 
     /// Claim: Each scan pays a visit and the whole result is reserved between scans.
-    /// Evidence: At zero each scan spends only single digits. Through expansion the eight texts are q, 5/4,
+    /// Evidence: At zero each scan spends only single digits. Through expansion the seven texts are q,
     /// c, one, d, zero, R and cR. Each row adds three copies and two distances, then four copies and two sums.
     /// A slot short must leave the second scan untouched. (´conv:pnwidth:radii´) ´claim:pnwidth:producer-recovery-cost´
     /// ´test:unit:recovery-slot-boundary´
@@ -92,17 +97,18 @@ mod tests {
             lower: zero.clone(),
             upper: zero.clone(),
         };
+        let margin = Number::paid("5/4", &mut budget(3)).unwrap();
         let rows = [(&point, &zero, &point); 2];
         let slot = u64::try_from(size_of::<Pair>()).unwrap();
-        let mut a = budget(32 + 2 * slot);
-        let (radii, result) = recover(&mut a, &zero, &rows).unwrap();
+        let mut a = budget(29 + 2 * slot);
+        let (radii, result) = recover(&mut a, &zero, &margin, &rows).unwrap();
         assert_eq!(radii, [zero.clone(), zero.clone(), zero.clone()]);
         assert_eq!(result, [point.clone(), point.clone()]);
         let receipt = a.reply(()).receipt;
-        assert_eq!(receipt.usage.storage, 32 + 2 * slot);
+        assert_eq!(receipt.usage.storage, 29 + 2 * slot);
         assert_eq!(receipt.usage.work - receipt.child_work, 6);
-        let fault = recover(&mut budget(20 + 2 * slot - 1), &zero, &rows).unwrap_err();
+        let fault = recover(&mut budget(17 + 2 * slot - 1), &zero, &margin, &rows).unwrap_err();
         assert_eq!((fault.place.field, fault.reason.code()), ("account", "limit"));
-        assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (20 + slot, 3));
+        assert_eq!((fault.spent.storage, fault.spent.work - fault.child_work), (17 + slot, 3));
     }
 }

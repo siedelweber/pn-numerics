@@ -61,6 +61,20 @@ use super::tests::{AMPLE, Runs};
 use base::{empty_causes as base, empty_record as record, fraction, key, ratio};
 use verdict::{Expect, Why, alternatives, delivered, expect, verify_check, verify_eval};
 
+/// The margin of (´def:pncase:profile´), for the older questions that name none.
+fn declared_margin() -> Fraction {
+    base().standing_rules.margin.number
+}
+
+/// The same as Evaluate reads it.
+fn earlier_margin() -> super::arithmetic::producer::Number {
+    super::arithmetic::producer::Number::paid(
+        &declared_margin().0,
+        &mut fence::opened(Operation::Evaluate, 1 << 20, 1 << 24),
+    )
+    .unwrap()
+}
+
 /// Change the final two digits where the table needs a neighbour. No carry reaches the prefix.
 fn shift(n: &str, by: i32) -> String {
     if n.len() == 1 {

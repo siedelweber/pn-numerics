@@ -1235,3 +1235,52 @@ pub(in crate::epoch) fn family_ledger(a: &mut Account, c: &Causes) -> super::sup
     let subject = prepare(a, c).unwrap();
     accounts::account(a, &subject).unwrap().ledger
 }
+
+/// Claim: The lower edge must be tested after a straddle for a tiny band (´verif:pnset:tiny´).
+/// Evidence: At the two edges the gain is below the target. An unconditional hold on the upper pass loses the inverse.
+/// ´claim:pnset:evaluate-tiny-band´
+/// ´test:unit:evaluate-tiny-band´
+#[test]
+fn evaluate_tiny_band() -> Result<(), Fault> {
+    let mut c = empty_causes();
+    c.controller.deadband.number = Fraction("1/1152921504606846976".into());
+    c.controller.absolute_cap.number = Fraction("1/10".into());
+    c.controller.relative_cap.number = Fraction("1/200".into());
+    let mut budget = limits();
+    budget.storage = 100_000_000;
+    budget.work = 3_000_000_000;
+    let mut a = Account::new(Operation::Evaluate, budget);
+    let steps = request::bounds(&mut a, &c)?;
+    let width = Fraction("1600000000/11575998273".into());
+    c.present.wall.number = Fraction("41/500".into());
+    let w = &c.present.wall;
+    let answer = price::decide(&mut a, 4, &width, w, false, Direction::Up, &steps)?;
+    let down = Direction::Down;
+    assert!(
+        matches!(answer, Choice::Inverse { direction, .. } if direction == down),
+        "{answer:?}"
+    );
+    Ok(())
+}
+
+/// Claim: Both full scales see the margin exactly once (´alg:pnset:margin´).
+/// Evidence: Doubling the reference margin doubles the factor and halves the target. For a unit residual the old
+/// divisor gives radius five, whereas the new one gives five thirds (´alg:pnwidth:radii´).
+/// ´claim:pnset:evaluate-full-margin´
+/// ´test:unit:evaluate-full-margin´
+#[test]
+fn evaluate_full_margin() -> Result<(), Fault> {
+    let mut a = Account::new(Operation::Evaluate, limits());
+    let width = producer::Number::paid("1/10", &mut a)?;
+    let margin = producer::Number::paid("5/2", &mut a)?;
+    assert_eq!(fence::factor(&mut a, 4, &margin, &width)?.text(), "15/16");
+    assert_eq!(price::target(&mut a, 4, &margin, &width)?.text(), "16/15");
+    let pair = super::super::values::Pair {
+        lower: Fraction("1".into()),
+        upper: Fraction("1".into()),
+    };
+    let point = Fraction("0".into());
+    let proof = recover(&mut a, &Fraction("1".into()), &margin, &[(&pair, &point, &pair)])?;
+    assert_eq!(proof.0, ["2/5", "1", "5/3"].map(crate::epoch::fixtures::fraction));
+    Ok(())
+}

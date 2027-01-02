@@ -23,6 +23,7 @@ pub(in crate::epoch) struct Map<'a> {
     pub(in crate::epoch) masses: &'a [Mass<'a>],
     pub(in crate::epoch) u: &'a Fraction,
     pub(in crate::epoch) hops: &'a [Fraction],
+    pub(in crate::epoch) margin: &'a Number,
     pub(in crate::epoch) strength: &'a Number,
     pub(in crate::epoch) wall: &'a Fraction,
 }
@@ -173,7 +174,7 @@ fn narrow(a: &mut Account, pairs: &[Pair], limit: &str) -> Result<bool, Fault> {
 // Borrow rather than copy all three supports for the two recovery scans (´alg:pnwidth:radii´).
 fn reduce<'a>(
     a: &mut Account,
-    q: &Fraction,
+    proof: (&Fraction, &Number),
     hulls: &[Pair],
     point: Option<impl Iterator<Item = &'a Fraction>>,
     image: &[Pair],
@@ -185,7 +186,7 @@ fn reduce<'a>(
         a.visit()?;
         people.push((h, x, y));
     }
-    Ok(recover(a, q, &people)?.1)
+    Ok(recover(a, proof.0, proof.1, &people)?.1)
 }
 
 fn unchanged<T: Measure>(a: &mut Account, old: &[T], new: &[T]) -> Result<bool, Fault> {
@@ -217,7 +218,7 @@ pub(in crate::epoch) fn step(
     a: &mut Account,
     b: u32,
     nth: u32,
-    q: &Fraction,
+    proof: (&Fraction, &Number),
     hulls: &[Pair],
     point: Option<&[Fraction]>,
     raw: Option<&[Pair]>,
@@ -231,7 +232,7 @@ pub(in crate::epoch) fn step(
         return Ok(Step::Again { b: 80, nth, point });
     };
     let image = clip(a, hulls, raw)?;
-    let ranges = reduce(a, q, hulls, point.map(<[Fraction]>::iter), &image)?;
+    let ranges = reduce(a, proof, hulls, point.map(<[Fraction]>::iter), &image)?;
     if narrow(a, &ranges, "1/1048576")? {
         let point = point.map(|xs| retain(a, xs)).transpose()?;
         return Ok(Step::Accepted(Accepted { point, image, ranges }));
@@ -263,7 +264,7 @@ pub(in crate::epoch) fn constant(a: &mut Account, map: &Map<'_>, hulls: &[Pair])
     dimensions(a, map, hulls)?;
     let image = raw(a, map, 80, None, &mut None)?;
     let zero = Number::paid("0", a)?.into_fraction();
-    match step(a, 80, 33, &zero, hulls, None, image.as_deref())? {
+    match step(a, 80, 33, (&zero, map.margin), hulls, None, image.as_deref())? {
         Step::Accepted(proof) => Ok(proof),
         Step::Again { .. } => Err(identity(a)),
     }
@@ -271,7 +272,7 @@ pub(in crate::epoch) fn constant(a: &mut Account, map: &Map<'_>, hulls: &[Pair])
 
 /// The search gives the first point and nothing else, and where it is missing the middle of the hulls serves as well
 /// (´alg:pnwidth:point´). Every image starts from fractions alone (´alg:pnwidth:proof´). Here q is the upper end of a fence
-/// that passed. Nothing below tests it, and above 5/4 a negative radius would shrink the ranges (´alg:pnwidth:radii´).
+/// that passed. Nothing below tests it, and above the margin a negative radius would shrink the ranges (´alg:pnwidth:radii´).
 pub(in crate::epoch) fn propose(a: &mut Account, map: &Map<'_>, hulls: &[Pair], q: &Fraction) -> Result<Accepted, Fault> {
     dimensions(a, map, hulls)?;
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
@@ -282,7 +283,7 @@ pub(in crate::epoch) fn propose(a: &mut Account, map: &Map<'_>, hulls: &[Pair], 
     let (mut b, mut nth) = (48, 1);
     loop {
         let raw = raw(a, map, b, Some(&point), &mut base)?;
-        match step(a, b, nth, q, hulls, Some(&point), raw.as_deref())? {
+        match step(a, b, nth, (q, map.margin), hulls, Some(&point), raw.as_deref())? {
             Step::Accepted(proof) => return Ok(proof),
             Step::Again {
                 b: bits,
@@ -342,7 +343,7 @@ pub(in crate::epoch) fn outgoing(
     a: &mut Account,
     now: &Key,
     actors: &[&Key],
-    q: &Fraction,
+    proof: (&Fraction, &Number),
     hulls: &[Pair],
     accepted: &Accepted,
     image: &Image,
@@ -394,7 +395,7 @@ pub(in crate::epoch) fn outgoing(
         Image::Trial(data) => Some(data.iter().map(|row| &row.point.number)),
         _ => None,
     };
-    let ranges = reduce(a, q, hulls, points, &pairs)?;
+    let ranges = reduce(a, proof, hulls, points, &pairs)?;
     if !unchanged(a, &ranges, &accepted.ranges)? {
         return Err(a.fault(FaultKind::BackendFailure, place(Epoch, "Epoch.anchor"), Reason::IDENTITY));
     }
@@ -433,7 +434,9 @@ mod tests {
             ranges: vec![unit],
         };
         let mut image = trial(&mut a, &now, &[&actor], &proof)?;
-        let check = |a: &mut Account, proof: &Accepted, image: &Image| outgoing(a, &now, &[&actor], &zero, &hulls, proof, image);
+        let check = |a: &mut Account, proof: &Accepted, image: &Image| {
+            outgoing(a, &now, &[&actor], (&zero, &Number::ONE), &hulls, proof, image)
+        };
         check(&mut a, &proof, &image)?;
         let Image::ZeroAnchor(data) = &mut image else {
             panic!("missing constant row")
@@ -477,6 +480,7 @@ mod tests {
             masses: &[person(), person()],
             u: &one,
             wall: &one,
+            margin: &Number::ONE,
             strength: &Number::ONE,
         };
         let point = [one.clone(), one.clone()];

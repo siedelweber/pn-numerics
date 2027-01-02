@@ -248,6 +248,14 @@ const MAPS: &[(&str, [&str; 8])] = &[
 
 /// Calls one side with a map of the table. Only the private types of the two sides differ.
 macro_rules! with_map {
+    // The margin is that of the first profile.
+    (@init forward, $($fields:tt)*) => {
+        forward::Map {
+            margin: &crate::epoch::cases::earlier_margin(),
+            $($fields)*
+        }
+    };
+    (@init probe, $($fields:tt)*) => { probe::Map { $($fields)* } };
     (forward) => { super::super::arithmetic::producer::Number::ONE };
     (probe) => { fraction("1") };
     ($side:ident, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
@@ -261,7 +269,7 @@ macro_rules! with_map {
         let [balances, counts, emissions] = [balances, counts, emissions].map(|text| points(text));
         let ($hulls, $q, cells, keys) = (pairs(hulls), number(q), spread::cells(cells), people());
         let masses = balances.iter().zip(&counts).zip(&emissions);
-        let $map = $side::Map {
+        let $map = with_map!(@init $side,
             hops: &if matches!(name, "Search" | "Grid" | "Ring" | "Loner" | "FourDoor" | "Weak" | "Raw" | "HugeGrid") {
                 points("1/2 1/4 1/8 1/8")
             } else {
@@ -279,7 +287,7 @@ macro_rules! with_map {
             u: &number(u),
             wall: &number(wall),
             strength: $rho,
-        };
+        );
         $call
     }};
 }
@@ -386,7 +394,15 @@ fn again(b: u32, nth: u32, point: &str) -> Step {
 /// The b and number of an image and q, then hulls, points and raw images.
 fn step(a: &mut Account, (b, nth, q): (u32, u32, &str), [hulls, point, raw]: [&str; 3]) -> Result<Step, Fault> {
     let raw = (raw != "none").then(|| pairs(raw));
-    forward::step(a, b, nth, &number(q), &pairs(hulls), Some(&points(point)), raw.as_deref())
+    forward::step(
+        a,
+        b,
+        nth,
+        (&number(q), &super::earlier_margin()),
+        &pairs(hulls),
+        Some(&points(point)),
+        raw.as_deref(),
+    )
 }
 
 /// Claim: A miss moves everybody, and one count runs through both precisions (´verif:pnwidth:goal´), (´verif:pnwidth:correct´).
@@ -501,7 +517,17 @@ fn proof_outgoing() {
     let ends = "281474810967569/281474976710656 281474810967575/281474976710656";
     let other = Image::Trial(vec![row("a", "1", "1"), row("b", "2097151/2097152", ends)]);
     let send = |pass: &Accepted, image: &Image, [hulls, q]: [&str; 2], want| {
-        let call = |a: &mut Account| forward::outgoing(a, &t(), &actors, &number(q), &pairs(hulls), pass, image);
+        let call = |a: &mut Account| {
+            forward::outgoing(
+                a,
+                &t(),
+                &actors,
+                (&number(q), &super::earlier_margin()),
+                &pairs(hulls),
+                pass,
+                image,
+            )
+        };
         answers((Evaluate, Verification), call, want);
     };
     let wide = ["0 1@18, 0 1@18", "5/12"];
@@ -748,7 +774,7 @@ fn anchor_out() {
                         a,
                         &t(),
                         &[&keys[0], &keys[1]],
-                        &fraction("0"),
+                        (&fraction("0"), &super::earlier_margin()),
                         &pairs("1, 1/2 1"),
                         &pass,
                         &sent,

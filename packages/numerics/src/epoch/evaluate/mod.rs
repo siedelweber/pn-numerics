@@ -45,6 +45,7 @@ pub(super) use grid::halve;
 pub(super) use grid::select;
 // Justified: the independent price controls call this directly (´alg:pnwidth:probe´).
 #[allow(unused_imports)]
+#[cfg(test)]
 pub(super) use price::choose;
 pub(super) use recover::recover;
 use refusal::{both, calculate, compared, evidence, unequal};
@@ -173,17 +174,7 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     };
     let controller = &subject.causes.controller;
     let grid = controller.next_representation.delivery.grid();
-    let present = &subject.causes.present;
-    // W is asked before the rung, which is one at W=0 too, where T would divide by zero (´alg:pnwidth:controller´). At a
-    // positive W the rung tells which side the fence has settled (´arg:pnwidth:upper´).
-    let choice = if account.equal(width.number.0.as_bytes(), b"0")? {
-        price::choose_at_zero(account, &subject.wall, &present.wall)?
-    } else {
-        let passed = account.equal(answer.solution.rung.number.0.as_bytes(), b"1")?;
-        let direction = if passed { Direction::Down } else { Direction::Up };
-        let exact = grid.is_none();
-        price::decide(account, subject.depth(), &width.number, &present.wall, exact, direction)?
-    };
+    let choice = next_wall(account, subject, width, &answer.solution.rung.number, grid.is_none())?;
     let frame = &subject.causes.frame;
     let next = &frame.successor;
     let (proof, price) = match choice {
@@ -261,6 +252,27 @@ fn produced(account: &mut Account, subject: &Subject<'_>) -> Result<Evaluation, 
     deliver(account, subject, assessment, schedule, &proof)
 }
 
+fn next_wall(account: &mut Account, subject: &Subject<'_>, width: &Value, rung: &Fraction, exact: bool) -> Result<Choice, Fault> {
+    let present = &subject.causes.present;
+    // W is asked before the rung, which is one at W=0 too, where T would divide by zero (´alg:pnwidth:controller´). At a
+    // positive W the rung tells which side the fence has settled (´arg:pnwidth:upper´).
+    if account.equal(width.number.0.as_bytes(), b"0")? {
+        price::choose_at_zero(account, &subject.wall, &present.wall, &subject.steps)
+    } else {
+        let passed = account.equal(rung.0.as_bytes(), b"1")?;
+        let direction = if passed { Direction::Down } else { Direction::Up };
+        price::decide(
+            account,
+            subject.depth(),
+            &width.number,
+            &present.wall,
+            exact,
+            direction,
+            &subject.steps,
+        )
+    }
+}
+
 // The search has paid for its comparison, so only the reason beside it is due (´conv:pnwidth:cuts´).
 fn refused_grid(a: &mut Account, assessment: Assessment, evidence: Comparison) -> Result<Evaluation, Fault> {
     let reason = match &evidence {
@@ -284,7 +296,7 @@ fn winner(a: &mut Account, subject: &Subject<'_>, grid: &Grid, branch: Branch<'_
         wall: &subject.causes.present.wall,
         branch,
     };
-    select(a, &question)
+    select(a, &question, &subject.steps)
 }
 
 // The ideal of an inverse is the equation that defines it (´alg:pnwidth:schedule´).
@@ -479,9 +491,11 @@ fn motion(a: &mut Account, subject: &Subject<'_>, proof: &Proof, given: &Value, 
         producer::difference(loc, wall, old, a)?
     };
     let one = literal(a, loc, "1")?;
-    for (cap, scale) in [(&controller.absolute_cap, &one), (&controller.relative_cap, old)] {
-        let share = producer::read(loc, &cap.number, a)?;
-        let limit = producer::product(loc, &share, scale, a)?;
+    for (cap, share, scale) in [
+        (&controller.absolute_cap, &subject.steps.absolute, &one),
+        (&controller.relative_cap, &subject.steps.relative, old),
+    ] {
+        let limit = producer::product(loc, share, scale, a)?;
         if producer::order(loc, &step, &limit, a)? == Ordering::Greater {
             let step = current(a, subject, &Quantity::Ratio, &step)?;
             let bound = a.value(&cap.quantity, &cap.boundary, &cap.vintage, limit.into_fraction())?;

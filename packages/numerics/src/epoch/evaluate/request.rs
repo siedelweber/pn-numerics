@@ -189,6 +189,7 @@ pub(super) struct Subject<'a> {
     pub(super) price: producer::Number,
     pub(super) wall: producer::Number,
     pub(super) next_u: producer::Number,
+    pub(super) steps: super::price::Steps,
     _sealed: (),
 }
 
@@ -1277,6 +1278,7 @@ fn bounds_and_identities<'a>(
         next_u,
         u,
         price: expected,
+        steps: bounds(account, causes)?,
         _sealed: (),
     })
 }
@@ -1653,6 +1655,19 @@ fn incidence(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), Fa
         }
     }
     Ok(())
+}
+
+/// The declared numbers, each read once. Until the entry takes other ones, each has to be that of the first profile
+/// (´def:pncase:profile´).
+pub(in crate::epoch) fn bounds(a: &mut Account, c: &Causes) -> Result<super::price::Steps, Fault> {
+    let p = &c.controller;
+    let mut read = |field, v: &Value| producer::read(place(Input, field), &v.number, a);
+    Ok(super::price::Steps {
+        absolute: read("controller.absolute_cap", &p.absolute_cap)?,
+        relative: read("controller.relative_cap", &p.relative_cap)?,
+        band: read("controller.deadband", &p.deadband)?,
+        margin: read("standing_rules.margin", &c.standing_rules.margin)?,
+    })
 }
 
 // Step 4, settings.

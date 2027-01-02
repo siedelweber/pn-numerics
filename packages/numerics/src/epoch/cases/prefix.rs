@@ -298,7 +298,9 @@ fn established(known: &Walk, count: usize) -> Vec<Finding> {
 fn produce(w: &str, wall: &str, list: &str, storage: u64, work: u64) -> Reply<Result<Vec<(Pair, Verdict)>, Fault>> {
     let read = |n| producer::read(FENCE, &fraction(n), &mut opened(Evaluate, ROOM, ROOM)).unwrap();
     let mut a = opened(Evaluate, storage, work);
-    let answer = evaluate::fence::fence(&mut a, 4, &read(w), &read(wall), &rungs(list));
+    let declared = super::declared_margin();
+    let margin = read(&declared.0);
+    let answer = evaluate::fence::fence(&mut a, 4, &margin, &read(w), &read(wall), &rungs(list));
     trial::closed(Evaluate, a, answer)
 }
 

@@ -447,6 +447,7 @@ mod tests {
             u: &one,
             hops: &hops,
             wall: &half,
+            margin: &Number::ONE,
             strength: &Number::ONE,
         };
         let (frozen, _) = freeze(&mut a, &map, &hulls)?.unwrap();
@@ -488,6 +489,7 @@ mod tests {
             u: &one,
             hops: &hops,
             wall: &half,
+            margin: &Number::ONE,
             strength: &Number::ONE,
         };
         let (frozen, mut point) = freeze(&mut a, &map, &hulls)?.unwrap();

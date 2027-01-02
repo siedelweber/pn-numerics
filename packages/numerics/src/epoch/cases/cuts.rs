@@ -335,8 +335,10 @@ fn selection_rows() {
                     metric: &metric, origin: &fraction(origin), quantum: &fraction(quantum), wall: &q(wall), branch,
                     numeraire: &base::value(Quantity::AmountPerAct(name("U")), unit, &s(), &s()),
                 };
+                let causes = crate::epoch::fixtures::empty_causes();
+                let caps = evaluate::request::bounds(&mut super::fence::opened(Evaluate, ROOM, ROOM), &causes).unwrap();
                 let run = |storage, work| choice::ask(side, (storage, work),
-                    |a| bare(evaluate::select(a, &question)), |a| check::probe::select(a, &question));
+                    |a| bare(evaluate::select(a, &question, &caps)), |a| check::probe::select(a, &question));
                 let paid = verify(&run, (direction, number), &end);
                 // A gain at another wall can be cheaper than this one (´calc:pnwidth:cuts´), so a tenth is the limit.
                 if matches!(end, Empty(..) | Found(_, [None, None])) {

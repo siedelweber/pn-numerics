@@ -87,7 +87,15 @@ fn produce(input: Input<'_>, storage: u64) -> Reply<Produced> {
     let read = |text| producer::read(FENCE, &fraction(text), &mut opened(Evaluate, ROOM, ROOM)).unwrap();
     let mut a = opened(Evaluate, storage, ROOM);
     let result = match input {
-        Whole(w, wall) => fence(&mut a, 1, &read(w), &read(wall), &[q("1"), q("0")]).map(|rows| {
+        Whole(w, wall) => fence(
+            &mut a,
+            1,
+            &read(&super::declared_margin().0),
+            &read(w),
+            &read(wall),
+            &[q("1"), q("0")],
+        )
+        .map(|rows| {
             let [(pair, verdict)] = rows.try_into().expect("only one positive strength");
             (Some(pair), Some(verdict))
         }),

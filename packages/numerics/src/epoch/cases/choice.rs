@@ -46,8 +46,14 @@ pub(super) fn ask<T>(
 }
 
 fn choose(half: Operation, width: &str, wall: &str, left: (u64, u64)) -> Decision<Choice> {
+    let mut c = base();
+    c.standing_rules.depth.number = fraction("1");
+    configured(half, width, wall, left, &c, false)
+}
+
+fn configured(half: Operation, width: &str, wall: &str, left: (u64, u64), causes: &Causes, passed: bool) -> Decision<Choice> {
     let (width, wall) = (fraction(width), q(wall));
-    let produce = |a: &mut Account| evaluate::choose(a, &width, &wall);
+    let produce = |a: &mut Account| evaluate::choose(a, &width, &wall, causes, passed);
     ask(half, left, produce, |a| check::probe::choose(a, &width, &wall))
 }
 
@@ -391,7 +397,15 @@ fn choice_rows() {
     // other prices after a pass stand behind a Trial in `write`.
     runs.row("Evaluate DownToFloor", || {
         let mut a = opened(Evaluate, ROOM, ROOM);
-        let found = evaluate::price::decide(&mut a, 1, &fraction("1/10"), &q("10/111"), true, Down);
+        let found = evaluate::price::decide(
+            &mut a,
+            1,
+            &fraction("1/10"),
+            &q("10/111"),
+            true,
+            Down,
+            &evaluate::request::bounds(&mut opened(Evaluate, ROOM, ROOM), &base()).unwrap(),
+        );
         let (branch, ideal) = (key(Key::DECLARATION, "floor"), fraction(F));
         assert_eq!(found, Ok(Choice::Chosen { branch, ideal }));
     });

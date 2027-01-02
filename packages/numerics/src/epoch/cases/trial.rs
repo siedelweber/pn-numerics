@@ -169,7 +169,7 @@ fn recover(half: Operation, q: &str, people: &[Person<'_>], storage: u64, work: 
     let rows: Vec<_> = people.iter().map(|(hull, point, image)| (hull, point, image)).collect();
     let mut a = opened(half, storage, work);
     let result = match half {
-        Evaluate => evaluate::recover(&mut a, &fraction(q), &rows),
+        Evaluate => evaluate::recover(&mut a, &fraction(q), &super::earlier_margin(), &rows),
         Check => check::probe::recover(&mut a, &fraction(q), &rows),
     };
     closed(half, a, result)

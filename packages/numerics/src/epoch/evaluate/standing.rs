@@ -195,7 +195,7 @@ fn anchored(
 ) -> Result<Solution, Fault> {
     let now = &s.causes.frame.current;
     let rungs = &s.causes.standing_rules.rungs;
-    let prefix = fence(a, s.depth(), &w, &s.wall, rungs)?;
+    let prefix = fence(a, s.depth(), &s.steps.margin, &w, &s.wall, rungs)?;
     let Some((pair, verdict)) = prefix.last() else {
         return Err(a.fault(FaultKind::BackendFailure, FENCE, Reason::IDENTITY));
     };
@@ -240,6 +240,7 @@ fn anchored(
     };
     let map = Map {
         strength,
+        margin: &s.steps.margin,
         hops: &hops,
         actors: &actors,
         cells: &cells,
@@ -283,7 +284,7 @@ fn anchored(
     } else {
         &solution.rung.number
     };
-    outgoing(a, now, &actors, q, &bounds, &accepted, &solution.image)?;
+    outgoing(a, now, &actors, (q, &s.steps.margin), &bounds, &accepted, &solution.image)?;
     a.phase(Phase::Verification);
     compare_rows(a, &solution.standing, expected.iter())?;
     a.phase(Phase::Production);

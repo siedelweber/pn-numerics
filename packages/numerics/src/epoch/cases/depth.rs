@@ -135,10 +135,16 @@ fn four_scales() {
                     let at = place(field, None);
                     let mut a = opened(half, if want == "limit" { 0 } else { 1 << 20 }, WORK);
                     macro_rules! call {
+                        (@invoke producer,$fun:ident,$a:ident,$d:ident,$x:ident) => {
+                            $fun(&mut $a,$d,&super::earlier_margin(),&$x)
+                        };
+                        (@invoke verifier,$fun:ident,$a:ident,$d:ident,$x:ident) => {
+                            $fun(&mut $a,$d,&$x)
+                        };
                         ($half:ident, $factor:path, $target:path) => {{
                             let x = $half::read(at, &fraction(width), &mut opened(half, SPACE, WORK)).unwrap();
                             let call = if field == "Epoch.fence" { $factor } else { $target };
-                            call(&mut a, depth, &x).map($half::Number::into_fraction)
+                            call!(@invoke $half, call, a, depth, x).map($half::Number::into_fraction)
                         }};
                     }
                     let result = match half {
@@ -148,8 +154,8 @@ fn four_scales() {
                     let receipt = &closed(half, a, ()).receipt;
                     let expected = match want {
                         "size" => Err(too_large(receipt, at)),
-                        // The text 75/16, or 16/75 for the target of Evaluate.
-                        "limit" => Err(bill(receipt, 0, 5)),
+                        // In Evaluate the text 15/4, or 4/15 for its target. In Check the text 75/16.
+                        "limit" => Err(bill(receipt, 0, if half == Evaluate { 4 } else { 5 })),
                         _ => Ok(fraction(want)),
                     };
                     assert_eq!(result, expected);
