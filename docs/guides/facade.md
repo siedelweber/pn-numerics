@@ -174,7 +174,7 @@ fn exact(at: &Key) -> Representation {
 }
 ```
 
-**Explanation (What is yours)** · `expl:pnapi:yours` For most settings there is one supported choice (`dec:pnfirst:settings`), (`tab:pnfirst:names`). Another one is refused as Unsupported. That says something about this release and nothing against your epoch.
+**Explanation (What is yours)** · `expl:pnapi:yours` For most settings there is one supported choice (`dec:pnfirst:settings`), (`tab:pnfirst:names`). Another one is refused as Unsupported. That says something about this release and nothing against your epoch. Until the pieces of (`tab:pnset:pieces`) stand in both calls, this also holds for caps, deadband, margin, domains, weights, shares and own base other than those of the example.
 
 **Table (Yours and to copy)** · `tab:pnapi:yours`
 
@@ -183,8 +183,8 @@ fn exact(at: &Key) -> Representation {
 |`frame`|both boundaries, the interpretation, the unit, one anchor for each person with their Profile and Registration|`FirstMath`, `FirstRecord`, `Rational`, no overrides|
 |`entering`|everything (`alg:pnapi:causes`)|—|
 |`present`|numeraire, wall from 3/37 upwards, policy, capacity, representation. The price is numeraire times wall.|—|
-|`controller`|next boundary, numeraire, representation and policy|law, floor, full strength, deadband, both caps, all rules|
-|`standing_rules`|its identity, the domain, strengths between 1 and 0 in descending order (`alg:pnwidth:rungs`)|everything else. List the two families of the example or all nineteen (`tab:pnacts:families`).|
+|`controller`|deadband, both caps (`tab:pnset:changes`), next boundary, numeraire, representation and policy|law, floor, full strength, all rules|
+|`standing_rules`|its identity, domains and weights, family shares, own base (`conv:pnset:support`), margin from 5/4 on (`cav:pnset:margin`), strengths between 1 and 0 in descending order (`alg:pnwidth:rungs`)|everything else. List the two families of the example or all nineteen (`tab:pnacts:families`).|
 
 **Procedure (Put in your own facts)** · `alg:pnapi:causes` Give each Key the tag of its kind and your own bytes, and write each number as a reduced fraction (`def:pnfirst:fields`). Give each Value what it counts, the boundary at which it is used and the one at which it was declared (`def:pnfirst:subjects`). Supply every act with the legs, coordinates and references of its family (`tab:pnacts:families`) and one event for every completed sale (`dec:pniface:event`). `gross` holds what each person has received since the beginning, also of those who are silent now (`tab:pnsecond:ask`). An empty list says that there is nothing. If you do not know, find out before you ask, because nothing is filled in for you (`def:pniface:subject`). Nothing is sorted, dropped or repaired either. Only `aids` can hold anything without effect (`dec:pniface:optional-aids`). If your facts stand in a document, reading it is still your part (`open:pniface:decoder`).
 
