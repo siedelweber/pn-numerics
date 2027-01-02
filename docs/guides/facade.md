@@ -11,7 +11,7 @@ pub fn evaluate(causes: &Causes, limits: Limits) -> Reply<Evaluation>
 pub fn check(causes: &Causes, record: &Record, limits: Limits) -> Reply<Judgment>
 ```
 
-**Procedure (Read the answer)** · `alg:pnapi:read` Match `result` of Evaluate and `result.conclusion` of Check. Only Delivered gives you a record to hand on, and only Valid gives you something to carry into the next epoch (`dec:pniface:verification`). After every other outcome nothing moves forward. Do not take another price or go on with the old schedule (`dec:pniface:undelivered`), (`dec:pniface:stop`). Treat an outcome that you do not know in the same way.
+**Procedure (Read the answer)** · `alg:pnapi:read` Match `result` of Evaluate and `result.conclusion` of Check. Only Delivered gives you a record to hand on, and only Valid gives you something to carry into the next epoch (`dec:pniface:verification`). A record holds no schedule. If one was sent along, compare it with the one in Valid, because Check never sees it (`cex:pncase:wall`). After every other outcome nothing moves forward. Do not take another price or go on with the old schedule (`dec:pniface:undelivered`), (`dec:pniface:stop`). Treat an outcome that you do not know in the same way.
 
 **Table (Eight outcomes)** · `tab:pnapi:outcomes`
 
@@ -28,7 +28,7 @@ pub fn check(causes: &Causes, record: &Record, limits: Limits) -> Reply<Judgment
 
 ## Two epochs of one person · `sec:pnapi:example`
 
-**Example (One registration and a silent epoch)** · `ex:pnapi:example` A registers at t and pays 3/37 out of a gross of 40/37, so 1 remains. Nobody else writes. A has standing 1, W=0 and the wall holds (`alg:pnfirst:hold`). At v nobody acts, and the checked books and schedule of t have become facts (`dec:pniface:carry`). Read `main` and `epoch` first, then `facts`. In `controller` and `standing` the comments say which settings your network declares and which ones you copy. If your own epoch does not get through, the program prints the answer that stopped it. Here both sides know the same facts, so `facts` serves both. In use each side builds them from its own records. Comparing the standings by equality works because all of them are exact here. In general compare each claim on its own terms (`tab:pniface:verification`). The documentation of `evaluate` runs this program as a doctest (`verif:pnapi:boundary`).
+**Example (One registration and a silent epoch)** · `ex:pnapi:example` A registers at t and pays 3/37 out of a gross of 40/37, so 1 remains. Nobody else writes. A has standing 1, W=0 and the wall holds (`alg:pnfirst:hold`). At v nobody acts, and the checked books and schedule of t have become facts (`dec:pniface:carry`). Read `main` and `epoch` first, then `facts`. In `controller` and `standing` the comments say which settings your network declares and which ones you copy. If your own epoch does not get through, the program prints the answer that stopped it. Here both sides know the same facts, so `facts` serves both. In use each side builds them from its own records. Comparing the standings by equality works because all of them are exact here. In general compare each claim on its own terms (`tab:pniface:verification`). The documentation of `evaluate` runs this program as a doctest (`verif:pnapi:boundary`). In packages/numerics/tests/epoch.rs a sender and a receiver go through the same two epochs outside the library, with a record by hand, a wrong wall beside a right record and one refusal of each class that an input reaches.
 
 **Listing (From t through v)** · `listing:pnapi:example`
 
@@ -194,7 +194,7 @@ fn exact(at: &Key) -> Representation {
 
 ## The next epoch · `sec:pnapi:next`
 
-**Procedure (Carry the answer on)** · `alg:pnapi:carry` Take the ledger and the schedule out of Valid and go through (`tab:pnsecond:ask`), which names the source and the date of every new field. Give the opening amounts, wall and policy today’s date. A coordinate of an earlier act is used today and keeps the vintage at which it was declared (`alg:pnsecond:dates`). Keep the record together with its two editions, because they say how to read it (`dec:pniface:versions`).
+**Procedure (Carry the answer on)** · `alg:pnapi:carry` Take the ledger and the schedule out of Valid and go through (`tab:pnsecond:ask`), which names the source and the date of every new field. The earlier acts come from your own history with their dates, the Registration of each person among them, because the ledger names only the acts of its own epoch. Give the opening amounts, wall and policy today’s date. A coordinate of an earlier act is used today and keeps the vintage at which it was declared (`alg:pnsecond:dates`). Keep the record together with its two editions, because they say how to read it (`dec:pniface:versions`).
 
 **Warning (Mistakes that no answer shows)** · `warn:pnapi:silent` Valid says that the record follows from the causes that you passed. It does not say that they are the real history (`arg:pniface:joins`), (`inv:meaning:caller-authority`). Each of the following mistakes can pass both calls.
 
@@ -256,7 +256,7 @@ fn exact(at: &Key) -> Representation {
 
 **Convention (Reading the names)** · `conv:pnapi:names` Causes, Frame, Entering and Record keep their names from (`def:pniface:subject`), (`def:pniface:record`). Frame holds the boundaries and the interpretation, Entering what comes in, history and new facts together, Present what is in force and Controller how it moves. The `standing_rules` field holds the StandingRules used to calculate standings. It is not the Profile of a person, which is a Key with its own tag. `admission` in the assessment holds what can be judged only once everybody can pay. Aids are hints that neither call reads. The Subject of a receipt names the interpretation, the settings and the boundary of the question.
 
-**Convention (Construction)** · `conv:pnapi:make` All fields of the types in (`tab:pnapi:surface`) are public except those of Reason, which `code` and `sentence` give, and everything that Causes, Record and Limits contain can be written by hand. So Check can read a record of another implementation. Equality compares what is written and replaces no check. The fields are not listed here. (`listing:pnapi:example`) shows nearly all that a caller writes, and the code holds every one, where the compiler keeps it true. A second list would go stale with the next kind of act.
+**Convention (Construction)** · `conv:pnapi:make` All fields of the types in (`tab:pnapi:surface`) are public except those of Reason, which `code` and `sentence` give, and everything that Causes, Record and Limits contain can be written by hand. So Check can read a record of another implementation. Where both ends of every hull are equal, as with a single person, its image is `Unique`. Even then `attempts` has to name the strengths that were tried, because they decide which one counts. Equality compares what is written and replaces no check. The fields are not listed here. (`listing:pnapi:example`) shows nearly all that a caller writes, and the code holds every one, where the compiler keeps it true. A second list would go stale with the next kind of act.
 
 **Table (Public types)** · `tab:pnapi:surface`
 
@@ -286,9 +286,8 @@ fn exact(at: &Key) -> Representation {
 
 **Convention (Independent facts and extensible answers)** · `conv:pnapi:copy` The copy in a record is a `Claimed` around its Causes and does not turn into Causes by itself. So whoever compares a record with itself has to write that they do. Valid, Delivered, Stopped, Rejected, Undelivered, NotEstablished and Allocation have named fields, so that callers can take the parts they need. A place follows the names of the fields, so that a reader finds it without a table. A Reason holds a code for programs and a sentence for people. Each public constant pairs the two, so the compiler catches a code without a sentence, and a caller can compare a reason with `Reason::MISSING`. The name of a constant is its code in capitals. Only the library makes one.
 
-**Table (Building the calls)** · `tab:pnapi:pieces` These pieces are missing. The sizes estimate changed Rust lines with documentation and tests. The first row needs nothing from the network.
+**Table (Building the calls)** · `tab:pnapi:pieces` This piece is missing, and its size estimates changed Rust lines with documentation and tests. The two calls from a crate outside now stand in packages/numerics/tests/epoch.rs (`rec:coverage:fault-classes`).
 
 |Piece|Where|Lines|Needs|
 |-----|-----|-----|-----|
-|The two calls from a crate outside, with a record by hand and a fault of each class that an input reaches. Inside the crate both are tested (`rec:coverage:fault-classes`)|doctests or tests of the package|100–200|—|
 |Rehearsal with the network’s declarations|the example with other settings, and its bills|100–180|the network’s settings|

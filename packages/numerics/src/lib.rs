@@ -21,11 +21,14 @@
 //!
 //! 1. Add `pn-numerics` to your program as a Git dependency on one commit of its
 //!    [repository](https://github.com/siedelweber/pn-numerics). It is on no registry, and it is built
-//!    and tested with a nightly compiler. It also built without changes with stable Rust 1.101.0. The tests have
-//!    yet to run on that version.
-//! 2. Copy the example at [`evaluate`] and run it. It takes one person through two epochs.
-//! 3. Replace what its function `facts` holds by your own facts: who acted, what came in and what is in force. Both calls
-//!    work on Rust values, so reading a file or a message is up to you.
+//!    and tested with a nightly compiler. An earlier state also compiled with stable Rust 1.101.0, but the tests
+//!    have not run on that version.
+//! 2. Copy the example at [`evaluate`] and run it. It takes one person through two epochs. In
+//!    [a program outside the library](https://github.com/siedelweber/pn-numerics/blob/main/packages/numerics/tests/epoch.rs)
+//!    a sender and a receiver go through the same epochs, with a record written by hand and one refusal of each kind that
+//!    an input can cause.
+//! 3. In the example replace what the function `facts` holds by your own facts: who acted, what came in and what is in
+//!    force. Both calls work on Rust values, so reading a file or a message is up to you.
 //! 4. Say in [`Limits`] what you are willing to spend. If that is too little, the answer names the limit to raise.
 //!
 //! This is the whole way from the facts to a checked answer:
@@ -52,6 +55,19 @@
 //!     format!("{} {:?}: {}", fault.place.field, fault.place.row, fault.reason.sentence())
 //! }
 //! ```
+//!
+//! Three things are easy to miss:
+//!
+//! - **A record holds no schedule.** `settle` drops the one from `evaluate` and returns the one from `check`. If somebody
+//!   sends you a schedule along with a record, compare it with the one that `check` gives back. `check` never sees what was
+//!   sent along, so it cannot warn you of a wrong price there.
+//! - **Your history is yours to keep.** The next epoch asks for every earlier act with its date, and the registrations are
+//!   among them. A [`Ledger`] names only the acts of its own epoch and gives no dates. So keep the acts yourself, those of
+//!   [`Entering::prior`] and those of [`Entering::current`].
+//! - **A record always names the strengths that were tried.** A strength says how much standing acts back on influence, and
+//!   your network declares a falling list of them. Where the facts alone fix every standing to a single point, as with one
+//!   person, the image is [`Image::Unique`]. Even then `check` needs [`Record::attempts`], to know which strength counts.
+//!   `evaluate` fills it in, so this concerns you only if you write a record without it.
 //!
 //! # What the answer means
 //!
