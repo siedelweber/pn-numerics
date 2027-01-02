@@ -113,23 +113,35 @@ pub(super) fn calculate<T>(
     actor: Option<&Key>,
     calculate: impl FnOnce(&mut Account) -> Result<T, Fault>,
 ) -> Result<T, Fault> {
-    calculate(a).or_else(|fault| {
-        if !matches!(fault.reason, Reason::SIZE | Reason::TEXT_LENGTH | Reason::NONZERO_DIVISOR) {
-            return Err(fault);
-        }
-        let column = (fault.reason == Reason::SIZE).then_some(column);
-        let term = actor.filter(|_| column.is_some()).map(|k| a.keep(k)).transpose()?;
-        Err(show(
-            a,
-            fault,
-            None,
-            Shown::Calculation {
-                step: operation,
-                column,
-                term,
-            },
-        )?)
-    })
+    calculate(a).or_else(|fault| Err(stopped(a, fault, operation, Some(column), actor)?))
+}
+
+/// The same for the sum of the shares and for a factor. Neither fills a field of the answer, so the step and the domain stand
+/// alone (´conv:pnset:cost´).
+pub(super) fn weigh<T>(
+    a: &mut Account,
+    operation: &'static str,
+    domain: &Key,
+    calculate: impl FnOnce(&mut Account) -> Result<T, Fault>,
+) -> Result<T, Fault> {
+    calculate(a).or_else(|fault| Err(stopped(a, fault, operation, None, Some(domain))?))
+}
+
+// Only a number that is too large shows the column and whose term it was (´tab:pnfirst:stops´).
+fn stopped(
+    a: &mut Account,
+    fault: Fault,
+    step: &'static str,
+    column: Option<&'static str>,
+    key: Option<&Key>,
+) -> Result<Fault, Fault> {
+    if !matches!(fault.reason, Reason::SIZE | Reason::TEXT_LENGTH | Reason::NONZERO_DIVISOR) {
+        return Ok(fault);
+    }
+    let large = fault.reason == Reason::SIZE;
+    let column = column.filter(|_| large);
+    let term = key.filter(|_| large).map(|k| a.keep(k)).transpose()?;
+    show(a, fault, None, Shown::Calculation { step, column, term })
 }
 
 pub(super) fn show(a: &mut Account, mut fault: Fault, within: Option<ActField>, shown: Shown) -> Result<Fault, Fault> {

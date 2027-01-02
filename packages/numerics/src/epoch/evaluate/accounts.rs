@@ -21,6 +21,8 @@ pub(in crate::epoch) struct Edge {
 }
 
 pub(super) struct Frozen {
+    pub(super) indices: Vec<usize>,
+    pub(super) factors: Vec<super::Fraction>,
     pub(super) edges: Vec<Edge>,
     pub(super) cells: Vec<Cell>,
     pub(super) sources: Vec<Source>,
@@ -215,6 +217,12 @@ pub(super) fn account(a: &mut Account, subject: &Subject<'_>) -> Result<Books, F
 
 // Finish every source before visiting the first cell (´alg:pnfirst:width´).
 fn freeze(a: &mut Account, subject: &Subject<'_>, ledger: &Ledger) -> Result<Frozen, Fault> {
+    // Without participants no cell asks for a factor (´alg:pnset:factors´).
+    let factors = if ledger.authors.is_empty() {
+        Vec::new()
+    } else {
+        super::request::scales(a, &subject.maps)?
+    };
     let mut sources = rows::<Source>(a, ledger.authors.len())?;
     for (author, (i, _)) in ledger.authors.iter().zip(subject.maps.funding.rows()) {
         a.visit()?;
@@ -240,8 +248,15 @@ fn freeze(a: &mut Account, subject: &Subject<'_>, ledger: &Ledger) -> Result<Fro
         });
     }
     let cells = allocation(a, subject)?;
-    let edges = accumulate(a, &ledger.authors, &cells)?;
-    Ok(Frozen { edges, cells, sources })
+    let indices = cell_families(a, subject, &cells)?;
+    let edges = accumulate(a, &ledger.authors, &cells, &indices, &factors)?;
+    Ok(Frozen {
+        indices,
+        factors,
+        edges,
+        cells,
+        sources,
+    })
 }
 
 fn projection(act: &Act) -> (CellKey<'_>, &Key) {
@@ -456,16 +471,49 @@ fn allocation(a: &mut Account, subject: &Subject<'_>) -> Result<Vec<Cell>, Fault
     Ok(result)
 }
 
-// Only a positive cell goes outward, so the first one makes the edge of its pair. The self base covers every diagonal
-// (´alg:pnfirst:cells´).
-pub(super) fn accumulate(a: &mut Account, authors: &[AuthorColumns], cells: &[Cell]) -> Result<Vec<Edge>, Fault> {
+// The sorted family index returns supplied offsets. Translate them once into the order of the factor table
+// (´alg:pnset:cells´). A cell names acts from either catalogue, with the first fixing its family.
+fn cell_families(a: &mut Account, s: &Subject<'_>, cells: &[Cell]) -> Result<Vec<usize>, Fault> {
+    let families = &s.maps.families;
+    let mut offsets = rows::<usize>(a, families.rows().len())?;
+    offsets.resize(families.rows().len(), 0);
+    for (rank, &(i, _)) in families.rows().iter().enumerate() {
+        a.visit()?;
+        offsets[i] = rank;
+    }
+    let mut indices = rows(a, cells.len())?;
+    let missing = |a: &Account| a.fault(FaultKind::BackendFailure, place(Input, CURRENT), Reason::IDENTITY);
+    for cell in cells {
+        a.visit()?;
+        let first = cell.acts.first().ok_or_else(|| missing(a))?;
+        let (_, _, act) = s.maps.lookup(a, first)?.ok_or_else(|| missing(a))?;
+        let (i, _) = families.find(a, (&act.family, None))?.ok_or_else(|| missing(a))?;
+        a.visit()?;
+        indices.push(offsets[i]);
+    }
+    Ok(indices)
+}
+
+// Only a positive cell goes outward, so the first one with a positive factor makes the edge of its pair. The own base covers
+// every diagonal (´alg:pnfirst:cells´), (´alg:pnset:cells´).
+pub(super) fn accumulate(
+    a: &mut Account,
+    authors: &[AuthorColumns],
+    cells: &[Cell],
+    indices: &[usize],
+    factors: &[super::Fraction],
+) -> Result<Vec<Edge>, Fault> {
     let loc = place(Input, CURRENT);
     let ordered = sorted(a, cells, |cell| (&cell.author, Some(&cell.recipient)))?;
     let actors = sorted(a, authors, |author| (&author.actor, None))?;
     // One directed pair at most per cell. Pay before reserving even when all recipients are local (´tab:pnfirst:charges´).
     let mut edges = rows::<Edge>(a, cells.len())?;
-    for (_, cell) in ordered.rows() {
+    for &(i, cell) in ordered.rows() {
         a.visit()?;
+        a.visit()?; // Its factor (´conv:pnset:cost´).
+        if a.equal(factors[indices[i]].0.as_bytes(), b"0")? {
+            continue;
+        }
         let mut lookup = |key| {
             actors
                 .find(a, (key, None))?

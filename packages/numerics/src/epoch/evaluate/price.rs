@@ -144,6 +144,7 @@ pub(in crate::epoch) struct Steps {
     pub(super) absolute: Number,
     pub(super) relative: Number,
     pub(super) band: Number,
+    pub(super) own: Number,
     pub(super) margin: Number,
 }
 

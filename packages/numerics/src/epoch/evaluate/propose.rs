@@ -23,6 +23,9 @@ pub(in crate::epoch) struct Map<'a> {
     pub(in crate::epoch) masses: &'a [Mass<'a>],
     pub(in crate::epoch) u: &'a Fraction,
     pub(in crate::epoch) hops: &'a [Fraction],
+    pub(in crate::epoch) own: &'a Number,
+    pub(in crate::epoch) factors: &'a [Fraction],
+    pub(in crate::epoch) indices: &'a [usize],
     pub(in crate::epoch) margin: &'a Number,
     pub(in crate::epoch) strength: &'a Number,
     pub(in crate::epoch) wall: &'a Fraction,
@@ -39,7 +42,7 @@ pub(in crate::epoch) fn raw(
     a.visit()?;
     let mut p = Powers::new(map.actors.len() + map.cells.len());
     if base.is_none() {
-        *base = bases(a, &mut p, b, map.actors, map.cells)?;
+        *base = bases(a, &mut p, b, map)?;
     }
     let Some(scores) = base else { return Ok(None) };
     ordered(a, scores)?;
@@ -480,6 +483,9 @@ mod tests {
             masses: &[person(), person()],
             u: &one,
             wall: &one,
+            own: &Number::ONE,
+            factors: &[],
+            indices: &[],
             margin: &Number::ONE,
             strength: &Number::ONE,
         };
@@ -488,7 +494,7 @@ mod tests {
         let pairs = raw(&mut a, &map, 48, Some(&point), &mut base).unwrap().unwrap();
         assert_eq!(pairs.len(), 2);
         assert!(pairs.iter().all(|pair| pair.lower == one && pair.upper == one));
-        let late = bases(&mut a, &mut Powers::new(2), 48, map.actors, &[]).unwrap().unwrap();
+        let late = bases(&mut a, &mut Powers::new(2), 48, &map).unwrap().unwrap();
         base.as_mut().unwrap().extend(late);
         assert_eq!(raw(&mut a, &map, 48, Some(&point), &mut base).unwrap_err(), identity(&a));
     }

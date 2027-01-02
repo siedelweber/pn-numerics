@@ -248,14 +248,17 @@ const MAPS: &[(&str, [&str; 8])] = &[
 
 /// Calls one side with a map of the table. Only the private types of the two sides differ.
 macro_rules! with_map {
-    // The margin is that of the first profile.
-    (@init forward, $($fields:tt)*) => {
+    // The own base and the factor of every cell are one.
+    (@init forward, $n:expr, $($fields:tt)*) => {
         forward::Map {
+            own: &crate::epoch::arithmetic::producer::Number::ONE,
+            factors: &[fraction("1")],
+            indices: &vec![0; $n],
             margin: &crate::epoch::cases::earlier_margin(),
             $($fields)*
         }
     };
-    (@init probe, $($fields:tt)*) => { probe::Map { $($fields)* } };
+    (@init probe, $n:expr, $($fields:tt)*) => { probe::Map { $($fields)* } };
     (forward) => { super::super::arithmetic::producer::Number::ONE };
     (probe) => { fraction("1") };
     ($side:ident, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{
@@ -269,7 +272,7 @@ macro_rules! with_map {
         let [balances, counts, emissions] = [balances, counts, emissions].map(|text| points(text));
         let ($hulls, $q, cells, keys) = (pairs(hulls), number(q), spread::cells(cells), people());
         let masses = balances.iter().zip(&counts).zip(&emissions);
-        let $map = with_map!(@init $side,
+        let $map = with_map!(@init $side, cells.len(),
             hops: &if matches!(name, "Search" | "Grid" | "Ring" | "Loner" | "FourDoor" | "Weak" | "Raw" | "HugeGrid") {
                 points("1/2 1/4 1/8 1/8")
             } else {

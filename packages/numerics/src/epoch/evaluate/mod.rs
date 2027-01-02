@@ -48,7 +48,7 @@ pub(super) use grid::select;
 #[cfg(test)]
 pub(super) use price::choose;
 pub(super) use recover::recover;
-use refusal::{both, calculate, compared, evidence, unequal};
+use refusal::{both, calculate, compared, evidence, unequal, weigh};
 use request::{Subject, prepare};
 
 pub(crate) fn run(causes: &Causes, limits: Limits) -> Reply<Evaluation> {

@@ -354,7 +354,10 @@ fn evaluate_cells() -> Result<(), Fault> {
         recipient: authors[to].actor.clone(),
         coordinates: vec![],
     });
-    let edges = accounts::accumulate(&mut a, &authors, &cells)?;
+    let factors = [Fraction("1".into()), Fraction("0".into())];
+    let sparse = accounts::accumulate(&mut a, &authors, &cells, &[0, 1, 0, 1, 0], &factors)?;
+    assert_eq!(sparse.iter().map(|e| (e.from, e.to)).collect::<Vec<_>>(), [(0, 2), (1, 2)]);
+    let edges = accounts::accumulate(&mut a, &authors, &cells, &[0; 5], &factors)?;
     let pairs = edges.iter().map(|e| (e.from, e.to)).collect::<Vec<_>>();
     assert_eq!(pairs, [(0, 1), (0, 2), (1, 2)]);
     Ok(())
@@ -1282,5 +1285,89 @@ fn evaluate_full_margin() -> Result<(), Fault> {
     let point = Fraction("0".into());
     let proof = recover(&mut a, &Fraction("1".into()), &margin, &[(&pair, &point, &pair)])?;
     assert_eq!(proof.0, ["2/5", "1", "5/3"].map(crate::epoch::fixtures::fraction));
+    Ok(())
+}
+
+/// Claim: The own base stands once in every diagonal and never for a cell (´alg:pnset:bases´).
+/// Evidence: A cell with coefficient one asks for no root. If it took the slot of the own base, it would give one half.
+/// ´claim:pnset:evaluate-own-base´
+/// ´test:unit:evaluate-own-base´
+#[test]
+fn evaluate_own_base() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{fraction, key};
+    use crate::epoch::values::Cell;
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let [x, y] = ["A", "B"].map(|name| key(Key::ACTOR, name));
+    let one = fraction("1");
+    let cells = [(&x, &x), (&x, &y)].map(|(from, to)| Cell {
+        author: from.clone(),
+        acts: vec![],
+        recipient: to.clone(),
+        coordinates: vec![],
+    });
+    let map = propose::Map {
+        actors: &[&x, &y],
+        cells: &cells.each_ref(),
+        masses: &[],
+        u: &one,
+        hops: &[],
+        own: &producer::Number::paid("1/2", &mut a)?,
+        factors: &[fraction("3")],
+        indices: &[0, 0],
+        margin: &producer::Number::ONE,
+        strength: &producer::Number::ONE,
+        wall: &one,
+    };
+    let scores = scores::bases(&mut a, &mut digits::Powers::new(4), 4, &map)?.unwrap();
+    let expected = [(0, 0, "7/2"), (0, 1, "3"), (1, 1, "1/2")];
+    assert_eq!(scores.len(), expected.len());
+    for (score, (from, to, text)) in scores.into_iter().zip(expected) {
+        assert_eq!((score.from, score.to), (from, to));
+        let ends = score.weight.into_pair();
+        assert_eq!((ends.lower, ends.upper), (fraction(text), fraction(text)));
+    }
+    Ok(())
+}
+
+/// Claim: Scaling rounds the product of two enclosures before addition (´verif:pnset:digits´).
+/// Evidence: Direct enclosure of one ninth raises the lower end to 14/128. Adding a half can conceal the mistake.
+/// ´claim:pnset:evaluate-product-grid´
+/// ´test:unit:evaluate-product-grid´
+#[test]
+fn evaluate_product_grid() -> Result<(), Fault> {
+    use crate::epoch::fixtures::{fraction, key, ratio};
+    use crate::epoch::values::Cell;
+    let mut a = Account::new(Operation::Evaluate, wide());
+    let actor = key(Key::ACTOR, "A");
+    let other = key(Key::ACTOR, "B");
+    let one = fraction("1");
+    let cell = Cell {
+        author: actor.clone(),
+        acts: vec![],
+        recipient: other.clone(),
+        coordinates: vec![Named {
+            name: key(Key::DECLARATION, "attachment"),
+            value: ratio("1/3", &key(Key::BOUNDARY, "t")),
+        }],
+    };
+    let map = propose::Map {
+        actors: &[&actor, &other],
+        cells: &[&cell],
+        masses: &[],
+        u: &one,
+        hops: &[],
+        own: &producer::Number::paid("1/2", &mut a)?,
+        factors: &[fraction("1/3")],
+        indices: &[0],
+        margin: &producer::Number::ONE,
+        strength: &producer::Number::ONE,
+        wall: &one,
+    };
+    let scores = scores::bases(&mut a, &mut digits::Powers::new(4), 4, &map)?.unwrap();
+    let ends = scores.into_iter().map(|score| score.weight.into_pair()).collect::<Vec<_>>();
+    assert_eq!(ends.len(), 3);
+    assert_eq!(ends[0].lower, fraction("1/2"));
+    assert_eq!(ends[1].lower, fraction("3/32"));
+    assert_eq!(ends[1].upper, fraction("1/8"));
     Ok(())
 }

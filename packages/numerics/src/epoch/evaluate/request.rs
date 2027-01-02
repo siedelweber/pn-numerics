@@ -210,7 +210,7 @@ pub(super) struct Maps<'a> {
     pub(super) amounts: Index<'a, PriorAmounts>,
     anchors: Index<'a, Anchor>,
     pub(super) funding: Index<'a, Gross>,
-    families: Index<'a, Key>,
+    pub(super) families: Index<'a, Key>,
     weights: Index<'a, Named>,
     masses: Index<'a, Mass>,
     pub(super) sales: Sales<'a>,
@@ -1064,7 +1064,7 @@ fn act_coverage(a: &mut Account, m: &Maps<'_>) -> Result<(), Fault> {
 
 impl<'a> Maps<'a> {
     // With the list and the row of the act, as in `catalogue`.
-    fn lookup(&self, a: &mut Account, key: &Key) -> Result<Option<(bool, usize, &'a Act)>, Fault> {
+    pub(super) fn lookup(&self, a: &mut Account, key: &Key) -> Result<Option<(bool, usize, &'a Act)>, Fault> {
         if let Some((i, act)) = self.history.find(a, (key, None))? {
             return Ok(Some((true, i, act)));
         }
@@ -1666,8 +1666,77 @@ pub(in crate::epoch) fn bounds(a: &mut Account, c: &Causes) -> Result<super::pri
         absolute: read("controller.absolute_cap", &p.absolute_cap)?,
         relative: read("controller.relative_cap", &p.relative_cap)?,
         band: read("controller.deadband", &p.deadband)?,
+        own: read("standing_rules.self_base", &c.standing_rules.self_base)?,
         margin: read("standing_rules.margin", &c.standing_rules.margin)?,
     })
+}
+
+fn family_place(a: &mut Account, key: &Key) -> Result<Place, Fault> {
+    let loc = place(Input, "standing_rules.families");
+    let i = lookup(a, key)?.ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY))?;
+    Ok(place(Input, TABLE[i].mass))
+}
+
+type Shares<'a> = &'a [(usize, &'a Mass)];
+
+// A family without a row gets the empty prefix (´alg:pnset:factors´).
+fn family_rows<'a>(a: &mut Account, key: &Key, rest: &mut Shares<'a>) -> Result<Shares<'a>, Fault> {
+    let mut count = 0;
+    for (_, m) in *rest {
+        a.visit()?;
+        if !a.equal(&m.family.bytes, &key.bytes)? {
+            break;
+        }
+        count += 1;
+    }
+    let (here, tail) = rest.split_at(count);
+    *rest = tail;
+    Ok(here)
+}
+
+/// One factor for each family in key order, the sum of weight times share. Every share has its weight, and the shares of a
+/// family add up to one, so a weight common to all of them is the factor itself (´alg:pnset:factors´).
+pub(super) fn scales(a: &mut Account, maps: &Maps<'_>) -> Result<Vec<Fraction>, Fault> {
+    let mut result = super::rows(a, maps.families.rows().len())?;
+    let mut rest = maps.masses.rows();
+    for &(_, key) in maps.families.rows() {
+        a.visit()?;
+        let rows = family_rows(a, key, &mut rest)?;
+        let mut terms = super::rows::<(Place, &Mass, &Fraction)>(a, rows.len())?;
+        let mut common = true;
+        for &(i, m) in rows {
+            a.visit()?;
+            let loc = at(place(Input, "standing_rules.masses"), i);
+            let (_, w) = maps
+                .weights
+                .find(a, (&m.domain, None))?
+                .ok_or_else(|| a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY))?;
+            if let Some((_, _, first)) = terms.first() {
+                a.visit()?;
+                common &= a.same(*first, &w.value.number)?;
+            }
+            terms.push((loc, m, &w.value.number));
+        }
+        let Some((_, _, first)) = terms.first() else {
+            let loc = family_place(a, key)?;
+            return Err(a.fault(FaultKind::BackendFailure, loc, Reason::IDENTITY));
+        };
+        if common {
+            a.visit()?;
+            result.push(a.keep(*first)?);
+            continue;
+        }
+        let mut total = producer::Number::ZERO;
+        for (loc, m, w) in terms {
+            a.visit()?;
+            let weight = producer::Number::paid(&w.0, a)?;
+            let share = producer::Number::paid(&m.value.number.0, a)?;
+            let term = super::weigh(a, "multiply", &m.domain, |a| producer::product(loc, &weight, &share, a))?;
+            total = super::weigh(a, "add", &m.domain, |a| producer::sum(loc, &total, &term, a))?;
+        }
+        result.push(total.into_fraction());
+    }
+    Ok(result)
 }
 
 // Step 4, settings.

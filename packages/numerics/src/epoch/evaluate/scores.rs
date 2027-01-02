@@ -3,10 +3,10 @@
 use std::cmp::Ordering::{Equal, Greater, Less};
 
 use super::super::ordering::sorted;
-use super::super::values::{Cell, Pair};
+use super::super::values::Pair;
 use super::digits::{Digits, Powers, enclose, identity, product, sum};
 use super::producer::{Number, first, order, root};
-use super::{Account, Epoch, Fault, Fraction, Key, Place, place, rows};
+use super::{Account, Epoch, Fault, Fraction, Place, place, rows};
 
 const AT: Place = place(Epoch, "Epoch.trial");
 
@@ -77,22 +77,39 @@ pub(in crate::epoch) fn bases(
     a: &mut Account,
     p: &mut Powers,
     bits: u32,
-    actors: &[&Key],
-    cells: &[&Cell],
+    map: &super::propose::Map<'_>,
 ) -> Result<Option<Vec<Score>>, Fault> {
+    // The first slot holds the own base and the next ones each positive factor. A cell with c=1 takes the slot of its family.
+    // Any other cell gets one of its own (´alg:pnset:bases´).
+    let actors = map.actors;
+    let cells = map.cells;
     let people = sorted(a, actors, |key| (key, None))?;
-    let unit = Number::paid("1", a)?;
+    let mut contributions = rows::<Digits>(a, 1 + map.factors.len() + cells.len())?;
+    contributions.push(enclose(a, p, bits, (map.own, map.own))?);
+    let mut factors = rows(a, map.factors.len())?;
+    for f in map.factors {
+        a.visit()?;
+        if a.equal(f.0.as_bytes(), b"0")? {
+            factors.push(None);
+        } else {
+            let value = Number::paid(&f.0, a)?;
+            let index = contributions.len();
+            contributions.push(enclose(a, p, bits, (&value, &value))?);
+            factors.push(Some(index));
+        }
+    }
     let mut weights = Questions {
         keys: Vec::new(),
-        answers: rows(a, 1)?,
+        answers: Vec::new(),
     };
-    weights.answers.push(enclose(a, p, bits, (&unit, &unit))?);
     let mut terms = rows::<(usize, usize, usize)>(a, actors.len() + cells.len())?;
     for home in 0..actors.len() {
         terms.push((home, home, 0));
     }
-    for cell in cells {
+    for (cell, &family) in cells.iter().zip(map.indices) {
         a.visit()?;
+        a.visit()?; // Its factor (´conv:pnset:cost´).
+        let Some(index) = factors[family] else { continue };
         let mut key = ["1"; 2];
         for (slot, coordinate) in key.iter_mut().zip(&cell.coordinates) {
             a.visit()?;
@@ -103,14 +120,14 @@ pub(in crate::epoch) fn bases(
             continue;
         }
         let weight = if a.equal(x.as_bytes(), b"1")? && a.equal(y.as_bytes(), b"1")? {
-            0
+            index
         } else {
             // A single x is its own weight and asks nothing of nrz. It is rounded here, before any sum. No magnitude is
             // empty, so this question is never that for the root of x and one (´alg:pnwidth:bases´).
             if cell.coordinates.len() == 1 {
                 key[1] = "";
             }
-            let Some(index) = weights.ask(a, key, |a| {
+            let Some(coefficient) = weights.ask(a, key, |a| {
                 if key[1].is_empty() {
                     let magnitude = Number::paid(x, a)?;
                     return enclose(a, p, bits, (&magnitude, &magnitude)).map(Some);
@@ -121,12 +138,21 @@ pub(in crate::epoch) fn bases(
             else {
                 return Ok(None);
             };
-            index
+            a.visit()?;
+            let enclosed = &weights.answers[coefficient];
+            let scaled = if a.equal(map.factors[family].0.as_bytes(), b"1")? {
+                enclosed.copy(a)?
+            } else {
+                product(a, p, bits, &contributions[index], enclosed)?
+            };
+            let next = contributions.len();
+            contributions.push(scaled);
+            next
         };
         let mut offset = |key| people.find(a, (key, None))?.map(|(i, _)| i).ok_or_else(|| identity(a));
         terms.push((offset(&cell.author)?, offset(&cell.recipient)?, weight));
     }
-    // One at home has the first answer and so stays in front. A stable sort would take scratch that nobody has paid.
+    // The own base has the first slot and so stays in front. A stable sort would take scratch that nobody has paid.
     a.order(terms.len(), size_of::<(usize, usize, usize)>())?;
     terms.sort_unstable();
     let mut result = rows::<Score>(a, terms.len())?;
@@ -136,7 +162,7 @@ pub(in crate::epoch) fn bases(
         for &(_, _, index) in group {
             a.visit()?;
             a.order(1, size_of::<(usize, usize)>())?;
-            parts.push(&weights.answers[index]);
+            parts.push(&contributions[index]);
         }
         result.push(Score {
             from,

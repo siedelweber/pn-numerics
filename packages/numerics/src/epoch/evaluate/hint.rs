@@ -262,6 +262,12 @@ pub(in crate::epoch) fn freeze(a: &mut Account, map: &Map<'_>, hulls: &[Pair]) -
         a.visit()?;
         *slot = take!(Number::paid(&mass.0, a)?);
     }
+    let own = take!(*map.own);
+    let mut factors = rows(a, map.factors.len())?;
+    for factor in map.factors {
+        a.visit()?;
+        factors.push(take!(Number::paid(&factor.0, a)?));
+    }
     let mut people = rows(a, hulls.len())?;
     let mut point = rows(a, hulls.len())?;
     let two = Number::paid("2", a)?;
@@ -289,10 +295,15 @@ pub(in crate::epoch) fn freeze(a: &mut Account, map: &Map<'_>, hulls: &[Pair]) -
     let actors = sorted(a, map.actors, |key| (key, None))?;
     let mut terms = rows::<Edge>(a, people.len() + map.cells.len())?;
     for i in 0..people.len() {
-        terms.push((i, i, 1.0));
+        terms.push((i, i, own));
     }
-    for cell in map.cells {
+    for (cell, &family) in map.cells.iter().zip(map.indices) {
         a.visit()?;
+        a.visit()?; // Its factor (´conv:pnset:cost´).
+        let factor = factors[family];
+        if factor == 0.0 {
+            continue;
+        }
         let mut sides = [1.0; 2];
         for (slot, c) in sides.iter_mut().zip(&cell.coordinates) {
             a.visit()?;
@@ -313,7 +324,8 @@ pub(in crate::epoch) fn freeze(a: &mut Account, map: &Map<'_>, hulls: &[Pair]) -
         } else {
             (sides[0] * sides[1]).sqrt()
         };
-        terms.push((from, to, weight));
+        a.debit(0, 0, 1)?;
+        terms.push((from, to, weight * factor));
     }
     let edges = combine(a, &mut terms, &mut people)?;
     let frozen = Frozen {
@@ -443,6 +455,9 @@ mod tests {
         let map = Map {
             actors: &[&x, &y],
             cells: &refs,
+            own: &Number::ONE,
+            factors: std::slice::from_ref(&one),
+            indices: &[0; 3],
             masses: &[person(&three, &two), person(&half, &one)],
             u: &one,
             hops: &hops,
@@ -485,6 +500,9 @@ mod tests {
         let map = Map {
             actors: &[&x, &y],
             cells: &cells.each_ref(),
+            own: &Number::ONE,
+            factors: std::slice::from_ref(&one),
+            indices: &[0; 3],
             masses: &[person(&three, &two), person(&half, &one)],
             u: &one,
             hops: &hops,
@@ -498,6 +516,63 @@ mod tests {
             point = update(&mut a, &frozen, &point)?;
         }
         assert_eq!(guess(&mut a, &map, &hulls)?.unwrap(), point);
+        Ok(())
+    }
+
+    /// Claim: Each family scales its coefficient before the proposal normalizes the row (´verif:pnset:search´).
+    /// Evidence: The diagonal and off-diagonal scores are half those in the simultaneous update. Scaling inside the root
+    /// leaves a difference of 0.173479150 instead of 0.116009873. The final proof could conceal the wrong proposal.
+    /// ´claim:pnset:hint-weighted-step´
+    /// ´test:unit:hint-weighted-step´
+    #[test]
+    fn hint_weighted_step() -> Result<(), Fault> {
+        let mut a = Account::new(Operation::Evaluate, super::super::tests::wide());
+        let [x, y] = ["A", "B"].map(|name| key(Key::ACTOR, name));
+        let now = key(Key::BOUNDARY, "t");
+        let cells = [(&x, &x), (&y, &y), (&x, &y), (&y, &x)].map(|(from, to)| Cell {
+            author: from.clone(),
+            acts: vec![],
+            recipient: to.clone(),
+            coordinates: if from == to {
+                vec![]
+            } else {
+                ["polarity", "reaction"]
+                    .map(|name| crate::epoch::values::Named {
+                        name: key(Key::DECLARATION, name),
+                        value: crate::epoch::fixtures::ratio("1/4", &now),
+                    })
+                    .to_vec()
+            },
+        });
+        let hulls = [(); 2].map(|()| Pair {
+            lower: fraction("1/2"),
+            upper: fraction("3/2"),
+        });
+        let [half, one, two, three] = ["1/2", "1", "2", "3"].map(fraction);
+        let hops = ["1/2", "1/4", "1/8", "1/8"].map(fraction);
+        let person = |balance| Mass {
+            balance,
+            count: &two,
+            emission: &one,
+        };
+        let map = Map {
+            actors: &[&x, &y],
+            cells: &cells.each_ref(),
+            own: &Number::paid("1/2", &mut a)?,
+            factors: &[fraction("2"), fraction("1/2")],
+            indices: &[1, 1, 0, 0],
+            masses: &[person(&three), person(&one)],
+            u: &one,
+            hops: &hops,
+            wall: &half,
+            margin: &Number::ONE,
+            strength: &Number::ONE,
+        };
+        let (frozen, _) = freeze(&mut a, &map, &hulls)?.unwrap();
+        let point = update(&mut a, &frozen, &[1., 1.])?;
+        for (value, delta) in point.iter().zip([0.116_009_873, -0.116_009_873]) {
+            assert!((value - (1.0 + delta)).abs() < 1e-9, "{point:?}");
+        }
         Ok(())
     }
 }

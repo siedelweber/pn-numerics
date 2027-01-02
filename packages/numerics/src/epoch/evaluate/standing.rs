@@ -240,6 +240,9 @@ fn anchored(
     };
     let map = Map {
         strength,
+        own: &s.steps.own,
+        factors: &frozen.factors,
+        indices: &frozen.indices,
         margin: &s.steps.margin,
         hops: &hops,
         actors: &actors,

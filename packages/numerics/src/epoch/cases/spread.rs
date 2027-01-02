@@ -49,10 +49,37 @@ enum Answer {
 
 /// The names of Evaluate in one place, as the probe has those of Check.
 mod forward {
+    use super::super::super::account::Account;
     pub(super) use super::evaluate::digits::{Digits, Powers, enclose};
     pub(super) use super::evaluate::hop::{Mass, Raw, Rolling, advance, finish, pass, start};
-    pub(super) use super::evaluate::scores::{Roots, Score, bases, next, tilt};
+    pub(super) use super::evaluate::scores::{Roots, Score, next, tilt};
     pub(super) use super::producer::{first, join, raise};
+    use super::{Cell, Fault, Key, evaluate, fraction, producer::Number};
+
+    /// The own base and the factor of every cell are one.
+    pub(super) fn bases(
+        a: &mut Account,
+        p: &mut Powers,
+        b: u32,
+        actors: &[&Key],
+        cells: &[&Cell],
+    ) -> Result<Option<Vec<Score>>, Fault> {
+        let one = fraction("1");
+        let map = evaluate::propose::Map {
+            actors,
+            cells,
+            masses: &[],
+            u: &one,
+            hops: &[],
+            own: &Number::ONE,
+            factors: std::slice::from_ref(&one),
+            indices: &vec![0; cells.len()],
+            margin: &Number::ONE,
+            strength: &Number::ONE,
+            wall: &one,
+        };
+        evaluate::scores::bases(a, p, b, &map)
+    }
 }
 
 // Only the private types and the imports differ. Supplied scores are enclosed on another account, so the receipt shows
