@@ -83,7 +83,7 @@ const CASES: &[Case] = &[
     ("MiddlePersonOpen", "Chain", ["3/37", "5"], ["0", "3/4"], &["1/10:13/100", "1/20:13/100", "1/10"], &[["13/100", "1/10 13/100", "1/10 13/100"], ["1/20", "1/20 13/100", "1/20 13/100"], TENTH]),
     // A refused image shows nobody's standing.
     ("FalseClaimForA", "Door", ["1/2", "4"], ["0", "1"], &["1", "9/10:1"], &[["1", "11/10 6/5", "1"], HULL]),
-    ("ExchangedRanges", "Door", ["39/40", "4"], ["0", "3/4"], &["1", "9/10:1"], &[["1", "9/10 1", "1"], ["9/10", "1", "237/250 949/1000"]]),
+    ("ExchangedRanges", "Door", ["39/40", "4"], ["0", "3/4"], &["1", "9/10:1"], &[["1", "9/10 1", "1"], ["9/10", "1", "948469438713403564254679908530/1000000000000000000000000000000"]]),
     ("FalseClaimForB", "Door", ["39/40", "2"], ["0", "1"], &["1", "9/10:1"], &[ONE, ["9/10", "0", "9/10 1"]]),
     ("WholeHulls", "Door", ["39/40", "2"], ["0", "1"], &["1", "9/10:1"], &[ONE, HULL]),
     // Only Check knows its range of B here.
@@ -301,12 +301,7 @@ pub(super) fn proofs(id: &str, findings: &[Finding]) -> Vec<Vec<Comparison>> {
     rows.iter()
         .zip(case.5)
         .map(|(row, claim)| {
-            if id == "ExchangedRanges" && claim[0] == "9/10" {
-                let range = own(findings);
-                let (low, high) = claim[2].split_once(' ').unwrap();
-                assert!(!less(&range.lower.0, low) && !less(high, &range.upper.0));
-                within(row, &range)
-            } else if claim[2].len() > 45 {
+            if claim[2].len() > 45 {
                 let range = own(findings);
                 let fixed = op(claim[2], '+', "0");
                 wire::contains([&range.lower.0, &range.upper.0], &fixed, "1/1099511627776");

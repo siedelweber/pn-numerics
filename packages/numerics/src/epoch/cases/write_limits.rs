@@ -393,3 +393,59 @@ fn grid_debits() {
     }
     runs.finish();
 }
+
+/// Claim: A limit inside the image cannot refute a claim or start a weaker trial (´verif:pniface:envelope-replay´).
+/// Evidence: Two true images leave the door open, two lies fail separately, and zero strength would also pass the last row.
+/// ´test:unit:image-limits´
+#[test]
+fn image_limits() {
+    let mut runs = Runs::default();
+    for id in ["AlmostThere", "ExchangedRanges", "FalseClaimForA", "DoorPasses"] {
+        runs.row(id, || {
+            let op = if id == "DoorPasses" { Evaluate } else { Check };
+            let whole = complete(id, op, AMPLE).usage;
+            let limit = |work| Limits { work, ..AMPLE };
+            assert_eq!(complete(id, op, limit(whole.work)).usage, whole);
+            let short = limit(whole.work - 1);
+            let (receipt, fault, findings) = halted(id, op, short);
+            let (spent, more) = asked(&receipt, &fault, Work, short);
+            assert_eq!(spent.work + more, whole.work);
+            if op == Check {
+                let last = findings.last().unwrap();
+                assert_eq!(
+                    (last.state, last.reason.map(Reason::code)),
+                    (FindingState::Unresolved, Some("limit"))
+                );
+                assert!(findings.iter().all(|f| f.state != FindingState::Contradicted));
+            }
+            // The claim for A falls with the hulls, before any image is calculated.
+            if id == "FalseClaimForA" {
+                return;
+            }
+            // One activation for B costs Check about 120 million units, and only small steps follow it. Evaluate pays about as
+            // much for the gain before its image as for the one behind it, so that half of its work ends inside the image.
+            let work = if op == Check {
+                whole.work - 30_000_000
+            } else {
+                whole.work / 2
+            };
+            let limits = limit(work);
+            let (receipt, fault, findings) = halted(id, op, limits);
+            limits::exhausted(&fault, &receipt, Work, limits);
+            // At strength zero nobody asks for an activation, so that a call which goes on to it cannot stop at this place.
+            assert_eq!(fault.place, replay::place("Epoch.expression", None));
+            if op == Check {
+                let (last, before) = findings.split_last().unwrap();
+                assert_eq!((last.part, &last.subject, &last.detail), (Part::Equilibrium, &None, &None));
+                assert_eq!(
+                    (last.state, last.reason.map(Reason::code)),
+                    (FindingState::Unresolved, Some("limit"))
+                );
+                assert_eq!(last.evidence, []);
+                // Nothing before the stop judges an image, for or against.
+                registrations::compare_prefix(&inputs::input(id).0, before, &replay::before_stop(id));
+            }
+        });
+    }
+    runs.finish();
+}

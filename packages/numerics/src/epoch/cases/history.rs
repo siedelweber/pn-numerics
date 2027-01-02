@@ -858,3 +858,32 @@ fn public_replies() {
     drop(copy_change("AfterCopy", &mut r.causes.0));
     compare(&c, &r, AMPLE);
 }
+
+/// Claim: Full Check binds the vintage even when the number agrees (´alg:pnsecond:dates´).
+/// Evidence: Redate the debit and the polarity in opposite directions and require both dates before any books appear.
+/// ´test:unit:history-claims´
+#[test]
+fn history_claims() {
+    let c = example("Return");
+    for id in ["DebitDate", "SignDate"] {
+        let mut r = record(&c);
+        let (field, row, reason, shown) = copy_change(id, &mut r.causes.0);
+        let answer = check::run(&c, &r, AMPLE).result;
+        assert_eq!(answer.conclusion, Conclusion::Invalid);
+        assert_eq!(answer.reached, Part::Association);
+        let [last] = answer.findings.as_slice() else {
+            panic!("{:?}", answer.findings)
+        };
+        stands(last.place, true, field, &[row]);
+        assert_eq!(last.part, Part::Association);
+        assert_eq!(
+            (last.state, last.reason.map(Reason::code)),
+            (FindingState::Contradicted, Some(reason))
+        );
+        let witness = Witness {
+            within: location(field, id, true),
+            shown,
+        };
+        assert_eq!(last.detail, Some(Detail::Refusal(Box::new(witness))));
+    }
+}

@@ -752,3 +752,59 @@ fn old_request() {
     }
     runs.finish();
 }
+
+/// Claim: Check accepts the delivered record and both replies survive intervening calls and stops (´verif:standing:history´).
+/// Evidence: `Second`, where C keeps one act, is asked again straight after `FourDoor`, and `FourDoor` straight after its own
+/// two stops. Independent rates expose an error that both times share.
+/// ´test:unit:wire-again´
+#[test]
+fn wire_again() {
+    let handoff = |id| {
+        let c = find(id).unwrap().causes();
+        let made = evaluate::run(&c, AMPLE);
+        let Evaluation::Delivered { record, .. } = &made.result else {
+            panic!("{id} {:?}", made.result)
+        };
+        let checked = check::run(&c, record, AMPLE);
+        let Conclusion::Valid { standing, .. } = &checked.result.conclusion else {
+            panic!("{id} {:?}", checked.result.findings.last())
+        };
+        let root = whole::standing("FourDoor").0;
+        let expected: &[&str] = if id == "FourDoor" {
+            &["1", &root[0]]
+        } else {
+            &["18/37", "227/888", "564/6623"]
+        };
+        assert_eq!(standing.len(), expected.len());
+        for ((person, real), name) in standing.iter().zip(expected).zip(["A", "B", "C"]) {
+            assert_eq!(person.actor, actor(name));
+            let bounds = match &person.reduced {
+                Support::Exact(value) => [&value.number.0[..]; 2],
+                Support::Range(range) => [&range.lower.0[..], &range.upper.0[..]],
+            };
+            contains(bounds, real, "1/1048576");
+        }
+        (made, checked)
+    };
+    let second = handoff("Second");
+    let first = handoff("FourDoor");
+    // No stop may stand between the two questions here, because it could clear what the first one left.
+    assert_eq!(handoff("Second"), second);
+    let c = find("FourDoor").unwrap().causes();
+    let short = |work| Limits { work, ..AMPLE };
+    let Evaluation::Delivered { record, .. } = &first.0.result else {
+        unreachable!()
+    };
+    let stopped = evaluate::run(&c, short(first.0.receipt.usage.work - 1));
+    assert!(matches!(stopped.result, Evaluation::Stopped { .. }));
+    let reply = check::run(&c, record, short(first.1.receipt.usage.work - 1));
+    assert!(matches!(reply.result.conclusion, Conclusion::NotEstablished { .. }));
+    assert_eq!(handoff("FourDoor"), first);
+    let Evaluation::Delivered { record: other, .. } = &second.0.result else {
+        unreachable!()
+    };
+    let mixed = check::run(&c, other, AMPLE).result;
+    assert_eq!(mixed.conclusion, Conclusion::Invalid);
+    assert_eq!(mixed.findings.last().unwrap().reason.map(Reason::code), Some("binding"));
+    assert!(mixed.findings.iter().all(|f| f.part == Part::Association));
+}
