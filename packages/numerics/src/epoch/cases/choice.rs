@@ -51,7 +51,14 @@ fn choose(half: Operation, width: &str, wall: &str, left: (u64, u64)) -> Decisio
     configured(half, width, wall, left, &c, false)
 }
 
-fn configured(half: Operation, width: &str, wall: &str, left: (u64, u64), causes: &Causes, passed: bool) -> Decision<Choice> {
+pub(super) fn configured(
+    half: Operation,
+    width: &str,
+    wall: &str,
+    left: (u64, u64),
+    causes: &Causes,
+    passed: bool,
+) -> Decision<Choice> {
     let (width, wall) = (fraction(width), q(wall));
     let produce = |a: &mut Account| evaluate::choose(a, &width, &wall, causes, passed);
     ask(half, left, produce, |a| check::probe::choose(a, &width, &wall, causes))

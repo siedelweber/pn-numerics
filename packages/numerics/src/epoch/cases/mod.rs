@@ -45,6 +45,7 @@ mod reference;
 mod registrations;
 mod replay;
 mod rows;
+mod settings;
 mod sound;
 mod spread;
 mod trial;

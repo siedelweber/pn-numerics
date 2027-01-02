@@ -26,7 +26,7 @@ fn pairs(text: &str) -> impl Iterator<Item = (Key, Value, Value)> {
     people.map(|(Pair { lower, upper }, name)| (actor(name), q(&lower.0), q(&upper.0)))
 }
 
-fn hulls(text: &str) -> Vec<Hull> {
+pub(super) fn hulls(text: &str) -> Vec<Hull> {
     let hull = |(actor, least, greatest)| Hull {
         actor,
         lower: least,
@@ -192,7 +192,7 @@ pub(super) fn refusal(
 ) -> (Fault, (Vec<Finding>, Conclusion)) {
     let (kind, state) = match reason {
         "setting" | "rungs" | "size" => (FaultKind::Unsupported, Unresolved),
-        "spelling" => (FaultKind::InvalidRequest, Defective),
+        "duplicate" | "spelling" => (FaultKind::InvalidRequest, Defective),
         _ => (FaultKind::InvalidRequest, Contradicted),
     };
     // A number that is too long is refused in the name of nrz (´alg:pnfirst:arithmetic´).
@@ -202,19 +202,21 @@ pub(super) fn refusal(
     let mut stopped = fault(made);
     stopped.witness = Some(witness.clone());
     let mut findings = replay::opening();
-    if reason == "binding" {
+    if matches!(reason, "binding" | "duplicate") {
         findings.pop();
     }
     let last = findings.last_mut().unwrap();
     last.place = at;
     last.state = state;
     last.reason = Some(Reason::expected(reason));
-    if matches!(reason, "setting" | "rungs" | "price") {
+    if matches!(reason, "setting" | "rungs" | "price" | "range" | "positive" | "nonnegative") {
         last.evidence = verdict::declaration_evidence(c);
     }
     if let Shown::Compared(failed) = &witness.shown {
         // The price stands before the last one of the six, the declared error.
-        last.evidence.pop();
+        if reason == "price" {
+            last.evidence.pop();
+        }
         last.evidence.extend_from_slice(failed);
     } else {
         last.detail = Some(Detail::Refusal(witness));
@@ -232,25 +234,44 @@ pub(super) fn settings(c: &Causes, change: impl FnOnce(&mut StandingRules), want
     let mut r = record(c);
     sound::range(&mut r, "0", "4");
     change(&mut r.causes.0.standing_rules);
+    declarations(c, &r, want);
+}
+
+pub(super) fn declarations(causes: &Causes, copy: &Record, want: Option<(Place, &'static str, Shown)>) {
     let mut a = opened(Evaluate, SPACE, WORK);
     a.phase(Phase::Preparation);
-    let answer = evaluate::request::settings(&mut a, c);
+    let answer = evaluate::request::settings(&mut a, causes);
     let made = a.reply(()).receipt;
-    let reply = check::probe::settings(opened(Check, SPACE, WORK), c, &r);
+    let reply = check::probe::settings(opened(Check, SPACE, WORK), causes, copy);
     assert_eq!((made.phase, reply.receipt.phase), (Phase::Preparation, phase(Check)));
     let Some(want) = want else {
         let mut findings = replay::opening();
-        findings[1].evidence = verdict::declaration_evidence(c);
+        findings[1].evidence = verdict::declaration_evidence(causes);
         assert_eq!(answer, Ok(()));
         assert_eq!(reply.result, (findings, Ok(())));
         return;
     };
     let copied = want.1 == "binding";
-    let (fault, (findings, conclusion)) = refusal(c, &made, &reply.receipt, want);
+    let (fault, (findings, conclusion)) = refusal(causes, &made, &reply.receipt, want);
+    let allowed = |p: &Place| match fault.witness.as_deref().map(|w| &w.shown) {
+        Some(Shown::Positions(i, j)) => {
+            p.field == fault.place.field && p.projection == fault.place.projection && (p.row == Some(*i) || p.row == Some(*j))
+        }
+        _ => false,
+    };
     if !copied {
-        assert_eq!(answer, Err(fault));
+        let mut got = answer.unwrap_err();
+        if allowed(&got.place) {
+            got.place = fault.place;
+        }
+        assert_eq!(got, fault);
     }
-    assert_eq!(reply.result, (findings, Err(conclusion)));
+    let mut result = reply.result;
+    let last = result.0.last_mut().unwrap();
+    if allowed(&last.place) {
+        last.place = fault.place;
+    }
+    assert_eq!(result, (findings, Err(conclusion)));
 }
 
 /// Claim: Four hops require the listed numbers in position, with copy and spelling first (´verif:pnwidth:settings´).

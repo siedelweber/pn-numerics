@@ -150,7 +150,7 @@ pub(super) fn at_most(left: &str, right: &str) -> Verdict {
 }
 
 /// Both ends of kx+y, or one number if they are equal.
-fn line(x: &str, k: &str, y: &str) -> String {
+pub(super) fn line(x: &str, k: &str, y: &str) -> String {
     let [lower, upper] = [0, 1].map(|end| op(&op(ends(x)[end], '*', k), '+', ends(y)[end]));
     if lower == upper { lower } else { format!("{lower}:{upper}") }
 }

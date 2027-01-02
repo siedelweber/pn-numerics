@@ -15,7 +15,7 @@ mod sale;
 
 // Family, payload letters along the path, mandatory columns and recipient.
 #[rustfmt::skip]
-const FAMILIES:[(&str,&str,&str,&str);19]=[
+pub(super) const FAMILIES:[(&str,&str,&str,&str);19]=[
 ("Registration","PB","","—"),
 ("Opinion","PA","polarity reaction","A"),
 ("Reference","R PA","enthusiasm effort","A"),
@@ -60,7 +60,7 @@ fn triple(role: &str, end: &str, position: u32) -> Incidence {
         position,
     }
 }
-fn now() -> Causes {
+pub(super) fn now() -> Causes {
     let mut c = history::example("Start");
     c.present.capacity = count("5");
     c.entering.gross[1] = gross("B", "160/37");
@@ -99,7 +99,7 @@ fn named(f: &str, xy: &str) -> Vec<Named> {
         .map(|(n, x)| note(n, x))
         .collect()
 }
-fn row(id: &str, f: &str, ends: &str, xy: &str) -> Act {
+pub(super) fn row(id: &str, f: &str, ends: &str, xy: &str) -> Act {
     let mut a = registration(id, "B", "B");
     a.family = name(f);
     a.incidence = if let Some((x, y)) = ends.split_once(' ') {
@@ -111,7 +111,7 @@ fn row(id: &str, f: &str, ends: &str, xy: &str) -> Act {
     a.mandatory = named(f, xy);
     a
 }
-fn invite(id: &str, ends: &str, xy: &str, relevance: &str) -> Act {
+pub(super) fn invite(id: &str, ends: &str, xy: &str, relevance: &str) -> Act {
     let mut a = row(id, "Invitation", ends, xy);
     a.contextual.push(note("relevance", relevance));
     a
@@ -127,7 +127,7 @@ fn subject(i: usize) -> Causes {
     c
 }
 // Then, where every act is a prior one and B has paid 3/37 for each of its own.
-fn carried(mut c: Causes) -> Causes {
+pub(super) fn carried(mut c: Causes) -> Causes {
     let mut next = history::example("Return");
     next.standing_rules = c.standing_rules;
     next.frame.anchors = c.frame.anchors;
@@ -151,7 +151,7 @@ fn carried(mut c: Causes) -> Causes {
     next
 }
 
-fn cell(ids: &str, f: &str, xy: &str, to: &str) -> Cell {
+pub(super) fn cell(ids: &str, f: &str, xy: &str, to: &str) -> Cell {
     Cell {
         author: actor(if ids == "a" { "A" } else { "B" }),
         recipient: actor(to),
@@ -159,10 +159,10 @@ fn cell(ids: &str, f: &str, xy: &str, to: &str) -> Cell {
         coordinates: named(f, xy),
     }
 }
-fn roots() -> Vec<Cell> {
+pub(super) fn roots() -> Vec<Cell> {
     vec![cell("a", "Registration", "", "A"), cell("b", "Registration", "", "B")]
 }
-fn with_c(f: &str, xy: &str, to: &str) -> Vec<Cell> {
+pub(super) fn with_c(f: &str, xy: &str, to: &str) -> Vec<Cell> {
     let mut v = roots();
     v.push(cell("c", f, xy, to));
     v
@@ -170,7 +170,7 @@ fn with_c(f: &str, xy: &str, to: &str) -> Vec<Cell> {
 fn good(c: &Causes) {
     success(c, &record(c), false);
 }
-fn check_cells(c: &Causes, want: &[Cell]) {
+pub(super) fn check_cells(c: &Causes, want: &[Cell]) {
     cells::groups(c, want);
     let (made, _, end) = history::books(c);
     assert_eq!(made.unwrap(), want);

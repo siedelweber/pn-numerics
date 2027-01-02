@@ -29,11 +29,11 @@ mod forward {
     pub(super) use super::evaluate::propose::{Accepted, Map, Step, clip, constant, middle, outgoing, propose, raw, step, trial};
 }
 
-fn points(text: &str) -> Vec<Fraction> {
+pub(super) fn points(text: &str) -> Vec<Fraction> {
     text.split(' ').map(number).collect()
 }
 
-fn pairs(text: &str) -> Vec<Pair> {
+pub(super) fn pairs(text: &str) -> Vec<Pair> {
     text.split(", ").map(interval).collect()
 }
 

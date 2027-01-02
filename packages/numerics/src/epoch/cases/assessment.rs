@@ -28,7 +28,7 @@ pub(super) fn aggregate(n: &str) -> Support {
         .map_or_else(|| point(n), |(lower, upper)| write::range(lower, upper))
 }
 /// The same as an amount (´alg:pnwidth:recover´).
-fn full(unit: &Key, n: &str) -> Support {
+pub(super) fn full(unit: &Key, n: &str) -> Support {
     let mut support = aggregate(n);
     let quantity = Quantity::Amount(unit.clone());
     match &mut support {

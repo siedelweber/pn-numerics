@@ -231,7 +231,7 @@ pub(super) fn cells(text: &str) -> Vec<Cell> {
 }
 
 /// `AB 3/4 7/8` is the score from A to B with both ends of its weight, and one number stands for equal ends.
-fn edges(text: &str) -> Vec<Edge> {
+pub(super) fn edges(text: &str) -> Vec<Edge> {
     let person = |name: &str| "ABCD".find(name).unwrap();
     text.split_terminator(", ")
         .map(|edge| {

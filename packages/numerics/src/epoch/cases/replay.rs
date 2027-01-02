@@ -301,6 +301,9 @@ pub(super) fn before_stop(id: &str) -> Vec<Finding> {
 // The gain at a wall lies between this multiple of 1/2⁴⁸ and the next, calculated by hand (´calc:pnwidth:gain´).
 pub(super) fn gain(x: &str, relation: Relation, target: &str, verdict: Verdict) -> Comparison {
     let i = match x {
+        "33/400" => 431_805_982_301_678,
+        "15/148" => 351_011_757_509_863,
+        "277/2960" => 380_427_093_476_294,
         "3/37" => 439_385_151_548_358,
         "1653/20000" => 431_019_776_824_252,
         "63/740" => 418_392_394_530_265,

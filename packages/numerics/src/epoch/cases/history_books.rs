@@ -7,7 +7,7 @@ use assessment::{count, point, q, test};
 use inputs::{act, actor, gross, name, s};
 use whole::{less, op};
 
-type Line = (&'static str, &'static str, [i32; 11], &'static [i32]);
+pub(super) type Line = (&'static str, &'static str, [i32; 11], &'static [i32]);
 
 // Amounts in 1/370 U. The last row is a separate expectation, including each count.
 #[rustfmt::skip]
@@ -129,7 +129,7 @@ fn price(c: &Causes) -> Value {
 }
 
 // A standing, their mean or their sum against its bound, for one person or for all together.
-fn reaches(who: Option<&str>, left: &Support, bound: &str, pass: bool) -> Comparison {
+pub(super) fn reaches(who: Option<&str>, left: &Support, bound: &str, pass: bool) -> Comparison {
     Comparison::Tested(Tested {
         subject: who.map(actor),
         left: left.clone(),

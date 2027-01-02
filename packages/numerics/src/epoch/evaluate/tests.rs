@@ -1402,3 +1402,38 @@ fn evaluate_product_grid() -> Result<(), Fault> {
     assert_eq!(ends[1].upper, fraction("1/8"));
     Ok(())
 }
+
+type DeclaredReach = (Vec<(usize, usize)>, Vec<super::super::values::Hull>, Option<Fraction>);
+
+/// The edges, the hulls and W from the cells of the call (´alg:pnset:cells´).
+pub(in crate::epoch) fn declared_reach(a: &mut Account, c: &Causes) -> Result<DeclaredReach, Fault> {
+    let s = prepare(a, c)?;
+    let frozen = accounts::account(a, &s)?.frozen.unwrap();
+    let hulls = standing::reach(a, s.depth(), &frozen.sources, &frozen.edges)?;
+    let width = standing::width(a, &hulls)?.map(producer::Number::into_fraction);
+    let edges = frozen.edges.iter().map(|edge| (edge.from, edge.to)).collect();
+    Ok((edges, hulls, width))
+}
+
+/// The scores as the call forms them, each cell with the family that it has found itself (´alg:pnset:bases´).
+pub(in crate::epoch) fn declared_scores(a: &mut Account, c: &Causes, b: u32) -> Result<Vec<scores::Score>, Fault> {
+    let s = prepare(a, c)?;
+    let frozen = accounts::account(a, &s)?.frozen.unwrap();
+    let actors: Vec<_> = frozen.sources.iter().map(|source| &source.actor).collect();
+    let cells: Vec<_> = frozen.cells.iter().collect();
+    let present = &c.present;
+    let map = propose::Map {
+        actors: &actors,
+        cells: &cells,
+        masses: &[],
+        u: &present.numeraire.number,
+        hops: &[],
+        own: &s.steps.own,
+        factors: &frozen.factors,
+        indices: &frozen.indices,
+        margin: &s.steps.margin,
+        strength: &producer::Number::ONE,
+        wall: &present.wall.number,
+    };
+    Ok(scores::bases(a, &mut digits::Powers::new(32), b, &map)?.unwrap())
+}

@@ -117,7 +117,7 @@ impl<T: Clone> End<T> {
 type Run<'a, T> = &'a dyn Fn(u64, u64) -> Decision<Search<(T, Cuts)>>;
 
 /// Evaluate returns no cuts.
-fn bare<T>(answer: Result<Search<T>, Fault>) -> Result<Search<(T, Cuts)>, Fault> {
+pub(super) fn bare<T>(answer: Result<Search<T>, Fault>) -> Result<Search<(T, Cuts)>, Fault> {
     answer.map(|search| match search {
         Chosen(answer) => Chosen((answer, Cuts::default())),
         Ended(test) => Ended(test),

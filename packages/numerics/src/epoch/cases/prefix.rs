@@ -98,7 +98,7 @@ const COPIES: &[Copied] = &[
     ("CopyLonger", GRID, "1 2/3 1/3 0 0", 4, ["", "0"]),
 ];
 
-fn rungs(list: &str) -> Vec<Value> {
+pub(super) fn rungs(list: &str) -> Vec<Value> {
     list.split_whitespace().map(q).collect()
 }
 
@@ -238,7 +238,7 @@ fn walk(name: &str) -> &'static Walk {
     CHECK.iter().find(|row| row.0 == name).unwrap()
 }
 
-fn cell(own: &str) -> Pair {
+pub(super) fn cell(own: &str) -> Pair {
     let (b, ends) = own.split_once(' ').unwrap();
     let (low, steps) = ends.split_once('+').unwrap();
     let low: u128 = low.parse().unwrap();
@@ -252,7 +252,7 @@ fn finer(own: &str) -> Pair {
 }
 
 /// `1 2 3` is strength one with the support [2, 3], and `1 =1` has the exact number one.
-fn claim(text: &str) -> Attempt {
+pub(super) fn claim(text: &str) -> Attempt {
     let (rung, text_support) = text.split_once(' ').unwrap();
     let support = if text_support == "=1" {
         point("1")
@@ -273,7 +273,7 @@ fn position(field: &'static str, i: usize) -> Place {
 }
 
 /// Lower end ≤ R and R ≤ upper end, then the support against one. At zero width R is the exact number zero.
-fn proof(i: usize, support: &Support, own: &Pair, verdicts: &[Verdict]) -> Finding {
+pub(super) fn proof(i: usize, support: &Support, own: &Pair, verdicts: &[Verdict]) -> Finding {
     let mut evidence = comparisons(support, own, verdicts);
     if own.upper.0 == "0" {
         let (low, high) = verdict::bounds(support);
@@ -296,11 +296,20 @@ fn established(known: &Walk, count: usize) -> Vec<Finding> {
 }
 
 fn produce(w: &str, wall: &str, list: &str, storage: u64, work: u64) -> Reply<Result<Vec<(Pair, Verdict)>, Fault>> {
+    with_margin(w, wall, list, storage, work, &super::declared_margin())
+}
+
+pub(super) fn with_margin(
+    w: &str,
+    wall: &str,
+    list: &str,
+    storage: u64,
+    work: u64,
+    margin: &Fraction,
+) -> Reply<Result<Vec<(Pair, Verdict)>, Fault>> {
     let read = |n| producer::read(FENCE, &fraction(n), &mut opened(Evaluate, ROOM, ROOM)).unwrap();
     let mut a = opened(Evaluate, storage, work);
-    let declared = super::declared_margin();
-    let margin = read(&declared.0);
-    let answer = evaluate::fence::fence(&mut a, 4, &margin, &read(w), &read(wall), &rungs(list));
+    let answer = evaluate::fence::fence(&mut a, 4, &read(&margin.0), &read(w), &read(wall), &rungs(list));
     trial::closed(Evaluate, a, answer)
 }
 

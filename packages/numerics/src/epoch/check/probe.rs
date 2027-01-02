@@ -334,3 +334,38 @@ pub(in crate::epoch) fn family_ledger(account: Account, c: &Causes, r: &Record) 
     .map_err(|error| check.stop(error));
     close(check.account, check.findings, result)
 }
+
+/// Scores after declaration lookup, including zero factors (´alg:pnset:bases´).
+pub(in crate::epoch) fn declared_scores(
+    a: &mut Account,
+    c: &Causes,
+    b: u32,
+    actors: &[&Key],
+    cells: &[&Cell],
+) -> Result<Vec<Score>, Fault> {
+    let maps = super::Maps::index(a, c).map_err(|e| *e.fault)?;
+    let table = super::factors(a, c, &maps).map_err(|e| *e.fault)?;
+    Ok(bases(a, &mut Powers::new(32), b, actors, cells, Some(&table))?.unwrap())
+}
+
+/// The hulls and W through the declarations, including a non-emitting relay (´alg:pnset:cells´).
+pub(in crate::epoch) fn declared_reach(a: Account, c: &Causes, r: &Record) -> Examined<(Vec<Hull>, Option<Fraction>)> {
+    let mut check = Check {
+        account: a,
+        ..Check::new(Limits::default())
+    };
+    let result = (|| -> Checked<_> {
+        let maps = check.through_settings(c, r)?;
+        let books = check.books(c, &maps)?;
+        check.allocation(c, &books)
+    })()
+    .map_err(|error| check.stop(error));
+    let result = result.map(|(_, width)| {
+        let hulls = check.findings.iter().filter_map(|finding| match &finding.detail {
+            Some(super::Detail::Allocation { hull, .. }) => Some((**hull).clone()),
+            _ => None,
+        });
+        (hulls.collect(), width.map(Number::into_fraction))
+    });
+    close(check.account, check.findings, result)
+}
