@@ -82,6 +82,25 @@ mod forward {
     }
 }
 
+/// The names of Check, with the factor of every cell one.
+mod backward {
+    use super::super::super::account::Account;
+    pub(super) use super::check::probe::{
+        Digits, Mass, Powers, Raw, Rolling, Roots, Score, advance, enclose, finish, pass, start, tilt,
+    };
+    use super::{Cell, Fault, Key, check};
+
+    pub(super) fn bases(
+        a: &mut Account,
+        p: &mut Powers,
+        b: u32,
+        actors: &[&Key],
+        cells: &[&Cell],
+    ) -> Result<Option<Vec<Score>>, Fault> {
+        check::probe::bases(a, p, b, actors, cells, None)
+    }
+}
+
 // Only the private types and the imports differ. Supplied scores are enclosed on another account, so the receipt shows
 // only what the call spends.
 fn ask(half: Operation, b: u32, call: Call<'_>, storage: u64, work: u64) -> Reply<Result<Answer, Fault>> {
@@ -190,7 +209,7 @@ fn ask_strength(
     }
     let result = match half {
         Evaluate => enter!(forward, producer),
-        Check => enter!(check::probe, verifier),
+        Check => enter!(backward, verifier),
     };
     closed(half, a, result)
 }

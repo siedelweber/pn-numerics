@@ -67,6 +67,18 @@ impl Seen {
             "{work}"
         );
         let lent = last.place.field == "Epoch.width";
+        // Factor formation follows the ledger and precedes personal allocation (´conv:pnset:cost´).
+        if matches!(
+            last.place.field,
+            "standing_rules.masses[Opinion]" | "standing_rules.masses[Registration]"
+        ) {
+            assert_eq!(prior.len(), 5);
+            assert_eq!(last.place.projection, Projection::Causes);
+            assert_eq!(last.place.row, None);
+            assert_eq!(last.subject, None);
+            assert_eq!(last.evidence, []);
+            return;
+        }
         match (prior.len(), &last.subject) {
             (5 | 7, None) => {
                 assert_eq!(last.evidence, [], "evidence of nobody at {work}");

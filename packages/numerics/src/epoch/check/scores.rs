@@ -84,26 +84,51 @@ impl<'a> Questions<'a> {
 }
 
 /// The positions in a score are those of the supplied Actors. The questions follow the first acts of the cells across
-/// all authors, also of those who emit nothing (´alg:pnwidth:bases´).
+/// all authors, also of those who emit nothing (´alg:pnwidth:bases´). A cell brings its coefficient times the factor of its
+/// family, rounded once after both were enclosed, and the own base comes first at home (´alg:pnset:bases´).
 pub(in crate::epoch) fn bases(
     a: &mut Account,
     powers: &mut Powers,
     b: u32,
     actors: &[&Key],
     cells: &[&Cell],
+    factors: Option<&super::Factors<'_>>,
 ) -> Answer<Option<Vec<Score>>> {
     let place = epoch("Epoch.trial");
     let lost = |a: &Account| *mistake(a, place).fault;
     let people = sorted(a, actors, |key| (*key, None))?;
     let ordered = sorted(a, cells, |cell| (&cell.acts[0], None))?;
     let mut questions = Questions::default();
-    // Source, recipient and the position of the weight. Without a position it is one, like the self base of everybody.
+    let own = Number::paid(factors.map_or("1", |table| &table.own.0), a)?;
+    let diagonal = enclose(a, powers, b, (&own, &own))?;
+    let rows = factors.map_or(&[][..], |table| table.rows.as_slice());
+    // A factor of zero has no pair. Beside any other pair stands whether the factor is exactly one.
+    let mut scales = keep_list(a, rows.len())?;
+    for (_, factor) in rows {
+        a.visit()?;
+        let digits = if a.equal(factor.text().as_bytes(), b"0")? {
+            None
+        } else {
+            let one = a.equal(factor.text().as_bytes(), b"1")?;
+            Some((enclose(a, powers, b, (factor, factor))?, one))
+        };
+        scales.push(digits);
+    }
+    // A diagonal term precedes every cell. Each other term owns its single rounded product.
     let mut terms = keep_list(a, actors.len() + cells.len())?;
     for person in 0..actors.len() {
         terms.push((person, person, None));
     }
+    let mut contributions = keep_list(a, cells.len())?;
     for (_, cell) in ordered.rows() {
         a.visit()?;
+        let (factor, one) = match factors {
+            None => (&diagonal, true),
+            Some(table) => match &scales[table.position(a, place, cell)?] {
+                None => continue,
+                Some((digits, one)) => (digits, *one),
+            },
+        };
         let index = match weight(a, place, cell)? {
             Weight::Zero => continue,
             Weight::One => None,
@@ -117,13 +142,17 @@ pub(in crate::epoch) fn bases(
         };
         let (from, _) = people.find(a, (&cell.author, None))?.ok_or_else(|| lost(a))?;
         let (to, _) = people.find(a, (&cell.recipient, None))?.ok_or_else(|| lost(a))?;
-        terms.push((from, to, index));
+        // An exact one on either side leaves the other pair as it is.
+        let contribution = match index.map(|i| &questions.answers[i]) {
+            None => factor.duplicate(a)?,
+            Some(coefficient) if one => coefficient.duplicate(a)?,
+            Some(coefficient) => product(a, powers, b, factor, coefficient)?,
+        };
+        terms.push((from, to, Some(contributions.len())));
+        contributions.push(contribution);
     }
-    // This order puts one before the roots in each sum, and those in the order of their first questions.
     a.order(terms.len(), size_of::<(usize, usize, Option<usize>)>())?;
     terms.sort_unstable();
-    let unit = Number::paid("1", a)?;
-    let one = enclose(a, powers, b, (&unit, &unit))?;
     // No more scores than terms.
     let mut scores = keep_list(a, terms.len())?;
     for group in terms.chunk_by(|x, y| (x.0, x.1) == (y.0, y.1)) {
@@ -131,7 +160,7 @@ pub(in crate::epoch) fn bases(
         let mut weights: Vec<&Digits> = keep_list(a, group.len())?;
         for (_, _, index) in group {
             a.visit()?;
-            weights.push(index.map_or(&one, |i| &questions.answers[i]));
+            weights.push(index.map_or(&diagonal, |i| &contributions[i]));
         }
         let weight = sum(a, powers, b, &weights)?;
         scores.push(Score { from, to, weight });

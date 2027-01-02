@@ -269,7 +269,9 @@ impl Check {
         let maps = self.through_settings(causes, recorded)?;
         let recovered = self.books(causes, &maps)?;
         let start = self.findings.len();
-        let (points, width) = self.allocation(causes, &recovered)?;
+        self.begin(Part::Allocation, recovered.ledger.authors.len() + 1)?;
+        let profile = factors(&mut self.account, causes, &maps)?;
+        let (points, width) = self.allocate(causes, &recovered, &profile)?;
         let (selected, q) = self.attempts(causes, recorded, width.as_ref())?;
         let positive = selected.number.0 != "0";
         // The certificate and the recovery take the same published end (´rule:pnwidth:published´).
@@ -294,7 +296,7 @@ impl Check {
             &causes.frame.current,
             hulls,
         )?;
-        let strength = &selected.number;
+        let strength = (&selected.number, &profile);
         let standing = match &recorded.image {
             Image::Unique => self.equilibrium(causes, &recovered, &points)?,
             Image::Trial(rows) => self.read_standings(causes, &recovered, start, rows, strength, Some(&certificate.number))?,
@@ -1406,6 +1408,103 @@ fn declaration(
     }
 }
 
+fn mass_place(account: &mut Account, family: &Key) -> Checked<Place> {
+    let row = acts::listed(account, family, field("standing_rules.families"))?;
+    Ok(field(row.mass))
+}
+
+type Shares<'a> = &'a [(usize, &'a Mass)];
+
+// Both indices use key order, so an absent family leaves the next group untouched (´alg:pnset:factors´).
+fn family_rows<'a>(account: &mut Account, family: &Key, rows: Shares<'a>) -> Checked<(Shares<'a>, Shares<'a>)> {
+    let mut count = 0;
+    for (_, mass) in rows {
+        account.visit()?;
+        if !account.same(family, &mass.family)? {
+            break;
+        }
+        count += 1;
+    }
+    Ok(rows.split_at(count))
+}
+
+pub(in crate::epoch) struct Factors<'a> {
+    maps: &'a Maps<'a>,
+    pub own: &'a Fraction,
+    pub rows: Vec<(&'a Key, Number)>,
+}
+
+impl Factors<'_> {
+    // Each cell was built from the acts, so its first act and the family of that act are found again (´alg:pnset:cells´).
+    // A lost row stops at the field that the question serves (´tab:pnfirst:stops´).
+    fn position(&self, a: &mut Account, place: Place, cell: &super::values::Cell) -> Result<usize, Fault> {
+        let lost = |a: &Account| *mistake(a, place).fault;
+        let key = cell.acts.first().ok_or_else(|| lost(a))?;
+        let (_, _, act) = self.maps.lookup(a, key).map_err(|stop| *stop.fault)?.ok_or_else(|| lost(a))?;
+        // At most nineteen families. A scan here needs no second copy of the table.
+        for (index, (family, _)) in self.rows.iter().enumerate() {
+            a.visit()?;
+            if a.same(*family, &act.family)? {
+                return Ok(index);
+            }
+        }
+        Err(lost(a))
+    }
+}
+
+// The shares of a family total one, so a weight common to all of them is the factor itself (´alg:pnset:factors´).
+fn factors<'a>(account: &mut Account, causes: &'a Causes, maps: &'a Maps<'a>) -> Checked<Factors<'a>> {
+    // Without participants no cell asks for a factor.
+    let families: &[(usize, &Key)] = if maps.gross.rows().is_empty() {
+        &[]
+    } else {
+        maps.families.rows()
+    };
+    let mut result = books::keep_list(account, families.len())?;
+    let mut rows = maps.masses.rows();
+    for (_, family) in families {
+        account.visit()?;
+        let place = mass_place(account, family)?;
+        let (group, rest) = family_rows(account, family, rows)?;
+        rows = rest;
+        let mut pairs = books::keep_list(account, group.len())?;
+        let mut common = true;
+        for &(index, mass) in group {
+            account.visit()?;
+            let (_, weight) = maps
+                .weights
+                .find(account, (&mass.domain, None))?
+                .ok_or_else(|| mistake(account, place))?;
+            if let Some(&(_, _, first)) = pairs.first() {
+                common &= account.same(first, &weight.value.number)?;
+            }
+            pairs.push((index, mass, &weight.value.number));
+        }
+        let factor = if common {
+            let (_, _, weight) = pairs.first().ok_or_else(|| mistake(account, place))?;
+            verifier::read(place, weight, account)?
+        } else {
+            let mut total = literal(account, place, "0")?;
+            for (index, mass, weight) in pairs {
+                account.visit()?;
+                let row = at(field("standing_rules.masses"), index);
+                let x = number(account, row, &mass.value)?;
+                let y = verifier::read(row, weight, account)?;
+                let fault = |a: &mut Account, f, step| books::stopped(a, f, step, None, Some(&mass.domain));
+                let term = verifier::product(row, &y, &x, account).map_err(|f| fault(account, f, "multiply"))?;
+                total = verifier::sum(row, &total, &term, account).map_err(|f| fault(account, f, "add"))?;
+            }
+            total
+        };
+        result.push((*family, factor));
+    }
+    Ok(Factors {
+        maps,
+        own: &causes.standing_rules.self_base.number,
+        rows: result,
+    })
+}
+
 fn settings(
     account: &mut Account,
     causes: &Causes,
@@ -1802,7 +1901,7 @@ impl Check {
         books: &books::Books,
         start: usize,
         rows: &[impl trial::Row],
-        strength: &Fraction,
+        strength: (&Fraction, &Factors<'_>),
         q: Option<&Fraction>,
     ) -> Checked<Vec<Standing>> {
         let findings = std::mem::take(&mut self.findings);
@@ -1819,7 +1918,7 @@ impl Check {
         ledger: &Ledger,
         findings: &[Finding],
         rows: &[impl trial::Row],
-        strength: &Fraction,
+        strength: (&Fraction, &Factors<'_>),
         q: Option<&Fraction>,
     ) -> Checked<image::Proved> {
         use books::keep_list;
@@ -1891,7 +1990,8 @@ impl Check {
             masses: &masses,
             u: &causes.present.numeraire.number,
             wall: &causes.present.wall.number,
-            strength,
+            strength: strength.0,
+            factors: Some(strength.1),
         };
         self.prove(
             &causes.frame.current,

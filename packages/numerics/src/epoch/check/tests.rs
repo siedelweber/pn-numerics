@@ -896,7 +896,7 @@ fn one_hop_columns() {
             });
         }
         // The fence judges by the returned number, and the finding shows a copy of it.
-        let (_, returned) = check.width(&units, columns, 1).ok().unwrap();
+        let (_, returned) = check.width(&units, columns, 1, None).ok().unwrap();
         assert_eq!(returned.as_ref().map(super::Number::text), (width != "0").then_some(width));
         let close = check.findings.last().unwrap();
         assert!(close.subject.is_none());
@@ -1330,7 +1330,7 @@ fn hop_payments() {
     let stopped = |work| {
         let (mut check, units, columns) = hop();
         check.account = Account::new(Operation::Check, Limits { work, ..AMPLE });
-        let Err(stop) = check.width(&units, columns, 1) else {
+        let Err(stop) = check.width(&units, columns, 1, None) else {
             panic!("work covered the first personal finding");
         };
         let (place, spent) = (stop.fault.place, stop.fault.spent.work);
@@ -1357,14 +1357,14 @@ fn hop_payments() {
 
     let (_, _, columns) = hop();
     let mut emission = Account::new(Operation::Check, AMPLE);
-    assert_eq!(gather(&mut emission, &columns).ok().unwrap(), [(0, 1)]);
+    assert_eq!(gather(&mut emission, &columns, None).ok().unwrap(), [(0, 1)]);
     for _ in &columns {
         emission.row::<Ends<'_>>().unwrap();
     }
     super::literal(&mut emission, width, "0").unwrap();
     emission.visit().unwrap();
     let mut rate = Account::new(Operation::Check, AMPLE);
-    gather(&mut rate, &columns).ok().unwrap();
+    gather(&mut rate, &columns, None).ok().unwrap();
     seeds(&mut rate, &columns).ok().unwrap();
     for _ in &columns {
         rate.row::<Ends<'_>>().unwrap();
@@ -2542,4 +2542,65 @@ fn check_margin() {
         panic!("no rational choice");
     };
     assert_eq!(ideal, fraction("1/10"));
+}
+
+/// Claim: A score encloses factor and coefficient before their product and adds the own base once (´verif:pnset:digits´).
+/// Evidence: Enclosing a ninth directly misses both ends where the cell goes to B. At home the sum hides that and shows
+/// instead whether the own base counts once. Registration has the factor zero, and read as one it would add to A at home.
+/// ´claim:pnset:check-digits´
+/// ´test:unit:check-digits´
+#[test]
+fn check_digits() {
+    use super::{digits::Powers, scores::bases};
+    use crate::epoch::fixtures::fraction;
+    let mut causes = taking_back(false);
+    let rules = &mut causes.standing_rules;
+    rules.self_base.number = fraction("1/2");
+    let mut weight = rules.weights[0].clone();
+    weight.name.bytes = b"Y".to_vec();
+    rules.weights.push(weight);
+    rules.weights[0].value.number = fraction("0");
+    let mut other = rules.masses[1].clone();
+    other.domain.bytes = b"Y".to_vec();
+    other.value.number = fraction("1/3");
+    rules.masses.push(other);
+    rules.masses[1].value.number = fraction("2/3");
+    let mut third = causes.entering.current[2].mandatory[0].clone();
+    third.value.number = fraction("1/3");
+
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    let Ok(maps) = super::Maps::index(&mut check.account, &causes) else {
+        panic!("no maps");
+    };
+    let Ok(table) = super::factors(&mut check.account, &causes, &maps) else {
+        panic!("no factors");
+    };
+    let (a, b) = (key(Key::ACTOR, "A"), key(Key::ACTOR, "B"));
+    let registration = Cell {
+        author: a.clone(),
+        acts: vec![key(Key::ACT, "a")],
+        recipient: a.clone(),
+        coordinates: vec![],
+    };
+    let mut opinion = Cell {
+        acts: vec![key(Key::ACT, "c")],
+        coordinates: vec![third],
+        ..registration.clone()
+    };
+    for (recipient, expected) in [
+        (&b, vec![(0, 0, "1/2", "1/2"), (0, 1, "3/32", "1/8"), (1, 1, "1/2", "1/2")]),
+        (&a, vec![(0, 0, "9/16", "5/8"), (1, 1, "1/2", "1/2")]),
+    ] {
+        opinion.recipient = recipient.clone();
+        let cells = [&registration, &opinion];
+        let scores = bases(&mut check.account, &mut Powers::new(16), 4, &[&a, &b], &cells, Some(&table));
+        let scores = scores.unwrap().unwrap().into_iter();
+        let pairs: Vec<_> = scores.map(|s| (s.from, s.to, s.weight.into_pair())).collect();
+        let found: Vec<_> = pairs
+            .iter()
+            .map(|(from, to, pair)| (*from, *to, pair.lower.0.as_str(), pair.upper.0.as_str()))
+            .collect();
+        assert_eq!(found, expected);
+    }
 }

@@ -93,6 +93,17 @@ fn plus(account: &mut Account, place: Place, x: &Value, y: &Value, column: &'sta
 }
 
 fn calculation(account: &mut Account, fault: Fault, operation: &'static str, name: &'static str, actor: Option<&Key>) -> Refusal {
+    stopped(account, fault, operation, Some(name), actor)
+}
+
+// The sum of the shares and a factor fill no field of the answer, so for them there is no column (´conv:pnset:cost´).
+pub(super) fn stopped(
+    account: &mut Account,
+    fault: Fault,
+    operation: &'static str,
+    column: Option<&'static str>,
+    key: Option<&Key>,
+) -> Refusal {
     let mut error = Refusal::from(fault);
     if matches!(
         error.fault.reason,
@@ -101,8 +112,8 @@ fn calculation(account: &mut Account, fault: Fault, operation: &'static str, nam
         if let Err(stop) = account.row::<Witness>() {
             return stop.into();
         }
-        let actor = actor.filter(|_| error.fault.reason == Reason::SIZE);
-        let term = match actor.map(|key| account.keep(key)).transpose() {
+        let key = key.filter(|_| error.fault.reason == Reason::SIZE);
+        let term = match key.map(|key| account.keep(key)).transpose() {
             Ok(key) => key,
             Err(stop) => return stop.into(),
         };
@@ -110,7 +121,7 @@ fn calculation(account: &mut Account, fault: Fault, operation: &'static str, nam
             within: None,
             shown: Shown::Calculation {
                 step: operation,
-                column: (error.fault.reason == Reason::SIZE).then_some(name),
+                column: column.filter(|_| error.fault.reason == Reason::SIZE),
                 term,
             },
         }));
@@ -470,11 +481,16 @@ pub(super) fn seeds<'a>(a: &mut Account, columns: &'a [Column]) -> Checked<Vec<E
 
 /// Gather one depth at a time, keeping each diagonal and comparing arrivals against earlier arrivals at this depth
 /// (´verif:pnwidth:reach-meet´). Only the last scan includes the retained part (´arg:pnwidth:reach´).
-pub(super) fn reach(a: &mut Account, hops: usize, columns: &[Column]) -> Checked<Vec<Hull>> {
+pub(super) fn reach(
+    a: &mut Account,
+    hops: usize,
+    columns: &[Column],
+    factors: Option<&super::Factors<'_>>,
+) -> Checked<Vec<Hull>> {
     if columns.is_empty() {
         return Ok(Vec::new());
     }
-    let edges = gather(a, columns)?;
+    let edges = gather(a, columns, factors)?;
     let mut old = seeds(a, columns)?;
     let mut next = keep_list(a, columns.len())?;
     for _ in 0..hops {
@@ -524,9 +540,14 @@ pub(super) fn supplied(source: &Source, cells: &[Cell]) -> Column {
 }
 
 // Return recipient and origin of each cell that goes outward, sorted by recipient, also from people who emit nothing.
-// Only a positive cell does (´alg:pnfirst:cells´). A repeated pair leaves extrema unchanged, while combining them here
-// would require a second grouping. Stops in this shared pass have no personal subject (´dec:pnfirst:hop´).
-pub(super) fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(usize, usize)>> {
+// Only a positive cell does (´alg:pnfirst:cells´), and only if its family has a positive factor (´alg:pnset:cells´). A
+// repeated pair leaves extrema unchanged, while combining them here would require a second grouping. Stops in this shared
+// pass have no personal subject (´dec:pnfirst:hop´).
+pub(super) fn gather(
+    account: &mut Account,
+    columns: &[Column],
+    factors: Option<&super::Factors<'_>>,
+) -> Checked<Vec<(usize, usize)>> {
     let actors = sorted(account, columns, |column| (&column.source.actor, None))?;
     // Runs partition the acts of both lists, so the sum fits the room that their members had together.
     let mut count = 0;
@@ -539,6 +560,12 @@ pub(super) fn gather(account: &mut Account, columns: &[Column]) -> Checked<Vec<(
         account.visit()?;
         for cell in &column.cells {
             account.visit()?;
+            if let Some(table) = factors {
+                let index = table.position(account, epoch("Epoch.width"), cell)?;
+                if account.equal(table.rows[index].1.text().as_bytes(), b"0")? {
+                    continue;
+                }
+            }
             if !account.same(&cell.recipient, &column.source.actor)? {
                 let (target, _) = actors
                     .find(account, (&cell.recipient, None))?
@@ -715,11 +742,23 @@ impl Check {
         Ok(())
     }
 
-    // Each member of a cell names its own list and row. The groups of charges instead index the ledger
-    // (´alg:pnsecond:cells´).
+    // For controls that start from the books. It takes the steps of the call in the same order.
+    #[cfg(test)]
     pub(super) fn allocation(&mut self, causes: &Causes, books: &Books) -> Checked<(Vec<Value>, Option<Number>)> {
-        let authors = &books.ledger.authors;
-        self.begin(Part::Allocation, authors.len() + 1)?;
+        let maps = Maps::index(&mut self.account, causes)?;
+        self.begin(Part::Allocation, books.ledger.authors.len() + 1)?;
+        let table = super::factors(&mut self.account, causes, &maps)?;
+        self.allocate(causes, books, &table)
+    }
+
+    // Each member of a cell names its own list and row. The groups of charges instead index the ledger
+    // (´alg:pnsecond:cells´). The caller has begun the part and formed the factors.
+    pub(super) fn allocate(
+        &mut self,
+        causes: &Causes,
+        books: &Books,
+        table: &super::Factors<'_>,
+    ) -> Checked<(Vec<Value>, Option<Number>)> {
         let units = Units {
             amount: Quantity::Amount(self.account.keep(&causes.frame.unit)?),
             boundary: &causes.frame.current,
@@ -760,7 +799,7 @@ impl Check {
             account.order(column.cells.len(), longest)?;
             column.cells.sort_unstable_by(|a, b| a.acts[0].cmp(&b.acts[0]));
         }
-        self.width(&units, columns, causes.standing_rules.depth_masses.len())
+        self.width(&units, columns, causes.standing_rules.depth_masses.len(), Some(table))
     }
 
     // Each comparison waits in its column until the hull is known (´alg:pnfirst:width´). Until the emission stands it
@@ -821,13 +860,14 @@ impl Check {
         units: &Units<'_>,
         columns: Vec<Column>,
         depth: usize,
+        factors: Option<&super::Factors<'_>>,
     ) -> Checked<(Vec<Value>, Option<Number>)> {
         let account = &mut self.account;
         if columns.is_empty() {
             self.vacuous(epoch("Epoch.width"), Reason::NO_AUTHORS)?;
             return Ok((Vec::new(), None));
         }
-        let hulls = reach(account, depth, &columns)?;
+        let hulls = reach(account, depth, &columns, factors)?;
         let mut points = keep_list(account, columns.len())?;
         let start = self.findings.len();
         for hull in &hulls {

@@ -25,6 +25,8 @@ pub(in crate::epoch) struct Claim<'a> {
 /// What one pass takes from the frozen epoch, people in Actor order, and the depth masses hop by hop. The fence has
 /// reserved the scratch for its questions (´alg:pnwidth:reserve´).
 pub(in crate::epoch) struct Map<'a> {
+    /// The call always brings them. Without them the own base and every factor are one.
+    pub factors: Option<&'a super::Factors<'a>>,
     pub actors: &'a [&'a Key],
     pub cells: &'a [&'a Cell],
     pub masses: &'a [Mass<'a>],
@@ -70,7 +72,7 @@ pub(in crate::epoch) fn raw(
     // How many pairs of people score is not known yet. Everybody does at home, so this stays within n+E+D
     // (´conv:pnwidth:digits´).
     let mut powers = Powers::new(2 * map.actors.len() + 1);
-    let Some(bases) = bases(a, &mut powers, b, map.actors, map.cells)? else {
+    let Some(bases) = bases(a, &mut powers, b, map.actors, map.cells, map.factors)? else {
         return Ok(None);
     };
     let mut rolling = start(a, &mut powers, b, map.u, map.masses)?;
@@ -248,6 +250,7 @@ mod tests {
         };
         let [one, most, least] = ["1", "3/5", "2/5"].map(fraction);
         let map = Map {
+            factors: None,
             actors: &[&a, &b],
             cells: &[&cell(&a, &a, "a"), &cell(&b, &b, "b"), &cell(&a, &b, "c")],
             masses: &[
@@ -315,6 +318,7 @@ mod tests {
         };
         let [one, two] = ["1", "2"].map(fraction);
         let map = Map {
+            factors: None,
             actors: &[&a, &b],
             cells: &[&cell(&a, &a, "a"), &cell(&b, &b, "b"), &cell(&b, &a, "d")],
             masses: &[

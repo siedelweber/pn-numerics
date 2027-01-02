@@ -136,7 +136,7 @@ impl<'a> Maps<'a> {
     }
 
     // No identity stands in both lists by now. Like the catalogue, the answer says which list holds the act.
-    fn lookup(&self, account: &mut Account, key: &Key) -> Checked<Option<(bool, usize, &'a Act)>> {
+    pub(super) fn lookup(&self, account: &mut Account, key: &Key) -> Checked<Option<(bool, usize, &'a Act)>> {
         for (prior, list) in [(true, &self.prior), (false, &self.acts)] {
             if let Some((index, act)) = list.find(account, (key, None))? {
                 return Ok(Some((prior, index, act)));

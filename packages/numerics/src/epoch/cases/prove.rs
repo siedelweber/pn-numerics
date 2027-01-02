@@ -258,7 +258,7 @@ macro_rules! with_map {
             $($fields)*
         }
     };
-    (@init probe, $n:expr, $($fields:tt)*) => { probe::Map { $($fields)* } };
+    (@init probe, $n:expr, $($fields:tt)*) => { probe::Map { factors: None, $($fields)* } };
     (forward) => { super::super::arithmetic::producer::Number::ONE };
     (probe) => { fraction("1") };
     ($side:ident, $name:expr, |$map:ident, $hulls:ident, $q:ident| $call:expr) => {{

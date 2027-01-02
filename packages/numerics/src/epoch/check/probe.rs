@@ -226,7 +226,7 @@ pub(in crate::epoch) fn reach(account: &mut Account, hops: usize, people: &[(&So
         .iter()
         .map(|(source, cells)| super::books::supplied(source, cells))
         .collect();
-    super::books::reach(account, hops, &columns).map_err(|error| *error.fault)
+    super::books::reach(account, hops, &columns, None).map_err(|error| *error.fault)
 }
 
 /// Association and Declarations of the call, with the settings of four hops and any number of strengths
