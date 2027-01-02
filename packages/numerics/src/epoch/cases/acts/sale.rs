@@ -226,12 +226,12 @@ fn sale_profile() {
     let setting=|c:&Causes,field,i,x|stop(c,&record(c),field,Some(i),"setting",(None,One(Operand::Number(fraction(x)))));
     for id in ["Sale","Start"]{
         runs.row("NoneOfTwo",||{let mut c=epoch(id);omit(&mut c,17);gap(&c,"standing_rules.families[Accept]");});
-        runs.row("NoMass",||{let mut c=epoch(id);c.standing_rules.masses.truncate(17);stop(&c,&record(&c),"standing_rules.masses[Accept]",None,"setting",(None,Row));});
+        runs.row("NoMass",||{let mut c=epoch(id);c.standing_rules.masses.truncate(17);stop(&c,&record(&c),"standing_rules.masses[Accept]",None,"range",defects::mass_sum("0",&c.frame.current));});
     }
-    runs.row("NoMass",||{let mut c=epoch("Empty");c.standing_rules.masses.pop();stop(&c,&record(&c),"standing_rules.masses[Ratify]",None,"setting",(None,Row));});
+    runs.row("NoMass",||{let mut c=epoch("Empty");c.standing_rules.masses.pop();stop(&c,&record(&c),"standing_rules.masses[Ratify]",None,"range",defects::mass_sum("0",&c.frame.current));});
     runs.row("RatifyMissing",||{let mut c=epoch("Empty");omit(&mut c,18);gap(&c,"standing_rules.families[Ratify]");});
 
-    runs.row("HalfMass",||for i in [17,18]{let mut c=epoch("Empty");c.standing_rules.masses[i].value=ratio("1/2",&date("t"));setting(&c,"standing_rules.masses",u32::try_from(i).unwrap(),"1/2");});
+    runs.row("HalfMass",||for i in [17,18]{let mut c=epoch("Empty");c.standing_rules.masses[i].value=ratio("1/2",&date("t"));stop(&c,&record(&c),if i==17{"standing_rules.masses[Accept]"}else{"standing_rules.masses[Ratify]"},None,"range",defects::mass_sum("1/2",&c.frame.current));});
     runs.row("NarrowClip",||for i in 21..=24{
         let mut c=epoch("Empty");c.standing_rules.coordinates[i].lower=ratio("0",&date("t"));setting(&c,"standing_rules.coordinates.lower",u32::try_from(i).unwrap(),"0");
         let mut c=epoch("Empty");c.standing_rules.coordinates[i].upper=ratio("1/2",&date("t"));setting(&c,"standing_rules.coordinates.upper",u32::try_from(i).unwrap(),"1/2");

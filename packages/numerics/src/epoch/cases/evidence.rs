@@ -109,11 +109,7 @@ fn cases_record() {
     for &(id, change, want) in SUITE {
         let (mut c, mut r) = sound::variant(if id == "R19" { "V3" } else { "B" });
         change(&mut c, &mut r);
-        let producer = if id == "R20b" {
-            expect("standing_rules.margin", None, Why::Setting)
-        } else {
-            delivered()
-        };
+        let producer = delivered();
         pair(&mut runs, id, &c, &r, producer, want);
     }
     runs.finish();

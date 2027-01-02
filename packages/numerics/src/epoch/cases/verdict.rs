@@ -35,6 +35,8 @@ pub(super) enum Why {
     Missing,
     Extra,
     Positive,
+    Range,
+    Nonnegative,
     Price,
     BelowFloor,
     Floor,
@@ -90,6 +92,8 @@ pub(super) const fn expect(field: &'static str, row: Option<u32>, why: Why) -> E
         Why::Missing => (Class::Malformed, Part::Association, "missing"), // (´tab:pnfirst:priority´)
         Why::Extra => (Class::Malformed, Part::Association, "extra"), // (´tab:pnfirst:priority´)
         Why::Member => (Class::Malformed, Part::Declarations, "grid"), // (´alg:pnwidth:declarations´)
+        Why::Range => (Class::Malformed, Part::Declarations, "range"), // (´tab:pnset:tests´)
+        Why::Nonnegative => (Class::Malformed, Part::Declarations, "nonnegative"), // (´tab:pnset:tests´)
         Why::Positive => (Class::Malformed, Part::Declarations, "positive"), // (´alg:pnfirst:subject´)
         Why::Price => (Class::Malformed, Part::Declarations, "price"), // (´alg:pnfirst:subject´)
         Why::BelowFloor => (Class::Malformed, Part::Declarations, "below floor"), // (´alg:pnfirst:subject´)
@@ -640,6 +644,7 @@ fn branch(c: &Causes) -> Vec<Comparison> {
         "60/703" => ("3/37", "63/703", None),
         "41/500" => ("779/10000", "861/10000", None),
         n if n == sound::wide_wall() => (low.as_str(), high.as_str(), None),
+        "3/37" if c.controller.deadband.number == fraction("1/10") => ("27/370", "33/370", None),
         _ => ("57/740", "63/740", None),
     };
     let now = |n| ratio(n, &c.frame.current);
@@ -702,6 +707,29 @@ pub(super) fn rejected_test(c: &Causes, e: Expect) -> Option<Comparison> {
         &c.controller.next_representation
     };
     let (left, relation, right) = match (e.field, e.reason, declared.delivery.grid()) {
+        ("standing_rules.margin", "range", _) => (
+            exact(c.standing_rules.margin.clone()),
+            Relation::Greater,
+            exact(ratio("1", t)),
+        ),
+        (f, "range", _) if f.starts_with("standing_rules.masses[") => {
+            let sum = match c.standing_rules.masses.len() {
+                1 => "0",
+                2 => "1/2",
+                3 => "2",
+                _ => panic!("unknown fixture"),
+            };
+            (
+                exact(ratio(sum, t)),
+                if sum == "2" { LessEqual } else { Relation::GreaterEqual },
+                exact(ratio("1", t)),
+            )
+        }
+        ("standing_rules.self_base", "positive", _) => (exact(ratio("0", t)), Relation::Greater, exact(ratio("0", t))),
+        ("controller.absolute_cap" | "controller.relative_cap", "positive", _) => {
+            (exact(ratio("-1", t)), Relation::Greater, exact(ratio("0", t)))
+        }
+        (_, "nonnegative", _) => (exact(ratio("-1", t)), Relation::GreaterEqual, exact(ratio("0", t))),
         (_, "positive", Some(grid)) if e.field.ends_with(".quantum") => (
             exact(grid.quantum.clone()),
             Relation::Greater,

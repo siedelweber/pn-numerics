@@ -479,11 +479,12 @@ rows! {
         floor: Value,
         /// The strength for which the next wall is calculated, whatever strength is selected. 1 in this release.
         full_strength: Value,
-        /// How far the wall asked for may lie from the present one, relative to it, without a change. 1/20 in this release.
+        /// How far the wall asked for may lie from the present one, relative to it, without a change. From 0 to below 1.
         deadband: Value,
-        /// How far the wall may move in one epoch, 1/100 in this release.
+        /// How far the wall may move in one epoch, as a ratio like the wall itself and not as a price. Above 0. The smaller of
+        /// the two caps decides.
         absolute_cap: Value,
-        /// How far the wall may move in one epoch, relative to the present one. 1/10 in this release.
+        /// How far the wall may move in one epoch, relative to the present one. Above 0 and below 1.
         relative_cap: Value,
         /// `deadband`, `absolute-cap`, `relative-cap` and `policy` with `LessEqual`, and `floor` with `GreaterEqual`.
         rules: Vec<Rule>,
@@ -514,16 +515,17 @@ rows! {
         /// The number under this name.
         value: Value,
     }
-    /// The share of one family that belongs to one domain.
+    /// The share of one family that belongs to one domain. Each pair of family and domain has one row at most.
     pub Mass {
         /// The family, as a `DECLARATION` key.
         family: Key,
         /// The domain, as a `DOMAIN` key.
         domain: Key,
-        /// The share. This release gives each family one domain with the share 1.
+        /// The share, 0 or more. All shares of the family together are exactly 1.
         value: Value,
     }
-    /// The declared settings by which acts turn into standing. For most of them this release supports one value.
+    /// The declared settings by which acts turn into standing. The weights, the shares, `self_base`, `margin` and the strengths
+    /// between 1 and 0 are those of your network, within the bounds named here. For the others this release supports one value.
     pub StandingRules {
         /// Your own name for these settings, as a `DECLARATION` key. The receipt repeats it.
         identity: Key,
@@ -531,11 +533,13 @@ rows! {
         families: Vec<Key>,
         /// One row for each coordinate of each family listed.
         coordinates: Vec<Coordinate>,
-        /// One row for each domain that `masses` names, with the weight 1.
+        /// One row for each domain, with its weight, 0 or more. Every domain that `masses` names needs a row, even for a share of
+        /// 0. A domain that no share names may have one.
         weights: Vec<Named>,
-        /// One row for each family listed.
+        /// How each family listed spreads over domains, one row for each share. The shares of a family total exactly 1, even if
+        /// nobody writes such an act. Whether a domain belongs to a family is not tested, so that is for you to know.
         masses: Vec<Mass>,
-        /// What everybody counts for themselves before any act, 1 in this release.
+        /// What everybody counts for themselves before any act, above 0.
         self_base: Value,
         /// How a sum of coordinates becomes an influence, the `DECLARATION` key `ClampedModel`.
         activation: Key,
@@ -553,9 +557,13 @@ rows! {
         depth_masses: Vec<Value>,
         /// How much is passed on at each step, 1, 1/2, 1/4 and 1/8 in this release.
         hop_shape: Vec<Value>,
-        /// The strengths to try one after the other, from 1 strictly down to 0. The first that can be proved is selected.
+        /// The strengths to try one after the other, from 1 strictly down to 0. The first that can be proved is selected. In
+        /// lowest terms the ones in between have a numerator up to 4096, or up to 23 over a power of two, and a denominator up to
+        /// 64 bits.
         rungs: Vec<Value>,
-        /// A factor on the bound for a strength, 5/4 in this release. With it the bound must not exceed one.
+        /// A factor on the bound for a strength. With it the bound must not exceed one. This release takes every margin from 5/4
+        /// on. Between 1 and 5/4 the network allows it, but this release has no proof for it. At 1 or below it contradicts the
+        /// rules.
         margin: Value,
         /// `fence` with `LessEqual`, and `safety` and `door` with `GreaterEqual`.
         thresholds: Vec<Rule>,
@@ -1064,10 +1072,11 @@ pub enum Shown {
     Calculation {
         /// `add`, `subtract`, `multiply` or `divide`.
         step: &'static str,
-        /// The field that the result was for, mostly one of `Columns`.
+        /// The field that the result was for, mostly one of `Columns`. There is none where the shares of a family are added or
+        /// multiplied by their weights.
         column: Option<&'static str>,
-        // (´tab:pnfirst:stops´)
-        /// The person at whose row a sum over everybody stopped.
+        // (´tab:pnfirst:stops´), (´conv:pnset:cost´)
+        /// Whose term it was where a sum stopped: the person in a sum over everybody, and the domain among weights and shares.
         term: Option<Key>,
     },
 }
@@ -1357,8 +1366,9 @@ pub enum Projection {
 
 // (´conv:pnwidth:attempt´)
 /// Where something was refused or tested. Follow the names of the fields from `Causes` or `Record`.
-/// A bracket holds the key of an entry that is missing, as in `controller.rules[deadband]`,
-/// `standing_rules.coordinates[Opinion,reaction]` or, without a domain, `standing_rules.masses[Opinion]`.
+/// A bracket holds the key of an entry that is missing, as in `controller.rules[deadband]` or
+/// `standing_rules.coordinates[Opinion,reaction]`. In `standing_rules.masses[Opinion]` it names the family whose shares are
+/// meant together, mostly because they do not total 1.
 /// What the copy in a record lacks stands at its position in your own list. A missing weight stands at the row of `masses` that
 /// needs it, and a missing attempt at the position where it should stand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

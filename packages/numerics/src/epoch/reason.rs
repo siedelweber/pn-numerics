@@ -122,12 +122,13 @@ reasons! {
     POSITIVE: "positive" =>
         "This number must be greater than zero, so check where it comes from.",
     NONNEGATIVE: "nonnegative" =>
-        "This amount must not be less than zero, so check where it comes from.",
+        "This number must not be less than zero, so check where it comes from.",
     ORDER: "order" =>
         "The two numbers shown must change places or be corrected, because a `gross` covers its `debit`, strengths fall \
          and stay above zero, and a lower end is at most the upper one.",
     RANGE: "range" =>
-        "Every coordinate must lie between -1 and 1, so correct the one that the witness names.",
+        "This number lies outside its bounds, as the comparison beside it shows, so correct it. A coordinate lies between -1 and \
+         1, `relative_cap` and `deadband` below 1 and `margin` above 1, and the shares of a family total exactly 1.",
     FLOOR: "floor" =>
         "This release has 3/37 as the floor of the wall, so declare that.",
     BELOW_FLOOR: "below floor" =>

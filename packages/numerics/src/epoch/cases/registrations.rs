@@ -474,7 +474,7 @@ pub(super) const ROWS: &[Row] = &[
     // R · anchor B.profile = PA
     Row::new("D47", "C4", "C4", "frame.anchors", &[Some(1)], "b", "anchor"),
     // R · masses - Registration
-    Row::new("D48", "U4", "U4", "standing_rules.masses[Registration]", &[None], "–", "setting"),
+    Row::new("D48", "C4", "C4", "standing_rules.masses[Registration]", &[None], "0 ≥ 1", "range"),
     // R · b.completion = Incomplete[(1,Binary)]
     Row::new("U11", "M2", "M2", "entering.current.completion", &[Some(1)], "(1,Binary)", "kind"),
     // R · b.completion = Incomplete[(9,Binary)]
@@ -562,6 +562,19 @@ fn problem(row: &Row, id: &str, part: Part, place: Place, word: &str, witness: O
     assert_eq!(word, expected, "{id} reason");
     row.accepts(place);
     assert_eq!(part, row.part());
+    if id == "D48" {
+        assert_eq!(
+            witness.unwrap().shown,
+            Shown::Compared(vec![assessment::test(
+                None,
+                ratio("0", &inputs::t()),
+                Relation::GreaterEqual,
+                ratio("1", &inputs::t()),
+                false
+            )])
+        );
+        return;
+    }
     if row.operand == "–" {
         assert!(witness.is_none(), "{id} {witness:?}");
         return;
@@ -673,7 +686,10 @@ fn deciding(row: &Row, c: &Causes, last: &Finding) {
         // Check lists the failed comparison as evidence. Only a range has a witness beside it, which names the
         // coordinate (´conv:pnfirst:witness´).
         let (failed, others) = last.evidence.split_last().expect("failed comparison");
-        assert_eq!(detail.map(|w| &w.shown), (row.word == "range").then_some(&Shown::Row));
+        assert_eq!(
+            detail.map(|w| &w.shown),
+            (row.word == "range" && row.id != "D48").then_some(&Shown::Row)
+        );
         let comparison = Witness {
             within: detail.and_then(|w| w.within.clone()),
             shown: Shown::Compared(vec![failed.clone()]),

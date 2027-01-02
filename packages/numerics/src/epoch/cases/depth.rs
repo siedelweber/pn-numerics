@@ -280,7 +280,7 @@ fn four_settings() {
     let mut later = q("1/8");
     later.vintage = s();
     #[rustfmt::skip]
-    let table: [Row; 28] = [
+    let table: [Row; 26] = [
         ("EachNumberFixed", |c| c.standing_rules.depth.number = fraction("2"), DEPTH, None, "setting", number("2")),
         ("EachNumberFixed", |c| c.standing_rules.depth_masses[0] = q("2"), MASSES, Some(0), "setting", number("2")),
         ("EachNumberFixed", |c| c.standing_rules.depth_masses[1] = q("2"), MASSES, Some(1), "setting", number("2")),
@@ -294,9 +294,6 @@ fn four_settings() {
         ("EachNumberFixed", |c| c.standing_rules.rungs[1] = q("2"), RUNGS, Some(1), "setting", number("2")),
         ("EachNumberFixed", |c| c.controller.full_strength.number = fraction("2"),
             "controller.full_strength", None, "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing_rules.self_base.number = fraction("2"), "standing_rules.self_base", None, "setting", number("2")),
-        ("EachNumberFixed", |c| c.standing_rules.weights[0].value.number = fraction("2"),
-            "standing_rules.weights", Some(0), "setting", number("2")),
         ("SameNumbersExchanged", |c| c.standing_rules.depth_masses.swap(0, 1), MASSES, Some(0), "setting", number("1/4")),
         ("SameNumbersExchanged", |c| c.standing_rules.hop_shape.swap(2, 3), SHAPE, Some(2), "setting", number("1/8")),
         ("LadderFirst", |c| { cut(c); c.standing_rules.rungs.insert(1, q("2/3")); }, MASSES, None, "setting", len(3)),

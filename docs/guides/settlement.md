@@ -120,7 +120,7 @@
 |Give the new event twice|`duplicate` at `.accept` of either, before the repeated Ratify|
 |Put an event with r, an absent Accept and the boundary t into the persistent list|`duplicate` at `entering.new_settlements.ratify`|
 |Declare every family but Accept and Ratify, here or in (`ex:pnacts:two`), where nobody sells anything|`missing` at `standing_rules.families[Accept]`|
-|Omit only the masses of these two, here or there|`setting` at `standing_rules.masses[Accept]`|
+|Omit only the masses of these two, here or there|`range` at `standing_rules.masses[Accept]`, 0 ≥ 1 fails (`tab:pnset:tests`)|
 |Name an absent act as Accept|`missing` at `.accept`|
 |Name r as Accept and a as Ratify|`family` at `.accept` with Accept and Ratify|
 |Name an absent act as Ratify|`missing` at `.ratify`|

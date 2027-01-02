@@ -570,6 +570,15 @@ fn conditional<'a>(causes: &'a Causes, leaf: &Leaf<'_>, key: &'a Key) -> Held<'a
     Held::Conditional(key, act, tag)
 }
 
+// Only the two ends have one supported number (´alg:pnwidth:fixed´).
+fn rung_setting(leaf: &Leaf<'_>, length: usize) -> Option<&'static str> {
+    match leaf.place.row {
+        Some(0) => Some("1"),
+        Some(i) if i as usize + 1 == length => Some("0"),
+        _ => None,
+    }
+}
+
 /// What the guide lets each leaf hold (´tab:pnfirst:input´). A new leaf does not compile without an answer.
 fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
     use Held::{Key as K, Value as V};
@@ -646,27 +655,22 @@ fn answer<'a>(causes: &'a Causes, leaf: &Leaf<'a>) -> Held<'a> {
         Field::NextLimit(value) | Field::NextOrigin(value) | Field::NextQuantum(value) => {
             V(value, error(&causes.controller.next_representation.metric), next, None)
         }
-        Field::Wall(value) | Field::Policy(value) | Field::Floor(value) => V(value, Ratio, now, None),
         Field::Capacity(value) => V(value, Count, now, None),
         Field::Depth(value) => V(value, Count, now, Some("4")),
         Field::DepthMass(value) => V(value, Ratio, now, hop_setting(leaf, ["1/2", "1/4", "1/8", "1/8"])),
         Field::Hop(value) => V(value, Ratio, now, hop_setting(leaf, ["1", "1/2", "1/4", "1/8"])),
-        Field::Full(value) | Field::SelfBase(value) | Field::Upper(value) | Field::MassValue(value) | Field::Weight(value) => {
-            V(value, Ratio, now, Some("1"))
-        }
+        Field::Full(value) | Field::Upper(value) => V(value, Ratio, now, Some("1")),
         Field::Lower(value) => V(value, Ratio, now, Some("-1")),
-        Field::Rung(value) => {
-            // Only the two ends have one supported number (´alg:pnwidth:fixed´).
-            let setting = match leaf.place.row {
-                Some(0) => Some("1"),
-                Some(i) if i as usize + 1 == causes.standing_rules.rungs.len() => Some("0"),
-                _ => None,
-            };
-            V(value, Ratio, now, setting)
-        }
-        Field::Deadband(value) => V(value, Ratio, now, Some("1/20")),
-        Field::AbsoluteCap(value) => V(value, Ratio, now, Some("1/100")),
-        Field::RelativeCap(value) => V(value, Ratio, now, Some("1/10")),
+        Field::Rung(value) => V(value, Ratio, now, rung_setting(leaf, causes.standing_rules.rungs.len())),
+        Field::Wall(value)
+        | Field::Policy(value)
+        | Field::Floor(value)
+        | Field::SelfBase(value)
+        | Field::MassValue(value)
+        | Field::Weight(value)
+        | Field::Deadband(value)
+        | Field::AbsoluteCap(value)
+        | Field::RelativeCap(value) => V(value, Ratio, now, None),
         Field::Margin(value) => V(value, Ratio, now, Some("5/4")),
         Field::Parameter(value) => V(value, Ratio, now, Some("1/400")),
         Field::RuleRelation(relation) | Field::ThresholdRelation(relation) => Held::Relation(relation),
@@ -1060,26 +1064,12 @@ fn coverage(account: &mut Account, causes: &Causes, maps: &Maps<'_>) -> Checked 
         let listed = count(account, clips, row.name.as_bytes())?;
         prove(account, listed != 0, field(row.clip), Reason::MISSING)?;
     }
-    for (index, mass) in maps.masses.rows() {
+    // The first missing weight follows supplied order even for a zero share (´alg:pnset:read´).
+    for (index, mass) in causes.standing_rules.masses.iter().enumerate() {
         account.visit()?;
         if maps.weights.find(account, (&mass.domain, None))?.is_none() {
-            let place = at(field("standing_rules.masses"), *index);
+            let place = at(field("standing_rules.masses"), index);
             return one(account, place, Reason::MISSING, FindingState::Contradicted, &mass.domain);
-        }
-    }
-    // The full mass key is already unique. This lookup asks only whether any family uses the domain.
-    let domains = sorted(account, &causes.standing_rules.masses, |mass| (&mass.domain, None))?;
-    for (index, weight) in maps.weights.rows() {
-        account.visit()?;
-        let used = domains.find(account, (&weight.name, None))?.is_some();
-        if !used {
-            return one(
-                account,
-                at(field("standing_rules.weights"), *index),
-                Reason::EXTRA,
-                FindingState::Contradicted,
-                &weight.name,
-            );
         }
     }
     account.visit()?;
@@ -1202,7 +1192,8 @@ fn declarations(
     acts::coverage(account, causes, maps)?;
     bounds_and_identities(account, causes, maps, entries, evidence)?;
     descent(account, &causes.standing_rules.rungs, evidence)?;
-    settings(account, causes, maps, entries, evidence)
+    bounds(account, causes, maps, evidence)?;
+    settings(account, causes, entries, evidence)
 }
 
 // Each strength between the two ends against zero, then against the one before it as supplied, because whether the first
@@ -1408,6 +1399,91 @@ fn declaration(
     }
 }
 
+// Passed bounds add no comparison. Keep the paid prefix until both operands of a failure fit (´tab:pnset:tests´).
+fn bound(
+    account: &mut Account,
+    evidence: &mut Vec<Comparison>,
+    place: Place,
+    value: &Number,
+    relation: Relation,
+    limit: &Number,
+    now: &Key,
+) -> Checked {
+    if !holds(&relation, verifier::order(place, value, limit, account)?) {
+        let reason = match relation {
+            Relation::Greater if limit.text() == "0" => Reason::POSITIVE,
+            Relation::GreaterEqual if limit.text() == "0" => Reason::NONNEGATIVE,
+            _ => Reason::RANGE,
+        };
+        let mut operand = |n: &Number| {
+            account.text(n.text().len())?;
+            computed(account, now, n.clone())
+        };
+        let test = Tested {
+            subject: None,
+            left: operand(value)?,
+            relation,
+            right: operand(limit)?,
+            verdict: Verdict::Fail,
+        };
+        witness(account, evidence, Comparison::Tested(test))?;
+        return Err(invalid(account, place, reason, FindingState::Contradicted));
+    }
+    Ok(())
+}
+
+fn bounds(account: &mut Account, causes: &Causes, maps: &Maps<'_>, evidence: &mut Vec<Comparison>) -> Checked {
+    use Relation::{Greater, GreaterEqual, Less};
+    let c = &causes.controller;
+    let now = &causes.frame.current;
+    let zero = literal(account, field("controller.absolute_cap"), "0")?;
+    let one = literal(account, field("controller.relative_cap"), "1")?;
+    for (name, value, relation, limit) in [
+        ("controller.absolute_cap", &c.absolute_cap, Greater, &zero),
+        ("controller.relative_cap", &c.relative_cap, Greater, &zero),
+        ("controller.relative_cap", &c.relative_cap, Less, &one),
+        ("controller.deadband", &c.deadband, GreaterEqual, &zero),
+        ("controller.deadband", &c.deadband, Less, &one),
+        ("standing_rules.self_base", &causes.standing_rules.self_base, Greater, &zero),
+        ("standing_rules.margin", &causes.standing_rules.margin, Greater, &one),
+    ] {
+        account.visit()?;
+        let place = field(name);
+        let n = number(account, place, value)?;
+        bound(account, evidence, place, &n, relation, limit, now)?;
+    }
+    for (index, row) in maps.weights.rows() {
+        account.visit()?;
+        let place = at(field("standing_rules.weights"), *index);
+        let weight = number(account, place, &row.value)?;
+        bound(account, evidence, place, &weight, GreaterEqual, &zero, now)?;
+    }
+    for (index, row) in maps.masses.rows() {
+        account.visit()?;
+        let place = at(field("standing_rules.masses"), *index);
+        let share = number(account, place, &row.value)?;
+        bound(account, evidence, place, &share, GreaterEqual, &zero, now)?;
+    }
+    let mut rows = maps.masses.rows();
+    for (_, family) in maps.families.rows() {
+        account.visit()?;
+        let place = mass_place(account, family)?;
+        let (group, rest) = family_rows(account, family, rows)?;
+        rows = rest;
+        let mut total = literal(account, place, "0")?;
+        for (_, mass) in group {
+            account.visit()?;
+            let share = number(account, place, &mass.value)?;
+            // The place names the family alone, so a stop shows whose share was being added (´conv:pnset:cost´).
+            total = verifier::sum(place, &total, &share, account)
+                .map_err(|fault| books::stopped(account, fault, "add", None, Some(&mass.domain)))?;
+        }
+        bound(account, evidence, place, &total, GreaterEqual, &one, now)?;
+        bound(account, evidence, place, &total, Relation::LessEqual, &one, now)?;
+    }
+    Ok(())
+}
+
 fn mass_place(account: &mut Account, family: &Key) -> Checked<Place> {
     let row = acts::listed(account, family, field("standing_rules.families"))?;
     Ok(field(row.mass))
@@ -1452,7 +1528,7 @@ impl Factors<'_> {
     }
 }
 
-// The shares of a family total one, so a weight common to all of them is the factor itself (´alg:pnset:factors´).
+// The equal-weight shortcut uses the sum proved in Declarations (´alg:pnset:factors´).
 fn factors<'a>(account: &mut Account, causes: &'a Causes, maps: &'a Maps<'a>) -> Checked<Factors<'a>> {
     // Without participants no cell asks for a factor.
     let families: &[(usize, &Key)] = if maps.gross.rows().is_empty() {
@@ -1505,13 +1581,7 @@ fn factors<'a>(account: &mut Account, causes: &'a Causes, maps: &'a Maps<'a>) ->
     })
 }
 
-fn settings(
-    account: &mut Account,
-    causes: &Causes,
-    maps: &Maps<'_>,
-    entries: &[Entry<'_>],
-    evidence: &mut Vec<Comparison>,
-) -> Checked {
+fn settings(account: &mut Account, causes: &Causes, entries: &[Entry<'_>], evidence: &mut Vec<Comparison>) -> Checked {
     // A passed test of the next Grid is not listed here (´alg:pnwidth:declarations´).
     for (limit, form, listed) in [
         (PRESENT_LIMIT, &causes.present.representation, true),
@@ -1528,16 +1598,6 @@ fn settings(
             }
         }
     }
-    // Coverage has found the rows of the first two families or of all, each once.
-    for row in acts::TABLE.iter().take(maps.families.rows().len()) {
-        let masses = maps.masses.rows().iter().map(|(_, mass)| &mass.family);
-        let domains = count(account, masses, row.name.as_bytes())?;
-        account.visit()?;
-        if domains != 1 {
-            // This row has no evidence. The name in brackets says which family it is (´tab:pnfirst:tests´).
-            return Err(account.fault(FaultKind::Unsupported, field(row.mass), Reason::SETTING).into());
-        }
-    }
     let profile = &causes.standing_rules;
     for (name, size, supported) in [
         ("standing_rules.rungs", profile.rungs.len(), 2..=usize::MAX),
@@ -1551,9 +1611,16 @@ fn settings(
     }
     for entry in entries {
         account.visit()?;
-        if let Held::Value(value, _, _, Some(setting)) = &entry.held {
-            // Spelling, subject and all lengths have passed (´alg:pnwidth:settings´).
-            let fits = account.equal(value.number.0.as_bytes(), setting.as_bytes())?;
+        if let Held::Value(value, _, _, Some(setting)) = entry.held {
+            // Spelling, subject and all lengths have passed (´alg:pnwidth:settings´). The setting of the margin is the
+            // least one that this release supports, and any other is the one supported number (´cav:pnset:margin´).
+            let fits = if matches!(entry.leaf.field, Field::Margin(_)) {
+                let margin = number(account, entry.place, value)?;
+                let least = literal(account, entry.place, setting)?;
+                verifier::order(entry.place, &margin, &least, account)?.is_ge()
+            } else {
+                account.equal(value.number.0.as_bytes(), setting.as_bytes())?
+            };
             if !fits {
                 account.row::<Witness>()?;
                 let shown = Shown::One(Operand::Number(account.keep(&value.number)?));

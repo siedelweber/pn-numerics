@@ -138,33 +138,33 @@ const DECLARATIONS:&[Declaration]=&[
     ("D22b", |c| c.present.representation.limit.number=fraction("-1/100"), expect("present.representation.limit",None,Why::ZeroLimit)),
     ("D22c", |c| c.controller.next_representation.limit.number=fraction("1/100"), expect("controller.next_representation.limit",None,Why::ZeroLimit)),
     ("D22d", |c| c.controller.next_representation.limit.number=fraction("-1/100"), expect("controller.next_representation.limit",None,Why::ZeroLimit)),
-    ("D24a", |c| c.controller.deadband.number=fraction("1/10"), expect("controller.deadband",None,Why::Setting)),
-    ("D24b", |c| c.standing_rules.margin.number=fraction("3/2"), expect("standing_rules.margin",None,Why::Setting)),
+    ("D24a", |c| c.controller.deadband.number=fraction("1/10"), delivered()),
+    ("D24b", |c| c.standing_rules.margin.number=fraction("3/2"), delivered()),
     ("D25a", |c| c.standing_rules.rungs=vec![ratio("1",&key(0,"0"))], expect("standing_rules.rungs",None,Why::Setting)),
     ("D26", |c| c.controller.full_strength.number=fraction("2"), expect("controller.full_strength",None,Why::Setting)),
-    ("D27a", |c| c.controller.absolute_cap.number=fraction("1/50"), expect("controller.absolute_cap",None,Why::Setting)),
-    ("D27b", |c| c.controller.relative_cap.number=fraction("1/5"), expect("controller.relative_cap",None,Why::Setting)),
-    ("D28a", |c| c.standing_rules.margin.number=fraction("1"), expect("standing_rules.margin",None,Why::Setting)),
-    ("D28b", |c| c.standing_rules.margin.number=fraction("0"), expect("standing_rules.margin",None,Why::Setting)),
-    ("D29a", |c| c.standing_rules.masses[0].value.number=fraction("1/2"), expect("standing_rules.masses",Some(0),Why::Setting)),
-    ("D29b", |c| c.standing_rules.masses[1].value.number=fraction("-1"), expect("standing_rules.masses",Some(1),Why::Setting)),
+    ("D27a", |c| c.controller.absolute_cap.number=fraction("1/50"), delivered()),
+    ("D27b", |c| c.controller.relative_cap.number=fraction("1/5"), delivered()),
+    ("D28a", |c| c.standing_rules.margin.number=fraction("1"), expect("standing_rules.margin",None,Why::Range)),
+    ("D28b", |c| c.standing_rules.margin.number=fraction("0"), expect("standing_rules.margin",None,Why::Range)),
+    ("D29a", |c| c.standing_rules.masses[0].value.number=fraction("1/2"), expect("standing_rules.masses[Registration]",None,Why::Range)),
+    ("D29b", |c| c.standing_rules.masses[1].value.number=fraction("-1"), expect("standing_rules.masses",Some(1),Why::Nonnegative)),
     ("D30a", |c| drop(c.standing_rules.families.remove(0)), expect("standing_rules.families[Registration]",None,Why::Uncovered)),
     ("D30b", |c| {c.standing_rules.families.pop();c.standing_rules.coordinates.clear();}, expect("standing_rules.families[Opinion]",None,Why::Uncovered)),
-    ("D30c", |c| drop(c.standing_rules.masses.remove(0)), expect("standing_rules.masses[Registration]",None,Why::Setting)),
-    ("D30d", |c| drop(c.standing_rules.masses.remove(1)), expect("standing_rules.masses[Opinion]",None,Why::Setting)),
-    ("D30e", |c| c.standing_rules.weights.clear(), alternatives(&[("standing_rules.masses",Some(0),Why::Uncovered),("standing_rules.masses",Some(1),Why::Uncovered)])),
+    ("D30c", |c| drop(c.standing_rules.masses.remove(0)), expect("standing_rules.masses[Registration]",None,Why::Range)),
+    ("D30d", |c| drop(c.standing_rules.masses.remove(1)), expect("standing_rules.masses[Opinion]",None,Why::Range)),
+    ("D30e", |c| c.standing_rules.weights.clear(), expect("standing_rules.masses",Some(0),Why::Uncovered)),
     ("D30f", |c| c.standing_rules.parameters.clear(), expect("standing_rules.parameters[e]",None,Why::Uncovered)),
     ("D30g", |c| drop(c.standing_rules.families.pop()), expect("standing_rules.families[Opinion]",None,Why::Uncovered)),
-    ("D31a", |c| weight(&mut c.standing_rules), expect("standing_rules.weights",Some(1),Why::Surplus)),
+    ("D31a", |c| weight(&mut c.standing_rules), delivered()),
     ("D31b", |c| c.standing_rules.masses[1].domain=key(5,"Y"), expect("standing_rules.masses",Some(1),Why::Uncovered)),
-    ("D32a", |c| c.standing_rules.weights[0].value.number=fraction("-1"), expect("standing_rules.weights",Some(0),Why::Setting)),
-    ("D32b", |c| c.standing_rules.self_base.number=fraction("0"), expect("standing_rules.self_base",None,Why::Setting)),
+    ("D32a", |c| c.standing_rules.weights[0].value.number=fraction("-1"), expect("standing_rules.weights",Some(0),Why::Nonnegative)),
+    ("D32b", |c| c.standing_rules.self_base.number=fraction("0"), expect("standing_rules.self_base",None,Why::Positive)),
     ("D32c", |c| c.standing_rules.depth.number=fraction("0"), expect("standing_rules.depth",None,Why::Setting)),
     // A changed member keeps its supplied position (´alg:pnfirst:priority´).
     ("D32d", |c| c.standing_rules.depth_masses[0].number=fraction("0"), expect("standing_rules.depth_masses",Some(0),Why::Setting)),
     ("D32e", |c| c.standing_rules.hop_shape[0].number=fraction("-1"), expect("standing_rules.hop_shape",Some(0),Why::Setting)),
-    ("D33a", |c| c.standing_rules.weights[0].value.number=fraction("2"), expect("standing_rules.weights",Some(0),Why::Setting)),
-    ("D33b", |c| c.standing_rules.self_base.number=fraction("2"), expect("standing_rules.self_base",None,Why::Setting)),
+    ("D33a", |c| c.standing_rules.weights[0].value.number=fraction("2"), delivered()),
+    ("D33b", |c| c.standing_rules.self_base.number=fraction("2"), delivered()),
     ("D33c", |c| c.standing_rules.parameters[0].value.number=fraction("1/200"), expect("standing_rules.parameters",Some(0),Why::Setting)),
     ("D33d", |c| c.standing_rules.hop_shape[0].number=fraction("1/2"), expect("standing_rules.hop_shape",Some(0),Why::Setting)),
     ("D33e", |c| c.standing_rules.depth_masses=vec![ratio("1/2",&key(0,"0")),ratio("1/2",&key(0,"0"))], expect("standing_rules.depth_masses",None,Why::Setting)),
@@ -180,9 +180,9 @@ const DECLARATIONS:&[Declaration]=&[
     ("D35e", |c| c.standing_rules.coordinates[1].lower.number=fraction("-2"), expect("standing_rules.coordinates.lower",Some(1),Why::Setting)),
     ("D35f", |c| c.standing_rules.coordinates[1].upper.number=fraction("2"), expect("standing_rules.coordinates.upper",Some(1),Why::Setting)),
     ("D38", |c| c.standing_rules.rungs=vec![ratio("1",&key(0,"0")),ratio("1/2",&key(0,"0"))], expect("standing_rules.rungs",Some(1),Why::Setting)),
-    ("D39a", |c| c.controller.absolute_cap.number=fraction("-1"), expect("controller.absolute_cap",None,Why::Setting)),
-    ("D39b", |c| c.controller.relative_cap.number=fraction("-1"), expect("controller.relative_cap",None,Why::Setting)),
-    ("D39c", |c| c.controller.deadband.number=fraction("-1"), expect("controller.deadband",None,Why::Setting)),
+    ("D39a", |c| c.controller.absolute_cap.number=fraction("-1"), expect("controller.absolute_cap",None,Why::Positive)),
+    ("D39b", |c| c.controller.relative_cap.number=fraction("-1"), expect("controller.relative_cap",None,Why::Positive)),
+    ("D39c", |c| c.controller.deadband.number=fraction("-1"), expect("controller.deadband",None,Why::Nonnegative)),
     ("D40a", |c| c.present.representation.limit.number=fraction("-0"), expect("present.representation.limit",None,Why::Spelling)),
     ("D40b", |c| {sound::change(c,"V7");c.present.representation.limit.number=fraction("-0");}, expect("present.representation.limit",None,Why::Spelling)),
     ("D40c", |c| c.controller.next_representation.limit.number=fraction("-0"), expect("controller.next_representation.limit",None,Why::Spelling)),
@@ -194,10 +194,10 @@ const DECLARATIONS:&[Declaration]=&[
     ("D43b", |c| c.controller.rules.push(unknown_rule()), expect("controller.rules",Some(5),Why::Name)),
     ("D43c", |c| c.standing_rules.thresholds.push(unknown_rule()), expect("standing_rules.thresholds",Some(3),Why::Name)),
     ("D43d", |c| c.standing_rules.parameters.push(Named{name:other(),value:ratio("1",&key(0,"0"))}), expect("standing_rules.parameters",Some(1),Why::Name)),
-    ("D44a", |c| split(&mut c.standing_rules,1,true), alternatives(&[("standing_rules.masses",Some(1),Why::Setting),("standing_rules.masses",Some(2),Why::Setting),("standing_rules.masses[Opinion]",None,Why::Setting)])),
-    ("D44b", |c| split(&mut c.standing_rules,0,true), alternatives(&[("standing_rules.masses",Some(0),Why::Setting),("standing_rules.masses",Some(1),Why::Setting),("standing_rules.masses[Registration]",None,Why::Setting)])),
-    ("D44c", |c| split(&mut c.standing_rules,1,false), alternatives(&[("standing_rules.masses",Some(1),Why::Setting),("standing_rules.masses",Some(2),Why::Setting),("standing_rules.masses[Opinion]",None,Why::Setting)])),
-    ("D44d", |c| split(&mut c.standing_rules,0,false), alternatives(&[("standing_rules.masses",Some(0),Why::Setting),("standing_rules.masses",Some(2),Why::Setting),("standing_rules.masses[Registration]",None,Why::Setting)])),
+    ("D44a", |c| split(&mut c.standing_rules,1,true), delivered()),
+    ("D44b", |c| split(&mut c.standing_rules,0,true), delivered()),
+    ("D44c", |c| split(&mut c.standing_rules,1,false), expect("standing_rules.masses[Opinion]",None,Why::Range)),
+    ("D44d", |c| split(&mut c.standing_rules,0,false), expect("standing_rules.masses[Registration]",None,Why::Range)),
     ("D46",|c|supplied(c).number=wide_denominator(),expect("present.price",None,Why::Price)),
     // A misplaced kind inside a grid is found before a price is formed (´tab:pnfirst:priority´).
     ("D48a", |c| present(c).origin.boundary.tag=1, expect("present.representation.delivery.origin",None,Why::KnownKind)),
@@ -208,7 +208,7 @@ const DECLARATIONS:&[Declaration]=&[
     ("D48f", |c| successor(c).quantum.vintage.tag=1, expect("controller.next_representation.delivery.quantum",None,Why::KnownKind)),
     ("D48g", |c| successor(c).selection.tag=1, expect("controller.next_representation.delivery.selection",None,Why::KnownKind)),
     ("D48h", |c| successor(c).tie.tag=1, expect("controller.next_representation.delivery.tie",None,Why::KnownKind)),
-    ("D45", |c| {*c=sound::variant("V15").0;c.standing_rules.weights[1].value.number=fraction("2");}, expect("standing_rules.weights",Some(1),Why::Setting)),
+    ("D45", |c| {*c=sound::variant("V15").0;c.standing_rules.weights[1].value.number=fraction("2");}, delivered()),
     ("Z01a", |c| c.controller.rules[0].name=other(), expect("controller.rules",Some(0),Why::Name)),
     ("Z01b", |c| c.controller.rules[1].name=other(), expect("controller.rules",Some(1),Why::Name)),
     ("Z01c", |c| c.controller.rules[2].name=other(), expect("controller.rules",Some(2),Why::Name)),
@@ -242,6 +242,7 @@ const DECLARATIONS:&[Declaration]=&[
     ("Z13b", |c| c.standing_rules.coordinates[1].family=other(), expect("standing_rules.coordinates",Some(1),Why::Name)),
 ];
 
+/// The legal variations now pass (´tab:pnset:changes´).
 /// Claim: An unsupported setting and a contradiction have different results.
 /// Evidence: Each change spoils one offered declaration while the copy follows (´tab:pnfirst:controls´).
 /// ´claim:pnfirst:cases-declarations´
@@ -257,7 +258,13 @@ fn cases_declarations() {
             c = Some(caller);
         });
         if let Some(caller) = c {
-            matched(&mut runs, id, &caller, want);
+            if id == "D45" {
+                let mut copy = sound::variant("V15").1;
+                copy.causes = Claimed(caller.clone());
+                pair(&mut runs, id, &caller, &copy, want, want);
+            } else {
+                matched(&mut runs, id, &caller, want);
+            }
         }
     }
     runs.finish();

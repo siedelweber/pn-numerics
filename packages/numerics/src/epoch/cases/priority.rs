@@ -11,7 +11,7 @@ const KIND: Expect = expect("frame.current", None, Why::KnownKind);
 const FORM: Expect = expect("record.form", None, Why::Edition);
 pub(super) const NAME: Expect = expect("standing_rules.activation", None, Why::Name);
 pub(super) const MISSING: Expect = expect("standing_rules.thresholds[door]", None, Why::Missing);
-const MARGIN: Expect = expect("standing_rules.margin", None, Why::Setting);
+const MARGIN: Expect = expect("standing_rules.margin", None, Why::Range);
 const PRICE: Expect = expect("present.price", None, Why::Price);
 
 pub(super) fn combined(level: u8) -> Causes {
@@ -36,7 +36,7 @@ pub(super) fn missing() -> Causes {
     c
 }
 fn margin(c: &mut Causes) {
-    c.standing_rules.margin.number = fraction("3/2");
+    c.standing_rules.margin.number = fraction("1");
 }
 
 // The reduced product 3/(37d) would need 4098 bits. Both representations come first.
@@ -46,7 +46,7 @@ fn tiny_u(c: &mut Causes) {
 const LIMIT: Expect = expect("present.representation.limit", None, Why::ZeroLimit);
 const DATE: Expect = expect("controller.next_representation.boundary", None, Why::Boundary);
 const UNIT: Expect = expect("controller.next_representation.unit", None, Why::Unit);
-const UNUSED: Expect = expect("standing_rules.weights", Some(1), Why::Surplus);
+const EMPTY_SUM: Expect = expect("standing_rules.masses[Opinion]", None, Why::Range);
 const WORD: Expect = expect("present.wall", None, Why::Spelling);
 const LONG: Expect = expect("present.wall", None, Why::Size);
 const TWICE: Expect = alternatives(&[
@@ -67,7 +67,7 @@ const PRIORITY:&[Priority]=&[
 ("Q15",|c|{margin(c);c.present.policy.number=fraction("1/20");},|_|{},MARGIN,MARGIN),
 ("Q16",|c|{margin(c);c.standing_rules.hop_shape[0].number=fraction("2/2");},|_|{},expect("standing_rules.hop_shape",Some(0),Why::Spelling),expect("standing_rules.hop_shape",Some(0),Why::Spelling)),
 ("Q17",|c|{margin(c);c.controller.deadband.vintage=key(0,"1");},|_|{},expect("controller.deadband",None,Why::Vintage),expect("controller.deadband",None,Why::Vintage)),
-("Q22",|c|{*c=sound::variant("V15").0;drop(c.standing_rules.masses.pop());},|_|{},UNUSED,UNUSED),
+("Q22",|c|{*c=sound::variant("V15").0;drop(c.standing_rules.masses.pop());},|_|{},EMPTY_SUM,EMPTY_SUM),
 ("Q23",|c|{drop(c.standing_rules.families.remove(0));c.present.wall.number=fraction("2/2");},|_|{},WORD,WORD),
 ("Q24",|c|{drop(c.standing_rules.families.remove(0));c.present.wall.number=fraction(&"7".repeat(2471));},|_|{},LONG,LONG),
 ("Q25",|c|{supplied(c).number=fraction("4/37");c.standing_rules.weights.clear();},|_|{},NO_WEIGHT,NO_WEIGHT),

@@ -569,7 +569,7 @@ fn declaration_priority() {
     spare.name.bytes = b"Y".to_vec();
     split.standing_rules.weights.push(spare);
     split.standing_rules.masses.retain(|mass| mass.family.bytes != b"Opinion");
-    refusal(&split, "extra", "standing_rules.weights", Some(1));
+    refusal(&split, "range", "standing_rules.masses[Opinion]", None);
 
     let mut missing = empty_causes();
     missing.standing_rules.weights.clear();
@@ -577,7 +577,7 @@ fn declaration_priority() {
         unreachable!()
     };
     price.number.0 = "4/37".into();
-    refusal(&missing, "missing", "standing_rules.masses", Some(1));
+    refusal(&missing, "missing", "standing_rules.masses", Some(0));
 
     let mut large = empty_causes();
     let super::PriceForm::Supplied(price) = &mut large.present.price else {
@@ -2544,6 +2544,67 @@ fn check_margin() {
     assert_eq!(ideal, fraction("1/10"));
 }
 
+/// Claim: A factor uses its shares and its own family even when the rows arrive backwards (´alg:pnset:factors´).
+/// Evidence: Equal weighting gives three and a second normalization would erase the factor four. Two shares with coprime
+/// denominators of 633 digits have no sum that fits, and only the shown domain says at which one it stopped.
+/// ´claim:pnset:check-factors´
+/// ´test:unit:check-factors´
+#[test]
+fn check_factors() {
+    use crate::epoch::fixtures::fraction;
+    let mut causes = empty_causes();
+    // Only where somebody takes part is a factor formed.
+    causes.entering.gross = taking_back(false).entering.gross;
+    let rules = &mut causes.standing_rules;
+    let mut weight = rules.weights[0].clone();
+    weight.name.bytes = b"Y".to_vec();
+    weight.value.number = fraction("5");
+    let mut other = rules.masses[1].clone();
+    other.domain = weight.name.clone();
+    other.value.number = fraction("3/4");
+    rules.weights.push(weight);
+    rules.masses[1].value.number = fraction("1/4");
+    rules.masses.insert(0, other);
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    let Ok(maps) = super::Maps::index(&mut check.account, &causes) else {
+        panic!("no maps");
+    };
+    assert!(super::bounds(&mut check.account, &causes, &maps, &mut check.evidence).is_ok());
+    let Ok(factors) = super::factors(&mut check.account, &causes, &maps) else {
+        panic!("no factors");
+    };
+    assert_eq!(factors.own, &fraction("1"));
+    assert_eq!(factors.rows[0].1.text(), "4");
+    assert_eq!(factors.rows[1].1.text(), "1");
+    let mut account = super::Account::new(super::Operation::Check, AMPLE);
+    account.open().unwrap();
+    let (_, rows) = super::probe::factors(&mut account, &causes).unwrap();
+    assert_eq!(rows[0], (key(Key::DECLARATION, "Opinion"), fraction("4")));
+
+    let mut long = causes.clone();
+    let zeros = "0".repeat(631);
+    let rules = &mut long.standing_rules;
+    let opinions = rules.masses.iter_mut().filter(|mass| mass.family.bytes == b"Opinion");
+    for (mass, digit) in opinions.zip(["1", "0"]) {
+        mass.value.number = fraction(&format!("1/1{zeros}{digit}"));
+    }
+    let Ok(maps) = super::Maps::index(&mut check.account, &long) else {
+        panic!("no maps");
+    };
+    let Err(stop) = super::bounds(&mut check.account, &long, &maps, &mut check.evidence) else {
+        panic!("the sum fitted");
+    };
+    assert_eq!(stop.fault.reason.code(), "size");
+    assert_eq!(stop.fault.place, super::field("standing_rules.masses[Opinion]"));
+    let shown = Shown::Calculation {
+        step: "add",
+        column: None,
+        term: Some(key(Key::DOMAIN, "Y")),
+    };
+    assert_eq!(stop.fault.witness.unwrap().shown, shown);
+}
+
 /// Claim: A score encloses factor and coefficient before their product and adds the own base once (´verif:pnset:digits´).
 /// Evidence: Enclosing a ninth directly misses both ends where the cell goes to B. At home the sum hides that and shows
 /// instead whether the own base counts once. Registration has the factor zero, and read as one it would add to A at home.
@@ -2603,4 +2664,225 @@ fn check_digits() {
             .collect();
         assert_eq!(found, expected);
     }
+}
+
+// The weighted pair before the choice of delivery (´ex:pnset:row´).
+fn weighted_pair() -> Causes {
+    use crate::epoch::fixtures::fraction;
+    let mut c = taking_back(false);
+    let now = &c.frame.current;
+    let act = &mut c.entering.current[2];
+    act.author = key(Key::ACTOR, "A");
+    act.source = act.author.clone();
+    act.target = c.frame.anchors[0].profile.clone();
+    act.incidence[0].endpoint = act.target.clone();
+    for row in &mut act.mandatory {
+        row.value = ratio("1/4", now);
+    }
+    for (row, amount) in c.entering.gross.iter_mut().zip(["77/37", "80/37"]) {
+        row.amount.number = fraction(amount);
+    }
+    c.present.capacity.number = fraction("3");
+    c.present.policy = ratio("1", now);
+    c.controller.absolute_cap = ratio("1/10", now);
+    c.controller.relative_cap = ratio("1/4", now);
+    c.controller.deadband = ratio("0", now);
+    let rules = &mut c.standing_rules;
+    rules.self_base = ratio("1/2", now);
+    rules.weights[0].value = ratio("1/2", now);
+    rules.rungs = ["1", "0"].map(|n| ratio(n, now)).to_vec();
+    let mut mass = rules.masses.pop().unwrap();
+    for (name, weight, share) in [("Y", "1", "1/4"), ("Z", "5", "3/4")] {
+        let domain = key(Key::DOMAIN, name);
+        let mut row = rules.weights[0].clone();
+        row.name = domain.clone();
+        row.value = ratio(weight, now);
+        rules.weights.push(row);
+        mass.domain = domain;
+        mass.value = ratio(share, now);
+        rules.masses.push(mass.clone());
+    }
+    c
+}
+
+/// Claim: The copy, zero anchor, two stamps and price use one profile (´calc:pnset:row´).
+/// Evidence: Either unit cap gives a smaller price, and an unscaled coordinate misses the published cell. The second run
+/// doubles the margin and the supplied support, so a fence with a fixed margin would contradict it.
+/// ´claim:pnset:check-row´
+/// ´test:unit:check-row´
+#[test]
+fn check_row() {
+    use crate::epoch::{
+        fixtures::fraction,
+        values::{Image, Metric},
+    };
+    let mut c = weighted_pair();
+    for (expected, margin, low, high) in [("15/148", "5/4", "7", "8"), ("101/1000", "5/2", "14", "16")] {
+        c.standing_rules.margin.number = fraction(margin);
+        let mut record = hand(&c, false);
+        let Support::Range(bound) = &mut record.attempts[0].support else {
+            panic!("missing support");
+        };
+        bound.lower = fraction(low);
+        bound.upper = fraction(high);
+        let Image::ZeroAnchor(rows) = &mut record.image else {
+            panic!("missing anchor");
+        };
+        rows[0].range.lower = fraction("1");
+        rows[0].range.upper = fraction("1");
+        rows[1].range.lower = fraction("142953/100000");
+        rows[1].range.upper = fraction("1429531/1000000");
+        let answer = run(&c, &record, AMPLE);
+        assert!(answer.receipt.child_work > 0);
+        let Conclusion::Valid { schedule, .. } = answer.result.conclusion else {
+            panic!("{:?}", answer.result.findings.last());
+        };
+        assert_eq!(schedule.wall.number.0, expected);
+        assert_eq!(schedule.price.number.0, expected);
+        let form = &mut c.controller.next_representation;
+        form.metric = Metric::Wall;
+        form.limit = ratio("1/1000", &c.frame.successor);
+        let grid = with_grid(form);
+        grid.origin.number = fraction("0");
+        grid.quantum.number = fraction("1/1000");
+    }
+}
+
+/// Claim: Ten deliveries use the preceding delivered wall (´verif:pnset:ten´).
+/// Evidence: A wrong relative cap loses step four. Rounding through the cap loses 96 and reusing the ideal loses 82.
+/// ´claim:pnset:check-ten´
+/// ´test:unit:check-ten´
+#[test]
+fn check_ten() {
+    use crate::epoch::{
+        fixtures::{fraction, value},
+        values::{Metric, PriceForm, PriorAmounts},
+    };
+    let reduced = |n: u32, d: u32| {
+        let (mut x, mut y) = (n, d);
+        while y != 0 {
+            (x, y) = (y, x % y);
+        }
+        fraction(&format!("{}/{}", n / x, d / x))
+    };
+    for (a, r, indices) in [
+        ("1/100", "1/10", [590, 580, 570, 560, 550, 540, 530, 520, 510, 500]),
+        ("1/10", "1/4", [500, 400, 300, 225, 169, 127, 96, 82, 82, 82]),
+    ] {
+        let mut c = registrations();
+        c.frame.anchors.remove(0);
+        c.entering.current.remove(0);
+        c.entering.gross.remove(0);
+        c.entering.gross[0].amount.number = fraction("1");
+        c.present.capacity.number = fraction("10000");
+        c.present.price = PriceForm::RecoverFromProduct;
+        c.present.wall.number = fraction("3/5");
+        c.present.policy.number = fraction("1");
+        c.present.numeraire.number = fraction("1/10");
+        c.controller.next_numeraire.number = fraction("1/10");
+        c.controller.absolute_cap.number = fraction(a);
+        c.controller.relative_cap.number = fraction(r);
+        for form in [&mut c.present.representation, &mut c.controller.next_representation] {
+            form.metric = Metric::Wall;
+            form.limit = ratio("1/1000", &form.boundary);
+            let grid = with_grid(form);
+            grid.origin.number = fraction("0");
+            grid.quantum.number = fraction("1/1000");
+        }
+        for (i, index) in indices.into_iter().enumerate() {
+            let answer = run(&c, &empty_record(&c), AMPLE);
+            assert!(answer.receipt.child_work > 0);
+            let Conclusion::Valid { schedule, ledger, .. } = answer.result.conclusion else {
+                panic!("{a} {i} {:?}", answer.result.findings.last());
+            };
+            assert_eq!(schedule.wall.number, reduced(index, 1000));
+            assert_eq!(schedule.price.number, reduced(index, 10000));
+            let now = &c.frame.current;
+            c.present.wall = ratio(&schedule.wall.number.0, now);
+            c.present.policy = ratio(&schedule.policy.number.0, now);
+            c.present.numeraire.number = schedule.numeraire.number;
+            if i == 0 {
+                c.entering.prior = std::mem::take(&mut c.entering.current);
+                let mut debit = value(Quantity::Amount(c.frame.unit.clone()), "0", now, now);
+                debit.number = ledger.total.debit.number;
+                c.entering.prior_amounts.push(PriorAmounts {
+                    actor: c.entering.gross[0].actor.clone(),
+                    gross: c.entering.gross[0].amount.clone(),
+                    debit,
+                });
+            }
+        }
+    }
+}
+
+/// Claim: The first missing weight precedes all ranges, which precede the margin refusal (´alg:pnset:read´).
+/// Evidence: Two missing domains distinguish supplied order from key order. An unused negative weight still contradicts
+/// the rules. A margin just above one stops later at its setting.
+/// ´claim:pnset:check-priority´
+/// ´test:unit:check-priority´
+#[test]
+fn check_priority() {
+    use crate::epoch::fixtures::fraction;
+    let mut c = empty_causes();
+    c.standing_rules.margin.number = fraction("6/5");
+    c.controller.absolute_cap.number = fraction("0");
+    c.controller.relative_cap.number = fraction("1");
+    c.controller.deadband.number = fraction("1");
+    let mut extra = c.standing_rules.weights[0].clone();
+    extra.name.bytes = b"Y".to_vec();
+    extra.value.number = fraction("-1");
+    c.standing_rules.weights.push(extra);
+    let mut absent = c.clone();
+    absent.standing_rules.weights.clear();
+    let result = run(&absent, &empty_record(&absent), AMPLE).result;
+    let first = result.findings.last().unwrap();
+    assert_eq!((first.place.row, first.reason.map(Reason::code)), (Some(0), Some("missing")));
+    for (field, reason) in [
+        ("controller.absolute_cap", "positive"),
+        ("controller.relative_cap", "range"),
+        ("controller.deadband", "range"),
+        ("standing_rules.weights", "nonnegative"),
+        ("standing_rules.margin", "setting"),
+    ] {
+        assert_eq!(reading(&c), Some((field, reason)));
+        match field {
+            "controller.absolute_cap" => c.controller.absolute_cap.number = fraction("1/10"),
+            "controller.relative_cap" => c.controller.relative_cap.number = fraction("1/4"),
+            "controller.deadband" => c.controller.deadband.number = fraction("0"),
+            "standing_rules.weights" => c.standing_rules.weights[1].value.number = fraction("0"),
+            _ => c.standing_rules.margin.number = fraction("1000000"),
+        }
+    }
+    assert_eq!(reading(&c), None);
+}
+
+/// Claim: A zero factor keeps the recorded recipient and removes the transmission (´alg:pnset:cells´).
+/// Evidence: Even one surviving cross edge would put the two rates in the same hull. A changed recipient is visible
+/// in Allocation even though neither cell carries any amount.
+/// ´claim:pnset:check-zero-family´
+/// ´test:unit:check-zero-family´
+#[test]
+fn check_zero_family() {
+    use crate::epoch::fixtures::fraction;
+    let mut c = weighted_pair();
+    for weight in &mut c.standing_rules.weights[1..] {
+        weight.value.number = fraction("0");
+    }
+    let record = empty_record(&c);
+    let answer = run(&c, &record, AMPLE).result;
+    let Conclusion::Valid { schedule, standing, .. } = answer.conclusion else {
+        panic!("{:?}", answer.findings.last());
+    };
+    assert_eq!(schedule.wall.number.0, "3/37");
+    assert_eq!(standing[1].reduced, Support::Exact(Box::new(ratio("2", &c.frame.current))));
+    let cell = allocation_rows(&answer.findings)
+        .find(|cell| cell.acts[0].bytes == b"c")
+        .unwrap();
+    assert_eq!(cell.recipient, key(Key::ACTOR, "B"));
+    let mut wrong = record;
+    wrong.causes.0.standing_rules.weights[1].value.number = fraction("4");
+    let other = run(&c, &wrong, AMPLE).result;
+    let last = other.findings.last().unwrap();
+    assert_eq!(last.reason.map(Reason::code), Some("binding"));
+    assert_eq!(last.place.row, Some(1));
 }

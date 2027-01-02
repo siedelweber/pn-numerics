@@ -485,6 +485,35 @@ fn full_profile(c: &mut Causes) {
     profile.families.reverse();
 }
 
+/// Claim: Each declared family gets its own factor by name (´verif:pnset:nineteen´).
+/// Evidence: Masses follow the table while the families run backwards and the weights by domain sort differently.
+/// Position joins and a shortcut for families without an act both misplace the nineteen distinct factors.
+/// ´claim:pnset:evaluate-nineteen´
+/// ´test:unit:evaluate-nineteen´
+#[test]
+fn evaluate_nineteen() -> Result<(), Fault> {
+    let mut c = first();
+    full_profile(&mut c);
+    let p = &mut c.standing_rules;
+    let mut expected = Vec::new();
+    for (i, row) in p.masses.iter_mut().enumerate() {
+        let mut weight = p.weights[0].clone();
+        weight.name.bytes = format!("D{i}").into_bytes();
+        weight.value.number = Fraction((i + 1).to_string());
+        expected.push((row.family.clone(), weight.value.number.clone()));
+        row.domain.clone_from(&weight.name);
+        p.weights.push(weight);
+    }
+    p.weights.reverse();
+    expected.sort_by(|x, y| x.0.cmp(&y.0));
+    let mut a = Account::new(Operation::Evaluate, wide());
+    a.open()?;
+    let (_, factors) = request::factors(&mut a, &c)?;
+    assert_eq!(factors.len(), 19);
+    assert_eq!(factors, expected.into_iter().map(|(_, f)| f).collect::<Vec<_>>());
+    Ok(())
+}
+
 fn contains_value(s: &Support, text: &str) -> Result<(), Fault> {
     let (low, high) = match s {
         Support::Exact(value) => (&value.number, &value.number),

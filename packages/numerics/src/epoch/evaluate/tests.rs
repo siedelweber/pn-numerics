@@ -1219,6 +1219,7 @@ fn evaluate_rung_entry() -> Result<(), Fault> {
 }
 
 mod history;
+mod settings;
 
 pub(in crate::epoch) fn history_groups(a: &mut Account, c: &Causes) -> Vec<Vec<(Key, bool, usize)>> {
     accounts::groups(a, &c.entering.prior, &c.entering.current)
@@ -1326,6 +1327,36 @@ fn evaluate_own_base() -> Result<(), Fault> {
         let ends = score.weight.into_pair();
         assert_eq!((ends.lower, ends.upper), (fraction(text), fraction(text)));
     }
+    Ok(())
+}
+
+/// Claim: A split follows domain order and normalization precedes production (´alg:pnset:factors´).
+/// Evidence: A mean gives three and a unit profile gives one. Removing the smaller share makes the sum fail even
+/// without an Opinion. A missing weight still defeats a zero share before that sum.
+/// ´claim:pnset:evaluate-split-profile´
+/// ´test:unit:evaluate-split-profile´
+#[test]
+fn evaluate_split_profile() -> Result<(), Fault> {
+    let mut c = empty_causes();
+    let p = &mut c.standing_rules;
+    let mut weight = p.weights[0].clone();
+    weight.name.bytes = b"Y".to_vec();
+    weight.value.number = Fraction("5".into());
+    p.weights.push(weight);
+    p.masses[1].value.number = Fraction("1/4".into());
+    let mut part = p.masses[1].clone();
+    part.domain = p.weights[1].name.clone();
+    part.value.number = Fraction("3/4".into());
+    p.masses.insert(0, part);
+    let mut a = Account::new(Operation::Evaluate, limits());
+    a.open()?;
+    let (base, factors) = request::factors(&mut a, &c)?;
+    assert_eq!(base.0, "1");
+    assert_eq!(factors, ["4", "1"].map(crate::epoch::fixtures::fraction));
+    c.standing_rules.masses[2].value.number = Fraction("0".into());
+    assert_eq!(fault(&c).place.field, "standing_rules.masses[Opinion]");
+    c.standing_rules.masses[2].domain.bytes = b"Z".to_vec();
+    assert_eq!(fault(&c).reason.code(), "missing");
     Ok(())
 }
 

@@ -243,6 +243,23 @@ pub(in crate::epoch) fn settings(account: Account, causes: &Causes, record: &Rec
     close(check.account, check.findings, result)
 }
 
+type Profile = (Fraction, Vec<(Key, Fraction)>);
+
+/// With Declarations proved, borrow the same key indices used by Allocation (´alg:pnset:factors´).
+pub(in crate::epoch) fn factors(account: &mut Account, causes: &Causes) -> Result<Profile, Fault> {
+    let request = (|| -> Checked<_> {
+        let maps = super::Maps::index(account, causes)?;
+        let table = super::factors(account, causes, &maps)?;
+        let mut rows = super::books::keep_list(account, table.rows.len())?;
+        for (family, factor) in table.rows {
+            account.visit()?;
+            rows.push((account.keep(family)?, factor.into_fraction()));
+        }
+        Ok((account.keep(table.own)?, rows))
+    })();
+    request.map_err(|error| *error.fault)
+}
+
 /// Read the published prefix after Allocation on the open account (´alg:pnwidth:prefix´).
 pub(in crate::epoch) fn attempts(
     account: Account,

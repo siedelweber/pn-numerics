@@ -252,8 +252,8 @@ pub use epoch::values::ZeroRow;
 /// A person registers, has received 40/37 and pays 3/37 for the act, so 1 remains. In the next epoch nobody acts. Each
 /// epoch goes through both calls, and the second one starts from what [`check`] gave back for the first.
 ///
-/// Read `main` and `epoch` first, then `facts`, which holds what you replace by your own. `controller` and `standing` are
-/// settings to copy.
+/// Read `main` and `epoch` first, then `facts`, which holds what you replace by your own. In `controller` and `standing` the
+/// comments say which settings your network declares and which ones you copy.
 ///
 /// ```
 /// use pn_numerics::*;
@@ -344,7 +344,8 @@ pub use epoch::values::ZeroRow;
 ///     }
 /// }
 ///
-/// // To copy: how the price moves. Only the four fields that begin with `next_` are yours.
+/// // How the price moves. Both caps and the deadband are those of your network, and the four fields that begin with `next_` are
+/// // yours. Copy the rest.
 /// fn controller(now: &Key, then: &Key) -> Controller {
 ///     let ratio = |n: &str| value(now, Quantity::Ratio, n);
 ///     Controller {
@@ -357,7 +358,8 @@ pub use epoch::values::ZeroRow;
 ///     }
 /// }
 ///
-/// // To copy: how standings are calculated. Only the names P and X and the inner rungs are yours.
+/// // How standings are calculated. The name P is yours. The domains with their weights, the shares, which total one in each
+/// // family, the own base, a margin from 5/4 on and the rungs between 1 and 0 are those of your network. Copy the rest.
 /// fn standing(now: &Key) -> StandingRules {
 ///     let ratio = |n: &str| value(now, Quantity::Ratio, n);
 ///     let families = vec![d("Registration"), d("Opinion")];

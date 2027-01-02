@@ -37,6 +37,20 @@ fn dated(old: bool, x: &str) -> Value {
     }
     v
 }
+/// What a family shows whose shares come to less than one (´tab:pnset:tests´).
+pub(super) fn mass_sum(x: &'static str, day: &Key) -> Proof {
+    (
+        None,
+        Shown::Compared(vec![test(
+            None,
+            ratio(x, day),
+            Relation::GreaterEqual,
+            ratio("1", day),
+            false,
+        )]),
+    )
+}
+
 pub(super) fn bounds(f: &str, n: &str, x: &str, value: impl Fn(&'static str) -> Value) -> Proof {
     let (left, right) = if x == "2" { ("2", "1") } else { ("-1", "-2") };
     let failed = test(None, value(left), Relation::LessEqual, value(right), false);
@@ -95,14 +109,24 @@ pub(super) fn stop(c: &Causes, r: &Record, why: &str, answers: &[Answer]) {
     };
     // The error limit is the last comparison, behind the bindings and before the settings.
     let mut passed = verdict::declaration_evidence(c);
-    passed.truncate(match why {
+    let keep = match why {
         "setting" => passed.len(),
+        "range" if first.starts_with("standing_rules.masses[") => {
+            let Shown::Compared(comparisons) = &answers[0].2.1 else {
+                unreachable!()
+            };
+            assert_eq!(found.2.1, Row);
+            passed.extend_from_slice(comparisons);
+            found.2.1 = answers[0].2.1.clone();
+            passed.len()
+        }
         _ if !early && (first.contains("settlements") || first.ends_with("act_references")) => passed.len() - 1,
         "range" | "boundary" | "source" | "anchor" | "endpoint" | "position" => passed.len() - 1,
         "missing" | "extra" if first.ends_with(".incidence") => passed.len() - 1,
         _ => 0,
-    });
-    if why == "range" {
+    };
+    passed.truncate(keep);
+    if why == "range" && !first.starts_with("standing_rules.masses[") {
         assert_eq!(found.2.1, Row);
         let failed = last.evidence.last().unwrap();
         found.2.1 = Shown::Compared(vec![failed.clone()]);
@@ -224,8 +248,8 @@ fn gaps() -> [Gap; 12] {
         ("ByClips", |p| { small(p); p.families.push(name("Leave")); }, reference, None, "missing", none()),
         ("ByMass", |p| { let bid = p.masses.remove(11); small(p); p.masses.push(bid); }, reference, None, "missing", none()),
         ("ByCoordinate", |p| { let bid = p.coordinates.remove(18); small(p); p.coordinates.push(bid); }, reference, None, "missing", none()),
-        ("MassGap", |p| { p.families.reverse(); p.masses.remove(4); p.masses.remove(2); }, "standing_rules.masses[Reference]", None, "setting", none()),
-        ("WrongMass", |p| p.masses[12].value = q("1/2"), "standing_rules.masses", Some(12), "setting", number("1/2")),
+        ("MassGap", |p| { p.families.reverse(); p.masses.remove(4); p.masses.remove(2); }, "standing_rules.masses[Publish]", None, "range", mass_sum("0",&inputs::t())),
+        ("WrongMass", |p| p.masses[12].value = q("1/2"), "standing_rules.masses[Participant]", None, "range", mass_sum("1/2",&inputs::t())),
         ("NarrowClip low", |p| p.coordinates[13].lower = q("0"), "standing_rules.coordinates.lower", Some(13), "setting", number("0")),
         ("NarrowClip high", |p| { publish_first(p); p.coordinates[5].upper = q("1/2"); },
             "standing_rules.coordinates.upper", Some(5), "setting", number("1/2")),
@@ -302,10 +326,13 @@ fn act_declarations() {
             let lacks = |edit: &dyn Fn(&mut StandingRules), field: &str, why| fails(empty(), edit, field, None, why, (None, Row));
             let clips = format!("standing_rules.families[{f}]");
             lacks(&|p| drop(p.families.remove(i)), &clips, "missing");
-            lacks(
+            fails(
+                empty(),
                 &|p| drop(p.masses.remove(i)),
                 &format!("standing_rules.masses[{f}]"),
-                "setting",
+                None,
+                "range",
+                mass_sum("0", &inputs::t()),
             );
             for n in names.split_whitespace() {
                 let edit = |p: &mut StandingRules| p.coordinates.retain(|x| x.family != name(f) || x.name != name(n));

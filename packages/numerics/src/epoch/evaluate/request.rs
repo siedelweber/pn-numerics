@@ -268,6 +268,7 @@ fn prepared<'a>(account: &mut Account, causes: &'a Causes) -> Result<Subject<'a>
     act_coverage(account, &maps)?;
     profile_coverage(account, &causes.standing_rules, &families, &maps)?;
     let subject = bounds_and_identities(account, causes, maps, quantities)?;
+    normalization(account, &subject)?;
     supported(account, &subject)?;
     Ok(subject)
 }
@@ -391,17 +392,18 @@ fn expect<'a>(leaf: &Leaf<'a>, causes: &'a Causes, quantities: &'a Quantities) -
         }
         F::NextNumeraire(v) => Magnitude(v, per_act, next, None),
         F::NextPolicy(NextPolicy::Announced(v)) => Magnitude(v, &Quantity::Ratio, next, None),
-        F::Full(v) | F::SelfBase(v) | F::Upper(v) | F::Weight(v) | F::MassValue(v) | F::DepthMass(v) | F::Hop(v) => {
-            Magnitude(v, &Quantity::Ratio, now, Some("1"))
-        }
-        F::Deadband(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/20")),
-        F::AbsoluteCap(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/100")),
-        F::RelativeCap(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/10")),
+        F::Full(v) | F::Upper(v) | F::DepthMass(v) | F::Hop(v) => Magnitude(v, &Quantity::Ratio, now, Some("1")),
+        F::Deadband(v)
+        | F::AbsoluteCap(v)
+        | F::RelativeCap(v)
+        | F::SelfBase(v)
+        | F::Weight(v)
+        | F::MassValue(v)
+        | F::Margin(v) => Magnitude(v, &Quantity::Ratio, now, None),
         F::Lower(v) => Magnitude(v, &Quantity::Ratio, now, Some("-1")),
         F::Parameter(v) => Magnitude(v, &Quantity::Ratio, now, Some("1/400")),
         F::Depth(v) => Magnitude(v, &Quantity::Count, now, Some("4")),
         F::Rung(v) => Magnitude(v, &Quantity::Ratio, now, fixed_rung(leaf, causes)),
-        F::Margin(v) => Magnitude(v, &Quantity::Ratio, now, Some("5/4")),
     }
 }
 
@@ -1140,25 +1142,6 @@ fn profile_coverage(account: &mut Account, profile: &StandingRules, families: &L
             )?);
         }
     }
-    for (index, weight) in profile.weights.iter().enumerate() {
-        account.visit()?;
-        let mut found = false;
-        for (_, family) in maps.families.rows() {
-            account.visit()?;
-            if maps.masses.find(account, (family, Some(&weight.name)))?.is_some() {
-                found = true;
-                break;
-            }
-        }
-        if !found {
-            return Err(key_stop(
-                account,
-                at(place(Input, "standing_rules.weights"), index),
-                Reason::EXTRA,
-                &weight.name,
-            )?);
-        }
-    }
     Ok(())
 }
 
@@ -1657,18 +1640,89 @@ fn incidence(a: &mut Account, prior: bool, i: usize, act: &Act) -> Result<(), Fa
     Ok(())
 }
 
-/// The declared numbers, each read once. Until the entry takes other ones, each has to be that of the first profile
-/// (´def:pncase:profile´).
+// The witness keeps the supplied operand first, at a lower bound too (´tab:pnset:tests´).
+fn bound(
+    a: &mut Account,
+    loc: Place,
+    v: &Value,
+    relation: Relation,
+    limit: &'static str,
+    reason: Reason,
+) -> Result<producer::Number, Fault> {
+    let n = producer::read(loc, &v.number, a)?;
+    let end = literal(a, loc, limit)?;
+    let cmp = producer::order(loc, &n, &end, a)?;
+    let pass = match relation {
+        Relation::Greater => cmp.is_gt(),
+        Relation::GreaterEqual => cmp.is_ge(),
+        Relation::Less => cmp.is_lt(),
+        Relation::LessEqual => cmp.is_le(),
+    };
+    if !pass {
+        let fault = a.fault(FaultKind::InvalidRequest, loc, reason);
+        let other = a.value(&v.quantity, &v.boundary, &v.vintage, end.into_fraction())?;
+        return Err(compared(a, fault, None, v, relation, &other)?);
+    }
+    Ok(n)
+}
+
+/// The scalar declarations, each tested before anything is calculated from it (´tab:pnset:tests´). A margin below 5/4 is
+/// lawful and so passes here (´cav:pnset:margin´).
 pub(in crate::epoch) fn bounds(a: &mut Account, c: &Causes) -> Result<super::price::Steps, Fault> {
     let p = &c.controller;
-    let mut read = |field, v: &Value| producer::read(place(Input, field), &v.number, a);
+    let s = &c.standing_rules;
+    let absolute = place(Input, "controller.absolute_cap");
+    let absolute = bound(a, absolute, &p.absolute_cap, Relation::Greater, "0", Reason::POSITIVE)?;
+    let relative = place(Input, "controller.relative_cap");
+    bound(a, relative, &p.relative_cap, Relation::Greater, "0", Reason::POSITIVE)?;
+    let relative = bound(a, relative, &p.relative_cap, Relation::Less, "1", Reason::RANGE)?;
+    let band = place(Input, "controller.deadband");
+    bound(a, band, &p.deadband, Relation::GreaterEqual, "0", Reason::NONNEGATIVE)?;
+    let band = bound(a, band, &p.deadband, Relation::Less, "1", Reason::RANGE)?;
+    let own = place(Input, "standing_rules.self_base");
+    let own = bound(a, own, &s.self_base, Relation::Greater, "0", Reason::POSITIVE)?;
+    let margin = place(Input, "standing_rules.margin");
+    let margin = bound(a, margin, &s.margin, Relation::Greater, "1", Reason::RANGE)?;
     Ok(super::price::Steps {
-        absolute: read("controller.absolute_cap", &p.absolute_cap)?,
-        relative: read("controller.relative_cap", &p.relative_cap)?,
-        band: read("controller.deadband", &p.deadband)?,
-        own: read("standing_rules.self_base", &c.standing_rules.self_base)?,
-        margin: read("standing_rules.margin", &c.standing_rules.margin)?,
+        absolute,
+        relative,
+        band,
+        own,
+        margin,
     })
+}
+
+// Each scan follows the keys, but a refusal names the row as it was supplied (´tab:pnset:tests´). Every family is added
+// and tested before the next one (´alg:pnset:factors´).
+fn normalization(a: &mut Account, s: &Subject<'_>) -> Result<(), Fault> {
+    let weights = place(Input, "standing_rules.weights");
+    for &(i, w) in s.maps.weights.rows() {
+        a.visit()?;
+        bound(a, at(weights, i), &w.value, Relation::GreaterEqual, "0", Reason::NONNEGATIVE)?;
+    }
+    let masses = place(Input, "standing_rules.masses");
+    for &(i, m) in s.maps.masses.rows() {
+        a.visit()?;
+        bound(a, at(masses, i), &m.value, Relation::GreaterEqual, "0", Reason::NONNEGATIVE)?;
+    }
+    let now = &s.causes.frame.current;
+    let one = literal(a, masses, "1")?.into_fraction();
+    let one = a.value(&Quantity::Ratio, now, now, one)?;
+    let mut rest = s.maps.masses.rows();
+    for &(_, key) in s.maps.families.rows() {
+        a.visit()?;
+        let rows = family_rows(a, key, &mut rest)?;
+        let loc = family_place(a, key)?;
+        let mut total = producer::Number::paid("0", a)?;
+        for &(_, m) in rows {
+            a.visit()?;
+            let share = producer::Number::paid(&m.value.number.0, a)?;
+            total = super::weigh(a, "add", &m.domain, |a| producer::sum(loc, &total, &share, a))?;
+        }
+        let total = a.value(&Quantity::Ratio, now, now, total.into_fraction())?;
+        unequal(a, loc, Reason::RANGE, &total, &one)?;
+    }
+    Ok(())
 }
 
 fn family_place(a: &mut Account, key: &Key) -> Result<Place, Fault> {
@@ -1679,7 +1733,7 @@ fn family_place(a: &mut Account, key: &Key) -> Result<Place, Fault> {
 
 type Shares<'a> = &'a [(usize, &'a Mass)];
 
-// A family without a row gets the empty prefix (´alg:pnset:factors´).
+// A family without a row gets the empty prefix and the exact sum zero (´alg:pnset:factors´).
 fn family_rows<'a>(a: &mut Account, key: &Key, rest: &mut Shares<'a>) -> Result<Shares<'a>, Fault> {
     let mut count = 0;
     for (_, m) in *rest {
@@ -1694,8 +1748,16 @@ fn family_rows<'a>(a: &mut Account, key: &Key, rest: &mut Shares<'a>) -> Result<
     Ok(here)
 }
 
-/// One factor for each family in key order, the sum of weight times share. Every share has its weight, and the shares of a
-/// family add up to one, so a weight common to all of them is the factor itself (´alg:pnset:factors´).
+/// The own base and the factors by family, for a case on accepted inputs (´alg:pnset:factors´).
+#[cfg(test)]
+pub(in crate::epoch) fn factors(a: &mut Account, causes: &Causes) -> Result<(Fraction, Vec<Fraction>), Fault> {
+    let s = prepared(a, causes)?;
+    a.phase(super::Phase::Production);
+    Ok((s.steps.own.into_fraction(), scales(a, &s.maps)?))
+}
+
+/// One factor for each family in key order, the sum of weight times share. Preparation has proved that every share has its
+/// weight and that the shares add up to one, so a weight common to all of them is the factor itself (´alg:pnset:factors´).
 pub(super) fn scales(a: &mut Account, maps: &Maps<'_>) -> Result<Vec<Fraction>, Fault> {
     let mut result = super::rows(a, maps.families.rows().len())?;
     let mut rest = maps.masses.rows();
@@ -1762,10 +1824,18 @@ fn supported(account: &mut Account, subject: &Subject<'_>) -> Result<(), Fault> 
             }
         }
     }
-    supporting_domains(account, &subject.maps.masses, causes.standing_rules.families.len())?;
     list_lengths(account, &causes.standing_rules)?;
     // The subject and spelling pass has already established canonical fractions.
     leaves::walk(account, causes, |account, leaf| {
+        // The lower bound here belongs to the proof. The declaration itself passed earlier (´cav:pnset:margin´).
+        if let Field::Margin(value) = &leaf.field {
+            let least = literal(account, leaf.place, "5/4")?;
+            if producer::order(leaf.place, &subject.steps.margin, &least, account)?.is_lt() {
+                let fault = account.fault(FaultKind::Unsupported, leaf.place, Reason::SETTING);
+                let actual = Operand::Number(account.keep(&value.number)?);
+                return Err(show(account, fault, None, Shown::One(actual))?);
+            }
+        }
         if let Expect::Magnitude(value, _, _, Some(text)) = expect(&leaf, causes, quantities) {
             // Both lists have their four entries by now, so each position exists (´alg:pnwidth:fixed´).
             let row = leaf.place.row.unwrap_or_default() as usize;
@@ -1815,26 +1885,6 @@ fn supported_power(a: &mut Account, text: &str) -> Result<bool, Fault> {
         return Ok((top.len(), top) <= (2, "23"));
     }
     Ok(true)
-}
-
-// After the coverage the clips name the first two rows or all of them, so their number says how many masses are due
-// (´dec:pnacts:declared´).
-fn supporting_domains(account: &mut Account, masses: &Index<'_, Mass>, clips: usize) -> Result<(), Fault> {
-    for row in TABLE.iter().take(clips) {
-        let family = row.name.as_bytes();
-        let field = row.mass;
-        let mut count = 0_usize;
-        for (_, mass) in masses.rows() {
-            account.visit()?;
-            if account.equal(&mass.family.bytes, family)? {
-                count += 1;
-            }
-        }
-        if count != 1 {
-            return Err(account.fault(FaultKind::Unsupported, place(Input, field), Reason::SETTING));
-        }
-    }
-    Ok(())
 }
 
 // Four hops ask for the rungs first. Only the header bounds their number (´alg:pnwidth:settings´), (´alg:pnwidth:rungs´).
