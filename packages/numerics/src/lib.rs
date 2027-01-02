@@ -20,16 +20,22 @@
 //! # First steps
 //!
 //! 1. Add `pn-numerics` to your program as a Git dependency on one commit of its
-//!    [repository](https://github.com/siedelweber/pn-numerics). It is on no registry, and it is built
-//!    and tested with a nightly compiler. An earlier state also compiled with stable Rust 1.101.0, but the tests
-//!    have not run on that version.
+//!    [repository](https://github.com/siedelweber/pn-numerics). It is on no registry, and its code is under
+//!    `AGPL-3.0-only`. It is built and tested with a nightly compiler, which `rust-toolchain.toml` there selects. An
+//!    earlier state also compiled with stable Rust 1.101.0, but the tests have not run on that version.
 //! 2. Copy the example at [`evaluate`] and run it. It takes one person through two epochs. In
 //!    [a program outside the library](https://github.com/siedelweber/pn-numerics/blob/main/packages/numerics/tests/epoch.rs)
 //!    a sender and a receiver go through the same epochs, with a record written by hand and one refusal of each kind that
 //!    an input can cause.
 //! 3. In the example replace what the function `facts` holds by your own facts: who acted, what came in and what is in
-//!    force. Both calls work on Rust values, so reading a file or a message is up to you.
-//! 4. Say in [`Limits`] what you are willing to spend. If that is too little, the answer names the limit to raise.
+//!    force. Each of them refers to a **boundary**, the point in time at which an epoch is settled. You name boundaries
+//!    with keys of your own, first that of this epoch and that of the next in [`Frame::current`] and
+//!    [`Frame::successor`]. Both calls work on Rust values, so reading a file or a message is up to you.
+//! 4. Say in [`Limits`] what you are willing to spend. Start with `read: 1 << 20, storage: 1 << 26, work: 1 << 35`, as the
+//!    example does. If one of them is too small, the answer names it. An epoch of a hundred people takes seconds and not
+//!    milliseconds. The figures stand in [Calling the library].
+//! 5. If each answer has to name the build that gave it, set `PN_NUMERICS_REVISION` to the commit of this library and
+//!    `PN_NUMERICS_TOOLCHAIN` to your compiler when you compile. Every [`Receipt`] then shows both.
 //!
 //! This is the whole way from the facts to a checked answer:
 //!
@@ -64,10 +70,9 @@
 //! - **Your history is yours to keep.** The next epoch asks for every earlier act with its date, and the registrations are
 //!   among them. A [`Ledger`] names only the acts of its own epoch and gives no dates. So keep the acts yourself, those of
 //!   [`Entering::prior`] and those of [`Entering::current`].
-//! - **A record always names the strengths that were tried.** A strength says how much standing acts back on influence, and
-//!   your network declares a falling list of them. Where the facts alone fix every standing to a single point, as with one
-//!   person, the image is [`Image::Unique`]. Even then `check` needs [`Record::attempts`], to know which strength counts.
-//!   `evaluate` fills it in, so this concerns you only if you write a record without it.
+//! - **A record always names the strengths that were tried.** A strength says how much standing acts back on influence.
+//!   Where the facts alone fix every standing to a single point, as with one person, the image is [`Image::Unique`], and
+//!   `check` needs [`Record::attempts`] even then. `evaluate` fills it in.
 //!
 //! # What the answer means
 //!
@@ -105,8 +110,8 @@
 //! You write [`Causes`] and [`Limits`], and their fields lead to every other type that you fill in. You hand on a [`Record`]
 //! and take a [`Ledger`] and a [`Schedule`] into the next epoch. The other types explain an answer.
 //!
-//! - [Calling the library](https://github.com/siedelweber/pn-numerics/blob/main/docs/guides/facade.md) says which settings
-//!   are yours, how to go on to the next epoch, how to choose limits and which mistakes no answer shows.
+//! - [Calling the library] says which settings are yours, how to go on to the next epoch, how to choose limits and which
+//!   mistakes no answer shows.
 //! - [The nineteen families of acts](https://github.com/siedelweber/pn-numerics/blob/main/docs/guides/families.md) says what
 //!   each kind of act consists of, and
 //!   [buying and selling](https://github.com/siedelweber/pn-numerics/blob/main/docs/guides/settlement.md) what a completed
@@ -114,6 +119,8 @@
 //!
 //! This version knows one pair of editions, `FirstMath` for the calculation and `FirstRecord` for the record. Both go into
 //! [`Frame`].
+//!
+//! [Calling the library]: https://github.com/siedelweber/pn-numerics/blob/main/docs/guides/facade.md
 
 #![deny(unnameable_types, missing_docs)]
 
