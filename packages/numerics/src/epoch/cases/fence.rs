@@ -119,7 +119,13 @@ fn examine(input: Input<'_>, s: &Support, storage: u64, work: u64) -> Reply<Judg
         support: s.clone(),
     };
     let (low, high) = bounds(s);
-    let reply = ask(opened(Check, storage, work), question, &attempt, (&read(low), &read(high)));
+    let reply = ask(
+        opened(Check, storage, work),
+        question,
+        &super::declared_margin(),
+        &attempt,
+        (&read(low), &read(high)),
+    );
     assert_eq!(reply.receipt.phase, Phase::Verification);
     reply
 }

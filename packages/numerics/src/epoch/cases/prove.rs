@@ -304,7 +304,7 @@ fn prove(name: &str, work: u64, point: &str, images: &str) -> Reply<Shown<Proved
         &t(),
         &map,
         &hulls,
-        Some((&q, &point)),
+        Some((&q, &point, &super::declared_margin())),
         &claims
     ))
 }
@@ -861,7 +861,7 @@ fn claim_counts(runs: &mut Runs) {
                     &t(),
                     &map,
                     &hulls,
-                    (mode >= 4).then_some((&q, &z[..])),
+                    (mode >= 4).then_some((&q, &z[..], &super::declared_margin())),
                     &claims,
                 );
                 let (_, Err(Conclusion::NotEstablished { fault: f })) = r.result else {

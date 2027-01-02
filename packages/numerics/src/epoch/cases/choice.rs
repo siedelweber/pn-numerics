@@ -54,7 +54,7 @@ fn choose(half: Operation, width: &str, wall: &str, left: (u64, u64)) -> Decisio
 fn configured(half: Operation, width: &str, wall: &str, left: (u64, u64), causes: &Causes, passed: bool) -> Decision<Choice> {
     let (width, wall) = (fraction(width), q(wall));
     let produce = |a: &mut Account| evaluate::choose(a, &width, &wall, causes, passed);
-    ask(half, left, produce, |a| check::probe::choose(a, &width, &wall))
+    ask(half, left, produce, |a| check::probe::choose(a, &width, &wall, causes))
 }
 
 /// Each side reads T, and Check both ends too, on another account.

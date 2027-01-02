@@ -8,9 +8,10 @@
 //! `check::Check::halve(&mut self, question: &Halving<'_>) -> Checked<Search<(Fraction, Cuts)>>`
 //!
 //! For the proved branch take the old wall, positive next numeraire and checked successor grid in its own metric
-//! (´alg:pnwidth:select´). The private answer includes the index (´verif:pnwidth:grid´).
-//! `evaluate::select(a: &mut Account, question: &Selection<'_>) -> Result<Search<Winner>, Fault>`
-//! `check::Check::select(&mut self, question: &Selection<'_>) -> Checked<Search<(Winner, Cuts)>>`
+//! (´alg:pnwidth:select´). Both step caps come from the checked declaration and bound an inverse (´alg:pnset:price´). The
+//! private answer includes the index (´verif:pnwidth:grid´).
+//! `evaluate::select(a: &mut Account, q: &Selection<'_>, caps: &price::Steps) -> Result<Search<Winner>, Fault>`
+//! `check::Check::select(&mut self, question: &Selection<'_>, limits: &Limits<'_>) -> Checked<Search<(Winner, Cuts)>>`
 //!
 //! A fault, including refusal to pay for evidence, ends either search without a result or cuts and leaves earlier
 //! branch tests in place (´conv:pnwidth:cuts´).

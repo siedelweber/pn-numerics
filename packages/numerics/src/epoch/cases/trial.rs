@@ -170,7 +170,7 @@ fn recover(half: Operation, q: &str, people: &[Person<'_>], storage: u64, work: 
     let mut a = opened(half, storage, work);
     let result = match half {
         Evaluate => evaluate::recover(&mut a, &fraction(q), &super::earlier_margin(), &rows),
-        Check => check::probe::recover(&mut a, &fraction(q), &rows),
+        Check => check::probe::recover(&mut a, &fraction(q), &super::declared_margin(), &rows),
     };
     closed(half, a, result)
 }

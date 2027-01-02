@@ -398,7 +398,7 @@ fn paid_cuts() {
         };
         let mut alone = Check::new(AMPLE);
         alone.account.open().unwrap();
-        let Ok(Search::Chosen(_)) = alone.select(&question) else {
+        let Ok(Search::Chosen(_)) = alone.select(&question, &super::price::Limits::from(&causes)) else {
             panic!("no price from {wall}");
         };
 
@@ -2484,4 +2484,62 @@ fn check_sale(reply: bool) {
     assert_eq!(ledger.total.count.number.0, if reply { "6" } else { "4" });
     assert_eq!(ledger.total.balance.number.0, if reply { "5" } else { "3" });
     assert_eq!(schedule.price.number.0, if reply { "33/370" } else { "3/37" });
+}
+
+/// Claim: The lower edge counts even at equality with the floor (´verif:pnset:band´).
+/// Evidence: A strict test moves on equality. A fixed band moves in both rows.
+/// ´claim:pnset:check-band´
+/// ´test:unit:check-band´
+#[test]
+fn check_band() {
+    let mut causes = empty_causes();
+    let now = &causes.frame.current;
+    causes.present.wall = ratio("3/34", now);
+    causes.controller.absolute_cap = ratio("1/10", now);
+    causes.controller.relative_cap = ratio("1/4", now);
+    for (band, expected) in [("3/37", "3/34"), ("1/16", "3/37")] {
+        causes.controller.deadband = ratio(band, now);
+        let mut check = Check::new(AMPLE);
+        check.account.open().unwrap();
+        let limits = super::price::Limits::from(&causes);
+        let result = check.zero_width(&causes.present.wall, &causes.controller.floor, &limits);
+        let Ok(super::Choice::Chosen { ideal, .. }) = result else {
+            panic!("expected a rational choice at {band}");
+        };
+        assert_eq!(ideal.0, expected, "band {band}");
+    }
+}
+
+/// Claim: Recovery and target both take the declared margin (´calc:pnset:margin´), (´verif:pnset:margin-wall´).
+/// Evidence: The earlier margin expands the second row to a different interval even at the same point and bound. In the
+/// choice it would ask for a gain of 4 instead of 25/19 and lower the wall to 9/100.
+/// ´claim:pnset:check-margin´
+/// ´test:unit:check-margin´
+#[test]
+fn check_margin() {
+    use crate::epoch::{fixtures::fraction, values::Pair};
+    let mut check = Check::new(AMPLE);
+    check.account.open().unwrap();
+    let pair = |lower, upper| Pair {
+        lower: fraction(lower),
+        upper: fraction(upper),
+    };
+    let unit = pair("1", "1");
+    let rows = [
+        (&unit, &fraction("1"), &unit),
+        (&pair("9/10", "1"), &fraction("19/20"), &pair("94891/100000", "23723/25000")),
+    ];
+    let Ok((_, ranges)) = super::recover::recover(&mut check.account, &fraction("1"), &fraction("5/2"), &rows) else {
+        panic!("no ranges");
+    };
+    assert_eq!(ranges, [unit, pair("56891/60000", "142447/150000")]);
+
+    let mut causes = empty_causes();
+    causes.standing_rules.margin.number = fraction("19/5");
+    let wall = ratio("1/10", &causes.frame.current);
+    let limits = super::price::Limits::from(&causes);
+    let Ok(super::Choice::Chosen { ideal, .. }) = check.choose(4, &fraction("4/75"), &wall, &limits) else {
+        panic!("no rational choice");
+    };
+    assert_eq!(ideal, fraction("1/10"));
 }

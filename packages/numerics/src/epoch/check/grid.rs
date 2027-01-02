@@ -5,7 +5,7 @@ use super::super::arithmetic::verifier::{difference, negate, order, product, quo
 use super::super::grid::{Branch, Cuts, Direction, Halving, Inverse, Search, Selection, Winner};
 use super::super::values::{Key, Metric, Tested};
 use super::fence::outward;
-use super::price::distance;
+use super::price::{Limits, distance};
 use super::{
     Account, Check, Checked, Comparison, Fraction, Number, Relation, Verdict, computed, field, literal, mistake, number,
 };
@@ -167,13 +167,18 @@ impl Prices {
 }
 
 /// The rational ideal already includes the cap and floor. Rebuild the bounds only for an inverse (´alg:pnwidth:grid´).
-fn interval(account: &mut Account, question: &Selection<'_>, grid: &Prices) -> Checked<(Number, Number, bool)> {
+fn interval(
+    account: &mut Account,
+    question: &Selection<'_>,
+    grid: &Prices,
+    limits: &Limits<'_>,
+) -> Checked<(Number, Number, bool)> {
     let place = field("controller.next_representation");
     let old = number(account, place, question.wall)?;
     let end = match question.branch {
         Branch::Rational { ideal } => read(place, ideal, account)?,
         Branch::Inverse(inverse) => {
-            let step = distance(account, place, &old)?;
+            let step = distance(account, place, &old, limits)?;
             match inverse.direction {
                 Direction::Up => sum(place, &old, &step, account)?,
                 Direction::Down => {
@@ -198,11 +203,11 @@ fn interval(account: &mut Account, question: &Selection<'_>, grid: &Prices) -> C
 impl Check {
     /// An empty interval ends with its failed test, dated at the successor. On a hold, cap or floor the end itself wins
     /// without a cut (´alg:pnwidth:select´).
-    pub(in crate::epoch) fn select(&mut self, question: &Selection<'_>) -> Checked<Search<(Winner, Cuts)>> {
+    pub(in crate::epoch) fn select(&mut self, question: &Selection<'_>, limits: &Limits<'_>) -> Checked<Search<(Winner, Cuts)>> {
         let place = field("controller.next_representation");
         let account = &mut self.account;
         let grid = Prices::new(account, question)?;
-        let (lower, upper, ascending) = interval(account, question, &grid)?;
+        let (lower, upper, ascending) = interval(account, question, &grid, limits)?;
         if order(place, &lower, &upper, account)?.is_gt() {
             let next = &question.numeraire.boundary;
             account.row::<Comparison>()?;

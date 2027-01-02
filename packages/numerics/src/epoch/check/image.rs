@@ -169,12 +169,12 @@ impl Check {
         now: &Key,
         map: &Map<'_>,
         hulls: &[Pair],
-        trial: Option<(&Fraction, &[Fraction])>,
+        trial: Option<(&Fraction, &[Fraction], &Fraction)>,
         claims: &[Claim<'_>],
     ) -> Checked<Proved> {
         // A person without a claim would drop out of every round unseen.
         let count = map.actors.len();
-        let points = trial.map_or(count, |(_, points)| points.len());
+        let points = trial.map_or(count, |(_, points, _)| points.len());
         if [claims.len(), hulls.len(), map.masses.len(), points] != [count; 4] {
             return Err(mistake(&self.account, epoch("Epoch.trial")));
         }
@@ -187,7 +187,7 @@ impl Check {
             }
             proof = Some(pairs);
         } else {
-            let point = trial.map(|(_, points)| points);
+            let point = trial.map(|(_, points, _)| points);
             for b in [48, 80, 144] {
                 let a = &mut self.account;
                 let own = raw(a, map, b, point)?.map(|raw| clip(a, hulls, &raw)).transpose()?;
@@ -200,13 +200,13 @@ impl Check {
         let a = &mut self.account;
         // The last round proves everybody or stops.
         let pairs = proof.ok_or_else(|| mistake(a, epoch("Epoch.trial")))?;
-        let ranges = if let Some((q, points)) = trial {
+        let ranges = if let Some((q, points, margin)) = trial {
             let mut rows = keep_list(a, claims.len())?;
             for ((hull, claim), point) in hulls.iter().zip(claims).zip(points) {
                 a.visit()?;
                 rows.push((hull, point, claim.image));
             }
-            recover(a, q, &rows)?.1
+            recover(a, q, margin, &rows)?.1
         } else {
             // The published ends count, even where the own pairs are sharper (´inv:evidence:supplied-verdict´).
             clipped(a, hulls, claims.iter().map(|claim| claim.image))?
@@ -283,12 +283,13 @@ mod tests {
             short.is_err_and(|stop| stop.fault.reason == Reason::IDENTITY),
             "B passed without a pair"
         );
-        let missing = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims[..1]);
+        let margin = fraction("5/4");
+        let missing = check.prove(&now, &map, &hulls, Some((&one, &points, &margin)), &claims[..1]);
         assert!(
             missing.is_err_and(|stop| stop.fault.reason == Reason::IDENTITY),
             "B dropped out without a claim"
         );
-        let Ok(proved) = check.prove(&now, &map, &hulls, Some((&one, &points)), &claims) else {
+        let Ok(proved) = check.prove(&now, &map, &hulls, Some((&one, &points, &margin)), &claims) else {
             panic!("the pass at 80 proved nothing");
         };
         let second = pair(

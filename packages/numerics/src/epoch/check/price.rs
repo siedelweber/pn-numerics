@@ -52,11 +52,30 @@ pub(in crate::epoch) fn compare(
     }
 }
 
-/// D, the lesser of both step caps at the current wall (´alg:pnwidth:price´).
-pub(super) fn distance(account: &mut Account, place: Place, w: &Number) -> Checked<Number> {
-    let ten = literal(account, place, "10")?;
-    let relative = quotient(place, w, &ten, account)?;
-    let absolute = literal(account, place, "1/100")?;
+/// Checked declarations at the old boundary (´alg:pnset:price´).
+pub(in crate::epoch) struct Limits<'a> {
+    pub absolute: &'a Fraction,
+    pub relative: &'a Fraction,
+    pub band: &'a Fraction,
+    pub margin: &'a Fraction,
+}
+
+impl<'a> From<&'a super::Causes> for Limits<'a> {
+    fn from(causes: &'a super::Causes) -> Self {
+        Self {
+            absolute: &causes.controller.absolute_cap.number,
+            relative: &causes.controller.relative_cap.number,
+            band: &causes.controller.deadband.number,
+            margin: &causes.standing_rules.margin.number,
+        }
+    }
+}
+
+/// D, the lesser of both step caps at the current wall (´alg:pnset:price´).
+pub(super) fn distance(account: &mut Account, place: Place, w: &Number, limits: &Limits<'_>) -> Checked<Number> {
+    let rate = read(place, limits.relative, account)?;
+    let relative = product(place, w, &rate, account)?;
+    let absolute = read(place, limits.absolute, account)?;
     Ok(if order(place, &relative, &absolute, account)?.is_le() {
         relative
     } else {
@@ -66,10 +85,12 @@ pub(super) fn distance(account: &mut Account, place: Place, w: &Number) -> Check
 
 /// One divided by the factor of the fence, which is formed again here because a size that is too large stops at the wall
 /// (´alg:pnwidth:four-factor´).
-pub(super) fn target(account: &mut Account, depth: usize, width: &Number) -> Checked<Number> {
+pub(super) fn target(account: &mut Account, depth: usize, width: &Number, margin: &Fraction) -> Checked<Number> {
     let place = field("present.wall");
-    let scale = literal(account, place, if depth == 4 { "75/16" } else { "5/2" })?;
-    let scaled = product(place, width, &scale, account)?;
+    let scale = literal(account, place, if depth == 4 { "15/4" } else { "2" })?;
+    let margin = read(place, margin, account)?;
+    let full = product(place, &scale, &margin, account)?;
+    let scaled = product(place, &full, width, account)?;
     let one = literal(account, place, "1")?;
     Ok(quotient(place, &one, &scaled, account)?)
 }
@@ -158,25 +179,25 @@ impl Check {
 
     /// At zero width the floor is the target (´alg:pnwidth:price´).
     /// Keep the first paid test even if forming the second edge stops (´alg:pnwidth:show´).
-    pub(super) fn zero_width(&mut self, wall: &Value, floor: &Value) -> Checked<Choice> {
+    pub(super) fn zero_width(&mut self, wall: &Value, floor: &Value, limits: &Limits<'_>) -> Checked<Choice> {
         let place = field("present.wall");
         let now = &wall.boundary;
         let account = &mut self.account;
         let w = number(account, place, wall)?;
-        let low = literal(account, place, "19/20")?;
-        let lower = product(place, &w, &low, account)?;
+        let band = read(place, limits.band, account)?;
+        let half_band = product(place, &band, &w, account)?;
+        let lower = difference(place, &w, &half_band, account)?;
         let minimum = number(account, place, floor)?;
         let below = self.at_most(now, &lower, &minimum)?;
         let account = &mut self.account;
-        let high = literal(account, place, "21/20")?;
-        let upper = product(place, &w, &high, account)?;
+        let upper = sum(place, &w, &half_band, account)?;
         let above = self.at_most(now, &minimum, &upper)?;
         if below && above {
             return self.chosen("hold", w);
         }
         // The declarations have shown F ≤ w, so outside the band the target lies below it.
         let account = &mut self.account;
-        let step = distance(account, place, &w)?;
+        let step = distance(account, place, &w, limits)?;
         let cap = difference(place, &w, &step, account)?;
         if self.at_most(now, &cap, &minimum)? {
             self.chosen("floor", minimum)
@@ -187,23 +208,29 @@ impl Check {
 
     /// Follow (´tab:pnwidth:probe´) from H. A supplied support can select zero although the fence holds, so nothing is
     /// known about the side of the target and each edge needs its own proof (´alg:pnwidth:probe´).
-    pub(in crate::epoch) fn choose(&mut self, depth: usize, width: &Fraction, wall: &Value) -> Checked<Choice> {
+    pub(in crate::epoch) fn choose(
+        &mut self,
+        depth: usize,
+        width: &Fraction,
+        wall: &Value,
+        limits: &Limits<'_>,
+    ) -> Checked<Choice> {
         let place = field("present.wall");
         let now = &wall.boundary;
         let account = &mut self.account;
         let w = number(account, place, wall)?;
         let width = read(place, width, account)?;
-        let target = target(account, depth, &width)?;
-        let high = literal(account, place, "21/20")?;
-        let upper = product(place, &w, &high, account)?;
+        let target = target(account, depth, &width, limits.margin)?;
+        let band = read(place, limits.band, account)?;
+        let half_band = product(place, &band, &w, account)?;
+        let upper = sum(place, &w, &half_band, account)?;
         // Only a step down can end at the floor. Without one the step goes up.
         let floor = match self.probe(now, &upper, LessEqual, &target)? {
             Verdict::Indecisive => return self.undecided(),
             Verdict::Fail => None,
             Verdict::Pass => {
                 let account = &mut self.account;
-                let low = literal(account, place, "19/20")?;
-                let lower = product(place, &w, &low, account)?;
+                let lower = difference(place, &w, &half_band, account)?;
                 let minimum = literal(account, place, "3/37")?;
                 if self.at_most(now, &lower, &minimum)? {
                     return self.chosen("hold", w);
@@ -216,9 +243,7 @@ impl Check {
             }
         };
         let account = &mut self.account;
-        let step = distance(account, place, &w)?;
-        let twenty = literal(account, place, "20")?;
-        let half_band = quotient(place, &w, &twenty, account)?;
+        let step = distance(account, place, &w, limits)?;
         // The target lies strictly beyond the edge, so a step that ends no later than the edge needs no gain.
         let clipped = self.at_most(now, &step, &half_band)?;
         let account = &mut self.account;

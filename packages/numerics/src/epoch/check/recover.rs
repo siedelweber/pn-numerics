@@ -11,11 +11,12 @@ use super::{Account, Checked, Fault, Fraction, Number, epoch, mistake};
 pub(super) fn recover(
     account: &mut Account,
     q: &Fraction,
+    margin: &Fraction,
     rows: &[(&Pair, &Fraction, &Pair)],
 ) -> Checked<([Fraction; 3], Vec<Pair>)> {
     let place = epoch("Epoch.trial");
     let q = Number::paid(&q.0, account)?;
-    let margin = Number::paid("5/4", account)?;
+    let margin = Number::paid(&margin.0, account)?;
     let c = quotient(place, &q, &margin, account)?;
     let one = Number::paid("1", account)?;
     let d = difference(place, &one, &c, account)?;
@@ -103,7 +104,12 @@ mod tests {
                 read: 0,
             };
             let mut account = Account::new(Operation::Check, limits);
-            let answer = probe::recover(&mut account, &q, &rows);
+            let answer = probe::recover(
+                &mut account,
+                &q,
+                &crate::epoch::fixtures::empty_causes().standing_rules.margin.number,
+                &rows,
+            );
             let receipt = account.reply(()).receipt;
             (answer, receipt.usage.storage, receipt.usage.work - receipt.child_work)
         };

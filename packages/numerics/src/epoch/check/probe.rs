@@ -4,6 +4,8 @@
 //! Cases also ask for rounded ends (´verif:pnwidth:digits´), for scores (´verif:pnwidth:scores´), for one hop
 //! (´verif:pnwidth:chain´), for reduced ranges (´verif:pnwidth:radii´) and for one round or the whole proof of an image
 //! (´verif:pnwidth:box´) without a record. The parts of four hops are asked one by one (´conv:pnwidth:four´).
+//!
+//! Cases supply the declared limits and margin (´alg:pnset:margin´), (´alg:pnset:price´).
 use super::super::arithmetic::Permit;
 use super::super::grid::{Cuts, Halving, Search, Selection, Winner};
 use super::super::values::{Cell, Choice, Hull, Image, ImageTag, Pair, Source};
@@ -55,7 +57,7 @@ pub(in crate::epoch) fn prove(
     now: &Key,
     map: &Map<'_>,
     hulls: &[Pair],
-    trial: Option<(&Fraction, &[Fraction])>,
+    trial: Option<(&Fraction, &[Fraction], &Fraction)>,
     claims: &[Claim<'_>],
 ) -> Examined<Proved> {
     examine(account, |check| check.prove(now, map, hulls, trial, claims))
@@ -109,9 +111,10 @@ pub(in crate::epoch) fn sum_ends(
 pub(in crate::epoch) fn recover(
     account: &mut Account,
     q: &Fraction,
+    margin: &Fraction,
     rows: &[(&Pair, &Fraction, &Pair)],
 ) -> Result<([Fraction; 3], Vec<Pair>), Fault> {
-    super::recover::recover(account, q, rows).map_err(|stop| *stop.fault)
+    super::recover::recover(account, q, margin, rows).map_err(|stop| *stop.fault)
 }
 
 /// W and the wall, or both ends of a pair that is rounded already and their b.
@@ -125,14 +128,20 @@ pub(in crate::epoch) type Judged = (Vec<Finding>, Result<Option<bool>, Conclusio
 
 /// The account is open already, and the attempt and its ends are read. The hand calculations are those of one hop
 /// (´conv:pnwidth:earlier´). A stop ends here as in every call of Check.
-pub(in crate::epoch) fn ask(account: Account, question: Question, row: &Attempt, ends: (&Number, &Number)) -> Reply<Judged> {
+pub(in crate::epoch) fn ask(
+    account: Account,
+    question: Question,
+    margin: &Fraction,
+    row: &Attempt,
+    ends: (&Number, &Number),
+) -> Reply<Judged> {
     let mut check = Check {
         account,
         part: Part::Attempts,
         ..Check::new(Limits::default())
     };
     let result = match question {
-        Question::Whole(width, wall) => super::fence::Gains::new(&mut check.account, 1, &width, wall)
+        Question::Whole(width, wall) => super::fence::Gains::new(&mut check.account, 1, &width, wall, margin)
             .and_then(|mut gains| {
                 let one = super::literal(&mut check.account, super::epoch("Epoch.fence"), "1")?;
                 check.fence(&mut gains, &one, row, ends, 0)
@@ -174,10 +183,17 @@ fn decide<T>(account: Account, question: impl FnOnce(&mut Check) -> Checked<T>) 
     close(check.account, evidence, result)
 }
 
-/// The account is open already, and the scratch of (´alg:pnwidth:reserve´) is not charged here. The target is that of one
-/// hop (´conv:pnwidth:earlier´).
-pub(in crate::epoch) fn choose(account: Account, width: &Fraction, wall: &Value) -> Decision<Choice> {
-    decide(account, |check| check.choose(1, width, wall))
+/// The account is open already, and the scratch of (´alg:pnwidth:reserve´) is not charged here. The causes bring the depth,
+/// the caps, the deadband and the margin (´alg:pnset:price´).
+pub(in crate::epoch) fn choose(account: Account, width: &Fraction, wall: &Value, causes: &Causes) -> Decision<Choice> {
+    decide(account, |check| {
+        let limits = super::price::Limits::from(causes);
+        if width.0 == "0" {
+            check.zero_width(wall, &causes.controller.floor, &limits)
+        } else {
+            check.choose(causes.standing_rules.depth.number.0.parse().unwrap(), width, wall, &limits)
+        }
+    })
 }
 
 /// Search evidence travels with the answer alone (´conv:pnwidth:cuts´).
@@ -186,8 +202,8 @@ pub(in crate::epoch) fn halve(account: Account, question: &Halving<'_>) -> Decis
 }
 
 /// Keep the signed index beside the delivered pair for (´verif:pnwidth:grid´).
-pub(in crate::epoch) fn select(account: Account, question: &Selection<'_>) -> Decision<Search<(Winner, Cuts)>> {
-    decide(account, |check| check.select(question))
+pub(in crate::epoch) fn select(account: Account, question: &Selection<'_>, causes: &Causes) -> Decision<Search<(Winner, Cuts)>> {
+    decide(account, |check| check.select(question, &super::price::Limits::from(causes)))
 }
 
 /// The ends and exact target are read already. No wall is needed for contacts (´alg:pnwidth:compare´), and without one
@@ -249,13 +265,13 @@ pub(in crate::epoch) fn attempts(
 }
 
 /// The scale of the fence alone, for a positive width that is read already (´verif:pnwidth:four-factor´).
-pub(in crate::epoch) fn factor(account: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
-    super::fence::factor(account, depth, width).map_err(|error| *error.fault)
+pub(in crate::epoch) fn factor(account: &mut Account, depth: usize, width: &Number, margin: &Fraction) -> Result<Number, Fault> {
+    super::fence::factor(account, depth, width, margin).map_err(|error| *error.fault)
 }
 
 /// The price calculation alone, which knows neither the verdict nor the strength (´alg:pnwidth:four-factor´).
-pub(in crate::epoch) fn target(account: &mut Account, depth: usize, width: &Number) -> Result<Number, Fault> {
-    super::price::target(account, depth, width).map_err(|error| *error.fault)
+pub(in crate::epoch) fn target(account: &mut Account, depth: usize, width: &Number, margin: &Fraction) -> Result<Number, Fault> {
+    super::price::target(account, depth, width, margin).map_err(|error| *error.fault)
 }
 
 pub(in crate::epoch) fn history_runs(a: &mut Account, c: &Causes) -> Vec<Vec<(Key, bool, usize)>> {

@@ -139,7 +139,7 @@ fn four_scales() {
                             $fun(&mut $a,$d,&super::earlier_margin(),&$x)
                         };
                         (@invoke verifier,$fun:ident,$a:ident,$d:ident,$x:ident) => {
-                            $fun(&mut $a,$d,&$x)
+                            $fun(&mut $a,$d,&$x,&super::declared_margin())
                         };
                         ($half:ident, $factor:path, $target:path) => {{
                             let x = $half::read(at, &fraction(width), &mut opened(half, SPACE, WORK)).unwrap();
@@ -154,8 +154,8 @@ fn four_scales() {
                     let receipt = &closed(half, a, ()).receipt;
                     let expected = match want {
                         "size" => Err(too_large(receipt, at)),
-                        // In Evaluate the text 15/4, or 4/15 for its target. In Check the text 75/16.
-                        "limit" => Err(bill(receipt, 0, if half == Evaluate { 4 } else { 5 })),
+                        // The first literal is the hop sum doubled, or its reciprocal on the way out.
+                        "limit" => Err(bill(receipt, 0, 4)),
                         _ => Ok(fraction(want)),
                     };
                     assert_eq!(result, expected);

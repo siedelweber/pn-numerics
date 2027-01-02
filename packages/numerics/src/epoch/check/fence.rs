@@ -5,8 +5,8 @@ use super::super::arithmetic::{
     verifier::{difference, gain, order, product, quotient, read, sum, wide_difference, wide_order, wide_quotient, wide_sum},
 };
 use super::{
-    Account, Attempt, Check, Checked, Comparison, Fault, FaultKind, Number, Place, Refusal, Relation, Support, Tested, Verdict,
-    at, computed, computed_range, epoch, exact, literal, mistake, prove, record, support_subject,
+    Account, Attempt, Check, Checked, Comparison, Fault, FaultKind, Fraction, Number, Place, Refusal, Relation, Support, Tested,
+    Verdict, at, computed, computed_range, epoch, exact, literal, mistake, prove, record, support_subject,
 };
 use crate::epoch::reason::Reason;
 use std::cmp::Ordering;
@@ -108,10 +108,12 @@ pub(super) fn at_most(
 }
 
 /// The positive width times 2mS at full strength, with the shape sum S of depth one or four (´alg:pnwidth:four-factor´).
-pub(super) fn factor(account: &mut Account, depth: usize, width: &Number) -> Checked<Number> {
+pub(super) fn factor(account: &mut Account, depth: usize, width: &Number, margin: &Fraction) -> Checked<Number> {
     let place = fence();
-    let scale = literal(account, place, if depth == 4 { "75/16" } else { "5/2" })?;
-    Ok(product(place, width, &scale, account)?)
+    let scale = literal(account, place, if depth == 4 { "15/4" } else { "2" })?;
+    let m = read(place, margin, account)?;
+    let full = product(place, &scale, &m, account)?;
+    Ok(product(place, &full, width, account)?)
 }
 
 /// What the strengths of one fence share, the wall, the factor at full strength and the unrounded answers by precision
@@ -125,8 +127,8 @@ pub(super) struct Gains {
 
 impl Gains {
     /// Form the factor, then pay once for the scratch that all gains use one after the other (´alg:pnwidth:reserve´).
-    pub(super) fn new(account: &mut Account, depth: usize, width: &Number, wall: Number) -> Checked<Self> {
-        let full = factor(account, depth, width)?;
+    pub(super) fn new(account: &mut Account, depth: usize, width: &Number, wall: Number, margin: &Fraction) -> Checked<Self> {
+        let full = factor(account, depth, width, margin)?;
         account.debit(0, 16_777_216, 0)?;
         Ok(Self {
             wall,
@@ -253,7 +255,7 @@ impl Check {
 
 #[cfg(test)]
 mod tests {
-    use super::{Check, Gains, Number, Verdict, at_most, epoch, fence, literal, outward};
+    use super::{Check, Fraction, Gains, Number, Verdict, at_most, epoch, fence, literal, outward};
     use crate::epoch::{
         account::Limits,
         fixtures::{empty_causes, empty_record},
@@ -297,7 +299,7 @@ mod tests {
         account.open().unwrap();
         let [width, wall, zero, four, full, part] =
             ["1/2", "1/1099511627776", "0", "4", "1", "2/3"].map(|text| literal(account, fence(), text).unwrap());
-        let mut gains = Gains::new(account, 1, &width, wall).ok().unwrap();
+        let mut gains = Gains::new(account, 1, &width, wall, &Fraction("5/4".into())).ok().unwrap();
         let mut ask = |strength: &Number| {
             let before = check.account.usage().work;
             let answer = check.fence(&mut gains, strength, &record.attempts[0], (&zero, &four), 0);

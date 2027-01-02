@@ -303,13 +303,15 @@ impl Check {
         self.capacity_and_policy(causes, &recovered.ledger)?;
         self.gates(causes, &recovered, &standing, &certificate)?;
         self.begin(Part::Delivery, 1)?;
+        let limits = price::Limits::from(causes);
         let choice = match width {
             Some(width) => self.choose(
                 causes.standing_rules.depth_masses.len(),
                 &width.into_fraction(),
                 &causes.present.wall,
+                &limits,
             )?,
-            None => self.zero_width(&causes.present.wall, &causes.controller.floor)?,
+            None => self.zero_width(&causes.present.wall, &causes.controller.floor, &limits)?,
         };
         match choice {
             Choice::Undecided(evidence) => {
@@ -1730,7 +1732,8 @@ impl Check {
                 } else {
                     let wall = number(account, field("present.wall"), &causes.present.wall)?;
                     let depth = causes.standing_rules.depth_masses.len();
-                    gains.insert(fence::Gains::new(account, depth, width, wall)?)
+                    let margin = &causes.standing_rules.margin.number;
+                    gains.insert(fence::Gains::new(account, depth, width, wall, margin)?)
                 };
                 self.fence(cache, &strength, row, (&lower, &upper), position)?
             } else {
@@ -1894,7 +1897,7 @@ impl Check {
             &causes.frame.current,
             &map,
             &hulls,
-            q.map(|end| (end, points.as_slice())),
+            q.map(|end| (end, points.as_slice(), &causes.standing_rules.margin.number)),
             &claims,
         )
     }
@@ -1974,7 +1977,7 @@ impl Check {
                 wall: &causes.present.wall,
                 branch,
             };
-            match self.select(&question)? {
+            match self.select(&question, &price::Limits::from(causes))? {
                 Search::Ended(proof) => {
                     // An empty interval ends with its test of indices, an open split with one of gain.
                     let (place, state, reason) = match proof {
